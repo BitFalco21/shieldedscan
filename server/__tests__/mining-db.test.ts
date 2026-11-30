@@ -9,7 +9,7 @@ import {
   miningDaysToCompute,
 } from "../mining-daily";
 import { blockHeightRange, windowHeightRange } from "../chain-window";
-import { loadMiningOverview } from "../mining-overview";
+import { loadMiningOverview, MINING_GROUPS_SQL } from "../mining-overview";
 import { miningRoutes, NODE_SOLPS_MAX_BLOCKS } from "../mining-routes";
 import { PoolUsageTracker } from "../pool-usage";
 import type { Pacer } from "../job-pacer";
@@ -422,6 +422,14 @@ describeDb("mining", () => {
         await computeMiningDay(pool, D0, NOW);
         // Every pool it paid into is a term: 1.24 ZEC into Orchard and 0.01 into Sapling.
         expect(await shieldedReward()).toBe("125000000");
+        // /chain/mining's groups derive it the same way, never as 0.
+        const groups = await pool.query<{ miner_kind: string; reward: string }>(
+          MINING_GROUPS_SQL,
+          [100, 103],
+        );
+        expect(Number(groups.rows.find((g) => g.miner_kind === "shielded")!.reward)).toBe(
+          125_000_000,
+        );
         // The transparent rows are untouched by the join.
         const { rows } = await pool.query<{ reward: string }>(
           "SELECT reward_zat::text AS reward FROM mining_day_payout WHERE address = $1",

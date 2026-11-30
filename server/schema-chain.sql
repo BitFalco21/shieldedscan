@@ -58,7 +58,8 @@ ALTER TABLE block ADD COLUMN IF NOT EXISTS coinbase_tag     TEXT;
 -- what the RPC returns and it is a ratio, not an amount.
 ALTER TABLE block ADD COLUMN IF NOT EXISTS difficulty       DOUBLE PRECISION;
 -- What the miner was paid, not the whole coinbase: funding-stream outputs are someone else's
--- money. NULL for a shielded coinbase, where the amount is not public.
+-- money. NULL where the writer did not derive it: readers take a shielded coinbase's (ZIP 213 hides
+-- the payee, not the amount) from its pool value balances.
 ALTER TABLE block ADD COLUMN IF NOT EXISTS miner_reward_zat BIGINT;
 -- When this indexer first stored the block, unix seconds: an observation of ours, not chain data.
 -- Stamped only by the live follower (`stampReceivedAt`); the backfiller leaves it NULL, because a

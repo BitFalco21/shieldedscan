@@ -195,7 +195,7 @@ Published on /miners.`;
 /**
  * Said of every 'mining-pools' payload. Each paragraph is a way to be wrong with true numbers: a
  * label read as an operator's whole operation, a reward added to the fees it contains, a shielded
- * coinbase given a value, a window stretched past what is served.
+ * coinbase called encrypted, a window stretched past what is served.
  */
 export const MINING_POOLS_NOTE = `WHO MINED, BY MINING POOL, from this explorer's own index — the figures the /miners page shows, every count summed and every share computed already, so quote them and add nothing up yourself.
 

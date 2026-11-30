@@ -1,3 +1,4 @@
+import { MINER_REWARD_SQL } from "./mining-daily";
 import type { Pool } from "pg";
 import {
   MINER_SIGNATURES,
@@ -41,11 +42,17 @@ export const SIGNATURE_FILTERS: readonly string[] = MINER_SIGNATURES.map((s, k) 
 /** One row per (kind, payout address) over heights `$1..$2`. */
 export const MINING_GROUPS_SQL = `
   SELECT miner_kind, miner_address, count(*)::int AS blocks,
-         COALESCE(sum(miner_reward_zat), 0)::bigint AS reward,
+         COALESCE(sum(reward_zat), 0)::bigint AS reward,
          sum(total_fee_zat)::bigint AS fees, count(total_fee_zat)::int AS fee_blocks,
          min(height)::int AS first_height, max(height)::int AS last_height
          ${SIGNATURE_FILTERS.map((f, k) => `, count(*) FILTER (WHERE ${f})::int AS sig${k}`).join("")}
-    FROM block WHERE height BETWEEN $1 AND $2
+    -- A shielded coinbase's reward is its pool value balances (ZIP 213), as /miners derives it.
+    FROM (SELECT b.*, ${MINER_REWARD_SQL} AS reward_zat
+            FROM block b
+            LEFT JOIN tx c
+              ON c.block_height = CASE WHEN b.miner_kind = 'shielded' THEN b.height END
+             AND c.is_coinbase
+           WHERE b.height BETWEEN $1 AND $2) block
    GROUP BY miner_kind, miner_address`;
 
 /** The range's network facts over heights `$1..$2`. */

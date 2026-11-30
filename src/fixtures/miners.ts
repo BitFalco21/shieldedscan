@@ -172,12 +172,12 @@ export function getMinerSeries(interval: "month" | "day"): MinerSeries {
     POOL_GROUPS.map(([group, share], g) => {
       const drift = 1 + 0.15 * Math.sin(k / 2 + g);
       const blocks = Math.round(p.blocks * mixOf(interval, k, group, share) * drift);
-      const priced = group !== SHIELDED_GROUP;
+      // A shielded coinbase's amount is public (ZIP 213), so its group is priced like any other.
       return {
         period: p.period,
         group,
         blocks,
-        rewardZat: priced ? blocks * REWARD_PER_BLOCK * (interval === "month" ? 3 : 1) : null,
+        rewardZat: blocks * REWARD_PER_BLOCK * (interval === "month" ? 3 : 1),
         feeZat: blocks * FEE_PER_BLOCK,
       };
     }),
