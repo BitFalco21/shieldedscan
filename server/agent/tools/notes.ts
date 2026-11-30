@@ -255,6 +255,15 @@ A band holds the outputs created that long before the day measured and not spent
 
 The endpoint is /v1/analytics/coin-age.`;
 
+/** Said of 'old-coins-spent': woken is spent, nothing more. */
+export const COIN_AGE_SPENT_NOTE = `TRANSPARENT ZEC SPENT AT LEAST A YEAR AFTER IT WAS CREATED — old coins moving again — from this explorer's full index of transparent outputs. \`totals\` is the window: \`totalZec\` and, keyed by age band, \`valueZec\` (\`1y2y\` one to two years old when spent … \`5y\` five years or more); \`points\`, when present, the same per day or month. Every figure is computed already; add nothing up yourself. \`counted\` names the whole UTC days covered; a day counts once the coin-age table has moved past it, so today is never in it.
+
+\`unspentOverOneYear\` is the transparent ZEC that has NOT moved for a year or more, with its share of all unspent transparent ZEC, read at the table's newest block whatever the window.
+
+Spent is not sold, and an address is not a holder: an exchange or anyone else moving its own old coins between its own addresses spends them. The whole output counts even when most returns as change. Never say who spent the coins, why, or where they went. Repeat anything \`coverage.notes\` says.
+
+The endpoint is /v1/analytics/coin-age/spent.`;
+
 /** Said of 'pools': one population, three ways to misread it. */
 export const POOL_USAGE_NOTE = `HOW EACH SHIELDED POOL WAS USED in the period, from this explorer's index. Every figure is computed already; add nothing up yourself.
 

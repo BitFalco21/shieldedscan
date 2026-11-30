@@ -177,6 +177,10 @@ const CALLS: { tool: ToolName; args: Record<string, unknown> }[] = [
   { tool: "chain_activity", args: { mode: "coin-age", from: "2026-01-01", to: "2026-07-01" } },
   {
     tool: "chain_activity",
+    args: { mode: "old-coins-spent", from: "2026-06-01", to: "2026-07-01", groupBy: "day" },
+  },
+  {
+    tool: "chain_activity",
     args: {
       mode: "transparent",
       from: "2026-07-01",

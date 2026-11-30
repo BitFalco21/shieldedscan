@@ -1286,6 +1286,218 @@ export const ANALYTICS_GROUP: ApiGroup = {
       toolNotes: ["Bands sum to the transparent pool at `height`; a self-transfer resets age."],
     },
     {
+      id: "analytics-coin-age-spent",
+      method: "GET",
+      path: "/v1/analytics/coin-age/spent",
+      title: "Old transparent coins spent",
+      description:
+        "Transparent ZEC spent 1+ year after creation, by age, per day or month; ZEC unspent 1+ year.",
+      params: [
+        {
+          name: "from",
+          kind: "query",
+          type: "YYYY-MM-DD",
+          required: false,
+          description: "First UTC day, inclusive. Absent means October 2016.",
+          example: "2026-10-01",
+        },
+        {
+          name: "to",
+          kind: "query",
+          type: "YYYY-MM-DD",
+          required: false,
+          description:
+            "Day the window ends BEFORE (exclusive). Absent means through the last counted day.",
+          example: "2026-11-01",
+        },
+        {
+          name: "interval",
+          kind: "query",
+          type: "day | month",
+          required: false,
+          description: "Default month; day: at most 366 days.",
+        },
+      ],
+      exampleResponse: `{
+  "query": {
+    "from": "2026-10-01",
+    "to": "2026-11-01",
+    "interval": "month"
+  },
+  "coverage": {
+    "status": "complete",
+    "notes": []
+  },
+  "source": {
+    "name": "ShieldedScan",
+    "url": "https://shieldedscan.xyz/awakenings"
+  },
+  "basis": "every transparent output this explorer indexes that a block spent at least a year after the block that created it, by the coin-age chart's calendar bands measured on the day it was spent (\`1y2y\` is created after the same date two years before and on or before the same date one year before). A block's day is the latest header day at or below its height. The whole output counts, even when most of it returns as change. An address is not a holder: one wallet moving its own coins, an exchange's included, spends them. \`unspentOverOneYear\` is read at the coin-age table's newest block, not at the window's end.",
+  "data": {
+    "interval": "month",
+    "bands": [
+      {
+        "key": "1y2y",
+        "label": "1–2 years"
+      },
+      {
+        "key": "2y3y",
+        "label": "2–3 years"
+      },
+      {
+        "key": "3y5y",
+        "label": "3–5 years"
+      },
+      {
+        "key": "5y",
+        "label": "5 years or more"
+      }
+    ],
+    "counted": {
+      "from": "2026-10-01",
+      "to": "2026-10-31"
+    },
+    "totals": {
+      "value": {
+        "zat": 7607874976415,
+        "zec": "76078.74976415"
+      },
+      "outputs": 79435,
+      "bands": [
+        {
+          "key": "1y2y",
+          "value": {
+            "zat": 2950569964639,
+            "zec": "29505.69964639"
+          },
+          "outputs": 2492
+        },
+        {
+          "key": "2y3y",
+          "value": {
+            "zat": 819165212205,
+            "zec": "8191.65212205"
+          },
+          "outputs": 8144
+        },
+        {
+          "key": "3y5y",
+          "value": {
+            "zat": 1914615591136,
+            "zec": "19146.15591136"
+          },
+          "outputs": 31093
+        },
+        {
+          "key": "5y",
+          "value": {
+            "zat": 1923524208435,
+            "zec": "19235.24208435"
+          },
+          "outputs": 37706
+        }
+      ]
+    },
+    "points": [
+      {
+        "periodStart": "2026-10-01",
+        "value": {
+          "zat": 7607874976415,
+          "zec": "76078.74976415"
+        },
+        "outputs": 79435,
+        "bands": [
+          {
+            "key": "1y2y",
+            "value": {
+              "zat": 2950569964639,
+              "zec": "29505.69964639"
+            },
+            "outputs": 2492
+          },
+          {
+            "key": "2y3y",
+            "value": {
+              "zat": 819165212205,
+              "zec": "8191.65212205"
+            },
+            "outputs": 8144
+          },
+          {
+            "key": "3y5y",
+            "value": {
+              "zat": 1914615591136,
+              "zec": "19146.15591136"
+            },
+            "outputs": 31093
+          },
+          {
+            "key": "5y",
+            "value": {
+              "zat": 1923524208435,
+              "zec": "19235.24208435"
+            },
+            "outputs": 37706
+          }
+        ]
+      }
+    ],
+    "unspentOverOneYear": {
+      "asOf": "2026-11-30",
+      "height": 3627587,
+      "value": {
+        "zat": 318586157913112,
+        "zec": "3185861.57913112"
+      },
+      "share": {
+        "pct": 26.29,
+        "numerator": 318586157913112,
+        "denominator": 1211983850559135
+      },
+      "bands": [
+        {
+          "key": "1y2y",
+          "value": {
+            "zat": 140098723518904,
+            "zec": "1400987.23518904"
+          }
+        },
+        {
+          "key": "2y3y",
+          "value": {
+            "zat": 29755087214624,
+            "zec": "297550.87214624"
+          }
+        },
+        {
+          "key": "3y5y",
+          "value": {
+            "zat": 44179415786212,
+            "zec": "441794.15786212"
+          }
+        },
+        {
+          "key": "5y",
+          "value": {
+            "zat": 104552931393372,
+            "zec": "1045529.31393372"
+          }
+        }
+      ]
+    }
+  },
+  "unknowns": {},
+  "asOf": 1796036400
+}`,
+      notes: [
+        "A coin is a transparent output, and its age is measured with the coin-age bands on the day a block spent it. The whole output counts, even when most of it returns to the sender as change.",
+        "A day counts once the coin-age table has moved past it; `counted` names the days a window covers. A month the window cuts carries `from` or `through`.",
+        "An address is not a holder: an exchange or anyone else moving its own old coins between its own addresses spends them. Spent is not sold.",
+        "`unspentOverOneYear` is read at the coin-age table's newest block, whatever the window, with every unspent transparent output as its denominator.",
+      ],
+      toolNotes: ["Spent is not sold."],
+    },
+    {
       id: "analytics-network",
       method: "GET",
       path: "/v1/analytics/network",

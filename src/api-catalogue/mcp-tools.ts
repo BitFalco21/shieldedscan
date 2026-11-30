@@ -101,8 +101,7 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
   },
   {
     name: "rich_list",
-    title:
-      "Transparent rich list, distribution, named addresses, exchanges and their flows, coin age",
+    title: "Transparent rich list, distribution, labels, exchanges and their flows, coin age",
     summary: "Transparent balances only.",
     views: {
       list: "rich-list",
@@ -112,10 +111,12 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
       flows: "exchange-flows",
       movements: "exchange-movements",
       age: "analytics-coin-age",
+      spent: "analytics-coin-age-spent",
     },
     params: {
       from: "First UTC day, YYYY-MM-DD (view=age: the first month-end).",
       to: "Day the window ends before (view=age: month-ends before this day).",
+      interval: "day or month (default); day: at most 366 days.",
     },
   },
   {

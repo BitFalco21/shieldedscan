@@ -967,6 +967,68 @@ export function compactCoinAge(payload: unknown): unknown {
 }
 
 /**
+ * The old-coins-spent payload as the model reads it: each period's total and, keyed by band, its
+ * ZEC, with the output counts dropped (a model would quote them as people). `points` go when the
+ * call asked for no grouping.
+ */
+export function compactCoinAgeSpent(keepPoints: boolean) {
+  return (payload: unknown): unknown => {
+    const body = asRecord(payload);
+    const data = asRecord(body?.data);
+    if (body === null || data === null) return payload;
+    const zecOf = (v: unknown) => {
+      const zat = asRecord(v)?.zat;
+      return typeof zat === "number" ? formatZecAmount(zat) : null;
+    };
+    const sums = (raw: unknown) => {
+      const p = asRecord(raw) ?? {};
+      const bands = (Array.isArray(p.bands) ? p.bands : []).map((b: unknown) => asRecord(b) ?? {});
+      return {
+        totalZec: zecOf(p.value),
+        valueZec: Object.fromEntries(bands.map((b) => [b.key, zecOf(b.value)])),
+      };
+    };
+    const old = asRecord(data.unspentOverOneYear);
+    return {
+      query: body.query,
+      coverage: body.coverage,
+      unknowns: body.unknowns,
+      bands: data.bands,
+      counted: data.counted,
+      totals: sums(data.totals),
+      unspentOverOneYear:
+        old === null
+          ? null
+          : {
+              asOf: old.asOf,
+              height: old.height,
+              totalZec: zecOf(old.value),
+              sharePct: asRecord(old.share)?.pct ?? null,
+              valueZec: Object.fromEntries(
+                (Array.isArray(old.bands) ? old.bands : []).map((b: unknown) => {
+                  const r = asRecord(b) ?? {};
+                  return [r.key, zecOf(r.value)];
+                }),
+              ),
+            },
+      ...(keepPoints && Array.isArray(data.points)
+        ? {
+            points: data.points.map((raw: unknown) => {
+              const p = asRecord(raw) ?? {};
+              return {
+                periodStart: p.periodStart,
+                ...(p.from === undefined ? {} : { from: p.from }),
+                ...(p.through === undefined ? {} : { through: p.through }),
+                ...sums(p),
+              };
+            }),
+          }
+        : {}),
+    };
+  };
+}
+
+/**
  * The first day of the period before the one holding `day`: the baseline a pool-balance series
  * needs so its first asked period carries a change too.
  */
