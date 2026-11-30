@@ -42,7 +42,7 @@ const VALID_ROUTES: readonly RegExp[] = [
   /^\/miners(\/[a-z0-9-]+)?(\?window=(7d|90d))?$/,
   // Enumerated for the same reason: an unrecognised window or exchange parses to the default.
   /^\/exchanges(\?(window=(7d|90d|1y|all)(&exchange=[a-z]+)?|exchange=[a-z]+))?$/,
-  /^\/awakenings(\?window=(7d|90d|1y|all))?$/,
+  /^\/revived-supply(\?window=(7d|90d|1y|all))?$/,
   // `?vs=` is not enumerated: an unrecognised value renders a stated "NOT FOUND" rather than the
   // default page. `compare.spec.ts` asserts every option in the picker resolves to its asset.
   /^\/compare$/,

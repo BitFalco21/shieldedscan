@@ -9,7 +9,7 @@ import { apiRequest, type ApiRequestConfig } from "./api-request";
 import { flowsQuery } from "./exchange-flows-source";
 
 /**
- * `/v1/analytics/coin-age/spent`, read for `/awakenings`. The public shape is mapped onto domain
+ * `/v1/analytics/coin-age/spent`, read for `/revived-supply`. The public shape is mapped onto domain
  * types here and nowhere else; anything unrecognised is version skew and fails loudly rather than
  * rendering a blank cell.
  */

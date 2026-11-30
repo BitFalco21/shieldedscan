@@ -109,8 +109,8 @@ export const ROUTES: readonly string[] = [
   "/exchanges",
   "/exchanges?exchange=gemini&window=90d",
   // Old coins spent, by day and by month.
-  "/awakenings",
-  "/awakenings?window=1y",
+  "/revived-supply",
+  "/revived-supply?window=1y",
   "/mempool",
   "/reorgs",
   "/donate",

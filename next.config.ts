@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
     // included, into .next/cache. Builds stay correct without it; they are only slower.
     turbopackFileSystemCacheForBuild: false,
   },
+  // The page was named "coins waking up" for its first week; old links keep working.
+  async redirects() {
+    return [{ source: "/awakenings", destination: "/revived-supply", permanent: true }];
+  },
   async headers() {
     return [
       {

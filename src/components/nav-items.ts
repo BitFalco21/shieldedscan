@@ -70,7 +70,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
       // The labelled exchange addresses' flows: mainnet's labels, absent on testnet.
       ...(isTestnet ? [] : [{ href: "/exchanges", label: "exchange flows" }]),
       // Old transparent coins spent: the coin-age table is mainnet's.
-      ...(isTestnet ? [] : [{ href: "/awakenings", label: "coins waking up" }]),
+      ...(isTestnet ? [] : [{ href: "/revived-supply", label: "revived supply" }]),
       ...(isTestnet ? [] : [{ href: "/compare", label: "compare" }]),
       ...(isTestnet ? [] : [{ href: "/halving", label: "halving" }]),
       // A demonstration page: every pull draws a real Bitcoin key against the genesis address.

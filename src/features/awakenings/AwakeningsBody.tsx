@@ -46,7 +46,7 @@ export function AwakeningsBody({ spent }: AwakeningsBodyProps) {
 
       <StatGrid columns={3} className="mt-3">
         <StatCard
-          label="OLD COINS SPENT"
+          label="REVIVED · 1Y+"
           value={totals === null ? <Unmeasured /> : zec(totals.valueZat)}
           sub={
             totals === null
