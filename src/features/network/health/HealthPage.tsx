@@ -1,4 +1,5 @@
 import type { NetHealth, NetHistogram, NetPeers, NodeHosting } from "@/domain";
+import { HostingMark } from "@/components/HostingMark";
 import { DataUnavailable } from "@/components/DataUnavailable";
 import { Panel } from "@/components/Panel";
 import { ChartFigure } from "@/features/charts/ChartFigure";
@@ -86,6 +87,7 @@ function AsnConcentration({ health }: { health: NetHealth }) {
         {rows.map((r) => (
           <li key={`${r.asn}|${r.org}`} className="net-row net-row-wide">
             <span className="net-row-name" title={r.org}>
+              <HostingMark org={r.org} />
               <span className="truncate">{shortAsnOrg(r.org)}</span>
             </span>
             <NetBar share={r.numerator / max} toneClass="text-green-dim" />
