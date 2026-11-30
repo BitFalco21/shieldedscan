@@ -272,6 +272,9 @@ CREATE TABLE IF NOT EXISTS mining_day (
 -- window. NULL only on a row computed before they existed, which is recomputed.
 ALTER TABLE mining_day ADD COLUMN IF NOT EXISTS first_height INTEGER;
 ALTER TABLE mining_day ADD COLUMN IF NOT EXISTS last_height INTEGER;
+-- The rule the day was computed under (`MINING_DAY_REVISION`); an older or NULL one (a row from
+-- before it existed, or from an image that does not know the rule) is recomputed, newest first.
+ALTER TABLE mining_day ADD COLUMN IF NOT EXISTS revision SMALLINT;
 -- One row per (day, kind, payout address). `address` is '' for a shielded coinbase (ZIP 213) and
 -- for one whose largest output names no address (a bare public key, used by some early miners):
 -- neither has an address to group by. Two addresses are never merged.

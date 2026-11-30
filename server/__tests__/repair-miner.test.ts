@@ -53,15 +53,16 @@ describe("minerFieldsFor", () => {
     );
     expect(kinds).toContain("transparent");
     expect(kinds).toContain("shielded");
-    // A shielded coinbase pays a pool, so the miner's reward is not public.
+    // A shielded coinbase hides its payee, not its amount: the miner took what it paid into the
+    // pools, every transparent output being a stream.
     const shielded = shieldedCoinbase as unknown as RpcBlock;
-    expect(
-      minerFieldsFor(
-        { height: shielded.height, hash: shielded.hash },
-        summaryOf(shielded),
-        shielded.tx[0]!,
-      ),
-    ).toMatchObject({ kind: "shielded", address: null, minerRewardZat: null });
+    const fields = minerFieldsFor(
+      { height: shielded.height, hash: shielded.hash },
+      summaryOf(shielded),
+      shielded.tx[0]!,
+    );
+    expect(fields).toMatchObject({ kind: "shielded", address: null });
+    expect(fields!.minerRewardZat).toBeGreaterThan(0);
   });
 
   it("refuses an answer about another block, another first transaction, or a non-coinbase", () => {

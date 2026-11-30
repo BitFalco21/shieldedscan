@@ -39,7 +39,7 @@ export const MINING_GROUP: ApiGroup = {
     "name": "ShieldedScan",
     "url": "https://shieldedscan.xyz/miners"
   },
-  "basis": "A mining pool here is this explorer's reviewed label on specific payout addresses (each address carries its \`basis\`); a pool's figures add up those addresses and nothing else. Addresses no label names stay in \`unattributed\`, each its own row and never merged; some of their blocks may be a pool's, so a pool's share is a lower bound. Every share is of every block in the window, unattributed, shielded-coinbase and unrecorded ones included. \`reward\` is what the coinbase paid the address, its subsidy share plus its fee share, so it already contains \`fees\`: never add the two. From NU7 a miner keeps 40% of a block's fees and 60% goes to the NSM (/v1/analytics/nsm). A shielded coinbase (ZIP 213) is counted and never valued: its amount is encrypted. \`valueUsd\` values each closed UTC day at that day's stored close and today at the live price; \`floor\` marks a closed day with no stored close, left out rather than priced at 0. Windows are the last 7, 30, 90 or 365 UTC days, today unfinished, or all of history from \`historyFrom\`; blocks that paid a bare public key have no address and are counted apart.",
+  "basis": "A mining pool here is this explorer's reviewed label on specific payout addresses (each address carries its \`basis\`); a pool's figures add up those addresses and nothing else. Addresses no label names stay in \`unattributed\`, each its own row and never merged; some of their blocks may be a pool's, so a pool's share is a lower bound. Every share is of every block in the window, unattributed, shielded-coinbase and unrecorded ones included. \`reward\` is what the coinbase paid the address, its subsidy share plus its fee share, so it already contains \`fees\`: never add the two. From NU7 a miner keeps 40% of a block's fees and 60% goes to the NSM (/v1/analytics/nsm). A shielded coinbase (ZIP 213) hides its payee, not its amount: \`byKind.shieldedCoinbase\` states what those coinbases paid into the pools. \`valueUsd\` values each closed UTC day at that day's stored close and today at the live price; \`floor\` marks a closed day with no stored close, left out rather than priced at 0. Windows are the last 7, 30, 90 or 365 UTC days, today unfinished, or all of history from \`historyFrom\`; blocks that paid a bare public key have no address and are counted apart.",
   "data": {
     "window": {
       "key": "7d",
@@ -68,6 +68,18 @@ export const MINING_GROUP: ApiGroup = {
           "pct": 5.39,
           "numerator": 764,
           "denominator": 14163
+        },
+        "reward": {
+          "zat": 53217651119,
+          "zec": "532.17651119"
+        },
+        "fees": {
+          "zat": 50983775,
+          "zec": "0.50983775"
+        },
+        "valueUsd": {
+          "usd": 661200.15,
+          "floor": false
         }
       },
       "noAddress": {
@@ -311,7 +323,7 @@ export const MINING_GROUP: ApiGroup = {
         "A pool is this explorer's reviewed label on specific payout addresses, the same labels `/v1/labels` lists; its figures add up those addresses and nothing else. An address no label names stays in `unattributed`, its own row, never merged.",
         "Every share is of every block in the window. Unattributed blocks may belong to any pool, so a pool's share is a lower bound.",
         "`reward` already contains `fees`: never add the two. From NU7 a miner keeps 40% of a block's fees; the other 60% goes to the NSM (`/v1/analytics/nsm`).",
-        "A shielded coinbase is counted in `byKind.shieldedCoinbase` and never valued: its amount is encrypted.",
+        "A shielded coinbase hides its payee, not its amount: `byKind.shieldedCoinbase` carries its blocks and what those coinbases paid into the pools.",
         "`valueUsd` values each closed UTC day at that day's close and today at the live price; `floor: true` means a day had no close and its ZEC is left out.",
         "Blocks before 2018 that paid their miner to a bare public key have no address: they are counted in `byKind.noAddress`, and their reward is in no row.",
       ],
@@ -374,7 +386,7 @@ export const MINING_GROUP: ApiGroup = {
     "name": "ShieldedScan",
     "url": "https://shieldedscan.xyz/miners/foundry"
   },
-  "basis": "A mining pool here is this explorer's reviewed label on specific payout addresses (each address carries its \`basis\`); a pool's figures add up those addresses and nothing else. Addresses no label names stay in \`unattributed\`, each its own row and never merged; some of their blocks may be a pool's, so a pool's share is a lower bound. Every share is of every block in the window, unattributed, shielded-coinbase and unrecorded ones included. \`reward\` is what the coinbase paid the address, its subsidy share plus its fee share, so it already contains \`fees\`: never add the two. From NU7 a miner keeps 40% of a block's fees and 60% goes to the NSM (/v1/analytics/nsm). A shielded coinbase (ZIP 213) is counted and never valued: its amount is encrypted. \`valueUsd\` values each closed UTC day at that day's stored close and today at the live price; \`floor\` marks a closed day with no stored close, left out rather than priced at 0. Windows are the last 7, 30, 90 or 365 UTC days, today unfinished, or all of history from \`historyFrom\`; blocks that paid a bare public key have no address and are counted apart.",
+  "basis": "A mining pool here is this explorer's reviewed label on specific payout addresses (each address carries its \`basis\`); a pool's figures add up those addresses and nothing else. Addresses no label names stay in \`unattributed\`, each its own row and never merged; some of their blocks may be a pool's, so a pool's share is a lower bound. Every share is of every block in the window, unattributed, shielded-coinbase and unrecorded ones included. \`reward\` is what the coinbase paid the address, its subsidy share plus its fee share, so it already contains \`fees\`: never add the two. From NU7 a miner keeps 40% of a block's fees and 60% goes to the NSM (/v1/analytics/nsm). A shielded coinbase (ZIP 213) hides its payee, not its amount: \`byKind.shieldedCoinbase\` states what those coinbases paid into the pools. \`valueUsd\` values each closed UTC day at that day's stored close and today at the live price; \`floor\` marks a closed day with no stored close, left out rather than priced at 0. Windows are the last 7, 30, 90 or 365 UTC days, today unfinished, or all of history from \`historyFrom\`; blocks that paid a bare public key have no address and are counted apart.",
   "data": {
     "pool": {
       "id": "foundry",
@@ -513,7 +525,7 @@ export const MINING_GROUP: ApiGroup = {
     "name": "ShieldedScan",
     "url": "https://shieldedscan.xyz/miners"
   },
-  "basis": "A mining pool here is this explorer's reviewed label on specific payout addresses (each address carries its \`basis\`); a pool's figures add up those addresses and nothing else. Addresses no label names stay in \`unattributed\`, each its own row and never merged; some of their blocks may be a pool's, so a pool's share is a lower bound. Every share is of every block in the window, unattributed, shielded-coinbase and unrecorded ones included. \`reward\` is what the coinbase paid the address, its subsidy share plus its fee share, so it already contains \`fees\`: never add the two. From NU7 a miner keeps 40% of a block's fees and 60% goes to the NSM (/v1/analytics/nsm). A shielded coinbase (ZIP 213) is counted and never valued: its amount is encrypted. \`valueUsd\` values each closed UTC day at that day's stored close and today at the live price; \`floor\` marks a closed day with no stored close, left out rather than priced at 0. Windows are the last 7, 30, 90 or 365 UTC days, today unfinished, or all of history from \`historyFrom\`; blocks that paid a bare public key have no address and are counted apart. Each period's share is of every block in that period, and a period lists only the groups that mined in it. \`majority.pools\` is how many reviewed pools, largest first, mined 51% of the period's blocks; attributing more blocks could only lower it, and it is null when every reviewed pool together mined less. Months run from 2016-10-28; days cover the trailing year.",
+  "basis": "A mining pool here is this explorer's reviewed label on specific payout addresses (each address carries its \`basis\`); a pool's figures add up those addresses and nothing else. Addresses no label names stay in \`unattributed\`, each its own row and never merged; some of their blocks may be a pool's, so a pool's share is a lower bound. Every share is of every block in the window, unattributed, shielded-coinbase and unrecorded ones included. \`reward\` is what the coinbase paid the address, its subsidy share plus its fee share, so it already contains \`fees\`: never add the two. From NU7 a miner keeps 40% of a block's fees and 60% goes to the NSM (/v1/analytics/nsm). A shielded coinbase (ZIP 213) hides its payee, not its amount: \`byKind.shieldedCoinbase\` states what those coinbases paid into the pools. \`valueUsd\` values each closed UTC day at that day's stored close and today at the live price; \`floor\` marks a closed day with no stored close, left out rather than priced at 0. Windows are the last 7, 30, 90 or 365 UTC days, today unfinished, or all of history from \`historyFrom\`; blocks that paid a bare public key have no address and are counted apart. Each period's share is of every block in that period, and a period lists only the groups that mined in it. \`majority.pools\` is how many reviewed pools, largest first, mined 51% of the period's blocks; attributing more blocks could only lower it, and it is null when every reviewed pool together mined less. Months run from 2016-10-28; days cover the trailing year.",
   "data": {
     "interval": "month",
     "fromDay": "2016-10-28",
@@ -805,8 +817,14 @@ export const MINING_GROUP: ApiGroup = {
               "numerator": 1563,
               "denominator": 34405
             },
-            "reward": null,
-            "fees": null
+            "reward": {
+              "zat": 195873448274,
+              "zec": "1958.73448274"
+            },
+            "fees": {
+              "zat": 498448274,
+              "zec": "4.98448274"
+            }
           }
         ],
         "majority": {
@@ -1019,8 +1037,14 @@ export const MINING_GROUP: ApiGroup = {
               "numerator": 1692,
               "denominator": 35551
             },
-            "reward": null,
-            "fees": null
+            "reward": {
+              "zat": 211774823781,
+              "zec": "2117.74823781"
+            },
+            "fees": {
+              "zat": 274823781,
+              "zec": "2.74823781"
+            }
           }
         ],
         "majority": {
@@ -1233,8 +1257,14 @@ export const MINING_GROUP: ApiGroup = {
               "numerator": 942,
               "denominator": 17937
             },
-            "reward": null,
-            "fees": null
+            "reward": {
+              "zat": 65561017834,
+              "zec": "655.61017834"
+            },
+            "fees": {
+              "zat": 61016998,
+              "zec": "0.61016998"
+            }
           }
         ],
         "majority": {
@@ -1247,20 +1277,13 @@ export const MINING_GROUP: ApiGroup = {
       }
     ]
   },
-  "unknowns": {
-    "data.periods.0.groups.12.reward": "shielded",
-    "data.periods.0.groups.12.fees": "shielded",
-    "data.periods.1.groups.11.reward": "shielded",
-    "data.periods.1.groups.11.fees": "shielded",
-    "data.periods.2.groups.11.reward": "shielded",
-    "data.periods.2.groups.11.fees": "shielded"
-  },
+  "unknowns": {},
   "asOf": 1794238453
 }`,
       notes: [
         "The example response is abridged to its last three months and the groups that mined in them.",
         "Each share is of every block in that period. The running period holds today and says so with `partial`.",
-        "A shielded coinbase's reward and fees are null with reason `shielded`: its amounts are encrypted.",
+        "A shielded coinbase's reward and fees are stated: its payee is not public, its amount is (ZIP 213).",
       ],
       toolNotes: [],
     },

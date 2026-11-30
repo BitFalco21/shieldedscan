@@ -149,6 +149,12 @@ export interface MinersOverview {
   blocks: number;
   unrecordedBlocks: number;
   shieldedBlocks: number;
+  /**
+   * What the shielded coinbases (ZIP 213) paid their unnamed miners: public, though the payee is
+   * not. Null reward or fees where a coinbase is not indexed yet. Absent from an API that predates
+   * it, which the page shows as not measured.
+   */
+  shielded?: { rewardZat: number | null; feeZat: number | null; usd: MinerUsdParts };
   /** Paid to a bare public key (until 2018): no address to group by. */
   noAddressBlocks: number;
   /** Every transparent payout address together. */

@@ -24,6 +24,27 @@ const UNRECORDED_RECHECK_SECONDS = 3_600;
 const DAY_OF = "(to_timestamp($1) AT TIME ZONE 'UTC')::date";
 
 /**
+ * What the miner took from a block's coinbase, `b` the block and `c` its coinbase transaction
+ * (joined only for a shielded coinbase). A transparent miner's take is the stored
+ * `miner_reward_zat`. A shielded coinbase (ZIP 213) hides its payee, not its amount: every
+ * transparent output of it is a funding stream (`fundingStreamsOf`), so the miner took what the
+ * coinbase paid into the pools, its pool value balances in domain sign (`minerRewardZat` gives the
+ * same figure). NULL when the coinbase is not indexed: never zero in place of unknown.
+ */
+export const MINER_REWARD_SQL = `
+  COALESCE(b.miner_reward_zat,
+           CASE WHEN b.miner_kind = 'shielded' AND c.txid IS NOT NULL
+                THEN COALESCE(c.sapling_value_balance_zat, 0) + COALESCE(c.orchard_value_balance_zat, 0)
+                     + COALESCE(c.ironwood_value_balance_zat, 0) END)`;
+
+/**
+ * Bumped when a day's rows would be computed differently: a day stamped with an older revision is
+ * recomputed, newest first, so a rule change reaches history by itself. 2: a shielded coinbase's
+ * reward is stated (it was NULL).
+ */
+export const MINING_DAY_REVISION = 2;
+
+/**
  * One day's rows, `$1`/`$2` its half-open unix-second edges.
  *
  * `fee_zat` is what the miner was paid in fees: the block's whole fee total before NU7, and from it
@@ -33,26 +54,28 @@ const DAY_OF = "(to_timestamp($1) AT TIME ZONE 'UTC')::date";
 export const MINING_DAY_PAYOUT_SQL = `
   INSERT INTO mining_day_payout (day, kind, address, blocks, reward_zat, fee_zat, fee_blocks,
                                  first_height, last_height)
-  SELECT ${DAY_OF}, miner_kind, COALESCE(miner_address, ''), count(*)::int,
-         CASE WHEN count(miner_reward_zat) = count(*) THEN sum(miner_reward_zat) END,
-         COALESCE(sum(CASE WHEN height >= ${NU7_HEIGHT}
-                           THEN total_fee_zat - (total_fee_zat * 6) / 10
-                           ELSE total_fee_zat END), 0),
-         count(total_fee_zat)::int, min(height), max(height)
-    FROM block
-   WHERE timestamp >= $1::bigint AND timestamp < $2::bigint AND miner_kind IS NOT NULL
-   GROUP BY miner_kind, COALESCE(miner_address, '')`;
+  SELECT ${DAY_OF}, b.miner_kind, COALESCE(b.miner_address, ''), count(*)::int,
+         CASE WHEN count(${MINER_REWARD_SQL}) = count(*) THEN sum(${MINER_REWARD_SQL}) END,
+         COALESCE(sum(CASE WHEN b.height >= ${NU7_HEIGHT}
+                           THEN b.total_fee_zat - (b.total_fee_zat * 6) / 10
+                           ELSE b.total_fee_zat END), 0),
+         count(b.total_fee_zat)::int, min(b.height), max(b.height)
+    FROM block b
+    LEFT JOIN tx c ON c.block_height = b.height AND c.is_coinbase AND b.miner_kind = 'shielded'
+   WHERE b.timestamp >= $1::bigint AND b.timestamp < $2::bigint AND b.miner_kind IS NOT NULL
+   GROUP BY b.miner_kind, COALESCE(b.miner_address, '')`;
 
 /** The day's header, `$3` the computation time. */
 export const MINING_DAY_SQL = `
-  INSERT INTO mining_day (day, blocks, unrecorded_blocks, first_height, last_height, computed_at)
+  INSERT INTO mining_day (day, blocks, unrecorded_blocks, first_height, last_height, computed_at,
+                          revision)
   SELECT ${DAY_OF}, count(*)::int, count(*) FILTER (WHERE miner_kind IS NULL)::int,
-         min(height), max(height), $3::bigint
+         min(height), max(height), $3::bigint, ${MINING_DAY_REVISION}
     FROM block WHERE timestamp >= $1::bigint AND timestamp < $2::bigint
   ON CONFLICT (day) DO UPDATE SET
     blocks = EXCLUDED.blocks, unrecorded_blocks = EXCLUDED.unrecorded_blocks,
     first_height = EXCLUDED.first_height, last_height = EXCLUDED.last_height,
-    computed_at = EXCLUDED.computed_at
+    computed_at = EXCLUDED.computed_at, revision = EXCLUDED.revision
   RETURNING blocks, unrecorded_blocks`;
 
 /**
@@ -115,9 +138,11 @@ export async function miningDaysToCompute(
     unrecorded: number;
     computed_at: string;
     bounded: boolean;
+    current: boolean;
   }>(
     `SELECT EXTRACT(EPOCH FROM day)::bigint::text AS day, unrecorded_blocks AS unrecorded,
-            computed_at::text AS computed_at, (blocks = 0 OR first_height IS NOT NULL) AS bounded
+            computed_at::text AS computed_at, (blocks = 0 OR first_height IS NOT NULL) AS bounded,
+            revision IS NOT DISTINCT FROM ${MINING_DAY_REVISION} AS current
        FROM mining_day`,
   );
   // A row computed before the height bounds existed is not settled either: `windowHeightRange`
@@ -127,6 +152,8 @@ export async function miningDaysToCompute(
       .filter(
         (r) =>
           r.bounded &&
+          // Computed under an older rule (or by an image that does not know this one).
+          r.current &&
           (r.unrecorded === 0 || Number(r.computed_at) > nowSec - UNRECORDED_RECHECK_SECONDS),
       )
       .map((r) => Number(r.day)),

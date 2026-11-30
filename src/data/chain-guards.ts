@@ -208,6 +208,14 @@ const isMinerTotals = (t: unknown): boolean => {
   );
 };
 
+/** The shielded coinbases' payout, absent from an API that predates it (the page says unmeasured). */
+const isShieldedPayout = (s: unknown): boolean => {
+  if (s === undefined) return true;
+  if (typeof s !== "object" || s === null) return false;
+  const p = s as NonNullable<MinersOverview["shielded"]>;
+  return isFiniteOrNull(p.rewardZat) && isFiniteOrNull(p.feeZat) && isUsdParts(p.usd);
+};
+
 /**
  * The miners overview for the window asked for. The window is checked, not displayed: an API that
  * ignored `?window=` would answer the default window under a different chip.
@@ -226,6 +234,7 @@ export function isMinersOverview(b: unknown, window: MinersWindowKey): b is Mine
     isFiniteNumber(o.blocks) &&
     isFiniteNumber(o.unrecordedBlocks) &&
     isFiniteNumber(o.shieldedBlocks) &&
+    isShieldedPayout(o.shielded) &&
     isFiniteNumber(o.noAddressBlocks) &&
     isMinerTotals(o.transparent) &&
     isMinerTotals(o.unattributed) &&

@@ -43,13 +43,16 @@ export function blockComposition(txs: readonly Transaction[]): BlockComposition 
  * The coinbase minus the era's funding streams. This is exact, not inferential: a funding
  * stream is a consensus-fixed output, not a guess about which output was change.
  *
- * Null for a shielded coinbase (ZIP 213), whose amount is encrypted, and when there is no
- * coinbase. Never zero in place of unknown.
+ * A shielded coinbase (ZIP 213) counts too: its PAYEE is not public, but its amount is (the
+ * coinbase's pool value balances, and ZIP 213 makes the note decryptable by anyone), and every
+ * transparent output of it is a stream (`fundingStreamsOf`), so the miner took exactly what it
+ * paid into the pools. Null for a bare-key miner, whose take this does not settle, and when there
+ * is no coinbase. Never zero in place of unknown.
  */
 export function minerRewardZat(
   block: Pick<Block, "miner" | "blockRewardZat" | "fundingStreams">,
 ): number | null {
-  if (block.miner.kind !== "transparent" || block.blockRewardZat === null) return null;
+  if (block.miner.kind === "unknown" || block.blockRewardZat === null) return null;
   const streams = block.fundingStreams.reduce((sum, output) => sum + output.valueZat, 0);
   return block.blockRewardZat - streams;
 }

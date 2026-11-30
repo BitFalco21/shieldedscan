@@ -53,7 +53,11 @@ interface AddressAgg {
   today: string;
 }
 
-/** Per transparent address over `[from, to]`, with the USD parts; `today` is the unfinished day. */
+/**
+ * Per payout address of kind `$4` over `[from, to]`, with the USD parts; `today` is the unfinished
+ * day. Shielded coinbases all carry the empty address, so `shielded` is one row: what they paid
+ * into the pools together.
+ */
 export const MINERS_ADDRESS_SQL = `
   SELECT m.address, sum(m.blocks)::int AS blocks,
          CASE WHEN count(m.reward_zat) = count(*) THEN sum(m.reward_zat) END::text AS reward,
@@ -66,7 +70,7 @@ export const MINERS_ADDRESS_SQL = `
          COALESCE(sum(m.reward_zat) FILTER (WHERE m.day >= $3::date), 0)::text AS today
     FROM mining_day_payout m
     LEFT JOIN zec_price_daily p ON p.day = m.day
-   WHERE m.day >= $1::date AND m.day < $2::date AND m.kind = 'transparent'
+   WHERE m.day >= $1::date AND m.day < $2::date AND m.kind = $4
    GROUP BY m.address`;
 
 const usdOf = (r: Pick<AddressAgg, "closed_usd" | "unpriced" | "today">): MinerUsdParts => ({
@@ -103,8 +107,9 @@ export async function loadMinersOverview(
   const end = nextDay(toDay);
   const registry = miningRegistry();
   const poolOf = new Map(registry.addresses.map((a, i) => [a, registry.pools[i]!]));
-  const [addresses, kinds, header] = await Promise.all([
-    pool.query<AddressAgg>(MINERS_ADDRESS_SQL, [fromDay, end, toDay]),
+  const [addresses, shielded, kinds, header] = await Promise.all([
+    pool.query<AddressAgg>(MINERS_ADDRESS_SQL, [fromDay, end, toDay, "transparent"]),
+    pool.query<AddressAgg>(MINERS_ADDRESS_SQL, [fromDay, end, toDay, "shielded"]),
     pool.query<{ kind: string; blocks: number }>(
       `SELECT kind, sum(blocks)::int AS blocks FROM mining_day_payout
         WHERE day >= $1::date AND day < $2::date GROUP BY kind`,
@@ -162,6 +167,12 @@ export async function loadMinersOverview(
     blocks: h.blocks,
     unrecordedBlocks: h.unrecorded,
     shieldedBlocks: blocksOf("shielded"),
+    shielded: (() => {
+      const r = shielded.rows[0];
+      return r === undefined
+        ? { rewardZat: 0, feeZat: 0, usd: { closedUsd: 0, unpricedZat: 0, todayZat: 0 } }
+        : { rewardZat: n(r.reward), feeZat: n(r.fees), usd: usdOf(r) };
+    })(),
     noAddressBlocks: blocksOf("unknown"),
     transparent: totalsOf(rows),
     unattributed: {

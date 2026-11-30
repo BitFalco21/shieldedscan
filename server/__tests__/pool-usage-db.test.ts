@@ -234,7 +234,9 @@ describeDb("pool_usage_daily", () => {
     });
     expect(await tracker.refresh()).toEqual({ computed: 1, aborted: true });
     const stored = new Set((await loadPoolUsage(pool)).map((r) => r.day));
-    expect([...stored]).toEqual([D0]);
+    // Newest first: the day computed before the abort is the latest one.
+    expect([...stored]).toHaveLength(1);
+    const first = [...stored][0]!;
     expect(log.join("\n")).toMatch(/ingestion is behind/);
     // The next pass finishes the gap.
     const resume = new PoolUsageTracker({
@@ -245,5 +247,7 @@ describeDb("pool_usage_daily", () => {
       now: () => (D0 + 30 * DAY) * 1000,
     });
     expect(await resume.refresh()).toEqual({ computed: 2, aborted: false });
+    const all = (await loadPoolUsage(pool)).map((r) => r.day);
+    expect(first).toBe(Math.max(...all));
   });
 });

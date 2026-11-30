@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MINER_SIGNATURES, selfDeclaredMiner, ZEBRA_COINBASE_MARK } from "@/domain";
-import { computeMiningDay, loadMinerWindow, miningDaysToCompute } from "../mining-daily";
+import {
+  MINING_DAY_REVISION,
+  computeMiningDay,
+  loadMinerWindow,
+  miningDaysToCompute,
+} from "../mining-daily";
 import { blockHeightRange, windowHeightRange } from "../chain-window";
 import { loadMiningOverview } from "../mining-overview";
 import { miningRoutes, NODE_SOLPS_MAX_BLOCKS } from "../mining-routes";
@@ -393,6 +398,53 @@ describeDb("mining", () => {
         );
       }
       expect(await computeMiningDay(pool, D0, NOW)).toEqual({ blocks: 4, unrecorded: 0 });
+    });
+
+    it("states a shielded coinbase's reward from what it paid into the pools, NULL when unindexed", async () => {
+      const shieldedReward = async () => {
+        const { rows } = await pool.query<{ reward: string | null }>(
+          "SELECT reward_zat::text AS reward FROM mining_day_payout WHERE kind = 'shielded'",
+        );
+        expect(rows).toHaveLength(1);
+        return rows[0]!.reward;
+      };
+      // No coinbase transaction indexed for block 103: not measured, never 0.
+      await computeMiningDay(pool, D0, NOW);
+      expect(await shieldedReward()).toBeNull();
+      await pool.query(
+        `INSERT INTO tx (txid, block_height, timestamp, is_coinbase, kind, size_bytes, version,
+                         orchard_actions, orchard_value_balance_zat,
+                         sapling_spends, sapling_outputs, sapling_value_balance_zat)
+         VALUES ($1, 103, $2, TRUE, 'coinbase', 300, 5, 2, 124000000, 0, 1, 1000000)`,
+        ["cb103".padEnd(64, "0"), D0 + 400],
+      );
+      try {
+        await computeMiningDay(pool, D0, NOW);
+        // Every pool it paid into is a term: 1.24 ZEC into Orchard and 0.01 into Sapling.
+        expect(await shieldedReward()).toBe("125000000");
+        // The transparent rows are untouched by the join.
+        const { rows } = await pool.query<{ reward: string }>(
+          "SELECT reward_zat::text AS reward FROM mining_day_payout WHERE address = $1",
+          [A],
+        );
+        expect(rows[0]!.reward).toBe(String(125_001_000 + 125_002_000));
+      } finally {
+        await pool.query("DELETE FROM tx WHERE block_height = 103");
+        await computeMiningDay(pool, D0, NOW);
+      }
+    });
+
+    it("recomputes a day computed under an older rule, until it carries the current one", async () => {
+      await computeMiningDay(pool, D0, NOW);
+      expect(await miningDaysToCompute(pool, D0, D4 + 6 * DAY, NOW)).not.toContain(D0);
+      await pool.query("UPDATE mining_day SET revision = $1 WHERE day = '2026-10-01'", [
+        MINING_DAY_REVISION - 1,
+      ]);
+      expect(await miningDaysToCompute(pool, D0, D4 + 6 * DAY, NOW)).toContain(D0);
+      await pool.query("UPDATE mining_day SET revision = NULL WHERE day = '2026-10-01'");
+      expect(await miningDaysToCompute(pool, D0, D4 + 6 * DAY, NOW)).toContain(D0);
+      await computeMiningDay(pool, D0, NOW);
+      expect(await miningDaysToCompute(pool, D0, D4 + 6 * DAY, NOW)).not.toContain(D0);
     });
 
     it("recomputes a day with unrecorded blocks hourly at most, until it is whole", async () => {

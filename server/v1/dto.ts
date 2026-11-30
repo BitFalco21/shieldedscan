@@ -950,7 +950,15 @@ export interface V1MiningPools {
     blocks: number;
     byKind: {
       transparent: V1BlockCount & { addresses: number };
-      shieldedCoinbase: V1BlockCount;
+      /**
+       * A shielded coinbase (ZIP 213): its payee is not public, its amount is. `reward` is what
+       * those coinbases paid into the pools, `fees` the miners' fee share inside it.
+       */
+      shieldedCoinbase: V1BlockCount & {
+        reward: V1Amount | null;
+        fees: V1Amount | null;
+        valueUsd: V1ValueUsd | null;
+      };
       noAddress: V1BlockCount;
       unrecorded: V1BlockCount;
     };

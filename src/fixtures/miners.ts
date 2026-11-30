@@ -105,6 +105,11 @@ export function getMinersOverview(window: MinersWindowKey): MinersOverview {
     blocks: transparent.blocks + shieldedBlocks,
     unrecordedBlocks: 0,
     shieldedBlocks,
+    // What those coinbases paid into the pools: public, like any coinbase amount (ZIP 213).
+    shielded: (() => {
+      const r = row("", shieldedBlocks, days, 0);
+      return { rewardZat: r.rewardZat, feeZat: r.feeZat, usd: r.usd };
+    })(),
     noAddressBlocks: 0,
     transparent,
     unattributed: { ...totals(unattributed), largest: unattributed },
