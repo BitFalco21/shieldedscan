@@ -314,6 +314,49 @@ export const MINING_POOL_LABELS: Readonly<Record<string, MiningPoolLabel>> = {
     basis: "coinbase-tag",
     evidence: "`/poolin.com/` on 8,295 of 8,295 blocks, heights 904,169–1,040,417 (2026-11-10)",
   },
+  // Found by a sweep of every block for unlabelled payout addresses carrying a labelled pool's
+  // marker (2026-11-30). Each names that pool on every block it tags; the rest carry no tag at all.
+  t3QCnVBcbYLdSUtXt8WSDArZa3B5yU8xGne: {
+    miningPool: "luxor",
+    basis: "coinbase-tag",
+    evidence:
+      "`/Mined by Luxor/` on 1,469 of 1,469 blocks, heights 3,560,856–3,627,753 (2026-11-30)",
+  },
+  t3Zzv9DB7vHkpTUBHAf3KewPCqH8cqaaAui: {
+    miningPool: "luxor",
+    basis: "coinbase-tag",
+    evidence: "`/Mined by Luxor/` on 102 of 102 blocks, heights 3,534,178–3,560,324 (2026-11-30)",
+  },
+  t1ShwyK2o1Pj2qTpz33tqG8aEMszcxxmax8: {
+    miningPool: "luxor",
+    basis: "coinbase-tag",
+    evidence:
+      "`\\LUXOR\\` on all 2,122 tagged blocks; the other 11,654 carry no tag, heights 348,792–843,838 (2026-11-30)",
+  },
+  t1bEGpCsvYenFdw3YqSFJazJBefNGnY5TK3: {
+    miningPool: "poolin",
+    basis: "coinbase-tag",
+    evidence:
+      "`/poolin.com/` on all 84,877 tagged blocks; the other 32,249 carry no tag, heights 956,522–1,732,739 (2026-11-30)",
+  },
+  t1QQzmFKJ2mBtGqemrVZoL8eJAjWykBeiHK: {
+    miningPool: "poolin",
+    basis: "coinbase-tag",
+    evidence:
+      "`/poolin.com/` on all 20,209 tagged blocks; the other 17,267 carry no tag, heights 1,168,863–1,732,727 (2026-11-30)",
+  },
+  t1SHELKoRmkt7y6Ve7WUoCkJMhnS3Dt2q4i: {
+    miningPool: "antpool",
+    basis: "coinbase-tag",
+    evidence:
+      "`Mined by AntPool` on all 40,430 tagged blocks; the other 25,072 carry no tag, heights 1,354,228–1,905,580 (2026-11-30)",
+  },
+  t1W6x554SHTEQEkUUUunKgi7JgmCHPgX9P3: {
+    miningPool: "mining-dutch",
+    basis: "coinbase-tag",
+    evidence:
+      "`/Mining-Dutch/` on 3,965 of 3,966 tagged blocks (one reads `Default s-nomp pool`); the other 264 carry no tag, heights 602,778–1,953,479 (2026-11-30)",
+  },
   t1XepX38RxS3o5hLioLbaNb6Fa2Y2Be55xw: {
     miningPool: "flypool",
     basis: "coinbase-tag",

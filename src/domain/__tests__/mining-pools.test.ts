@@ -58,12 +58,27 @@ const EXPECTED: Record<string, string> = {
   t1Tqy2u2qgTdcVf7TRxC2KGrxwcuzfdgnSf: "Coinotron",
   t1Z4fP81GQcwfpTYuRafeM1ACfyZUoNRKaB: "Coinotron",
   t1fypqjbxSoiq27rFfXuE6iTHkoBXXpY1J4: "Coinotron",
+  t3QCnVBcbYLdSUtXt8WSDArZa3B5yU8xGne: "Luxor",
+  t3Zzv9DB7vHkpTUBHAf3KewPCqH8cqaaAui: "Luxor",
+  t1ShwyK2o1Pj2qTpz33tqG8aEMszcxxmax8: "Luxor",
+  t1bEGpCsvYenFdw3YqSFJazJBefNGnY5TK3: "Poolin",
+  t1QQzmFKJ2mBtGqemrVZoL8eJAjWykBeiHK: "Poolin",
+  t1SHELKoRmkt7y6Ve7WUoCkJMhnS3Dt2q4i: "AntPool",
+  t1W6x554SHTEQEkUUUunKgi7JgmCHPgX9P3: "Mining-Dutch",
 };
 
-/** Mainnet P2PKH: version bytes 0x1C 0xB8, then a 20-byte key hash. */
-function isMainnetP2pkh(address: string): boolean {
+/**
+ * A mainnet transparent payout: P2PKH (version 0x1C 0xB8, `t1`) or P2SH (0x1C 0xBD, `t3`, which
+ * some pools pay to), then a 20-byte hash, behind a valid checksum.
+ */
+function isMainnetTransparent(address: string): boolean {
   const payload = base58checkDecode(address);
-  return payload !== null && payload.length === 22 && payload[0] === 0x1c && payload[1] === 0xb8;
+  return (
+    payload !== null &&
+    payload.length === 22 &&
+    payload[0] === 0x1c &&
+    (payload[1] === 0xb8 || payload[1] === 0xbd)
+  );
 }
 
 describe("MINING_POOL_LABELS", () => {
@@ -76,7 +91,7 @@ describe("MINING_POOL_LABELS", () => {
 
   it("holds only well-formed mainnet addresses, so a typo cannot name a stranger", () => {
     for (const address of Object.keys(MINING_POOL_LABELS)) {
-      expect(isMainnetP2pkh(address), address).toBe(true);
+      expect(isMainnetTransparent(address), address).toBe(true);
     }
   });
 
