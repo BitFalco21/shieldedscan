@@ -1,6 +1,10 @@
 import { COIN_AGE_BANDS, type CoinAgePoint, type CoinAgeSeries } from "@/domain/coin-age";
 import type {
   ActivityPoint,
+  BlockMarks,
+  NetClient,
+  NetPeerSoftware,
+  NodeSoftwareProfile,
   AddressInfo,
   BlockDetail,
   BlockSummary,
@@ -97,6 +101,7 @@ import {
   isShieldingFlowPoint,
 } from "./chain-guards";
 import { isSocialPost } from "./social-guards";
+import { isBlockMarks, isNetPeerSoftware, isNodeSoftwareProfile } from "./node-software-guards";
 import type { CursorPage, CursorQuery, Paginated } from "./source";
 // Shape guards shared with `crosschain-api-source.ts` and the live feed.
 import {
@@ -1716,6 +1721,54 @@ export function createChainApiSource(config: ChainApiConfig) {
         throw new Error("chain API returned an unrecognised node hosting shape");
       }
       return h;
+    },
+
+    /**
+     * One client's answering nodes. The client is echoed and compared: an API that dropped the
+     * parameter would answer for another client, and its page would print those figures under
+     * this one's name.
+     */
+    async getNodeSoftwareProfile(client: NetClient): Promise<NodeSoftwareProfile> {
+      const body = await json<unknown>(
+        await request(
+          config,
+          `/chain/network/software?client=${encodeURIComponent(client)}`,
+          CACHE_MINUTE,
+        ),
+        "node software profile",
+      );
+      assertNoAddressLiterals(body, NETMAP_ADDRESS_GUARD);
+      if (!isNodeSoftwareProfile(body, client)) {
+        throw new Error(`chain API returned an unrecognised node software shape for ${client}`);
+      }
+      return body;
+    },
+
+    /** The last week's blocks by coinbase mark; the API caches it for ten minutes. */
+    async getBlockMarks(): Promise<BlockMarks> {
+      const body = await json<unknown>(
+        await request(config, "/chain/network/block-marks", CACHE_FIVE_MINUTES),
+        "block marks",
+      );
+      if (!isBlockMarks(body)) {
+        throw new Error("chain API returned an unrecognised block marks shape");
+      }
+      return body;
+    },
+
+    /**
+     * Our node's peers by reported software. A 503 (node unreadable) resolves to `null`, read as
+     * "not read", like the peer count beside it; a 404 means the route is not mounted and throws.
+     */
+    async getPeerSoftware(): Promise<NetPeerSoftware | null> {
+      const res = await request(config, "/chain/network/peers/software");
+      if (res.status === 503) return null;
+      const body = await json<unknown>(res, "network peer software");
+      assertNoAddressLiterals(body, NETMAP_ADDRESS_GUARD);
+      if (!isNetPeerSoftware(body)) {
+        throw new Error("chain API returned an unrecognised peer software shape");
+      }
+      return body;
     },
 
     async listMempool(page: number, pageSize: number): Promise<Paginated<MempoolEntry>> {

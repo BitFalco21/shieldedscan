@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { networkPeersRoutes, summarisePeers } from "../network-peers-routes";
+import {
+  NETWORK_PEER_SOFTWARE_PATH,
+  networkPeersRoutes,
+  summarisePeerSoftware,
+  summarisePeers,
+} from "../network-peers-routes";
 import type { RpcPeerInfo } from "../node-rpc";
 
 /**
@@ -28,6 +33,48 @@ describe("summarisePeers", () => {
   });
   it("a peer table with no ping figures yields null, never 0", () => {
     expect(summarisePeers([{ addr: "x", inbound: true }], 1).medianPingMs).toBeNull();
+  });
+});
+
+describe("summarisePeerSoftware", () => {
+  const WITH_AGENTS: RpcPeerInfo[] = [
+    { addr: "203.0.113.9:8233", inbound: true, subver: "/Zakura:1.9.0/" },
+    { addr: "203.0.113.10:8233", inbound: true, subver: "/Zakura:1.9.0/" },
+    { addr: "198.51.100.4:41022", inbound: false, subver: "/Zebra:7.1.0/" },
+    { addr: "192.0.2.77:8233", inbound: false, subver: "/MagicBean:6.12.1/" },
+    { addr: "192.0.2.78:8233", inbound: false, subver: "" },
+    { addr: "192.0.2.79:8233", inbound: false },
+  ];
+
+  it("classifies each reported agent as the crawler does, and counts the unreported apart", () => {
+    const s = summarisePeerSoftware(WITH_AGENTS, 7);
+    expect(s).toEqual({
+      basis: "ours",
+      count: 6,
+      reported: 4,
+      releases: [
+        { client: "Zakura", version: "1.9.0", count: 2 },
+        { client: "zcashd", version: "6.12.1", count: 1 },
+        { client: "Zebra", version: "7.1.0", count: 1 },
+      ],
+      asOf: 7,
+    });
+  });
+
+  it("a node that reports no agents yields zero reported, never invented clients", () => {
+    const s = summarisePeerSoftware(PEERS, 1);
+    expect(s.reported).toBe(0);
+    expect(s.releases).toEqual([]);
+    expect(s.count).toBe(PEERS.length);
+  });
+
+  it("the route serialises no address", async () => {
+    const app = networkPeersRoutes({ rpc: { getPeerInfo: async () => WITH_AGENTS } });
+    const res = await app.request(NETWORK_PEER_SOFTWARE_PATH);
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).not.toContain("203.0.113");
+    expect(body).not.toContain("addr");
   });
 });
 

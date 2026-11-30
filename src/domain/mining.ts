@@ -33,6 +33,15 @@ export type MinerAttributionBasis =
 export const ZEBRA_COINBASE_MARK = "🦓";
 
 /**
+ * The cherry blossom Zakura nodes stamp into the coinbase by default. Zakura is a fork of Zebra,
+ * so it is node software in exactly the sense {@link ZEBRA_COINBASE_MARK} is, never a miner.
+ */
+export const ZAKURA_COINBASE_MARK = "🌸";
+
+/** The implementations that name themselves in a coinbase, by the mark they stamp. */
+export type CoinbaseMark = "zakura" | "zebra";
+
+/**
  * Coinbase substrings by which an operator names itself.
  *
  * Every entry records a block height where the string was observed on mainnet; nothing is
@@ -63,10 +72,14 @@ export function selfDeclaredMiner(coinbaseTag: string | null): string | null {
 /**
  * The node implementation that built this coinbase, where it identifies itself.
  *
- * Null means the tag names no implementation, not that the miner ran something else.
+ * Null means the tag names no implementation, not that the miner ran something else. Zakura's
+ * blossom is tested first, so a tag carrying both marks counts once, as the fork; the SQL in
+ * `server/block-marks.ts` applies the same order.
  */
-export function minerNodeSoftware(coinbaseTag: string | null): "zebra" | null {
-  return coinbaseTag !== null && coinbaseTag.includes(ZEBRA_COINBASE_MARK) ? "zebra" : null;
+export function minerNodeSoftware(coinbaseTag: string | null): CoinbaseMark | null {
+  if (coinbaseTag === null) return null;
+  if (coinbaseTag.includes(ZAKURA_COINBASE_MARK)) return "zakura";
+  return coinbaseTag.includes(ZEBRA_COINBASE_MARK) ? "zebra" : null;
 }
 
 /**

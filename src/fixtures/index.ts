@@ -86,6 +86,7 @@ export {
   getNetworkTopology,
   listNetworkNodes,
 } from "./netmap";
+export { getBlockMarks, getNodeSoftwareProfile, getPeerSoftware } from "./node-software";
 
 export function getChainInfo(): ChainInfo {
   return chainInfo;

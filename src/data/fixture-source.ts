@@ -274,6 +274,15 @@ export const fixtureDataSource: ExplorerDataSource = {
   async getNodeHosting() {
     return fixtures.getNodeHosting();
   },
+  async getNodeSoftwareProfile(client) {
+    return fixtures.getNodeSoftwareProfile(client);
+  },
+  async getBlockMarks() {
+    return fixtures.getBlockMarks();
+  },
+  async getPeerSoftware() {
+    return fixtures.getPeerSoftware();
+  },
   async readSocialPost(kind, key) {
     return fixtures.getSocialPost(kind, key);
   },

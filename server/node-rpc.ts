@@ -74,6 +74,8 @@ export interface RpcPeerInfo {
   addr: string;
   inbound: boolean;
   pingtime?: number;
+  /** The user agent the peer sent in its handshake, where the node reports it. */
+  subver?: string;
 }
 
 /** Note commitment tree sizes at one block; see `HttpNodeRpc.getBlockTrees`. */
@@ -303,9 +305,9 @@ export class HttpNodeRpc implements NodeRpcPort {
 
   /**
    * The node's own peer table: the one `/network` figure that does not come from the crawl.
-   * Zakura's answer carries `addr`, `inbound` and `pingtime` but no `subver`, so nothing here can
-   * name a peer's software. The route reduces it to counts before serialising; a peer address never
-   * leaves the box.
+   * Zakura's answer carries `addr`, `inbound` and `pingtime`; `subver` is read where a node sends
+   * it, and a peer without one counts as not reported, never as a client. The routes reduce it to
+   * counts before serialising; a peer address never leaves the box.
    */
   getPeerInfo(): Promise<RpcPeerInfo[]> {
     return this.#call<RpcPeerInfo[]>("getpeerinfo", []);

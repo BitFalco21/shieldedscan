@@ -1,7 +1,8 @@
 import { Hono } from "hono";
-import type { NetPeers } from "@/domain";
+import { NET_UNIDENTIFIED_CLIENT, type NetPeerSoftware, type NetPeers } from "@/domain";
 import { Cached } from "./cached";
 import type { RpcPeerInfo } from "./node-rpc";
+import { classifyUserAgent } from "./p2p/user-agent";
 
 /**
  * `GET /chain/network/peers` — how many peers our own node holds, from its `getpeerinfo`.
@@ -10,9 +11,14 @@ import type { RpcPeerInfo } from "./node-rpc";
  * counts nodes that accept inbound connections, while this counts every connection one node holds,
  * mostly inbound ones the crawler cannot see. Peers are reduced to four numbers before
  * serialisation; a peer's address never leaves the box.
+ *
+ * `GET /chain/network/peers/software` — the same peers by the user agent each reported to our
+ * node, classified by the crawler's own `classifyUserAgent`, so a client is named one way on every
+ * page. Counts only; one node's view.
  */
 
 export const NETWORK_PEERS_PATH = "/chain/network/peers";
+export const NETWORK_PEER_SOFTWARE_PATH = "/chain/network/peers/software";
 const CACHE_MS = 30_000;
 
 export interface NetworkPeersDeps {
@@ -42,19 +48,60 @@ export function summarisePeers(peers: RpcPeerInfo[], now: number): NetPeers {
   };
 }
 
+/**
+ * Peers by reported software. A peer with no `subver`, or one that classifies to no client, is
+ * counted in `count` and not in `reported`: an unreported agent is not a client.
+ */
+export function summarisePeerSoftware(peers: RpcPeerInfo[], now: number): NetPeerSoftware {
+  const groups = new Map<string, { client: string; version: string | null; count: number }>();
+  let reported = 0;
+  for (const p of peers) {
+    const id = classifyUserAgent(typeof p.subver === "string" ? p.subver : null);
+    if (id.client === null || id.client === NET_UNIDENTIFIED_CLIENT) continue;
+    reported += 1;
+    const k = JSON.stringify([id.client, id.version]);
+    const g = groups.get(k) ?? { client: id.client, version: id.version, count: 0 };
+    g.count += 1;
+    groups.set(k, g);
+  }
+  return {
+    basis: "ours",
+    count: peers.length,
+    reported,
+    releases: [...groups.values()].sort(
+      (a, b) =>
+        b.count - a.count ||
+        a.client.localeCompare(b.client) ||
+        (a.version ?? "").localeCompare(b.version ?? ""),
+    ),
+    asOf: now,
+  };
+}
+
 export function networkPeersRoutes(deps: NetworkPeersDeps): Hono {
   const app = new Hono();
-  const peers = new Cached<NetPeers>(CACHE_MS);
+  // One `getpeerinfo` read serves both routes, so the two cannot describe different peer tables.
+  const raw = new Cached<{ peers: RpcPeerInfo[]; at: number }>(CACHE_MS);
+  const read = () =>
+    raw.get(async () => ({
+      peers: await deps.rpc.getPeerInfo(),
+      at: Math.floor(Date.now() / 1000),
+    }));
   app.get(NETWORK_PEERS_PATH, async (c) => {
     try {
-      return c.json(
-        await peers.get(async () =>
-          summarisePeers(await deps.rpc.getPeerInfo(), Math.floor(Date.now() / 1000)),
-        ),
-      );
+      const { peers, at } = await read();
+      return c.json(summarisePeers(peers, at));
     } catch {
       // A cold or unreachable node is a 503, never a count of zero: `{count: 0}` is a claim.
       return c.json({ error: "peer count unavailable" }, 503);
+    }
+  });
+  app.get(NETWORK_PEER_SOFTWARE_PATH, async (c) => {
+    try {
+      const { peers, at } = await read();
+      return c.json(summarisePeerSoftware(peers, at));
+    } catch {
+      return c.json({ error: "peer software unavailable" }, 503);
     }
   });
   return app;
