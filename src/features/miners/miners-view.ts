@@ -1,10 +1,10 @@
 import {
-  groupMinersByPool,
+  groupMiners,
   minerValueUsd,
   NO_ADDRESS_GROUP,
   SHIELDED_GROUP,
   UNATTRIBUTED_GROUP,
-  type GroupedMiners,
+  type MinersGrouping,
   type MinerSeries,
   type MinersOverview,
   type MinersWindowKey,
@@ -38,7 +38,8 @@ export interface ShareSegment {
 const NAMES: Record<string, string> = {
   [OTHER_POOLS_KEY]: "other pools",
   [UNATTRIBUTED_GROUP]: "unattributed",
-  [SHIELDED_GROUP]: "shielded coinbase",
+  // What no pool's own tag names: a named shielded coinbase is in its pool's band.
+  [SHIELDED_GROUP]: "unnamed shielded",
   [NO_ADDRESS_GROUP]: "no address",
 };
 
@@ -61,14 +62,15 @@ export const SEGMENT_ORDER: readonly string[] = [
  * labelled addresses under a pool id this site does not know, fold into "other pools" (they are
  * pools, by the API's registry); unattributed addresses stay one neutral band.
  */
-export function shareSegments(overview: MinersOverview, grouped: GroupedMiners): ShareSegment[] {
+export function shareSegments(overview: MinersOverview, grouped: MinersGrouping): ShareSegment[] {
   const blocks = new Map<string, number>();
   const add = (key: string, n: number) => blocks.set(key, (blocks.get(key) ?? 0) + n);
   for (const g of grouped.pools) add(miningPoolColourKey(g.pool.id), g.blocks);
   for (const s of grouped.strays) add(OTHER_POOLS_KEY, s.blocks);
   add(UNATTRIBUTED_GROUP, overview.unattributed.blocks);
   add(NO_ADDRESS_GROUP, overview.noAddressBlocks);
-  add(SHIELDED_GROUP, overview.shieldedBlocks);
+  // Only what no pool's marker names: the named ones are in their pool's band.
+  add(SHIELDED_GROUP, grouped.unnamedShielded.blocks);
   return SEGMENT_ORDER.filter((k) => (blocks.get(k) ?? 0) > 0).map((key) => ({
     key,
     label: segmentLabel(key),
@@ -77,8 +79,8 @@ export function shareSegments(overview: MinersOverview, grouped: GroupedMiners):
   }));
 }
 
-export function grouped(overview: MinersOverview): GroupedMiners {
-  return groupMinersByPool(overview.labelled);
+export function grouped(overview: MinersOverview): MinersGrouping {
+  return groupMiners(overview);
 }
 
 /**

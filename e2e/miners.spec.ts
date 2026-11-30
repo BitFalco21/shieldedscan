@@ -1,8 +1,7 @@
 /**
  * `/miners`, a pool's page and the `/mining` redirect, at a phone's width and a desktop's.
  *
- * Properties, not spot values: the shielded row states its amount (public, ZIP 213) and never the
- * Veil, shares in the bar add up to the
+ * Properties, not spot values: the unnamed shielded row states its amount, shares in the bar add up to the
  * whole, a legend item brings its segment forward by pointer and by keyboard, every pool name
  * links its page and every address its own, and nothing scrolls the page sideways.
  */
@@ -21,7 +20,7 @@ for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
     });
 
-    test("/miners shows the window, its pools and what the shielded coinbases paid", async ({
+    test("/miners shows the window, its pools and the unnamed shielded coinbases' amount", async ({
       page,
     }) => {
       await page.goto("/miners");
@@ -32,13 +31,16 @@ for (const width of [390, 1280]) {
       await expect(page.getByRole("link", { name: "ALL", exact: true })).toHaveCount(1);
 
       const table = page.getByRole("table", { name: /Mining pools/ });
-      const shielded = table.getByRole("row").filter({ hasText: "shielded coinbase" });
-      // Its payee is hidden, its amount is not: a figure, and never the Veil.
+      const shielded = table.getByRole("row").filter({ hasText: "no pool tag" });
+      // Its payee is not public, its amount is (ZIP 213): a number, never the veil.
       await expect(shielded.locator(".redact")).toHaveCount(0);
       await expect(shielded.locator("td").nth(3)).toHaveText(/\d/);
 
       const viabtc = table.getByRole("link", { name: "ViaBTC", exact: true });
       await expect(viabtc).toHaveAttribute("href", "/miners/viabtc");
+      // A pool named only by its marker on shielded coinbases is a pool row like any other.
+      const sluicey = table.getByRole("link", { name: "Sluicey", exact: true });
+      await expect(sluicey).toHaveAttribute("href", "/miners/sluicey");
 
       expect(await pageScrollsSideways(page)).toBe(false);
     });
@@ -130,6 +132,20 @@ for (const width of [390, 1280]) {
       const recent = page.getByRole("table", { name: /newest blocks/ });
       const first = recent.getByRole("link").first();
       await expect(first).toHaveAttribute("href", /^\/block\/\d+$/);
+      expect(await pageScrollsSideways(page)).toBe(false);
+    });
+
+    test("a pool named only by its tag shows its shielded coinbases and their blocks", async ({
+      page,
+    }) => {
+      await page.goto("/miners/sluicey");
+      await expect(page.getByRole("heading", { level: 1, name: /Sluicey/ })).toBeVisible();
+      await expect(page.getByText(/shielded coinbases its own tag names/)).toBeVisible();
+      await expect(page.locator("#addresses")).toContainText(
+        /shielded coinbase · named by its tag[\s\S]*blocks · [\d,.]+ ZEC/,
+      );
+      const recent = page.getByRole("table", { name: /newest blocks/ });
+      await expect(recent.getByRole("link").first()).toHaveAttribute("href", /^\/block\/\d+$/);
       expect(await pageScrollsSideways(page)).toBe(false);
     });
 

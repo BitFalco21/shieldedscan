@@ -149,7 +149,8 @@ describeDb("block arrival", () => {
     const now = (D0 + DAY + 50_000) * 1000;
     // The walk skips day -1, whose blocks the backfiller wrote unstamped.
     expect(await arrivalRecordingStart(pool, now / 1000)).toBe(D0);
-    expect(await arrivalDaysToCompute(pool, now / 1000, D0)).toEqual([D0, D0 + DAY]);
+    // Newest first, so a label change reaches the days people read first.
+    expect(await arrivalDaysToCompute(pool, now / 1000, D0)).toEqual([D0 + DAY, D0]);
     const tracker = new BlockArrivalTracker({ pool, pacer, log: () => {}, now: () => now });
     expect(await tracker.refresh()).toEqual({ computed: 5, aborted: false });
     const series = await loadBlockArrival(pool, now / 1000);

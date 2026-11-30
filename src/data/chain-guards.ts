@@ -4,6 +4,7 @@ import type {
   MempoolEntry,
   MinerAddressRow,
   MinerSeries,
+  MinerShieldedPoolRow,
   MinerTotals,
   MinerUsdParts,
   MinersOverview,
@@ -216,6 +217,28 @@ const isShieldedPayout = (s: unknown): boolean => {
   return isFiniteOrNull(p.rewardZat) && isFiniteOrNull(p.feeZat) && isUsdParts(p.usd);
 };
 
+/** The pools' marker-named shielded coinbases, absent from an API that predates them (none named). */
+const isShieldedPools = (s: unknown): boolean =>
+  s === undefined ||
+  (Array.isArray(s) &&
+    s.every((r: unknown) => {
+      if (typeof r !== "object" || r === null) return false;
+      const x = r as Partial<MinerShieldedPoolRow>;
+      return (
+        typeof x.miningPool === "string" &&
+        isFiniteNumber(x.blocks) &&
+        isFiniteOrNull(x.rewardZat) &&
+        isFiniteOrNull(x.feeZat) &&
+        isFiniteNumber(x.firstHeight) &&
+        isFiniteNumber(x.lastHeight) &&
+        isUsdParts(x.usd)
+      );
+    }));
+
+/** An optional count, or a known-or-null figure: absent from an API that predates it. */
+const optionalNumber = (v: unknown) => v === undefined || isFiniteNumber(v);
+const optionalOrNull = (v: unknown) => v === undefined || isFiniteOrNull(v);
+
 /**
  * The miners overview for the window asked for. The window is checked, not displayed: an API that
  * ignored `?window=` would answer the default window under a different chip.
@@ -235,6 +258,7 @@ export function isMinersOverview(b: unknown, window: MinersWindowKey): b is Mine
     isFiniteNumber(o.unrecordedBlocks) &&
     isFiniteNumber(o.shieldedBlocks) &&
     isShieldedPayout(o.shielded) &&
+    isShieldedPools(o.shieldedPools) &&
     isFiniteNumber(o.noAddressBlocks) &&
     isMinerTotals(o.transparent) &&
     isMinerTotals(o.unattributed) &&
@@ -276,7 +300,10 @@ export function isMinerSeries(b: unknown, interval: "month" | "day"): b is Miner
         typeof p.group === "string" &&
         isFiniteNumber(p.blocks) &&
         isFiniteOrNull(p.rewardZat) &&
-        isFiniteOrNull(p.feeZat),
+        isFiniteOrNull(p.feeZat) &&
+        optionalNumber(p.shieldedBlocks) &&
+        optionalOrNull(p.shieldedRewardZat) &&
+        optionalOrNull(p.shieldedFeeZat),
     )
   );
 }
@@ -293,6 +320,7 @@ export function isMiningPoolBlocks(b: unknown, id: string): b is MiningPoolBlock
         isFiniteNumber(x.height) &&
         isFiniteNumber(x.timestamp) &&
         typeof x.address === "string" &&
+        (x.shieldedCoinbase === undefined || typeof x.shieldedCoinbase === "boolean") &&
         isFiniteOrNull(x.rewardZat),
     )
   );

@@ -1,4 +1,4 @@
-import { blockSharePct, type GroupedMiners, type MinersOverview } from "@/domain";
+import { blockSharePct, type MinersGrouping, type MinersOverview } from "@/domain";
 import { StatCard } from "@/components/StatCard";
 import { StatGrid } from "@/components/StatGrid";
 import { Unmeasured } from "@/components/Unmeasured";
@@ -7,7 +7,7 @@ import { allPayouts, usdText } from "./miners-view";
 
 export interface MinersTilesProps {
   overview: MinersOverview;
-  grouped: GroupedMiners;
+  grouped: MinersGrouping;
   livePriceUsd: number | null;
 }
 
@@ -21,6 +21,7 @@ export function MinersTiles({ overview, grouped, livePriceUsd }: MinersTilesProp
   const paid = allPayouts(overview);
   const usd = usdText(paid.rewardZat, paid.usd, livePriceUsd, true);
   const largest = grouped.pools[0];
+  const named = overview.shieldedBlocks - grouped.unnamedShielded.blocks;
   const pct = (n: number) => {
     const p = blockSharePct(n, overview.blocks);
     return p === null ? "—" : formatSharePct(p);
@@ -74,13 +75,19 @@ export function MinersTiles({ overview, grouped, livePriceUsd }: MinersTilesProp
         sub={
           largest === undefined
             ? "no reviewed pool mined here"
-            : `${largest.addresses.length} payout ${largest.addresses.length === 1 ? "address" : "addresses"}`
+            : largest.addresses.length === 0
+              ? "named by its own tag"
+              : `${largest.addresses.length} payout ${largest.addresses.length === 1 ? "address" : "addresses"}`
         }
       />
       <StatCard
         label="SHIELDED COINBASE"
         value={formatCount(overview.shieldedBlocks)}
-        sub="blocks; never attributed"
+        sub={
+          named > 0
+            ? `blocks; ${formatCount(named)} named by a pool's own tag`
+            : "blocks; payee not public"
+        }
       />
     </StatGrid>
   );

@@ -133,14 +133,14 @@ export function createMinersReader(deps: MinersRoutesDeps): MinersReader {
       const addresses = miningPoolAddresses(id);
       const limit = page.limit ?? POOL_BLOCKS;
       if (page.beforeHeight !== undefined || limit !== POOL_BLOCKS) {
-        return loadMiningPoolBlocks(deps.pool, addresses, { ...page, limit });
+        return loadMiningPoolBlocks(deps.pool, addresses, { ...page, limit }, id);
       }
       let cache = poolBlocks.get(id);
       if (cache === undefined) {
         cache = new Cached<MiningPoolBlock[]>(CACHE_MS);
         poolBlocks.set(id, cache);
       }
-      return cache.get(() => loadMiningPoolBlocks(deps.pool, addresses));
+      return cache.get(() => loadMiningPoolBlocks(deps.pool, addresses, {}, id));
     },
     nsm: async () => {
       const [days, balance] = await Promise.all([

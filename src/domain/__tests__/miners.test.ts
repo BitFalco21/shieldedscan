@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NU7_HEIGHT } from "../halving";
 import {
+  groupMiners,
   groupMinersByPool,
   MINER_SUBSIDY_BEFORE_NU7_ZAT,
   minerFeeSharePct,
@@ -13,6 +14,7 @@ import {
   seriesTransparent,
   type MinerAddressRow,
   type MinerSeries,
+  type MinersOverview,
 } from "../miners";
 
 const NOON_6_NOV = Date.UTC(2026, 10, 6, 12) / 1000;
@@ -118,6 +120,90 @@ describe("groupMinersByPool", () => {
   });
 });
 
+describe("groupMiners", () => {
+  const shieldedRow = (miningPool: string, blocks: number, rewardZat: number | null) => ({
+    miningPool,
+    blocks,
+    rewardZat,
+    feeZat: blocks,
+    firstHeight: 1,
+    lastHeight: 2,
+    usd: { closedUsd: blocks, unpricedZat: 0, todayZat: 0 },
+  });
+  const overview = (over: Partial<MinersOverview>): MinersOverview => ({
+    window: "7d",
+    fromDay: "2026-11-01",
+    toDay: "2026-11-07",
+    fromHeight: 1,
+    toHeight: 2,
+    daysComputed: 7,
+    daysExpected: 7,
+    blocks: 100,
+    unrecordedBlocks: 0,
+    shieldedBlocks: 30,
+    shielded: { rewardZat: 3_000, feeZat: 30, usd: { closedUsd: 30, unpricedZat: 0, todayZat: 0 } },
+    shieldedPools: [shieldedRow("sluicey", 12, 1_200), shieldedRow("zec-mining-pool", 5, 500)],
+    noAddressBlocks: 0,
+    transparent: { blocks: 70, addresses: 2, rewardZat: 7_000, feeZat: 0, usd: parts },
+    unattributed: {
+      blocks: 60,
+      addresses: 1,
+      rewardZat: 6_000,
+      feeZat: 0,
+      usd: parts,
+      largest: [],
+    },
+    labelled: [row({ address: "z", miningPool: "zec-mining-pool", blocks: 10, rewardZat: 1_000 })],
+    topBlocks: { top1: 60, top3: 70, top10: 70 },
+    registry: [],
+    ...over,
+  });
+
+  it("adds a pool's marker-named shielded coinbases to it, and leaves only the rest unnamed", () => {
+    const g = groupMiners(overview({}));
+    const by = Object.fromEntries(g.pools.map((p) => [p.pool.id, p]));
+    // A marker-only pool: no address, every block shielded.
+    expect(by.sluicey).toMatchObject({ blocks: 12, rewardZat: 1_200, shieldedBlocks: 12 });
+    expect(by.sluicey!.addresses).toEqual([]);
+    // A mixed pool: its address and its shielded coinbases, the shielded part said apart.
+    expect(by["zec-mining-pool"]).toMatchObject({
+      blocks: 15,
+      rewardZat: 1_500,
+      shieldedBlocks: 5,
+      shieldedRewardZat: 500,
+    });
+    expect(g.unnamedShielded).toEqual({
+      blocks: 13,
+      rewardZat: 1_300,
+      feeZat: 13,
+      usd: { closedUsd: 13, unpricedZat: 0, todayZat: 0 },
+    });
+    // The pool partition: pools, unattributed and the unnamed rest make every block.
+    const pooled = g.pools.reduce((s, p) => s + p.blocks, 0);
+    expect(pooled + 60 + g.unnamedShielded.blocks).toBe(100);
+  });
+
+  it("leaves a shielded row under an unknown pool id unnamed, never in a pool", () => {
+    const g = groupMiners(overview({ shieldedPools: [shieldedRow("not-a-pool", 12, 1_200)] }));
+    expect(g.pools.map((p) => p.pool.id)).toEqual(["zec-mining-pool"]);
+    expect(g.unnamedShielded.blocks).toBe(30);
+  });
+
+  it("states no unnamed reward when the total or a named part is not known", () => {
+    expect(
+      groupMiners(overview({ shieldedPools: [shieldedRow("sluicey", 12, null)] })).unnamedShielded
+        .rewardZat,
+    ).toBeNull();
+    expect(groupMiners(overview({ shielded: undefined })).unnamedShielded.rewardZat).toBeNull();
+  });
+
+  it("names nothing from an API that predates the markers", () => {
+    const g = groupMiners(overview({ shieldedPools: undefined }));
+    expect(g.unnamedShielded.blocks).toBe(30);
+    expect(g.pools.find((p) => p.pool.id === "zec-mining-pool")!.shieldedBlocks).toBe(0);
+  });
+});
+
 const SERIES: MinerSeries = {
   interval: "day",
   fromDay: "2026-11-05",
@@ -155,6 +241,39 @@ describe("series", () => {
     expect(seriesTransparent(SERIES)).toEqual([
       { period: "2026-11-05", blocks: 6, rewardZat: 600, feeZat: 6 },
       { period: "2026-11-06", blocks: 20, rewardZat: 800, feeZat: null },
+    ]);
+  });
+
+  it("takes a pool's marker-named shielded coinbases out of its transparent payouts", () => {
+    const marked: MinerSeries = {
+      ...SERIES,
+      points: [
+        ...SERIES.points,
+        {
+          period: "2026-11-05",
+          group: "sluicey",
+          blocks: 3,
+          rewardZat: 300,
+          feeZat: 3,
+          shieldedBlocks: 3,
+          shieldedRewardZat: 300,
+          shieldedFeeZat: 3,
+        },
+        {
+          period: "2026-11-06",
+          group: "zec-mining-pool",
+          blocks: 5,
+          rewardZat: null,
+          feeZat: 5,
+          shieldedBlocks: 2,
+          shieldedRewardZat: null,
+          shieldedFeeZat: 2,
+        },
+      ],
+    };
+    expect(seriesTransparent(marked)).toEqual([
+      { period: "2026-11-05", blocks: 6, rewardZat: 600, feeZat: 6 },
+      { period: "2026-11-06", blocks: 23, rewardZat: null, feeZat: null },
     ]);
   });
 

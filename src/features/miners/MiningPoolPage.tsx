@@ -1,5 +1,6 @@
 import {
   MINERS_OPEN_WINDOWS,
+  SHIELDED_POOL_MARKERS,
   blockSharePct,
   type MinerSeries,
   type MinersOverview,
@@ -50,6 +51,7 @@ export function MiningPoolPage({
   const share = group === undefined ? null : blockSharePct(group.blocks, overview.blocks);
   const usd = group === undefined ? null : usdText(group.rewardZat, group.usd, livePriceUsd, true);
   const newest = blocks?.[0];
+  const hasMarker = SHIELDED_POOL_MARKERS.some((m) => m.miningPool === pool.id);
   return (
     <>
       <PageHeader
@@ -60,7 +62,11 @@ export function MiningPoolPage({
             {pool.name}
           </span>
         }
-        lede="Mining pool. Its figures add up the payout addresses we reviewed for it."
+        lede={
+          hasMarker
+            ? "Mining pool. Its figures add up the payout addresses we reviewed for it and the shielded coinbases its own tag names."
+            : "Mining pool. Its figures add up the payout addresses we reviewed for it."
+        }
       />
 
       <FilterChips
@@ -151,7 +157,20 @@ export function MiningPoolPage({
           <table className="w-full">
             <caption className="sr-only">{`${pool.name}'s payout addresses in the window`}</caption>
             <tbody>
-              <PoolAddressRows id="addresses" rows={group.addresses} livePriceUsd={livePriceUsd} />
+              <PoolAddressRows
+                id="addresses"
+                rows={group.addresses}
+                livePriceUsd={livePriceUsd}
+                shielded={
+                  group.shieldedBlocks > 0
+                    ? {
+                        blocks: group.shieldedBlocks,
+                        rewardZat: group.shieldedRewardZat,
+                        usd: group.shieldedUsd,
+                      }
+                    : undefined
+                }
+              />
             </tbody>
           </table>
         )}

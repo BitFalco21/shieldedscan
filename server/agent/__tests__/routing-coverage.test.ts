@@ -137,6 +137,9 @@ const CALLS: { tool: ToolName; args: Record<string, unknown> }[] = [
   { tool: "chain_activity", args: { mode: "miners", from: "2026-07-01", to: "2026-08-01" } },
   { tool: "chain_activity", args: { mode: "mining-pools", lastDays: 7 } },
   { tool: "chain_activity", args: { mode: "mining-pools", miningPool: "viabtc" } },
+  // A pool named by its marker on shielded coinbases: its marker and shielded blocks are keys
+  // viabtc's payload leaves empty.
+  { tool: "chain_activity", args: { mode: "mining-pools", miningPool: "sluicey" } },
   { tool: "chain_activity", args: { mode: "mining-pools", groupBy: "month" } },
   { tool: "chain_activity", args: { mode: "nsm", lastDays: 30 } },
   { tool: "chain_activity", args: { mode: "block-arrival", lastDays: 7 } },
@@ -550,5 +553,6 @@ describe("a tool description names the quantities its payload carries", () => {
     }
 
     expect([...new Set(gaps)].sort()).toEqual([]);
-  });
+    // Every call in the table runs in turn: seconds alone, past 5 s under a full parallel run.
+  }, 30_000);
 });

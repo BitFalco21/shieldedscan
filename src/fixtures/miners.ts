@@ -1,6 +1,7 @@
 import {
   MINING_POOL_LABELS,
   SHIELDED_GROUP,
+  SHIELDED_POOL_MARKERS,
   UNATTRIBUTED_GROUP,
   minersWindowDays,
   utcDayOf,
@@ -41,11 +42,21 @@ const SHARES: readonly [address: string, share: number][] = [
   ["t1e6hceYHkzCbwcwGZzKeMfXXW7x7gr19Cw", 0.009],
   ["t1eBv4a3wBhVaFgWYjXrFYTU7pruCWaBpLW", 0.003],
   ["t1cQA9Rxn31tqHcgZzydrpDjgsQGmjpBgpB", 0.003],
+  // ZEC Mining Pool: one payout address beside the shielded coinbases its marker names (mixed).
+  ["t1Uo7EN1A3GN29UjQJbUFYvrhxQd6Gt7qdA", 0.002],
   [ADDR_MINER_C, 0.013],
   ["t1fpcZ2Dbwn4oj35oWBTUhtmUciSq7HG7LU", 0.008],
   ["t1Na7ykQ6vE4CbxBPuUDUQx5n6aEWXu1VQq", 0.004],
 ];
 const SHIELDED_SHARE = 0.055;
+/**
+ * The part of the shielded share each pool's own marker names: Sluicey only ever by its marker,
+ * ZEC Mining Pool beside its payout address. The rest stays unnamed.
+ */
+const SHIELDED_POOL_SHARES: readonly [pool: string, share: number][] = [
+  ["sluicey", 0.03],
+  ["zec-mining-pool", 0.008],
+];
 
 const WINDOW_DAYS: Record<MinersWindowKey, number> = {
   "7d": 7,
@@ -110,6 +121,14 @@ export function getMinersOverview(window: MinersWindowKey): MinersOverview {
       const r = row("", shieldedBlocks, days, 0);
       return { rewardZat: r.rewardZat, feeZat: r.feeZat, usd: r.usd };
     })(),
+    shieldedPools: SHIELDED_POOL_SHARES.map(([miningPool, share], i) => {
+      const {
+        address: _address,
+        miningPool: _label,
+        ...r
+      } = row("", Math.round(all * share), days, i);
+      return { miningPool, ...r };
+    }),
     noAddressBlocks: 0,
     transparent,
     unattributed: { ...totals(unattributed), largest: unattributed },
@@ -130,9 +149,15 @@ const POOL_GROUPS = [
   ["kryptex", 0.009],
   ["nicehash", 0.003],
   ["mining-dutch", 0.003],
+  ["sluicey", 0.03],
+  ["zec-mining-pool", 0.01],
   [UNATTRIBUTED_GROUP, 0.024],
-  [SHIELDED_GROUP, 0.055],
+  // Only what no pool's marker names: the named part is in Sluicey's and ZEC Mining Pool's points.
+  [SHIELDED_GROUP, 0.017],
 ] as const;
+
+/** The part of a pool's point that is shielded coinbases its marker names. */
+const MARKED_SHARE: Partial<Record<string, number>> = { sluicey: 1, "zec-mining-pool": 0.8 };
 
 /**
  * A group's share of a period. The oldest month is mostly unattributed (more than half its blocks
@@ -173,12 +198,21 @@ export function getMinerSeries(interval: "month" | "day"): MinerSeries {
       const drift = 1 + 0.15 * Math.sin(k / 2 + g);
       const blocks = Math.round(p.blocks * mixOf(interval, k, group, share) * drift);
       // A shielded coinbase's amount is public (ZIP 213), so its group is priced like any other.
+      const perBlock = REWARD_PER_BLOCK * (interval === "month" ? 3 : 1);
+      const marked = Math.round(blocks * (MARKED_SHARE[group] ?? 0));
       return {
         period: p.period,
         group,
         blocks,
-        rewardZat: blocks * REWARD_PER_BLOCK * (interval === "month" ? 3 : 1),
+        rewardZat: blocks * perBlock,
         feeZat: blocks * FEE_PER_BLOCK,
+        ...(marked > 0
+          ? {
+              shieldedBlocks: marked,
+              shieldedRewardZat: marked * perBlock,
+              shieldedFeeZat: marked * FEE_PER_BLOCK,
+            }
+          : {}),
       };
     }),
   );
@@ -198,15 +232,21 @@ export function getMiningPoolBlocks(id: string): MiningPoolBlock[] {
   const addresses = Object.keys(MINING_POOL_LABELS).filter(
     (a) => MINING_POOL_LABELS[a]!.miningPool === id,
   );
-  if (addresses.length === 0) return [];
-  // The fixture chain's own blocks, newest first, so every height links to a block page.
+  const marked = SHIELDED_POOL_MARKERS.some((m) => m.miningPool === id);
+  if (addresses.length === 0 && !marked) return [];
+  // The fixture chain's own blocks, newest first, so every height links to a block page. A pool
+  // with a marker has every third block (all of them with no address) as a shielded coinbase.
   return [...blocks]
     .reverse()
     .slice(0, 20)
-    .map((b, i) => ({
-      height: b.height,
-      timestamp: b.timestamp,
-      address: addresses[i % addresses.length]!,
-      rewardZat: REWARD_PER_BLOCK + i * 1_000,
-    }));
+    .map((b, i) => {
+      const shielded = marked && (addresses.length === 0 || i % 3 === 0);
+      return {
+        height: b.height,
+        timestamp: b.timestamp,
+        address: shielded ? "" : addresses[i % addresses.length]!,
+        ...(shielded ? { shieldedCoinbase: true } : {}),
+        rewardZat: REWARD_PER_BLOCK + i * 1_000,
+      };
+    });
 }

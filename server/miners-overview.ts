@@ -16,12 +16,14 @@ import {
   type MinerUsdParts,
 } from "@/domain";
 import { DAY_SECONDS } from "@/domain/time";
+import { MINER_REWARD_SQL } from "./mining-daily";
+import { markerParams, shieldedPoolSql } from "./shielded-pool-markers";
 import "./pg-types";
 
 /**
- * The `/miners` page's reads, from the daily rollups (`mining_day_payout`, `mining_day`) and the
- * daily close (`zec_price_daily`) only; one pool's recent blocks read `block` by primary-key
- * ranges found in the rollup. Every bound is a whole UTC day as `YYYY-MM-DD`; the payout table's
+ * The `/miners` page's reads, from the daily rollups (`mining_day_payout`,
+ * `mining_day_shielded_pool`, `mining_day`) and the daily close (`zec_price_daily`) only; one pool's
+ * recent blocks read `block` by primary-key ranges found in the rollup. Every bound is a whole UTC day as `YYYY-MM-DD`; the payout table's
  * primary key leads with `day`, so a window is a key range.
  *
  * USD is priced in SQL per (address, day) at that day's stored close, for closed days only.
@@ -53,13 +55,9 @@ interface AddressAgg {
   today: string;
 }
 
-/**
- * Per payout address of kind `$4` over `[from, to]`, with the USD parts; `today` is the unfinished
- * day. Shielded coinbases all carry the empty address, so `shielded` is one row: what they paid
- * into the pools together.
- */
-export const MINERS_ADDRESS_SQL = `
-  SELECT m.address, sum(m.blocks)::int AS blocks,
+/** A group of `m` rows (payout or shielded-pool rows) summed, with the USD parts; `$3` is today. */
+const AGGREGATE = `
+         sum(m.blocks)::int AS blocks,
          CASE WHEN count(m.reward_zat) = count(*) THEN sum(m.reward_zat) END::text AS reward,
          CASE WHEN sum(m.fee_blocks) = sum(m.blocks) THEN sum(m.fee_zat) END::text AS fees,
          min(m.first_height) AS lo, max(m.last_height) AS hi,
@@ -67,11 +65,36 @@ export const MINERS_ADDRESS_SQL = `
                     FILTER (WHERE m.day < $3::date AND p.usd IS NOT NULL), 0)::float8 AS closed_usd,
          COALESCE(sum(m.reward_zat) FILTER (WHERE m.day < $3::date AND p.usd IS NULL), 0)::text
            AS unpriced,
-         COALESCE(sum(m.reward_zat) FILTER (WHERE m.day >= $3::date), 0)::text AS today
+         COALESCE(sum(m.reward_zat) FILTER (WHERE m.day >= $3::date), 0)::text AS today`;
+
+/**
+ * Per payout address of kind `$4` over `[from, to]`, with the USD parts; `today` is the unfinished
+ * day.
+ */
+export const MINERS_ADDRESS_SQL = `
+  SELECT m.address, ${AGGREGATE}
     FROM mining_day_payout m
     LEFT JOIN zec_price_daily p ON p.day = m.day
    WHERE m.day >= $1::date AND m.day < $2::date AND m.kind = $4
    GROUP BY m.address`;
+
+/**
+ * The window's shielded coinbases (`pool` NULL: every one, the kind's total) and the part each
+ * reviewed pool's marker names, in one statement: one snapshot, so the named parts never exceed the
+ * total a tracker commit between two reads could otherwise leave behind.
+ */
+export const MINERS_SHIELDED_SQL = `
+  SELECT NULL::text AS pool, ${AGGREGATE}
+    FROM mining_day_payout m
+    LEFT JOIN zec_price_daily p ON p.day = m.day
+   WHERE m.day >= $1::date AND m.day < $2::date AND m.kind = 'shielded'
+   GROUP BY m.kind
+  UNION ALL
+  SELECT m.mining_pool, ${AGGREGATE}
+    FROM mining_day_shielded_pool m
+    LEFT JOIN zec_price_daily p ON p.day = m.day
+   WHERE m.day >= $1::date AND m.day < $2::date
+   GROUP BY m.mining_pool`;
 
 const usdOf = (r: Pick<AddressAgg, "closed_usd" | "unpriced" | "today">): MinerUsdParts => ({
   closedUsd: r.closed_usd,
@@ -109,7 +132,11 @@ export async function loadMinersOverview(
   const poolOf = new Map(registry.addresses.map((a, i) => [a, registry.pools[i]!]));
   const [addresses, shielded, kinds, header] = await Promise.all([
     pool.query<AddressAgg>(MINERS_ADDRESS_SQL, [fromDay, end, toDay, "transparent"]),
-    pool.query<AddressAgg>(MINERS_ADDRESS_SQL, [fromDay, end, toDay, "shielded"]),
+    pool.query<Omit<AddressAgg, "address"> & { pool: string | null }>(MINERS_SHIELDED_SQL, [
+      fromDay,
+      end,
+      toDay,
+    ]),
     pool.query<{ kind: string; blocks: number }>(
       `SELECT kind, sum(blocks)::int AS blocks FROM mining_day_payout
         WHERE day >= $1::date AND day < $2::date GROUP BY kind`,
@@ -149,6 +176,7 @@ export async function loadMinersOverview(
   const unattributed = rows.filter((r) => r.miningPool === null);
   const top = (k: number) => rows.slice(0, k).reduce((s, r) => s + r.blocks, 0);
   const blocksOf = (k: string) => kinds.rows.find((r) => r.kind === k)?.blocks ?? 0;
+  const shieldedTotal = shielded.rows.find((r) => r.pool === null);
   const h = header.rows[0]!;
   const start = h.first !== null && h.first > fromDay ? h.first : fromDay;
   const daysExpected =
@@ -166,13 +194,28 @@ export async function loadMinersOverview(
     daysExpected: Math.max(daysExpected, 0),
     blocks: h.blocks,
     unrecordedBlocks: h.unrecorded,
-    shieldedBlocks: blocksOf("shielded"),
-    shielded: (() => {
-      const r = shielded.rows[0];
-      return r === undefined
+    // From the same statement as the named parts, so they never exceed it.
+    shieldedBlocks: shieldedTotal?.blocks ?? 0,
+    shielded:
+      shieldedTotal === undefined
         ? { rewardZat: 0, feeZat: 0, usd: { closedUsd: 0, unpricedZat: 0, todayZat: 0 } }
-        : { rewardZat: n(r.reward), feeZat: n(r.fees), usd: usdOf(r) };
-    })(),
+        : {
+            rewardZat: n(shieldedTotal.reward),
+            feeZat: n(shieldedTotal.fees),
+            usd: usdOf(shieldedTotal),
+          },
+    shieldedPools: shielded.rows
+      .filter((r) => r.pool !== null)
+      .map((r) => ({
+        miningPool: r.pool!,
+        blocks: r.blocks,
+        rewardZat: n(r.reward),
+        feeZat: n(r.fees),
+        firstHeight: r.lo,
+        lastHeight: r.hi,
+        usd: usdOf(r),
+      }))
+      .sort((a, b) => b.blocks - a.blocks || (a.miningPool < b.miningPool ? -1 : 1)),
     noAddressBlocks: blocksOf("unknown"),
     transparent: totalsOf(rows),
     unattributed: {
@@ -186,7 +229,8 @@ export async function loadMinersOverview(
 }
 
 /**
- * Blocks, reward and fees per period × group (pool id, unattributed, shielded, no address). Month:
+ * Blocks, reward and fees per period × group (pool id, unattributed, shielded, no address); a
+ * pool's group holds the shielded coinbases its marker names, and `shielded` the rest. Month:
  * every month from `MINERS_HISTORY_FROM_DAY`; day: the trailing 365 days within it. Each period's
  * total comes from `mining_day`, so a share's denominator counts unrecorded blocks too.
  */
@@ -216,19 +260,41 @@ export async function loadMinerSeries(
       blocks: number;
       reward: string | null;
       fees: string | null;
+      s_blocks: number;
+      s_reward: string | null;
+      s_fees: string | null;
     }>(
-      `SELECT to_char(date_trunc('${unit}', m.day), 'YYYY-MM-DD') AS period,
-              CASE WHEN m.kind = 'shielded' THEN '${SHIELDED_GROUP}'
-                   WHEN m.kind = 'unknown' THEN '${NO_ADDRESS_GROUP}'
-                   ELSE COALESCE(g.pool, '${UNATTRIBUTED_GROUP}') END AS grp,
-              sum(m.blocks)::int AS blocks,
-              CASE WHEN count(m.reward_zat) = count(*) THEN sum(m.reward_zat) END::text AS reward,
-              CASE WHEN sum(m.fee_blocks) = sum(m.blocks) THEN sum(m.fee_zat) END::text AS fees
-         FROM mining_day_payout m
-         LEFT JOIN unnest($3::text[], $4::text[]) AS g(address, pool)
-           ON m.kind = 'transparent' AND g.address = m.address
-        WHERE m.day >= $1::date AND m.day < $2::date
-        GROUP BY 1, 2 ORDER BY 1, 2`,
+      // A named shielded coinbase moves from the shielded group into its pool's: added to the pool
+      // (`named`) and taken off the group by a negated row. Sums of the signed rows stay exact; a
+      // group's reward is known only when every row it nets is, its fees only when every block's is.
+      `WITH r AS (
+         SELECT m.day, CASE WHEN m.kind = 'shielded' THEN '${SHIELDED_GROUP}'
+                            WHEN m.kind = 'unknown' THEN '${NO_ADDRESS_GROUP}'
+                            ELSE COALESCE(g.pool, '${UNATTRIBUTED_GROUP}') END AS grp,
+                m.blocks, m.reward_zat, m.fee_zat, m.fee_blocks, false AS named
+           FROM mining_day_payout m
+           LEFT JOIN unnest($3::text[], $4::text[]) AS g(address, pool)
+             ON m.kind = 'transparent' AND g.address = m.address
+          WHERE m.day >= $1::date AND m.day < $2::date
+         UNION ALL
+         SELECT s.day, s.mining_pool, s.blocks, s.reward_zat, s.fee_zat, s.fee_blocks, true
+           FROM mining_day_shielded_pool s WHERE s.day >= $1::date AND s.day < $2::date
+         UNION ALL
+         SELECT s.day, '${SHIELDED_GROUP}', -s.blocks, -s.reward_zat, -s.fee_zat, -s.fee_blocks, false
+           FROM mining_day_shielded_pool s WHERE s.day >= $1::date AND s.day < $2::date
+       )
+       SELECT to_char(date_trunc('${unit}', day), 'YYYY-MM-DD') AS period, grp,
+              sum(blocks)::int AS blocks,
+              CASE WHEN count(reward_zat) = count(*) THEN sum(reward_zat) END::text AS reward,
+              CASE WHEN sum(fee_blocks) = sum(blocks) THEN sum(fee_zat) END::text AS fees,
+              COALESCE(sum(blocks) FILTER (WHERE named), 0)::int AS s_blocks,
+              CASE WHEN count(reward_zat) FILTER (WHERE named) = count(*) FILTER (WHERE named)
+                   THEN COALESCE(sum(reward_zat) FILTER (WHERE named), 0) END::text AS s_reward,
+              CASE WHEN COALESCE(sum(fee_blocks) FILTER (WHERE named), 0)
+                        = COALESCE(sum(blocks) FILTER (WHERE named), 0)
+                   THEN COALESCE(sum(fee_zat) FILTER (WHERE named), 0) END::text AS s_fees
+         FROM r
+        GROUP BY 1, 2 HAVING sum(blocks) > 0 ORDER BY 1, 2`,
       [fromDay, end, registry.addresses, registry.pools],
     ),
     pool.query<{ period: string; blocks: number; lo: number | null; hi: number | null }>(
@@ -256,6 +322,13 @@ export async function loadMinerSeries(
       blocks: p.blocks,
       rewardZat: n(p.reward),
       feeZat: n(p.fees),
+      ...(p.s_blocks > 0
+        ? {
+            shieldedBlocks: p.s_blocks,
+            shieldedRewardZat: n(p.s_reward),
+            shieldedFeeZat: n(p.s_fees),
+          }
+        : {}),
     })),
   };
 }
@@ -276,16 +349,21 @@ export async function loadMiningPoolBlocks(
   pool: Pool,
   addresses: readonly string[],
   page: { beforeHeight?: number; limit?: number } = {},
+  miningPool: string | null = null,
 ): Promise<MiningPoolBlock[]> {
   const floor = MINERS_HISTORY_FROM_DAY ?? "1970-01-01";
   const limit = Math.min(Math.max(1, page.limit ?? POOL_BLOCKS), POOL_BLOCKS);
   const before = page.beforeHeight ?? 2_147_483_647;
+  // Its payout days and the days its marker named a shielded coinbase, one span per day.
   const days = await pool.query<{ lo: number; hi: number; blocks: number }>(
-    `SELECT min(first_height) AS lo, max(last_height) AS hi, sum(blocks)::int AS blocks
-       FROM mining_day_payout
-      WHERE day >= $2::date AND kind = 'transparent' AND address = ANY($1::text[])
-      GROUP BY day HAVING min(first_height) < $3 ORDER BY day DESC LIMIT ${POOL_BLOCK_DAYS}`,
-    [addresses, floor, before],
+    `SELECT min(lo) AS lo, max(hi) AS hi, sum(blocks)::int AS blocks
+       FROM (SELECT day, first_height AS lo, last_height AS hi, blocks FROM mining_day_payout
+              WHERE day >= $2::date AND kind = 'transparent' AND address = ANY($1::text[])
+             UNION ALL
+             SELECT day, first_height, last_height, blocks FROM mining_day_shielded_pool
+              WHERE day >= $2::date AND mining_pool = $4) d
+      GROUP BY day HAVING min(lo) < $3 ORDER BY day DESC LIMIT ${POOL_BLOCK_DAYS}`,
+    [addresses, floor, before, miningPool],
   );
   const ranges: { lo: number; hi: number }[] = [];
   let found = 0;
@@ -298,28 +376,45 @@ export async function loadMiningPoolBlocks(
   const { rows } = await pool.query<{
     height: number;
     timestamp: string;
-    miner_address: string;
+    miner_address: string | null;
+    shielded: boolean;
     reward: string | null;
   }>(
     // One primary-key range scan per day. The inner LIMIT keeps the subquery from being flattened:
     // as a plain join the planner walks the key backward from the tip with the ranges as a
-    // filter, which for a pool that stopped mining months ago reads most of the table.
-    `SELECT b.height, b.timestamp::text AS timestamp, b.miner_address,
-            b.miner_reward_zat::text AS reward
+    // filter, which for a pool that stopped mining months ago reads most of the table. A shielded
+    // coinbase is the pool's when its marker names it, its reward what it paid into the pools.
+    `SELECT b.height, b.timestamp::text AS timestamp, b.miner_address, b.shielded,
+            b.reward::text AS reward
        FROM unnest($2::int[], $3::int[]) AS r(lo, hi)
       CROSS JOIN LATERAL (
-        SELECT height, timestamp, miner_address, miner_reward_zat FROM block
-         WHERE height BETWEEN r.lo AND r.hi
-           AND miner_kind = 'transparent' AND miner_address = ANY($1::text[])
-         ORDER BY height DESC LIMIT ${POOL_BLOCKS}
+        SELECT b.height, b.timestamp, b.miner_address, b.miner_kind = 'shielded' AS shielded,
+               ${MINER_REWARD_SQL} AS reward
+          FROM block b
+          LEFT JOIN tx c
+            ON c.block_height = CASE WHEN b.miner_kind = 'shielded' THEN b.height END
+           AND c.is_coinbase
+         WHERE b.height BETWEEN r.lo AND r.hi
+           AND ((b.miner_kind = 'transparent' AND b.miner_address = ANY($1::text[]))
+                OR (b.miner_kind = 'shielded' AND $5::text IS NOT NULL
+                    AND ${shieldedPoolSql({ kind: "b.miner_kind", tag: "b.coinbase_tag", height: "b.height" }, 6)} = $5))
+         ORDER BY b.height DESC LIMIT ${POOL_BLOCKS}
       ) b
       ORDER BY b.height DESC LIMIT $4`,
-    [addresses, ranges.map((r) => r.lo), ranges.map((r) => r.hi), limit],
+    [
+      addresses,
+      ranges.map((r) => r.lo),
+      ranges.map((r) => r.hi),
+      limit,
+      miningPool,
+      ...markerParams(),
+    ],
   );
   return rows.map((r) => ({
     height: r.height,
     timestamp: Number(r.timestamp),
-    address: r.miner_address,
+    address: r.shielded ? "" : (r.miner_address ?? ""),
+    ...(r.shielded ? { shieldedCoinbase: true } : {}),
     rewardZat: n(r.reward),
   }));
 }

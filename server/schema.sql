@@ -297,6 +297,22 @@ CREATE TABLE IF NOT EXISTS mining_day_payout (
   last_height  INTEGER NOT NULL,
   PRIMARY KEY (day, kind, address)
 );
+-- The day's shielded coinbases a reviewed pool's own marker names (`SHIELDED_POOL_MARKERS`), per
+-- pool: a subset of the day's `shielded` payout row, written in the same statement. Same columns
+-- and rules as that row. A shielded block no marker names is in that row only.
+CREATE TABLE IF NOT EXISTS mining_day_shielded_pool (
+  day          DATE    NOT NULL,
+  mining_pool  TEXT    NOT NULL,
+  blocks       INTEGER NOT NULL,
+  reward_zat   BIGINT,
+  fee_zat      BIGINT  NOT NULL,
+  fee_blocks   INTEGER NOT NULL,
+  first_height INTEGER NOT NULL,
+  last_height  INTEGER NOT NULL,
+  PRIMARY KEY (day, mining_pool)
+);
+-- The marker registry a day was computed under (`MARKER_SET`); a day under another is recomputed.
+ALTER TABLE mining_day ADD COLUMN IF NOT EXISTS marker_set TEXT;
 
 -- Transparent volume and active addresses, kept by `TransparentTracker` in
 -- `server/transparent-daily.ts` and read by `/v1/analytics/transparent`. API-owned, like the
@@ -405,6 +421,9 @@ CREATE TABLE IF NOT EXISTS block_arrival_day (
   computed_at BIGINT  NOT NULL,
   PRIMARY KEY (day, grp)
 );
+-- The labels (payout addresses and shielded-coinbase markers) a day was grouped under
+-- (`ARRIVAL_LABEL_SET`); a day grouped under others is recomputed, newest first.
+ALTER TABLE block_arrival_day ADD COLUMN IF NOT EXISTS label_revision TEXT;
 -- The same over the last 7, 30 and 90 UTC days, today included, computed over the window's blocks:
 -- percentiles do not combine, so a window's median is never derived from its days'.
 CREATE TABLE IF NOT EXISTS block_arrival_window (

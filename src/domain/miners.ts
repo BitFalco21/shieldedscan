@@ -7,11 +7,12 @@ import { DAY_SECONDS } from "./time";
  * Who mined Zcash over a window of whole UTC days, and what their blocks paid them, grouped by
  * reviewed mining pool. Read from the daily payout rollup (`mining_day_payout`), never from blocks.
  *
- * A pool's figures add up its reviewed payout addresses (`MINING_POOL_LABELS`): right only if every
- * label is, and never inferred from a coinbase tag. An address with no reviewed label stays its
- * own row inside "unattributed", never merged with another. A shielded coinbase is counted and
- * never attributed to an address: ZIP 213 hides its payee, not its amount, so its reward is stated
- * apart (`shielded`).
+ * A pool's figures add up its reviewed payout addresses (`MINING_POOL_LABELS`), right only if every
+ * label is, and the shielded coinbases its own reviewed marker names (`SHIELDED_POOL_MARKERS`). A
+ * transparent payout is never named from a coinbase tag. An address with no reviewed label stays its
+ * own row inside "unattributed", never merged with another. A shielded coinbase is never attributed
+ * to an address: ZIP 213 hides its payee, not its amount, so its reward is stated (`shielded`), and
+ * the part no marker names stays one unnamed group (`groupMiners`).
  *
  * "Paid to miners" is `reward_zat`: what the coinbase paid the miner's address, the subsidy share
  * plus the miner's part of the fees (all of them before NU7, 40% from it). Funding streams, the
@@ -129,6 +130,18 @@ export interface MinerAddressRow {
   usd: MinerUsdParts;
 }
 
+/** One reviewed pool's shielded coinbases over the window, named by its own marker. */
+export interface MinerShieldedPoolRow {
+  /** The pool id the API's marker registry names. A string, so skew degrades. */
+  miningPool: string;
+  blocks: number;
+  rewardZat: number | null;
+  feeZat: number | null;
+  firstHeight: number;
+  lastHeight: number;
+  usd: MinerUsdParts;
+}
+
 export interface MinerTotals {
   blocks: number;
   addresses: number;
@@ -156,6 +169,11 @@ export interface MinersOverview {
    * it, which the page shows as not measured.
    */
   shielded?: { rewardZat: number | null; feeZat: number | null; usd: MinerUsdParts };
+  /**
+   * The part of the shielded coinbases each reviewed pool's own marker names, one row per pool: a
+   * subset of `shieldedBlocks`, never more. Absent from an API that predates it (none named).
+   */
+  shieldedPools?: MinerShieldedPoolRow[];
   /** Paid to a bare public key (until 2018): no address to group by. */
   noAddressBlocks: number;
   /** Every transparent payout address together. */
@@ -172,18 +190,37 @@ export interface MinersOverview {
 
 export interface MiningPoolGroup {
   pool: MiningPool;
+  /** Every block of the pool: its addresses' and the shielded coinbases its marker names. */
   blocks: number;
   rewardZat: number | null;
   feeZat: number | null;
   usd: MinerUsdParts;
   /** Its addresses with a block in the window, largest first. */
   addresses: MinerAddressRow[];
+  /** The part of `blocks`, `rewardZat` and `feeZat` that is shielded coinbases its marker names. */
+  shieldedBlocks: number;
+  shieldedRewardZat: number | null;
+  shieldedFeeZat: number | null;
+  shieldedUsd: MinerUsdParts;
 }
 
 export interface GroupedMiners {
   pools: MiningPoolGroup[];
   /** Labelled by the API under a pool id this site does not know: shown as plain addresses. */
   strays: MinerAddressRow[];
+}
+
+/** The shielded coinbases no reviewed pool's marker names, over the window. */
+export interface UnnamedShielded {
+  blocks: number;
+  /** Null when the shielded figure is not known, or any named part's is not. */
+  rewardZat: number | null;
+  feeZat: number | null;
+  usd: MinerUsdParts;
+}
+
+export interface MinersGrouping extends GroupedMiners {
+  unnamedShielded: UnnamedShielded;
 }
 
 const sumOrNull = (values: (number | null)[]) =>
@@ -198,30 +235,84 @@ const sumParts = (parts: MinerUsdParts[]): MinerUsdParts => ({
 const isMiningPoolId = (id: string): id is MiningPoolId => Object.hasOwn(MINING_POOLS, id);
 
 /**
- * Labelled rows summed by pool, largest first. Only rows the API labelled enter a pool; a row
- * whose pool id this site does not know is returned apart, never folded into a pool or into
- * unattributed (whose sums the API computed without it).
+ * Labelled rows, and the marker-named shielded rows, summed by pool, largest first. Only rows the
+ * API labelled enter a pool; an address row whose pool id this site does not know is returned
+ * apart, never folded into a pool or into unattributed (whose sums the API computed without it). A
+ * shielded row under an unknown id is dropped here, and `groupMiners` leaves it unnamed.
  */
-export function groupMinersByPool(rows: readonly MinerAddressRow[]): GroupedMiners {
-  const byPool = new Map<MiningPoolId, MinerAddressRow[]>();
+export function groupMinersByPool(
+  rows: readonly MinerAddressRow[],
+  shielded: readonly MinerShieldedPoolRow[] = [],
+): GroupedMiners {
+  const byPool = new Map<
+    MiningPoolId,
+    { addresses: MinerAddressRow[]; shielded: MinerShieldedPoolRow[] }
+  >();
+  const entry = (id: MiningPoolId) => {
+    let e = byPool.get(id);
+    if (e === undefined) byPool.set(id, (e = { addresses: [], shielded: [] }));
+    return e;
+  };
   const strays: MinerAddressRow[] = [];
   for (const row of rows) {
     if (row.miningPool !== null && isMiningPoolId(row.miningPool)) {
-      byPool.set(row.miningPool, [...(byPool.get(row.miningPool) ?? []), row]);
+      entry(row.miningPool).addresses.push(row);
     } else strays.push(row);
   }
-  const pools = [...byPool].map(([id, addresses]) => ({
-    pool: MINING_POOLS[id],
-    blocks: addresses.reduce((s, a) => s + a.blocks, 0),
-    rewardZat: sumOrNull(addresses.map((a) => a.rewardZat)),
-    feeZat: sumOrNull(addresses.map((a) => a.feeZat)),
-    usd: sumParts(addresses.map((a) => a.usd)),
-    addresses: [...addresses].sort(
-      (a, b) => b.blocks - a.blocks || (a.address < b.address ? -1 : 1),
-    ),
-  }));
+  for (const row of shielded) {
+    if (isMiningPoolId(row.miningPool)) entry(row.miningPool).shielded.push(row);
+  }
+  const pools = [...byPool].map(([id, { addresses, shielded: named }]): MiningPoolGroup => {
+    const all = [...addresses, ...named];
+    return {
+      pool: MINING_POOLS[id],
+      blocks: all.reduce((s, a) => s + a.blocks, 0),
+      rewardZat: sumOrNull(all.map((a) => a.rewardZat)),
+      feeZat: sumOrNull(all.map((a) => a.feeZat)),
+      usd: sumParts(all.map((a) => a.usd)),
+      addresses: [...addresses].sort(
+        (a, b) => b.blocks - a.blocks || (a.address < b.address ? -1 : 1),
+      ),
+      shieldedBlocks: named.reduce((s, a) => s + a.blocks, 0),
+      shieldedRewardZat: sumOrNull(named.map((a) => a.rewardZat)),
+      shieldedFeeZat: sumOrNull(named.map((a) => a.feeZat)),
+      shieldedUsd: sumParts(named.map((a) => a.usd)),
+    };
+  });
   pools.sort((a, b) => b.blocks - a.blocks || a.pool.name.localeCompare(b.pool.name));
   return { pools, strays };
+}
+
+const minus = (a: number | null, b: number | null) => (a === null || b === null ? null : a - b);
+
+/**
+ * The overview by pool, the one grouping the page and `/v1` both read: each pool its addresses
+ * plus the shielded coinbases its marker names, and what of the shielded coinbases no marker
+ * names. The kind totals (`shieldedBlocks`, `shielded`) keep their meaning; the unnamed part is
+ * them less what entered a pool, so the pools, unattributed, the unnamed part, no-address and
+ * unrecorded blocks partition the window's blocks.
+ */
+export function groupMiners(o: MinersOverview): MinersGrouping {
+  const grouped = groupMinersByPool(o.labelled, o.shieldedPools ?? []);
+  const named = grouped.pools;
+  const usd = o.shielded?.usd ?? { closedUsd: 0, unpricedZat: 0, todayZat: 0 };
+  const namedUsd = sumParts(named.map((g) => g.shieldedUsd));
+  return {
+    ...grouped,
+    unnamedShielded: {
+      blocks: o.shieldedBlocks - named.reduce((s, g) => s + g.shieldedBlocks, 0),
+      rewardZat: minus(
+        o.shielded?.rewardZat ?? null,
+        sumOrNull(named.map((g) => g.shieldedRewardZat)),
+      ),
+      feeZat: minus(o.shielded?.feeZat ?? null, sumOrNull(named.map((g) => g.shieldedFeeZat))),
+      usd: {
+        closedUsd: usd.closedUsd - namedUsd.closedUsd,
+        unpricedZat: usd.unpricedZat - namedUsd.unpricedZat,
+        todayZat: usd.todayZat - namedUsd.todayZat,
+      },
+    },
+  };
 }
 
 /** A share in percent of the window's blocks, or null when the window has none. */
@@ -240,10 +331,21 @@ export const NO_ADDRESS_GROUP = "no-address";
 export interface MinerSeriesPoint {
   /** The period's first day, `YYYY-MM-DD`. */
   period: string;
+  /**
+   * A pool, or a group that is not one. A pool's point holds the shielded coinbases its marker
+   * names, so `shielded` holds only those no marker names.
+   */
   group: MinerSeriesGroup;
   blocks: number;
   rewardZat: number | null;
   feeZat: number | null;
+  /**
+   * On a pool's point, the part of the figures above that is shielded coinbases its marker names.
+   * Absent when there are none, and from an API that predates them.
+   */
+  shieldedBlocks?: number;
+  shieldedRewardZat?: number | null;
+  shieldedFeeZat?: number | null;
 }
 
 export interface MinerSeriesPeriod {
@@ -274,15 +376,23 @@ export function seriesSharePct(series: MinerSeries, group: MinerSeriesGroup): nu
 
 /**
  * What transparent payouts took per period: reward and fees summed over every group with an
- * address. Null for a period where any row's amount is not known; never a partial sum.
+ * address, less the shielded coinbases a pool's marker names. Null for a period where any row's
+ * amount is not known; never a partial sum.
  */
 export function seriesTransparent(
   series: MinerSeries,
 ): { period: string; rewardZat: number | null; feeZat: number | null; blocks: number }[] {
   return series.periods.map((p) => {
-    const rows = series.points.filter(
-      (x) => x.period === p.period && x.group !== SHIELDED_GROUP && x.group !== NO_ADDRESS_GROUP,
-    );
+    const rows = series.points
+      .filter(
+        (x) => x.period === p.period && x.group !== SHIELDED_GROUP && x.group !== NO_ADDRESS_GROUP,
+      )
+      .map((r) => ({
+        blocks: r.blocks - (r.shieldedBlocks ?? 0),
+        rewardZat: minus(r.rewardZat, r.shieldedBlocks ? (r.shieldedRewardZat ?? null) : 0),
+        feeZat: minus(r.feeZat, r.shieldedBlocks ? (r.shieldedFeeZat ?? null) : 0),
+      }))
+      .filter((r) => r.blocks > 0);
     return {
       period: p.period,
       blocks: rows.reduce((s, r) => s + r.blocks, 0),
@@ -309,7 +419,10 @@ export function nu7PeriodIndex(series: MinerSeries): number | null {
 export interface MiningPoolBlock {
   height: number;
   timestamp: number;
+  /** The payout address; "" on a shielded coinbase, which has none. */
   address: string;
+  /** A shielded coinbase the pool's marker names. Absent from an API that predates it. */
+  shieldedCoinbase?: boolean;
   /** Null when the block's miner reward is not recorded. */
   rewardZat: number | null;
 }

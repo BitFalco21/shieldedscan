@@ -934,6 +934,12 @@ export interface V1MiningPoolSummary {
   reward: V1Amount | null;
   fees: V1Amount | null;
   valueUsd: V1ValueUsd | null;
+  /**
+   * The part of `blocks` that is shielded coinbases the pool's reviewed marker names (basis
+   * `coinbase-tag`), and what they paid into the pools: part of `reward`, never added to it.
+   */
+  shieldedBlocks: number;
+  shieldedReward: V1Amount | null;
   /** Its reviewed addresses with a block in the window, largest first. */
   addresses: V1MiningPoolAddress[];
 }
@@ -964,6 +970,16 @@ export interface V1MiningPools {
     };
     /** Every reviewed pool with a block in the window, most blocks first. */
     pools: V1MiningPoolSummary[];
+    /**
+     * The shielded coinbases no reviewed marker names: `byKind.shieldedCoinbase` less every pool's
+     * `shieldedBlocks`. With the pools, `unattributed`, `noAddress` and `unrecorded` it partitions
+     * the window's blocks.
+     */
+    unnamedShieldedCoinbase: V1BlockCount & {
+      reward: V1Amount | null;
+      fees: V1Amount | null;
+      valueUsd: V1ValueUsd | null;
+    };
     /** Every transparent payout address no reviewed label names, together; never a pool. */
     unattributed: {
       blocks: number;
@@ -984,7 +1000,10 @@ export interface V1MiningPoolBlock {
   height: number;
   timestamp: number;
   time: string;
-  address: string;
+  /** The payout address; null on a shielded coinbase (reason `shielded`). */
+  address: string | null;
+  /** A shielded coinbase the pool's reviewed marker names. */
+  shieldedCoinbase: boolean;
   reward: V1Amount | null;
 }
 
@@ -997,6 +1016,13 @@ export interface V1MiningPool {
     pool: { id: string; name: string };
     /** Every payout address reviewed for this pool, whether or not it mined in the window. */
     reviewedAddresses: { address: string; basis: "pool-published" | "coinbase-tag" }[];
+    /** The marker that names its shielded coinbases, over the heights reviewed; none for most. */
+    reviewedMarkers: {
+      marker: string;
+      fromHeight: number;
+      toHeight: number | null;
+      basis: "coinbase-tag";
+    }[];
     window: V1MiningWindow;
     historyFrom: string;
     /** The pool over the window: zero blocks is a measurement, never an outage. */
@@ -1022,6 +1048,8 @@ export interface V1MiningSeriesCell {
   share: V1Share | null;
   reward: V1Amount | null;
   fees: V1Amount | null;
+  /** On a pool, the part of `blocks` that is shielded coinbases its marker names; absent if none. */
+  shieldedBlocks?: number;
 }
 
 /** A period's pools-to-a-majority figure, in blocks; the period's `blocks` is the denominator. */
