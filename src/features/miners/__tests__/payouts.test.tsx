@@ -45,7 +45,8 @@ describe("allPayouts", () => {
 
   it("is not complete over a window with bare-key or unrecorded blocks", () => {
     expect(allPayouts(over({ noAddressBlocks: 5, blocks: base.blocks + 5 })).complete).toBe(false);
-    expect(allPayouts(over({ unrecordedBlocks: 2, blocks: base.blocks + 2 })).complete).toBe(false);
+    const o = over({ unrecordedBlocks: 2, blocks: base.blocks + 2 });
+    expect(allPayouts(o)).toMatchObject({ complete: false, blocks: base.blocks });
   });
 });
 
@@ -62,9 +63,14 @@ describe("the payout figures on /miners", () => {
     expect(tile(base).textContent).not.toMatch(/ of /);
   });
 
-  it("names the blocks a partial sum covers, and the table states no total", () => {
+  it("states a partial sum as a floor, never as the total", () => {
     const o = over({ noAddressBlocks: 5, blocks: base.blocks + 5 });
-    expect(within(totalRow(o)).getAllByText("unavailable").length).toBeGreaterThan(0);
+    const cells = [...totalRow(o).querySelectorAll("td")].map((td) => td.textContent ?? "");
+    expect(cells.filter((c) => c.startsWith("≥ ")).length).toBe(2);
+  });
+
+  it("states a whole-window total plainly", () => {
+    expect(totalRow(base).textContent).not.toMatch(/≥/);
   });
 
   it("the tile names the blocks a partial sum covers", () => {

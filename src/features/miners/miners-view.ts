@@ -152,8 +152,10 @@ export function allPayouts(overview: MinersOverview): {
   complete: boolean;
 } {
   const { transparent, shielded } = overview;
-  const blocks = transparent.blocks + overview.shieldedBlocks;
-  const complete = blocks === overview.blocks;
+  // From the window's own counts, not a sum of separately read rows, which a tracker commit
+  // between two reads can skew.
+  const complete = overview.noAddressBlocks === 0 && overview.unrecordedBlocks === 0;
+  const blocks = overview.blocks - overview.noAddressBlocks - overview.unrecordedBlocks;
   if (overview.shieldedBlocks === 0) {
     return { rewardZat: transparent.rewardZat, usd: transparent.usd, blocks, complete };
   }

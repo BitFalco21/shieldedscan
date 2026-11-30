@@ -40,7 +40,8 @@ const POOL_LINK =
  * Pools by blocks over the window, each the sum of its reviewed payout addresses; a row opens to
  * list them. Unattributed addresses are one row that opens to the largest of them, never merged
  * into an operator; a shielded coinbase is counted apart, its amount stated (ZIP 213 hides only
- * its payee). The total row states a sum only when it covers every block in the window.
+ * its payee). Where bare-key or unrecorded blocks have no figure, the total row's sum is a floor
+ * and says so: every take is non-negative.
  */
 export function PoolTable({ overview, livePriceUsd }: PoolTableProps) {
   const [open, setOpen] = useState<string | null>(null);
@@ -52,6 +53,10 @@ export function PoolTable({ overview, livePriceUsd }: PoolTableProps) {
   const zec = (zat: number | null) => (zat === null ? <Unmeasured /> : zecShort(zat));
   const shielded = overview.shielded;
   const all = allPayouts(overview);
+  // Short of every block, the sum is a floor (every take is non-negative), and says so.
+  const floor = all.complete ? "" : "≥ ";
+  const allUsd = all.rewardZat === null ? null : usdText(all.rewardZat, all.usd, livePriceUsd);
+  const allUsdText = allUsd === null || allUsd.startsWith("≥") ? allUsd : `${floor}${allUsd}`;
   const usd = (zat: number | null, parts: MiningPoolGroup["usd"]) =>
     usdText(zat, parts, livePriceUsd) ?? <Unmeasured />;
   const toggle = (key: string) => setOpen(open === key ? null : key);
@@ -201,10 +206,10 @@ export function PoolTable({ overview, livePriceUsd }: PoolTableProps) {
           {overview.blocks > 0 ? "100%" : "—"}
         </td>
         <td className="text-right whitespace-nowrap tabular-nums">
-          {zec(all.complete ? all.rewardZat : null)}
+          {all.rewardZat === null ? <Unmeasured /> : `${floor}${zecShort(all.rewardZat)}`}
         </td>
         <td className={`${WIDE} text-right whitespace-nowrap text-ink-dim tabular-nums`}>
-          {usd(all.complete ? all.rewardZat : null, all.usd)}
+          {allUsdText ?? <Unmeasured />}
         </td>
         <td className={WIDE} />
       </tr>
