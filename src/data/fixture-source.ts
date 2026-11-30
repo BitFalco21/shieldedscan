@@ -1,5 +1,8 @@
 import { blockSummaryOf } from "@/domain";
-import { getCoinAge } from "@/fixtures/coin-age";
+import { wokenWindow } from "@/domain/awakenings";
+import { getCoinAge, getWokenSeries } from "@/fixtures/coin-age";
+import { TIP_TIME } from "@/fixtures/ids";
+import { flowsQuery } from "./exchange-flows-source";
 import * as fixtures from "@/fixtures";
 import * as chartSeries from "@/fixtures/chart-series";
 import { getBlockArrival } from "@/fixtures/block-arrival";
@@ -167,6 +170,9 @@ export const fixtureDataSource: ExplorerDataSource = {
   },
   async getExchangeFlows(windowDays) {
     return getExchangeFlows(windowDays);
+  },
+  async getOldCoinsSpent(windowDays) {
+    return { ...wokenWindow(getWokenSeries(), flowsQuery(windowDays, TIP_TIME)), windowDays };
   },
   async getExchangeMovements(windowDays, exchange, through) {
     return getExchangeMovements(windowDays, exchange, through);

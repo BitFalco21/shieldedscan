@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { readApiConfig } from "./api-request";
 import { createChainApiSource } from "./chain-api-source";
 import { createCrossChainApiSource } from "./crosschain-api-source";
+import { createCoinAgeSpentSource } from "./coin-age-spent-source";
 import { createExchangeFlowsSource } from "./exchange-flows-source";
 import { fixtureDataSource } from "./fixture-source";
 import type { ExplorerDataSource } from "./source";
@@ -72,6 +73,7 @@ function buildUntagged(tipRevalidateSeconds?: number): ExplorerDataSource {
   });
   const chain = createChainApiSource({ ...config, tipRevalidateSeconds });
   const flows = createExchangeFlowsSource(config);
+  const oldCoins = createCoinAgeSpentSource(config);
   return {
     listCrossChainTransfers: (query, filters) => crossChain.listCrossChainTransfers(query, filters),
     getCrossChainTransfer: (id) => crossChain.getCrossChainTransfer(id),
@@ -123,6 +125,7 @@ function buildUntagged(tipRevalidateSeconds?: number): ExplorerDataSource {
     getSupplyDays: () => chain.getSupplyDays(),
     getExchangeReserves: () => chain.getExchangeReserves(),
     getExchangeFlows: (windowDays) => flows.getExchangeFlows(windowDays),
+    getOldCoinsSpent: (windowDays) => oldCoins.getOldCoinsSpent(windowDays),
     getExchangeMovements: (windowDays, exchange, through) =>
       flows.getExchangeMovements(windowDays, exchange, through),
     getMinersOverview: (window) => chain.getMinersOverview(window),

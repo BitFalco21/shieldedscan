@@ -197,3 +197,8 @@ export function wokenWindow(
     notes,
   };
 }
+
+/** A window as the page reads it: the last `windowDays` whole days, or all of history when null. */
+export interface OldCoinsSpent extends WokenWindow {
+  windowDays: number | null;
+}

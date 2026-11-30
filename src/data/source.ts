@@ -1,3 +1,4 @@
+import type { OldCoinsSpent } from "@/domain/awakenings";
 import type {
   BlockSummary,
   ChainMonthPoint,
@@ -339,6 +340,11 @@ export interface ExplorerDataSource {
    * (all of history when null): totals with where it came from or went, and a day or month series.
    */
   getExchangeFlows(windowDays: number | null): Promise<ExchangeFlowWindow>;
+  /**
+   * Transparent ZEC spent at least a year after it was created, over the last `windowDays` whole
+   * days (all of history when null), by age band, with what has sat unspent for a year or more.
+   */
+  getOldCoinsSpent(windowDays: number | null): Promise<OldCoinsSpent>;
   /**
    * The largest single movements in the same window, for one exchange or all of them, through
    * `through` (unix seconds, the last day the flows counted).

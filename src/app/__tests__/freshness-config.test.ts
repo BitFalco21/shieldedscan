@@ -66,6 +66,8 @@ const MUST_BE_FRESH = [
   "/cross-chain/protocols",
   // Whole-day windows ending at the last counted day; the adapter's minute memo stands in.
   "/exchanges",
+  // The same whole-day windows, from the coin-age table; the adapter's minute memo stands in.
+  "/awakenings",
   "/mempool",
   // The node map's dynamic tab: a filter and a cursor over figures recomputed every crawl.
   "/network/nodes",

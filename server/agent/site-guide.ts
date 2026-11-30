@@ -74,6 +74,9 @@ export const SITE_PAGES: Readonly<Record<string, PageEntry>> = {
   "/exchanges": {
     what: "ZEC moving into and out of the exchange addresses this explorer labels — Binance, Coinbase, Gemini, Kraken, OKX, KuCoin, Bitget and Gate — over the last 7, 30 or 90 days, a year or all of history: totals, where it came from or went, a daily or monthly chart, each exchange's figures and the largest movements. Labelled transparent addresses only; Gemini's shielded side is not seen.",
   },
+  "/awakenings": {
+    what: "Transparent ZEC spent at least a year after it was created — old coins waking up — over the last 7, 30 or 90 days, a year or all of history: how much, by how old it was (1–2, 2–3, 3–5, 5+ years), per day or month, and how much transparent ZEC has sat unspent for a year or more.",
+  },
   "/txs": {
     what: "The most recent transactions, newest first, filterable by privacy kind — transparent, shielded, shielding, unshielding, coinbase.",
   },

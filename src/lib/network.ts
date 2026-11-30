@@ -62,6 +62,8 @@ const MAINNET_ONLY_PREFIXES = [
   "/miners",
   // The exchange labels and their flows are mainnet's.
   "/exchanges",
+  // Coin age, and the old coins spent read from it, are mainnet's.
+  "/awakenings",
   "/mining",
   // Mainnet value pools and cross-chain crossings; no venue bridges testnet ZEC.
   "/pulse",
