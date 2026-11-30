@@ -75,6 +75,8 @@ describe("the payout figures on /miners", () => {
 
   it("the tile names the blocks a partial sum covers", () => {
     const o = over({ noAddressBlocks: 5, blocks: base.blocks + 5 });
-    expect(tile(o).textContent).toMatch(/from [\d,]+ of [\d,]+ blocks/);
+    const text = tile(o).textContent;
+    expect(text).toMatch(/from [\d,]+ of [\d,]+ blocks/);
+    expect(text).toMatch(/≥ [\d.,]+[KM]? ZEC/);
   });
 });

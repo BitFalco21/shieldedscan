@@ -34,6 +34,8 @@ export function MinersTiles({ overview, grouped, livePriceUsd }: MinersTilesProp
             <Unmeasured />
           ) : (
             <>
+              {/* Short of every block the sum is a floor, as the table's total says. */}
+              {paid.complete ? "" : "≥ "}
               {formatZecCompact(paid.rewardZat)}
               <span className="block text-base text-ink-dim">{usd ?? "USD unavailable"}</span>
             </>
