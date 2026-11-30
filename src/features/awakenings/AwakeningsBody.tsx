@@ -18,7 +18,7 @@ const zec = (zat: number) =>
 /** The page under its controls, once the window has been read. */
 export function AwakeningsBody({ spent }: AwakeningsBodyProps) {
   const { totals, unspentOverOneYear: old } = spent;
-  const fiveYears = totals.bands.find((b) => b.key === "5y")!.valueZat;
+  const fiveYears = totals?.bands.find((b) => b.key === "5y")!.valueZat ?? null;
   // The counted line below says it; the API's notes are prose with code marks.
   const notes = spent.notes
     .filter((n) => !n.startsWith("Counted through"))
@@ -34,14 +34,18 @@ export function AwakeningsBody({ spent }: AwakeningsBodyProps) {
       <StatGrid columns={3} className="mt-3">
         <StatCard
           label="OLD COINS SPENT"
-          value={zec(totals.valueZat)}
-          sub={`${formatCount(totals.outputs)} outputs a year old or more`}
+          value={totals === null ? <Unmeasured /> : zec(totals.valueZat)}
+          sub={
+            totals === null
+              ? undefined
+              : `${formatCount(totals.outputs)} outputs a year old or more`
+          }
         />
         <StatCard
           label="5+ YEARS OLD"
-          value={zec(fiveYears)}
+          value={totals === null || fiveYears === null ? <Unmeasured /> : zec(fiveYears)}
           sub={
-            totals.valueZat > 0
+            totals !== null && fiveYears !== null && totals.valueZat > 0
               ? `${formatSharePct((100 * fiveYears) / totals.valueZat)} of it`
               : undefined
           }
@@ -66,12 +70,18 @@ export function AwakeningsBody({ spent }: AwakeningsBodyProps) {
       )}
 
       <div className="mt-6 grid gap-3 *:min-w-0 lg:grid-cols-2">
-        <AgeBandPanel
-          title="SPENT, BY AGE"
-          totalZat={totals.valueZat}
-          caption="How old the coins were on the day they moved."
-          bands={totals.bands}
-        />
+        {totals === null ? (
+          <Panel title="SPENT, BY AGE">
+            <Unmeasured />
+          </Panel>
+        ) : (
+          <AgeBandPanel
+            title="SPENT, BY AGE"
+            totalZat={totals.valueZat}
+            caption="How old the coins were on the day they moved."
+            bands={totals.bands}
+          />
+        )}
         {old === null ? (
           <Panel title="STILL UNSPENT, BY AGE">
             <Unmeasured />

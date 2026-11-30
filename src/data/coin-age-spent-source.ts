@@ -109,7 +109,7 @@ export function parseCoinAgeSpent(
     windowDays,
     interval: asked.interval,
     counted,
-    totals: sumsOf(data.totals, "totals"),
+    totals: data.totals === null ? null : sumsOf(data.totals, "totals"),
     points: data.points.map((p, i): WokenPoint => {
       if (!isRecord(p)) throw new Error(`old coins spent: point ${i}`);
       return {
