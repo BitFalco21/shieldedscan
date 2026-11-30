@@ -79,13 +79,24 @@ export function parseCoinAgeSpent(
   }
   const data = body.data;
   if (!Array.isArray(data.points)) throw new Error("old coins spent: unrecognised data");
-  const counted = isRecord(data.counted)
-    ? { from: dayOf(data.counted.from, "counted.from"), to: dayOf(data.counted.to, "counted.to") }
-    : null;
+  // Only an explicit null means no day is counted: anything else malformed is version skew.
+  let counted: OldCoinsSpent["counted"] = null;
+  if (data.counted !== null) {
+    if (!isRecord(data.counted)) throw new Error("old coins spent: counted");
+    counted = {
+      from: dayOf(data.counted.from, "counted.from"),
+      to: dayOf(data.counted.to, "counted.to"),
+    };
+  }
   const old = data.unspentOverOneYear;
   let unspentOverOneYear: OldCoinsSpent["unspentOverOneYear"] = null;
   if (old !== null) {
-    if (!isRecord(old) || !isRecord(old.share) || !Array.isArray(old.bands)) {
+    if (
+      !isRecord(old) ||
+      !isRecord(old.share) ||
+      !Array.isArray(old.bands) ||
+      old.bands.length !== WOKEN_BAND_KEYS.length
+    ) {
       throw new Error("old coins spent: unspentOverOneYear");
     }
     unspentOverOneYear = {

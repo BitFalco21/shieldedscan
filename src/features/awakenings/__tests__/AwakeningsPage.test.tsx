@@ -25,9 +25,8 @@ describe("AwakeningsPage", () => {
     const still = card("STILL UNSPENT 1+ YEAR");
     expect(within(still).getByText(formatZecWhole(old.valueZat))).toBeTruthy();
     expect(still.textContent).toMatch(/% of transparent ZEC/);
-    expect(
-      screen.getByText(`Whole days counted: ${s.counted!.from} to ${s.counted!.to}.`),
-    ).toBeTruthy();
+    const counted = screen.getByText(/Whole days counted:/).textContent!.replace(/\s+/g, " ");
+    expect(counted).toBe(`Whole days counted: ${s.counted!.from} to ${s.counted!.to} · 30 days`);
     expect(screen.getByText("SPENT, BY DAY")).toBeTruthy();
   });
 

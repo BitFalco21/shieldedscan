@@ -32,6 +32,44 @@ describe("old coins spent, across the wire", () => {
     });
   }
 
+  describe("refuses a malformed answer rather than rendering a hole", () => {
+    const asked = { from: "2026-06-12", to: "2026-07-13", interval: "day" as const };
+    const body = async () => {
+      const q = `from=${asked.from}&to=${asked.to}&interval=day`;
+      return (await (await app.request(`${V1_COIN_AGE_SPENT_PATH}?${q}`)).json()) as {
+        data: Record<string, unknown> & {
+          totals: { bands: { key: string }[] } | null;
+          unspentOverOneYear: { bands: unknown[] };
+        };
+      };
+    };
+
+    it("a short list of unspent bands", async () => {
+      const b = await body();
+      b.data.unspentOverOneYear.bands.pop();
+      expect(() => parseCoinAgeSpent(b, asked, 30)).toThrow(/unspentOverOneYear/);
+    });
+
+    it("a band this build does not know", async () => {
+      const b = await body();
+      b.data.totals!.bands[0]!.key = "1y3y";
+      expect(() => parseCoinAgeSpent(b, asked, 30)).toThrow(/band 0/);
+    });
+
+    it("a counted that is neither null nor a span", async () => {
+      const b = await body();
+      b.data.counted = "2026-06-12";
+      expect(() => parseCoinAgeSpent(b, asked, 30)).toThrow(/counted/);
+    });
+
+    it("but reads an explicit null total as not measured", async () => {
+      const b = await body();
+      b.data.totals = null;
+      b.data.counted = null;
+      expect(parseCoinAgeSpent(b, asked, 30).totals).toBeNull();
+    });
+  });
+
   it("refuses an answer to a different window", async () => {
     const res = await app.request(`${V1_COIN_AGE_SPENT_PATH}?interval=month`);
     const body = await res.json();

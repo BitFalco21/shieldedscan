@@ -3,7 +3,7 @@ import { Panel } from "@/components/Panel";
 import { StatCard } from "@/components/StatCard";
 import { StatGrid } from "@/components/StatGrid";
 import { Unmeasured } from "@/components/Unmeasured";
-import { formatCount, formatSharePct, formatZecBalance, formatZecWhole } from "@/lib/format";
+import { formatCount, formatSharePct, formatZecBalance } from "@/lib/format";
 import { AgeBandPanel } from "./AgeBandPanel";
 import { AwakeningsChart } from "./AwakeningsChart";
 
@@ -12,8 +12,11 @@ export interface AwakeningsBodyProps {
 }
 
 /** Whole coins from 1 ZEC; below it the real precision, never a rounded zero. */
-const zec = (zat: number) =>
-  Math.abs(zat) >= 100_000_000 ? formatZecWhole(zat) : formatZecBalance(zat);
+const zec = formatZecBalance;
+
+/** Inclusive whole days between two UTC days. */
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
 
 /** The page under its controls, once the window has been read. */
 export function AwakeningsBody({ spent }: AwakeningsBodyProps) {
@@ -26,9 +29,19 @@ export function AwakeningsBody({ spent }: AwakeningsBodyProps) {
   return (
     <>
       <p className="mt-4 text-xs text-ink-faint">
-        {spent.counted === null
-          ? "No whole day is counted yet."
-          : `Whole days counted: ${spent.counted.from} to ${spent.counted.to}.`}
+        {spent.counted === null ? (
+          "No whole day is counted yet."
+        ) : (
+          <>
+            {/* A date never breaks across lines; the window's length is said, since a month-aligned
+                or still-filling window differs from its chip. */}
+            Whole days counted: <span className="whitespace-nowrap">{spent.counted.from}</span> to{" "}
+            <span className="whitespace-nowrap">{spent.counted.to}</span> ·{" "}
+            <span className="whitespace-nowrap">
+              {formatCount(daysBetween(spent.counted.from, spent.counted.to))} days
+            </span>
+          </>
+        )}
       </p>
 
       <StatGrid columns={3} className="mt-3">
@@ -38,7 +51,7 @@ export function AwakeningsBody({ spent }: AwakeningsBodyProps) {
           sub={
             totals === null
               ? undefined
-              : `${formatCount(totals.outputs)} outputs a year old or more`
+              : `${formatCount(totals.outputs)} outputs a year old or more, change included`
           }
         />
         <StatCard
@@ -46,7 +59,7 @@ export function AwakeningsBody({ spent }: AwakeningsBodyProps) {
           value={totals === null || fiveYears === null ? <Unmeasured /> : zec(fiveYears)}
           sub={
             totals !== null && fiveYears !== null && totals.valueZat > 0
-              ? `${formatSharePct((100 * fiveYears) / totals.valueZat)} of it`
+              ? `${formatSharePct((100 * fiveYears) / totals.valueZat)} of old coins spent`
               : undefined
           }
         />
@@ -78,7 +91,7 @@ export function AwakeningsBody({ spent }: AwakeningsBodyProps) {
           <AgeBandPanel
             title="SPENT, BY AGE"
             totalZat={totals.valueZat}
-            caption="How old the coins were on the day they moved."
+            caption="How old the coins were on the day they moved. Shares are of this total."
             bands={totals.bands}
           />
         )}
@@ -90,7 +103,7 @@ export function AwakeningsBody({ spent }: AwakeningsBodyProps) {
           <AgeBandPanel
             title="STILL UNSPENT, BY AGE"
             totalZat={old.valueZat}
-            caption={`At block ${formatCount(old.height)}.`}
+            caption={`At block ${formatCount(old.height)}. Shares are of this total.`}
             bands={old.bands}
           />
         )}

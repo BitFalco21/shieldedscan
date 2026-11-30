@@ -50,7 +50,7 @@ export function AwakeningsChart({ points, interval }: AwakeningsChartProps) {
         }
       />
       <ChartLegend
-        items={[...WOKEN_BANDS].map((b) => ({
+        items={STACK.map((b) => ({
           label: b.label,
           className: AGE_BAND_CLASS[b.key],
           mark: "bar" as const,
