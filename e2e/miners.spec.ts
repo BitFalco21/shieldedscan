@@ -1,7 +1,8 @@
 /**
  * `/miners`, a pool's page and the `/mining` redirect, at a phone's width and a desktop's.
  *
- * Properties, not spot values: the shielded row states no number, shares in the bar add up to the
+ * Properties, not spot values: the shielded row states its amount (public, ZIP 213) and never the
+ * Veil, shares in the bar add up to the
  * whole, a legend item brings its segment forward by pointer and by keyboard, every pool name
  * links its page and every address its own, and nothing scrolls the page sideways.
  */
@@ -20,7 +21,7 @@ for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
     });
 
-    test("/miners shows the window, its pools and no number for the shielded coinbase", async ({
+    test("/miners shows the window, its pools and what the shielded coinbases paid", async ({
       page,
     }) => {
       await page.goto("/miners");
@@ -32,9 +33,9 @@ for (const width of [390, 1280]) {
 
       const table = page.getByRole("table", { name: /Mining pools/ });
       const shielded = table.getByRole("row").filter({ hasText: "shielded coinbase" });
-      await expect(shielded.locator(".redact").first()).toBeVisible();
-      // Its ZEC cell holds the veil and no digit.
-      await expect(shielded.locator("td").nth(3)).not.toHaveText(/\d/);
+      // Its payee is hidden, its amount is not: a figure, and never the Veil.
+      await expect(shielded.locator(".redact")).toHaveCount(0);
+      await expect(shielded.locator("td").nth(3)).toHaveText(/\d/);
 
       const viabtc = table.getByRole("link", { name: "ViaBTC", exact: true });
       await expect(viabtc).toHaveAttribute("href", "/miners/viabtc");

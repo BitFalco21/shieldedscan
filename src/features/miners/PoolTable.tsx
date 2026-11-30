@@ -10,12 +10,11 @@ import {
 import { DataTable, type TableColumn } from "@/components/DataTable";
 import Link from "@/components/Link";
 import { MiningPoolMark } from "@/components/MiningPoolMark";
-import { Redacted } from "@/components/Redacted";
 import { Unmeasured } from "@/components/Unmeasured";
 import { formatCount, formatSharePct } from "@/lib/format";
 import { miningGroupClass } from "@/lib/mining-pool-palette";
 import { PoolAddressRows } from "./PoolAddressRows";
-import { grouped, usdText, zecShort } from "./miners-view";
+import { allPayouts, grouped, usdText, zecShort } from "./miners-view";
 
 export interface PoolTableProps {
   overview: MinersOverview;
@@ -50,6 +49,8 @@ export function PoolTable({ overview, livePriceUsd }: PoolTableProps) {
     return pct === null ? "—" : formatSharePct(pct);
   };
   const zec = (zat: number | null) => (zat === null ? <Unmeasured /> : zecShort(zat));
+  const shielded = overview.shielded;
+  const all = allPayouts(overview);
   const usd = (zat: number | null, parts: MiningPoolGroup["usd"]) =>
     usdText(zat, parts, livePriceUsd) ?? <Unmeasured />;
   const toggle = (key: string) => setOpen(open === key ? null : key);
@@ -166,11 +167,10 @@ export function PoolTable({ overview, livePriceUsd }: PoolTableProps) {
             {formatCount(overview.shieldedBlocks)}
           </td>
           <td className="text-right text-ink-dim tabular-nums">{share(overview.shieldedBlocks)}</td>
-          <td className="text-right">
-            <Redacted glyphs={4} label="paid into a shielded pool: amount encrypted" />
-          </td>
-          <td className={`${WIDE} text-right`}>
-            <Redacted glyphs={4} label="paid into a shielded pool: amount encrypted" />
+          {/* The payee is not public; the amount is (ZIP 213), so it is a number, never the Veil. */}
+          <td className="text-right tabular-nums">{zec(shielded?.rewardZat ?? null)}</td>
+          <td className={`${WIDE} text-right text-ink-dim tabular-nums`}>
+            {shielded === undefined ? <Unmeasured /> : usd(shielded.rewardZat, shielded.usd)}
           </td>
           <td className={WIDE} />
         </tr>
@@ -199,18 +199,9 @@ export function PoolTable({ overview, livePriceUsd }: PoolTableProps) {
         <td className="text-right text-ink-dim tabular-nums">
           {overview.blocks > 0 ? "100%" : "—"}
         </td>
-        <td className="text-right whitespace-nowrap tabular-nums">
-          {zec(overview.transparent.rewardZat)}
-          {overview.shieldedBlocks > 0 ? (
-            <>
-              {" + "}
-              <Redacted glyphs={2} label="plus the shielded coinbase amounts, encrypted" />
-            </>
-          ) : null}
-        </td>
+        <td className="text-right whitespace-nowrap tabular-nums">{zec(all.rewardZat)}</td>
         <td className={`${WIDE} text-right whitespace-nowrap text-ink-dim tabular-nums`}>
-          {/* A dollar figure only ever sits beside a public ZEC amount, never beside a veil. */}
-          {usd(overview.transparent.rewardZat, overview.transparent.usd)}
+          {usd(all.rewardZat, all.usd)}
         </td>
         <td className={WIDE} />
       </tr>

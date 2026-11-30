@@ -137,3 +137,32 @@ export function dayLabel(day: string, long = false): string {
   const m = MONTHS[Number(day.slice(5, 7)) - 1] ?? day;
   return `${Number(day.slice(8, 10))} ${m}${long ? ` ${day.slice(0, 4)}` : ""}`;
 }
+
+/**
+ * Every payout the window states: the transparent addresses and the shielded coinbases together,
+ * one figure for the tile and the table. Without the shielded figure (an older API, or a coinbase
+ * not indexed yet) there is no total, never a transparent-only one passed off as all.
+ */
+export function allPayouts(overview: MinersOverview): {
+  rewardZat: number | null;
+  usd: MinersOverview["transparent"]["usd"];
+  blocks: number;
+} {
+  const { transparent, shielded } = overview;
+  if (overview.shieldedBlocks === 0) {
+    return { rewardZat: transparent.rewardZat, usd: transparent.usd, blocks: transparent.blocks };
+  }
+  const blocks = transparent.blocks + overview.shieldedBlocks;
+  if (shielded === undefined || transparent.rewardZat === null || shielded.rewardZat === null) {
+    return { rewardZat: null, usd: transparent.usd, blocks };
+  }
+  return {
+    rewardZat: transparent.rewardZat + shielded.rewardZat,
+    usd: {
+      closedUsd: transparent.usd.closedUsd + shielded.usd.closedUsd,
+      unpricedZat: transparent.usd.unpricedZat + shielded.usd.unpricedZat,
+      todayZat: transparent.usd.todayZat + shielded.usd.todayZat,
+    },
+    blocks,
+  };
+}
