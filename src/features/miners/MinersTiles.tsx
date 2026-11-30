@@ -39,7 +39,11 @@ export function MinersTiles({ overview, grouped, livePriceUsd }: MinersTilesProp
             </>
           )
         }
-        sub={`${formatCount(paid.blocks)} blocks with a payout`}
+        sub={
+          paid.complete
+            ? `${formatCount(paid.blocks)} blocks`
+            : `from ${formatCount(paid.blocks)} of ${formatCount(overview.blocks)} blocks`
+        }
       />
       <StatCard
         label="BLOCKS"

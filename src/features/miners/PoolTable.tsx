@@ -39,7 +39,8 @@ const POOL_LINK =
 /**
  * Pools by blocks over the window, each the sum of its reviewed payout addresses; a row opens to
  * list them. Unattributed addresses are one row that opens to the largest of them, never merged
- * into an operator; a shielded coinbase is counted and its amounts veiled.
+ * into an operator; a shielded coinbase is counted apart, its amount stated (ZIP 213 hides only
+ * its payee). The total row states a sum only when it covers every block in the window.
  */
 export function PoolTable({ overview, livePriceUsd }: PoolTableProps) {
   const [open, setOpen] = useState<string | null>(null);
@@ -199,9 +200,11 @@ export function PoolTable({ overview, livePriceUsd }: PoolTableProps) {
         <td className="text-right text-ink-dim tabular-nums">
           {overview.blocks > 0 ? "100%" : "—"}
         </td>
-        <td className="text-right whitespace-nowrap tabular-nums">{zec(all.rewardZat)}</td>
+        <td className="text-right whitespace-nowrap tabular-nums">
+          {zec(all.complete ? all.rewardZat : null)}
+        </td>
         <td className={`${WIDE} text-right whitespace-nowrap text-ink-dim tabular-nums`}>
-          {usd(all.rewardZat, all.usd)}
+          {usd(all.complete ? all.rewardZat : null, all.usd)}
         </td>
         <td className={WIDE} />
       </tr>

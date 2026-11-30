@@ -139,22 +139,26 @@ export function dayLabel(day: string, long = false): string {
 }
 
 /**
- * Every payout the window states: the transparent addresses and the shielded coinbases together,
- * one figure for the tile and the table. Without the shielded figure (an older API, or a coinbase
- * not indexed yet) there is no total, never a transparent-only one passed off as all.
+ * Every payout the window states: the transparent addresses and the shielded coinbases together.
+ * `blocks` is how many blocks the sum covers; `complete` says it is every block in the window,
+ * which a bare-key payout (its take is not settled) or a block with no recorded miner breaks.
+ * Without the shielded figure (an older API, or a coinbase not indexed yet) there is no sum, never
+ * a transparent-only one passed off as all.
  */
 export function allPayouts(overview: MinersOverview): {
   rewardZat: number | null;
   usd: MinersOverview["transparent"]["usd"];
   blocks: number;
+  complete: boolean;
 } {
   const { transparent, shielded } = overview;
-  if (overview.shieldedBlocks === 0) {
-    return { rewardZat: transparent.rewardZat, usd: transparent.usd, blocks: transparent.blocks };
-  }
   const blocks = transparent.blocks + overview.shieldedBlocks;
+  const complete = blocks === overview.blocks;
+  if (overview.shieldedBlocks === 0) {
+    return { rewardZat: transparent.rewardZat, usd: transparent.usd, blocks, complete };
+  }
   if (shielded === undefined || transparent.rewardZat === null || shielded.rewardZat === null) {
-    return { rewardZat: null, usd: transparent.usd, blocks };
+    return { rewardZat: null, usd: transparent.usd, blocks, complete };
   }
   return {
     rewardZat: transparent.rewardZat + shielded.rewardZat,
@@ -164,5 +168,6 @@ export function allPayouts(overview: MinersOverview): {
       todayZat: transparent.usd.todayZat + shielded.usd.todayZat,
     },
     blocks,
+    complete,
   };
 }
