@@ -57,6 +57,7 @@ export const EDGE_CACHE_POLICIES: readonly EdgeCachePolicy[] = [
   { source: "/miners/:pool", freshSeconds: 10, staleSeconds: 30, query: ["window"] },
   // Whole days only, counted through the last one: a minute-old copy states nothing stale.
   { source: "/exchanges", freshSeconds: 60, staleSeconds: 300, query: ["window", "exchange"] },
+  { source: "/awakenings", freshSeconds: 60, staleSeconds: 300, query: ["window"] },
   // No stale copies: these pages print no height, a balance a reader waits on must be current,
   // and a name page is a payment destination. Ten seconds absorbs a burst on one link.
   { source: "/address/:addr", freshSeconds: 10, staleSeconds: 0, query: ["name", ...CURSOR] },

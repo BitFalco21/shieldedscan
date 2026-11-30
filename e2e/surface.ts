@@ -108,6 +108,9 @@ export const ROUTES: readonly string[] = [
   // The exchange flows, default window and one exchange (Gemini carries the page's one tip).
   "/exchanges",
   "/exchanges?exchange=gemini&window=90d",
+  // Old coins spent, by day and by month.
+  "/awakenings",
+  "/awakenings?window=1y",
   "/mempool",
   "/reorgs",
   "/donate",
