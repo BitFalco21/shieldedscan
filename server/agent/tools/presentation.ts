@@ -1,3 +1,4 @@
+import { V1_COIN_AGE_SPENT_PATH } from "../../v1/coin-age-spent";
 import { printableOnly } from "@/lib/printable";
 import { classifySearchQuery, parseSeriesSpec, plottableSeries } from "@/domain";
 import { entityHrefIsRoutable } from "@/lib/entity-page";
@@ -377,6 +378,9 @@ export function sourceLinkFor(endpoint: string): SourceLink | null {
   if (base.startsWith(`${V1_MINING_POOLS_PATH}/`)) {
     const id = base.slice(V1_MINING_POOLS_PATH.length + 1);
     return { label: "mining pool", href: `/miners/${encodeURIComponent(id)}` };
+  }
+  if (base === V1_COIN_AGE_SPENT_PATH) {
+    return { label: "old coins spent", href: "/api-docs#analytics-coin-age-spent" };
   }
   // No page publishes the transparent series yet: the endpoint's own reference entry does.
   if (base === V1_TRANSPARENT_PATH) {

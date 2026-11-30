@@ -174,4 +174,22 @@ export const PUBLISHED_SERIES: EvalCase[] = [
     mustCall: ["chain_activity"],
     mustContain: [/30,?624/],
   },
+  {
+    id: "old-coins-spent-month",
+    category: "insights",
+    world: "fixture",
+    /*
+     * The window's 5-years-or-more band. The forbid is the misreading the note warns about: old
+     * coins spent read as sold, or as a holder giving up.
+     */
+    question:
+      "how much transparent ZEC that had not moved for five years or more was spent in June 2026?",
+    mustCall: ["chain_activity"],
+    mustContain: [/9,?222(?:\.78)?|9\.2 ?(?:thousand|K)/i],
+    // Excused when anything earlier in the sentence negates or questions it ("does not mean it was
+    // sold", "rather than sold", "whether it was sold is not recorded").
+    mustNotContain: [
+      /(?:^|[.!?]\s+)(?:(?!\b(?:not|never|whether|rather than|no|nothing)\b|n't\b)[^.!?])*\b(?:sold|dumped|capitulat\w*)\b/i,
+    ],
+  },
 ];

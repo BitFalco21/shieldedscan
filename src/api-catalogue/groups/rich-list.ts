@@ -66,7 +66,7 @@ export const RICH_LIST_GROUP: ApiGroup = {
         "No label on a row and no entity grouping. One address is one address: an exchange holds thousands and one address holds thousands of people's coins. The addresses this explorer names are at `/v1/labels`, each with its source.",
       ],
       toolNotes: [
-        "`height` is the height the balances cover, not the tip. `txCount` is null (`unmeasured`) on rows not yet backfilled, never 0.",
+        "`height` is the height the balances cover, not the tip. A null `txCount` is `unmeasured`, never 0.",
         "No labels and no grouping: one address is one address, never one owner.",
       ],
     },
@@ -204,9 +204,7 @@ export const RICH_LIST_GROUP: ApiGroup = {
         "A balance is a level: never add points together. `data.change` is the window's last close minus the close of the day before the window (or of its first day when nothing precedes it).",
         "An exchange reads `null` where one of its addresses is not computed yet, with `unmeasured` in `unknowns`. `addresses=true` adds each address's balance at the last close and its change; the daily per-address series is the open dataset's `address_balance_daily`.",
       ],
-      toolNotes: [
-        "Labelled addresses only, grouped by this explorer: not an exchange's holdings. Never sum points.",
-      ],
+      toolNotes: ["Labelled addresses only: not an exchange's holdings. Never sum points."],
     },
     {
       id: "exchange-flows",
@@ -461,7 +459,7 @@ export const RICH_LIST_GROUP: ApiGroup = {
         "Reconcile at a FIXED height. These figures and a pool balance read a minute later drift apart at the block rate, which manufactures tens of ZEC of apparent error out of nothing but elapsed time.",
       ],
       toolNotes: [
-        "Every share's denominator is transparent value, not circulating supply. `unattributedZat` is transparent value no single address holds (bare-pubkey outputs, OP_RETURN, multisig).",
+        "Every share's denominator is transparent value, not circulating supply. `unattributedZat` is value no single address holds (bare keys, OP_RETURN, multisig).",
       ],
     },
   ],

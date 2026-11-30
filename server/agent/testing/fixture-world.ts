@@ -51,7 +51,8 @@ import { V1_EXCHANGE_RESERVES_PATH, v1ExchangeReservesRoutes } from "../../v1/ex
 import { flowFixture } from "./flow-fixture";
 import { reserveFixture } from "@/fixtures/exchange-reserves";
 import { V1_COIN_AGE_PATH, v1CoinAgeRoutes } from "../../v1/coin-age";
-import { getCoinAge } from "@/fixtures/coin-age";
+import { getCoinAge, getWokenSeries } from "@/fixtures/coin-age";
+import { V1_COIN_AGE_SPENT_PATH, v1CoinAgeSpentRoutes } from "../../v1/coin-age-spent";
 import { INSIGHT_TOPICS, type ChainRequester } from "../tools";
 import PUBLISHED from "./__fixtures__/v1-published-series.json";
 import { CHART_SOURCE_PAYLOADS } from "./chart-fixtures";
@@ -578,6 +579,16 @@ export function makeV1(
           tip: async () => getCoinAge().latest?.height ?? null,
         }),
         endpoints: [V1_COIN_AGE_PATH],
+      },
+      // And the one its 'old-coins-spent' mode reads.
+      {
+        routes: v1CoinAgeSpentRoutes({
+          pool: {} as Pool,
+          now: () => FIXTURE_NOW_MS,
+          load: async () => getWokenSeries(),
+          tip: async () => getWokenSeries().applied?.height ?? null,
+        }),
+        endpoints: [V1_COIN_AGE_SPENT_PATH],
       },
       // The published series the records, mining, nodes and pool facets read.
       { routes: publishedSeriesRoutes(), endpoints: [...PUBLISHED_SERIES_PATHS] },
