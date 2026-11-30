@@ -967,6 +967,103 @@ export function compactCoinAge(payload: unknown): unknown {
 }
 
 /**
+ * The old-coins-spent payload as the model reads it: each period's total and, keyed by band, its
+ * ZEC, with the output counts dropped (a model would quote them as people). `points` go when the
+ * call asked for no grouping.
+ */
+/**
+ * The largest and smallest period over EVERY point, computed before the series is windowed to its
+ * newest points, so "which month" is answered from all of them and never picked by eye from a
+ * partial list. A tie at the top is said, never broken.
+ */
+function extremes(points: unknown[]) {
+  const rows = points
+    .map((raw) => asRecord(raw) ?? {})
+    .map((p) => ({ periodStart: p.periodStart, zat: asRecord(p.value)?.zat }))
+    .filter((p): p is { periodStart: unknown; zat: number } => typeof p.zat === "number");
+  if (rows.length === 0) return {};
+  const max = Math.max(...rows.map((r) => r.zat));
+  const min = Math.min(...rows.map((r) => r.zat));
+  const at = (zat: number) => rows.filter((r) => r.zat === zat);
+  return {
+    largestPeriod: {
+      periodStart: at(max)[0]!.periodStart,
+      totalZec: formatZecAmount(max),
+      tiedAtTop: at(max).length,
+    },
+    smallestPeriod: {
+      periodStart: at(min)[0]!.periodStart,
+      totalZec: formatZecAmount(min),
+      tiedAtBottom: at(min).length,
+    },
+    periodsCompared: rows.length,
+  };
+}
+
+export function compactCoinAgeSpent(keepPoints: boolean) {
+  return (payload: unknown): unknown => {
+    const body = asRecord(payload);
+    const data = asRecord(body?.data);
+    if (body === null || data === null) return payload;
+    const zecOf = (v: unknown) => {
+      const zat = asRecord(v)?.zat;
+      return typeof zat === "number" ? formatZecAmount(zat) : null;
+    };
+    const sums = (raw: unknown) => {
+      const p = asRecord(raw);
+      if (p === null) return null;
+      const bands = (Array.isArray(p.bands) ? p.bands : []).map((b: unknown) => asRecord(b) ?? {});
+      return {
+        totalZec: zecOf(p.value),
+        valueZec: Object.fromEntries(bands.map((b) => [b.key, zecOf(b.value)])),
+      };
+    };
+    const old = asRecord(data.unspentOverOneYear);
+    return {
+      query: body.query,
+      coverage: body.coverage,
+      unknowns: body.unknowns,
+      bands: data.bands,
+      counted: data.counted,
+      totals: sums(data.totals),
+      unspentOverOneYear:
+        old === null
+          ? null
+          : {
+              asOf: old.asOf,
+              height: old.height,
+              totalZec: zecOf(old.value),
+              sharePct: asRecord(old.share)?.pct ?? null,
+              ofUnspentTransparentZec: (() => {
+                const d = asRecord(old.share)?.denominator;
+                return typeof d === "number" ? formatZecAmount(d) : null;
+              })(),
+              valueZec: Object.fromEntries(
+                (Array.isArray(old.bands) ? old.bands : []).map((b: unknown) => {
+                  const r = asRecord(b) ?? {};
+                  return [r.key, zecOf(r.value)];
+                }),
+              ),
+            },
+      ...(keepPoints && Array.isArray(data.points) ? extremes(data.points) : {}),
+      ...(keepPoints && Array.isArray(data.points)
+        ? {
+            points: data.points.map((raw: unknown) => {
+              const p = asRecord(raw) ?? {};
+              return {
+                periodStart: p.periodStart,
+                ...(p.from === undefined ? {} : { from: p.from }),
+                ...(p.through === undefined ? {} : { through: p.through }),
+                ...sums(p),
+              };
+            }),
+          }
+        : {}),
+    };
+  };
+}
+
+/**
  * The first day of the period before the one holding `day`: the baseline a pool-balance series
  * needs so its first asked period carries a change too.
  */

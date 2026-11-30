@@ -1,4 +1,13 @@
 import {
+  WOKEN_BAND_KEYS,
+  type WokenBandKey,
+  type WokenDayRow,
+  type WokenSeries,
+} from "@/domain/awakenings";
+import {
+  COIN_AGE_BANDS,
+  coinAgeBandIndex,
+  coinAgeBandStarts,
   coinAgeBands,
   type CoinAgeCell,
   type CoinAgePoint,
@@ -76,4 +85,47 @@ export function getCoinAge(): CoinAgeSeries {
     monthEnds.push(pointAt(end, all));
   }
   return { monthEnds, latest: { ...pointAt(TIP_TIME, all), height: TIP_HEIGHT } };
+}
+
+/**
+ * The same cohorts' spends, as the coin-age matrix would hold them: each day, what every cohort
+ * lost since the day before, banded by its age on the day it was spent, keeping the woken bands.
+ * One model for both fixtures, so the woken series and the coin-age chart agree.
+ */
+let wokenSeries: WokenSeries | null = null;
+
+export function getWokenSeries(): WokenSeries {
+  wokenSeries ??= buildWokenSeries();
+  return wokenSeries;
+}
+
+function buildWokenSeries(): WokenSeries {
+  const all = cohorts();
+  const tipDay = Math.floor(TIP_TIME / DAY) * DAY;
+  const days: WokenSeries["days"] = [];
+  const rows = new Map<string, WokenDayRow>();
+  for (let d = Math.floor(GENESIS / DAY) * DAY; d <= tipDay; d += DAY) {
+    const day = utcDayFromSeconds(d);
+    days.push({ day, lastHeight: Math.min(TIP_HEIGHT, heightAt(d + DAY - 1)) });
+    const starts = coinAgeBandStarts(day);
+    for (const c of all) {
+      const age = (d - c.createdAt) / (30.44 * DAY);
+      if (age < 11) continue;
+      const band = COIN_AGE_BANDS[coinAgeBandIndex(c.day, day, starts)]!.key;
+      if (!(WOKEN_BAND_KEYS as readonly string[]).includes(band)) continue;
+      const spent = surviving(c.zat, age - 1 / 30.44) - surviving(c.zat, age);
+      if (spent <= 0) continue;
+      const key = `${day}|${band}`;
+      const row = rows.get(key) ?? { day, band: band as WokenBandKey, valueZat: 0, outputs: 0 };
+      row.valueZat += spent;
+      row.outputs += Math.max(1, Math.round(spent / (40 * ZEC)));
+      rows.set(key, row);
+    }
+  }
+  return {
+    days,
+    rows: [...rows.values()],
+    applied: { height: TIP_HEIGHT, day: utcDayFromSeconds(TIP_TIME) },
+    latest: getCoinAge().latest!.bands,
+  };
 }

@@ -17,12 +17,14 @@ import {
 import { MAX_DAY_BUCKETS } from "../../v1/params";
 import { V1_TRANSPARENT_PATH } from "../../v1/transparent-series";
 import { V1_COIN_AGE_PATH } from "../../v1/coin-age";
+import { V1_COIN_AGE_SPENT_PATH } from "../../v1/coin-age-spent";
 import { V1_EXCHANGE_FLOWS_PATH, V1_EXCHANGE_MOVEMENTS_PATH } from "../../v1/exchange-flows";
 import { V1_EXCHANGE_RESERVES_PATH } from "../../v1/exchange-reserves";
 import { type ToolArgs, windowDays } from "./args";
 import {
   compactBlockArrival,
   compactCoinAge,
+  compactCoinAgeSpent,
   compactMiningSeries,
   priorPeriodStart,
   withMinerMiningPools,
@@ -39,6 +41,7 @@ import { isOneOf, orList } from "./json";
 import {
   CHAIN_WINDOW_FLOOR_NOTE,
   COIN_AGE_NOTE,
+  COIN_AGE_SPENT_NOTE,
   CHAIN_WINDOW_MIGRATION_FILTER_NOTE,
   CHAIN_WINDOW_NOTE,
   CHAIN_WINDOW_RANKED_NOTE,
@@ -348,6 +351,44 @@ export function chainActivityCalls(
             note: COIN_AGE_NOTE,
             enrich: compactCoinAge,
             verify: (payload) => verifyCoinAgeEcho(payload, window),
+          },
+        },
+      ];
+    }
+    case "old-coins-spent": {
+      // The public `/v1/analytics/coin-age/spent`. Without a window, all of history by month; a
+      // grouping keeps each period, and per day needs a window of at most a year (the API's rule).
+      const days = windowDays(args, nowMs);
+      if (typeof days === "string") return days;
+      const groupBy = str("groupBy") ?? "none";
+      if (!isOneOf(WINDOW_GROUP_BY, groupBy)) return `groupBy must be ${orList(WINDOW_GROUP_BY)}`;
+      if (groupBy === "day") {
+        const span =
+          days.from === null || days.to === null
+            ? Infinity
+            : (Date.parse(`${days.to}T00:00:00Z`) - Date.parse(`${days.from}T00:00:00Z`)) /
+              86_400_000;
+        if (span > MAX_DAY_BUCKETS) {
+          return `per-day old coins spent needs a window of at most ${MAX_DAY_BUCKETS} days: pass from/to or lastDays, or use groupBy month`;
+        }
+      }
+      if (str("sort") !== null) {
+        return "sort ranks 'window' and 'transparent' only; for old-coins-spent use groupBy day or month, whose payload names the largest and smallest period";
+      }
+      const interval = groupBy === "day" ? "day" : "month";
+      const query = new URLSearchParams();
+      if (days.from !== null) query.set("from", days.from);
+      if (days.to !== null) query.set("to", days.to);
+      query.set("interval", interval);
+      return [
+        {
+          path: `${V1_COIN_AGE_SPENT_PATH}?${query.toString()}`,
+          surface: "v1",
+          aggregate: {
+            note: COIN_AGE_SPENT_NOTE,
+            emptyIsAnAnswer: true,
+            enrich: compactCoinAgeSpent(groupBy !== "none"),
+            verify: (payload) => verifySeriesEcho(payload, days, interval, null),
           },
         },
       ];

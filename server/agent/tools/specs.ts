@@ -203,6 +203,7 @@ export const CHAIN_ACTIVITY_MODES = [
   "exchange-reserves",
   "exchange-flows",
   "coin-age",
+  "old-coins-spent",
 ] as const;
 
 export type ChainActivityMode = (typeof CHAIN_ACTIVITY_MODES)[number];

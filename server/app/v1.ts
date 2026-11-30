@@ -29,6 +29,7 @@ import {
 } from "../v1/exchange-flows";
 import { V1_EXCHANGE_RESERVES_PATH, v1ExchangeReservesRoutes } from "../v1/exchange-reserves";
 import { V1_COIN_AGE_PATH, v1CoinAgeRoutes } from "../v1/coin-age";
+import { V1_COIN_AGE_SPENT_PATH, v1CoinAgeSpentRoutes } from "../v1/coin-age-spent";
 import { PostgresAnalyticsData } from "../v1/windowed/data";
 import { WINDOWED_ANALYTICS_PATHS, windowedAnalyticsRoutes } from "../v1/windowed/routes";
 import {
@@ -147,6 +148,11 @@ function v1Extensions(
     });
     // Coin age: memo-backed the same way, from the matrix the primary's coin-age tracker keeps.
     out.push({ routes: v1CoinAgeRoutes({ pool: seriesPool }), endpoints: [V1_COIN_AGE_PATH] });
+    // Old coins spent: the same matrix banded by spend day, memo-backed the same way.
+    out.push({
+      routes: v1CoinAgeSpentRoutes({ pool: seriesPool }),
+      endpoints: [V1_COIN_AGE_SPENT_PATH],
+    });
   }
   // The crawler is mainnet-only; the node list reads the snapshot the /network page reads.
   if (deps.netmapReader && !IS_TESTNET) {
