@@ -22,6 +22,7 @@ const daysBetween = (from: string, to: string) =>
 export function AwakeningsBody({ spent }: AwakeningsBodyProps) {
   const { totals, unspentOverOneYear: old } = spent;
   const fiveYears = totals?.bands.find((b) => b.key === "5y")!.valueZat ?? null;
+  const days = spent.counted === null ? 0 : daysBetween(spent.counted.from, spent.counted.to);
   // The counted line below says it; the API's notes are prose with code marks.
   const notes = spent.notes
     .filter((n) => !n.startsWith("Counted through"))
@@ -48,18 +49,14 @@ export function AwakeningsBody({ spent }: AwakeningsBodyProps) {
         <StatCard
           label="REVIVED · 1Y+"
           value={totals === null ? <Unmeasured /> : zec(totals.valueZat)}
-          sub={
-            totals === null
-              ? undefined
-              : `${formatCount(totals.outputs)} outputs a year old or more, change included`
-          }
+          sub={totals === null || days === 0 ? undefined : `about ${zec(totals.valueZat / days)} a day`}
         />
         <StatCard
           label="5+ YEARS OLD"
           value={totals === null || fiveYears === null ? <Unmeasured /> : zec(fiveYears)}
           sub={
             totals !== null && fiveYears !== null && totals.valueZat > 0
-              ? `${formatSharePct((100 * fiveYears) / totals.valueZat)} of old coins spent`
+              ? `${formatSharePct((100 * fiveYears) / totals.valueZat)} of revived`
               : undefined
           }
         />
@@ -73,6 +70,12 @@ export function AwakeningsBody({ spent }: AwakeningsBodyProps) {
           }
         />
       </StatGrid>
+
+      {/* Without this, ALL reads as a contradiction: ten years of revivals exceed the supply. */}
+      <p className="mt-3 text-xs text-ink-faint">
+        A coin counts each time it moves after a year or more at rest, change included, so a long
+        window can add up to more than all transparent ZEC.
+      </p>
 
       {notes.length === 0 ? null : (
         <ul className="mt-3 space-y-1 text-xs text-ink-faint">
