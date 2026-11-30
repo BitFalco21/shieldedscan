@@ -137,3 +137,39 @@ export function dayLabel(day: string, long = false): string {
   const m = MONTHS[Number(day.slice(5, 7)) - 1] ?? day;
   return `${Number(day.slice(8, 10))} ${m}${long ? ` ${day.slice(0, 4)}` : ""}`;
 }
+
+/**
+ * Every payout the window states: the transparent addresses and the shielded coinbases together.
+ * `blocks` is how many blocks the sum covers; `complete` says it is every block in the window,
+ * which a bare-key payout (its take is not settled) or a block with no recorded miner breaks.
+ * Without the shielded figure (an older API, or a coinbase not indexed yet) there is no sum, never
+ * a transparent-only one passed off as all.
+ */
+export function allPayouts(overview: MinersOverview): {
+  rewardZat: number | null;
+  usd: MinersOverview["transparent"]["usd"];
+  blocks: number;
+  complete: boolean;
+} {
+  const { transparent, shielded } = overview;
+  // From the window's own counts, not a sum of separately read rows, which a tracker commit
+  // between two reads can skew.
+  const complete = overview.noAddressBlocks === 0 && overview.unrecordedBlocks === 0;
+  const blocks = overview.blocks - overview.noAddressBlocks - overview.unrecordedBlocks;
+  if (overview.shieldedBlocks === 0) {
+    return { rewardZat: transparent.rewardZat, usd: transparent.usd, blocks, complete };
+  }
+  if (shielded === undefined || transparent.rewardZat === null || shielded.rewardZat === null) {
+    return { rewardZat: null, usd: transparent.usd, blocks, complete };
+  }
+  return {
+    rewardZat: transparent.rewardZat + shielded.rewardZat,
+    usd: {
+      closedUsd: transparent.usd.closedUsd + shielded.usd.closedUsd,
+      unpricedZat: transparent.usd.unpricedZat + shielded.usd.unpricedZat,
+      todayZat: transparent.usd.todayZat + shielded.usd.todayZat,
+    },
+    blocks,
+    complete,
+  };
+}

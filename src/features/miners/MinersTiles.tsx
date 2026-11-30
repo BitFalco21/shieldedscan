@@ -3,7 +3,7 @@ import { StatCard } from "@/components/StatCard";
 import { StatGrid } from "@/components/StatGrid";
 import { Unmeasured } from "@/components/Unmeasured";
 import { formatCount, formatSharePct, formatZecCompact } from "@/lib/format";
-import { usdText } from "./miners-view";
+import { allPayouts, usdText } from "./miners-view";
 
 export interface MinersTilesProps {
   overview: MinersOverview;
@@ -12,14 +12,14 @@ export interface MinersTilesProps {
 }
 
 /**
- * The window in five figures. "Paid to miners" is what transparent payout addresses received
- * (subsidy share plus the miner's fees); the shielded coinbases' amounts are encrypted, so the
- * sub-line names the blocks it covers. USD values each day at its own close, today at the live
+ * The window in five figures. "Paid to miners" is what the coinbases paid their miners (subsidy
+ * share plus the miner's fees): transparent payout addresses and shielded coinbases, whose payee is
+ * not public but whose amount is (ZIP 213). USD values each day at its own close, today at the live
  * price.
  */
 export function MinersTiles({ overview, grouped, livePriceUsd }: MinersTilesProps) {
-  const { transparent } = overview;
-  const usd = usdText(transparent.rewardZat, transparent.usd, livePriceUsd, true);
+  const paid = allPayouts(overview);
+  const usd = usdText(paid.rewardZat, paid.usd, livePriceUsd, true);
   const largest = grouped.pools[0];
   const pct = (n: number) => {
     const p = blockSharePct(n, overview.blocks);
@@ -30,16 +30,22 @@ export function MinersTiles({ overview, grouped, livePriceUsd }: MinersTilesProp
       <StatCard
         label="PAID TO MINERS"
         value={
-          transparent.rewardZat === null ? (
+          paid.rewardZat === null ? (
             <Unmeasured />
           ) : (
             <>
-              {formatZecCompact(transparent.rewardZat)}
+              {/* Short of every block the sum is a floor, as the table's total says. */}
+              {paid.complete ? "" : "≥ "}
+              {formatZecCompact(paid.rewardZat)}
               <span className="block text-base text-ink-dim">{usd ?? "USD unavailable"}</span>
             </>
           )
         }
-        sub={`${formatCount(transparent.blocks)} transparent-payout blocks`}
+        sub={
+          paid.complete
+            ? `${formatCount(paid.blocks)} blocks`
+            : `from ${formatCount(paid.blocks)} of ${formatCount(overview.blocks)} blocks`
+        }
       />
       <StatCard
         label="BLOCKS"
