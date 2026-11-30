@@ -367,26 +367,32 @@ describe("tier B endpoints", () => {
     expect(detail.unknowns).toBeUndefined();
 
     /*
-     * A ZIP-213 shielded coinbase pays a pool, so the amount is encrypted: the reason must be
-     * `shielded` ("hidden by design"), never `unmeasured`, which would blame our own index.
+     * A ZIP-213 shielded coinbase hides its payee, not its amount: both figures are stated, the
+     * miner's take being what it paid into the pools (every transparent output a stream). Only a
+     * reward the index could not read is null, `indeterminate`, and never `shielded`.
      */
     const shielded = {
       ...transparent,
       miner: { kind: "shielded" as const },
-      fundingStreams: [],
-      blockRewardZat: null,
+      fundingStreams: [{ address: "t3stream", valueZat: 25_000_000 }],
+      blockRewardZat: 156_250_000,
     };
-    const veiled = (await (
+    const stated = (await (
       await appWith({ getBlock: async () => shielded as never }).request("/v1/blocks/100")
     ).json()) as Record<string, unknown>;
-    expect(veiled.blockRewardZat).toBeNull();
-    expect(veiled.minerRewardZat).toBeNull();
-    const why = veiled.unknowns as Record<string, string>;
-    expect(why.blockRewardZat).toBe("shielded");
-    expect(why.minerRewardZat).toBe("shielded");
-    // An empty stream list is a measurement (post-halving there are none), so it is still
-    // emitted rather than folded into the nulls above.
-    expect(veiled.fundingStreams).toEqual([]);
+    expect(stated.blockRewardZat).toBe(156_250_000);
+    expect(stated.minerRewardZat).toBe(131_250_000);
+    expect(stated.unknowns).toBeUndefined();
+    const unread = (await (
+      await appWith({
+        getBlock: async () => ({ ...shielded, blockRewardZat: null }) as never,
+      }).request("/v1/blocks/100")
+    ).json()) as Record<string, unknown>;
+    const why = unread.unknowns as Record<string, string>;
+    expect(why.blockRewardZat).toBe("indeterminate");
+    expect(why.minerRewardZat).toBe("indeterminate");
+    // The streams are still emitted beside the nulls: they are read off the coinbase, not derived.
+    expect(unread.fundingStreams).toEqual([{ address: "t3stream", valueZat: 25_000_000 }]);
   });
 
   it("a shielded address answers 200 with an explanation and NO balance key", async () => {

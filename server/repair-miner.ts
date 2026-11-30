@@ -274,7 +274,11 @@ export async function verifyMinerFields(deps: {
       minerRewardZat: stored.miner_reward_zat === null ? null : Number(stored.miner_reward_zat),
     };
     for (const field of Object.keys(expect) as (keyof MinerFields)[]) {
-      if (expect[field] !== r.fields[field]) {
+      // Rows written before a shielded coinbase's reward was derived hold NULL there, and readers
+      // take the figure from the coinbase's own value balances instead: not a mismatch.
+      const unstoredShieldedReward =
+        field === "minerRewardZat" && expect.kind === "shielded" && expect.minerRewardZat === null;
+      if (!unstoredShieldedReward && expect[field] !== r.fields[field]) {
         out.mismatches.push({
           height: stored.height,
           field,

@@ -186,16 +186,16 @@ export function toBlock(b: BlockSummary, fees: "stated" | "omitted"): V1Block {
    * The reward, on both views: read off the coinbase the block already carries, so no input
    * resolution is needed.
    *
-   * A shielded coinbase (ZIP 213) pays a pool, so the amount is encrypted and both figures are
-   * null with reason `shielded`, never `unmeasured` (which would blame our index for Zcash working
-   * as intended). Anything else that leaves the reward unreadable is `indeterminate`.
+   * A shielded coinbase (ZIP 213) hides its payee, not its amount: both figures are stated. A
+   * bare-key miner's take is not settled by this rule, and anything else that leaves the reward
+   * unreadable, is `indeterminate`.
    */
   const minerReward = minerRewardZat(b);
   if (b.blockRewardZat === null) {
-    unknowns.blockRewardZat = b.miner.kind === "shielded" ? "shielded" : "indeterminate";
+    unknowns.blockRewardZat = "indeterminate";
   }
   if (minerReward === null) {
-    unknowns.minerRewardZat = b.miner.kind === "shielded" ? "shielded" : "indeterminate";
+    unknowns.minerRewardZat = "indeterminate";
   }
   return withUnknowns(
     {
@@ -1005,7 +1005,7 @@ function miningCoverage(o: MinersOverview): V1MiningPools["coverage"] {
 
 /** Said on every mining-pool answer: what a pool is here, and what the figures are. */
 export const MINING_POOLS_BASIS =
-  "A mining pool here is this explorer's reviewed label on specific payout addresses (each address carries its `basis`); a pool's figures add up those addresses and nothing else. Addresses no label names stay in `unattributed`, each its own row and never merged; some of their blocks may be a pool's, so a pool's share is a lower bound. Every share is of every block in the window, unattributed, shielded-coinbase and unrecorded ones included. `reward` is what the coinbase paid the address, its subsidy share plus its fee share, so it already contains `fees`: never add the two. From NU7 a miner keeps 40% of a block's fees and 60% goes to the NSM (/v1/analytics/nsm). A shielded coinbase (ZIP 213) is counted and never valued: its amount is encrypted. `valueUsd` values each closed UTC day at that day's stored close and today at the live price; `floor` marks a closed day with no stored close, left out rather than priced at 0. Windows are the last 7, 30, 90 or 365 UTC days, today unfinished, or all of history from `historyFrom`; blocks that paid a bare public key have no address and are counted apart.";
+  "A mining pool here is this explorer's reviewed label on specific payout addresses (each address carries its `basis`); a pool's figures add up those addresses and nothing else. Addresses no label names stay in `unattributed`, each its own row and never merged; some of their blocks may be a pool's, so a pool's share is a lower bound. Every share is of every block in the window, unattributed, shielded-coinbase and unrecorded ones included. `reward` is what the coinbase paid the address, its subsidy share plus its fee share, so it already contains `fees`: never add the two. From NU7 a miner keeps 40% of a block's fees and 60% goes to the NSM (/v1/analytics/nsm). A shielded coinbase (ZIP 213) hides its payee, not its amount: `byKind.shieldedCoinbase` states what those coinbases paid into the pools. `valueUsd` values each closed UTC day at that day's stored close and today at the live price; `floor` marks a closed day with no stored close, left out rather than priced at 0. Windows are the last 7, 30, 90 or 365 UTC days, today unfinished, or all of history from `historyFrom`; blocks that paid a bare public key have no address and are counted apart.";
 
 /**
  * How a pool's payout address was reviewed. Every address grouped into a pool has a label, so a
@@ -1077,7 +1077,27 @@ export function toMiningPools(
           ...count(o.transparent.blocks, "data.byKind.transparent"),
           addresses: o.transparent.addresses,
         },
-        shieldedCoinbase: count(o.shieldedBlocks, "data.byKind.shieldedCoinbase"),
+        shieldedCoinbase: (() => {
+          const path = "data.byKind.shieldedCoinbase";
+          // An API that has not computed it (or a coinbase not indexed) states no figure.
+          const s = o.shielded;
+          const reward = s === undefined ? null : s.rewardZat;
+          const fees = s === undefined ? null : s.feeZat;
+          if (reward === null) unknowns[`${path}.reward`] = "unmeasured";
+          if (fees === null) unknowns[`${path}.fees`] = "unmeasured";
+          return {
+            ...count(o.shieldedBlocks, path),
+            reward: amountOrNull(reward),
+            fees: amountOrNull(fees),
+            valueUsd:
+              s === undefined
+                ? (() => {
+                    unknowns[`${path}.valueUsd`] = "unmeasured";
+                    return null;
+                  })()
+                : valueUsd(reward, s.usd, livePriceUsd, `${path}.valueUsd`, unknowns),
+          };
+        })(),
         noAddress: count(o.noAddressBlocks, "data.byKind.noAddress"),
         unrecorded: count(o.unrecordedBlocks, "data.byKind.unrecorded"),
       },
@@ -1226,12 +1246,6 @@ export function toMiningPoolSeries(
         const path = `data.periods.${i}.groups.${j}`;
         const sh = share(blocks, p.blocks);
         if (sh === null) unknowns[`${path}.share`] = "nonexistent";
-        // A shielded coinbase pays into an encrypted note: its amounts are never numbers here.
-        if (id === SHIELDED_GROUP) {
-          unknowns[`${path}.reward`] = "shielded";
-          unknowns[`${path}.fees`] = "shielded";
-          return { group: id, blocks, share: sh, reward: null, fees: null };
-        }
         const reward = point === undefined ? 0 : point.rewardZat;
         const fees = point === undefined ? 0 : point.feeZat;
         if (reward === null) unknowns[`${path}.reward`] = "unmeasured";

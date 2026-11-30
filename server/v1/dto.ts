@@ -329,8 +329,8 @@ export interface V1Block {
    * What the coinbase paid out in total: the block subsidy plus the fees it swept.
    *
    * Not the same quantity as `/v1/network/halving`'s subsidy, which is consensus arithmetic for a
-   * height; this is what the block actually paid. Null for a shielded coinbase (ZIP 213), where
-   * the amount is encrypted; `unknowns` says which.
+   * height; this is what the block actually paid, a shielded coinbase's included: ZIP 213 hides
+   * its payee, not its amount. Null when it could not be derived; `unknowns` says so.
    */
   blockRewardZat: number | null;
   /**
@@ -950,7 +950,15 @@ export interface V1MiningPools {
     blocks: number;
     byKind: {
       transparent: V1BlockCount & { addresses: number };
-      shieldedCoinbase: V1BlockCount;
+      /**
+       * A shielded coinbase (ZIP 213): its payee is not public, its amount is. `reward` is what
+       * those coinbases paid into the pools, `fees` the miners' fee share inside it.
+       */
+      shieldedCoinbase: V1BlockCount & {
+        reward: V1Amount | null;
+        fees: V1Amount | null;
+        valueUsd: V1ValueUsd | null;
+      };
       noAddress: V1BlockCount;
       unrecorded: V1BlockCount;
     };

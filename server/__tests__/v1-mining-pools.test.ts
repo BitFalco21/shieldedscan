@@ -136,7 +136,7 @@ describe("/v1/analytics/mining-pools/{id}", () => {
 });
 
 describe("/v1/analytics/mining-pools/series", () => {
-  it("shares each period's blocks among the groups, and never values a shielded coinbase", async () => {
+  it("shares each period's blocks among the groups, and states what a shielded coinbase paid", async () => {
     const { body } = await get<V1MiningPoolSeries>("/v1/analytics/mining-pools/series");
     expect(body.data.interval).toBe("month");
     const p = body.data.periods[0]!;
@@ -145,8 +145,12 @@ describe("/v1/analytics/mining-pools/series", () => {
     // Cells name their group: a period lists only the groups that mined in it, so position is
     // not a group's index in `groups`.
     const i = p.groups.findIndex((g) => g.group === "shielded");
-    expect(p.groups[i]).toMatchObject({ reward: null, fees: null });
-    expect(body.unknowns[`data.periods.0.groups.${i}.reward`]).toBe("shielded");
+    // Its payee is hidden, its amount is not (ZIP 213): a figure, or a coinbase not read yet, and
+    // never the reason "shielded".
+    expect(body.unknowns[`data.periods.0.groups.${i}.reward`]).not.toBe("shielded");
+    if (p.groups[i]!.reward === null) {
+      expect(body.unknowns[`data.periods.0.groups.${i}.reward`]).toBe("unmeasured");
+    }
   });
 
   it("lists only the groups that mined in each period, never a zero-block cell", async () => {

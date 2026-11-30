@@ -254,7 +254,9 @@ export class PoolUsageTracker {
       ]);
       const usage = new Set(usageDays);
       const mining = new Set(miningDays);
-      const days = [...new Set([...usageDays, ...miningDays])].sort((a, b) => a - b);
+      // Newest first: a rule change that recomputes history reaches the windows people read (the
+      // last week, month, year) first, while the older days follow, paced.
+      const days = [...new Set([...usageDays, ...miningDays])].sort((a, b) => b - a);
       if (days.length === 0) return { computed: 0, aborted: false };
       const pacer = this.deps.pacer();
       await pacer.preflight();

@@ -195,13 +195,13 @@ Published on /miners.`;
 /**
  * Said of every 'mining-pools' payload. Each paragraph is a way to be wrong with true numbers: a
  * label read as an operator's whole operation, a reward added to the fees it contains, a shielded
- * coinbase given a value, a window stretched past what is served.
+ * coinbase called encrypted, a window stretched past what is served.
  */
 export const MINING_POOLS_NOTE = `WHO MINED, BY MINING POOL, from this explorer's own index — the figures the /miners page shows, every count summed and every share computed already, so quote them and add nothing up yourself.
 
 A POOL IS THIS EXPLORER'S REVIEWED LABEL ON SPECIFIC PAYOUT ADDRESSES — each address carries its \`basis\`: \`pool-published\` (the pool's own block list or dashboard names it) or \`coinbase-tag\` (the pool's own marker on the address's blocks, which anyone could copy). A pool's figures add up those addresses and nothing else; you may name the pool as this explorer's label. An address no label names stays in \`unattributed\`, its own row: never say which pool it belongs to and never merge two. Unattributed blocks may belong to any pool, so a pool's share is a LOWER BOUND — say "at least". Every share is of EVERY block in the window, shielded-coinbase and unrecorded ones included.
 
-\`reward\` is what the coinbase paid the pool's addresses, its subsidy share PLUS its fee share: it already contains \`fees\`, so never add the two. From NU7 a miner keeps 40% of a block's fees and 60% goes to the NSM — for the NSM use mode 'nsm'. A SHIELDED COINBASE (ZIP 213) is counted in blocks and never valued: its amounts are encrypted by design, so a null there is the protocol, never zero and never our outage.
+\`reward\` is what the coinbase paid the pool's addresses, its subsidy share PLUS its fee share: it already contains \`fees\`, so never add the two. From NU7 a miner keeps 40% of a block's fees and 60% goes to the NSM — for the NSM use mode 'nsm'. A SHIELDED COINBASE (ZIP 213) hides its PAYEE, not its amount: what those coinbases paid into the pools is stated (\`byKind.shieldedCoinbase\`, and the shielded group in a series), so never call it encrypted or unknowable. A null there means a coinbase this index has not read yet, never zero.
 
 \`valueUsd\` is US DOLLARS ONLY: each closed UTC day at that day's own close, today at the live price; \`floor: true\` means a day had no close and its ZEC is left out, so say "at least". Never convert it to another currency or reprice it at today's rate.
 

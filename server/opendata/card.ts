@@ -50,7 +50,7 @@ const DESCRIPTIONS: Record<string, string> = {
   miner_kind:
     "Where the miner was paid: transparent, shielded (a shielded coinbase, ZIP 213) or unknown. The address is in `blocks_coinbase`.",
   miner_reward_zat:
-    "What the miner was paid, zatoshis, excluding funding-stream outputs. Only for a transparent coinbase; NULL otherwise, because a shielded amount is not public.",
+    "What the miner was paid, zatoshis, excluding funding-stream outputs. NULL for a bare-key miner, and for a shielded coinbase (ZIP 213) until it is recorded here; that amount is public and is in `coinbase_shielded_daily` and `mining_payouts_daily`.",
   day: "UTC day.",
   month: "First day of the UTC month.",
   pool: "Shielded pool: sprout, sapling, orchard or ironwood.",
@@ -338,7 +338,7 @@ const TABLE_DESCRIPTIONS: Record<string, Record<string, string>> = {
       "Payout address: the coinbase's largest transparent output, the NU6.1 lockbox disbursement (ZIP 271) set aside. NULL unless kind is transparent. One operator can use several.",
     blocks: "Blocks paid that way that day.",
     reward_zat:
-      "The miner's own outputs, excluding funding streams, zatoshis; NULL unless known for every block (never for shielded).",
+      "The miner's take, excluding funding streams, zatoshis: for a shielded coinbase (ZIP 213), what it paid into the pools, whose amount is public though the payee is not. NULL unless known for every block.",
     fee_zat:
       "The miner's share of fees, over the blocks with a known fee total, zatoshis: all of them before NU7, four tenths (rounded in the miner's favour) from NU7 (ZIP 235).",
     fee_blocks: "Blocks whose fee total is known.",

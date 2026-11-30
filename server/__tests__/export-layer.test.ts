@@ -215,11 +215,13 @@ describe("a list page as a file", () => {
     );
     const [header, row] = (await res.text()).split("\r\n");
     expect(header).not.toContain("coinbase");
-    // A shielded coinbase's reward is the Veil, not a gap: empty, with `shielded` in the JSON form.
+    // A reward the index could not read is empty in the file, with its reason in the JSON form:
+    // `indeterminate`, a gap of ours. A shielded coinbase's amount is public (ZIP 213), so its
+    // reason is never `shielded`.
     expect(row).toContain(",10000,,");
     expect(row).not.toContain("HYPERLINK");
     const json = await (await app().v1.request("/v1/blocks?limit=1&format=json")).json();
-    expect(json.unknowns["rows.0.block_reward_zat"]).toBe("shielded");
+    expect(json.unknowns["rows.0.block_reward_zat"]).toBe("indeterminate");
     // The wire's own null with no reason: miner_kind says the payee is encrypted, not absent.
     expect(json.rows[0].miner_address).toBeNull();
     expect(json.unknowns["rows.0.miner_address"]).toBeUndefined();

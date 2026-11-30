@@ -272,12 +272,19 @@ CREATE TABLE IF NOT EXISTS mining_day (
 -- window. NULL only on a row computed before they existed, which is recomputed.
 ALTER TABLE mining_day ADD COLUMN IF NOT EXISTS first_height INTEGER;
 ALTER TABLE mining_day ADD COLUMN IF NOT EXISTS last_height INTEGER;
+-- The rule the day was computed under (`MINING_DAY_REVISION`); an older or NULL one (a row from
+-- before it existed, or from an image that does not know the rule) is recomputed, newest first.
+ALTER TABLE mining_day ADD COLUMN IF NOT EXISTS revision SMALLINT;
+-- The computed_at the revision was written with: an older image's upsert moves computed_at alone,
+-- so a day it rewrites reads as stale and is recomputed.
+ALTER TABLE mining_day ADD COLUMN IF NOT EXISTS revision_at BIGINT;
 -- One row per (day, kind, payout address). `address` is '' for a shielded coinbase (ZIP 213) and
 -- for one whose largest output names no address (a bare public key, used by some early miners):
 -- neither has an address to group by. Two addresses are never merged.
--- `reward_zat` is the miner's own outputs, NULL unless every block in the row carries one (NULL
--- for both address-less kinds, `minerRewardZat`'s rule); fees are summed over the blocks whose fee
--- total is known, and `fee_blocks` says how many those were.
+-- `reward_zat` is the miner's take, NULL unless every block in the row has one: a shielded
+-- coinbase's is its pool value balances (ZIP 213 hides the payee, not the amount), a bare-key
+-- payout's is not settled. Fees are summed over the blocks whose fee total is known, and
+-- `fee_blocks` says how many those were.
 CREATE TABLE IF NOT EXISTS mining_day_payout (
   day          DATE    NOT NULL,
   kind         TEXT    NOT NULL CHECK (kind IN ('transparent', 'shielded', 'unknown')),

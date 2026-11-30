@@ -10,7 +10,8 @@ import { DAY_SECONDS } from "./time";
  * A pool's figures add up its reviewed payout addresses (`MINING_POOL_LABELS`): right only if every
  * label is, and never inferred from a coinbase tag. An address with no reviewed label stays its
  * own row inside "unattributed", never merged with another. A shielded coinbase is counted and
- * never attributed: its amount is encrypted, so it has no ZEC and no USD here.
+ * never attributed to an address: ZIP 213 hides its payee, not its amount, so its reward is stated
+ * apart (`shielded`).
  *
  * "Paid to miners" is `reward_zat`: what the coinbase paid the miner's address, the subsidy share
  * plus the miner's part of the fees (all of them before NU7, 40% from it). Funding streams, the
@@ -149,6 +150,12 @@ export interface MinersOverview {
   blocks: number;
   unrecordedBlocks: number;
   shieldedBlocks: number;
+  /**
+   * What the shielded coinbases (ZIP 213) paid their unnamed miners: public, though the payee is
+   * not. Null reward or fees where a coinbase is not indexed yet. Absent from an API that predates
+   * it, which the page shows as not measured.
+   */
+  shielded?: { rewardZat: number | null; feeZat: number | null; usd: MinerUsdParts };
   /** Paid to a bare public key (until 2018): no address to group by. */
   noAddressBlocks: number;
   /** Every transparent payout address together. */
