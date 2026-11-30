@@ -21,7 +21,7 @@ export const STATIC_PATHS = [
   "/analytics",
   "/miners",
   "/exchanges",
-  "/awakenings",
+  "/revived-supply",
   "/api-docs",
   // The MCP server's how-to, for AI assistants.
   "/mcp",

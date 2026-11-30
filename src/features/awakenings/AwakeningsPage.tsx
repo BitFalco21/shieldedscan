@@ -13,7 +13,7 @@ export interface AwakeningsPageProps {
 }
 
 /**
- * `/awakenings`: transparent ZEC spent at least a year after it was created, over a window, by how
+ * `/revived-supply`: transparent ZEC spent at least a year after it was created, over a window, by how
  * old it was; and what has sat unspent for a year or more.
  */
 export function AwakeningsPage({ spent, range, href }: AwakeningsPageProps) {
@@ -21,7 +21,7 @@ export function AwakeningsPage({ spent, range, href }: AwakeningsPageProps) {
     <>
       <PageHeader
         eyebrow="ANALYTICS"
-        title="Coins waking up"
+        title="Revived supply"
         lede="Transparent ZEC spent at least a year after it was created, and how old it was when it moved."
       />
       <FilterChips
@@ -35,7 +35,7 @@ export function AwakeningsPage({ spent, range, href }: AwakeningsPageProps) {
         }))}
       />
       {spent === null ? (
-        <DataUnavailable what="Old coins spent" className="mt-4" />
+        <DataUnavailable what="Revived supply" className="mt-4" />
       ) : (
         <AwakeningsBody spent={spent} />
       )}

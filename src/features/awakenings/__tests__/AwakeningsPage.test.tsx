@@ -18,7 +18,7 @@ describe("AwakeningsPage", () => {
     const s = spent("2026-06-12", "day");
     const totals = s.totals!;
     render(<AwakeningsPage spent={s} range="30d" href={href} />);
-    expect(within(card("OLD COINS SPENT")).getByText(formatZecWhole(totals.valueZat))).toBeTruthy();
+    expect(within(card("REVIVED · 1Y+")).getByText(formatZecWhole(totals.valueZat))).toBeTruthy();
     const five = totals.bands.find((b) => b.key === "5y")!.valueZat;
     expect(within(card("5+ YEARS OLD")).getByText(formatZecWhole(five))).toBeTruthy();
     const old = s.unspentOverOneYear!;
@@ -56,13 +56,14 @@ describe("AwakeningsPage", () => {
     };
     expect(s.totals).toBeNull();
     render(<AwakeningsPage spent={s} range="7d" href={href} />);
-    expect(card("OLD COINS SPENT").textContent).not.toMatch(/\d/);
+    // The label itself carries "1Y"; the value must hold no figure.
+    expect(card("REVIVED · 1Y+").textContent!.replace("REVIVED · 1Y+", "")).not.toMatch(/\d/);
     expect(screen.getByText("No whole day is counted yet.")).toBeTruthy();
   });
 
   it("keeps the page and its controls when the window cannot be read", () => {
     render(<AwakeningsPage spent={null} range="30d" href={href} />);
     expect(screen.getByRole("navigation", { name: /window/i })).toBeTruthy();
-    expect(screen.queryByText("OLD COINS SPENT")).toBeNull();
+    expect(screen.queryByText("REVIVED · 1Y+")).toBeNull();
   });
 });

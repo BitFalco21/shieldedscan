@@ -15,7 +15,7 @@ import { isTransientUpstream } from "@/lib/transient-upstream";
 export const fetchCache = "force-no-store";
 
 export const metadata: Metadata = {
-  title: "Coins Waking Up",
+  title: "Revived Supply",
   description:
     "Transparent ZEC spent at least a year after it was created, by how old it was, and how much has sat unspent for a year or more.",
 };
@@ -30,7 +30,7 @@ export default async function Page({
   const range = parseExchangeFlowWindow((await searchParams).window);
   // The default is left out of the URL, so the plain page shares one address.
   const href = (w: ExchangeFlowWindowId) =>
-    w === "30d" ? "/awakenings" : `/awakenings?window=${w}`;
+    w === "30d" ? "/revived-supply" : `/revived-supply?window=${w}`;
   let spent = null;
   try {
     spent = await getDataSource().getOldCoinsSpent(exchangeFlowWindowDays(range));
