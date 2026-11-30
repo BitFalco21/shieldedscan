@@ -1,0 +1,99 @@
+@layer components {
+  /* /network/software/<client>
+     Flags and hosting marks beside a name, the three coinbase marks, a client's release bands and
+     the stop-height timeline. Every colour is a class over a token: a client keeps its own mark's
+     colour (Zebra the brightest ink, a zebra being black and white), and a release band is that
+     colour mixed toward the panel, newest strongest. */
+  .country-flag {
+    display: inline-block;
+    flex: none;
+    width: 16px;
+    height: 12px;
+    border-radius: 2px;
+    box-shadow: 0 0 0 1px var(--edge-faint);
+    vertical-align: -1px;
+  }
+  .country-flag-none {
+    box-shadow: none;
+    border: 1px dashed var(--edge-faint);
+  }
+  /* The block marks: Zakura's blossom pink, Zebra's brightest ink, no mark a muted panel tone. */
+  .mark-zakura {
+    color: var(--brand-zakura);
+  }
+  .mark-zebra {
+    color: var(--ink-bright);
+  }
+  .mark-none {
+    color: color-mix(in oklch, var(--ink-faint) 45%, var(--panel));
+  }
+  /* A client's release bands: its colour, then steps toward the panel. */
+  .rel-tone-zakura {
+    --rel: var(--brand-zakura);
+  }
+  .rel-tone-zebra {
+    --rel: var(--ink-bright);
+  }
+  .rel-tone-zcashd {
+    --rel: var(--brand-zcashd);
+  }
+  .rel-1 {
+    color: var(--rel);
+  }
+  .rel-2 {
+    color: color-mix(in srgb, var(--rel) 74%, var(--panel));
+  }
+  .rel-3 {
+    color: color-mix(in srgb, var(--rel) 54%, var(--panel));
+  }
+  .rel-4 {
+    color: color-mix(in srgb, var(--rel) 38%, var(--panel));
+  }
+  .rel-5 {
+    color: color-mix(in srgb, var(--rel) 26%, var(--panel));
+  }
+  .rel-6 {
+    color: color-mix(in srgb, var(--rel) 16%, var(--panel));
+  }
+  /* A pool's blocks split by mark: one row of SVG rects whose widths are the shares. */
+  .mark-split {
+    display: block;
+    height: 10px;
+    min-width: 4rem;
+    background: var(--edge-ghost);
+  }
+  .mark-split rect {
+    fill: currentColor;
+  }
+  /* The stop-height timeline. */
+  .stop-timeline .tl-axis {
+    stroke: var(--edge);
+  }
+  .stop-timeline .tl-tick {
+    stroke: var(--edge-faint);
+  }
+  .stop-timeline .tl-today {
+    fill: var(--green);
+  }
+  .stop-timeline text {
+    fill: var(--ink-dim);
+  }
+  .stop-timeline line.tl-soon {
+    stroke: var(--warn);
+  }
+  .stop-timeline text.tl-soon {
+    fill: var(--warn);
+  }
+  .stop-timeline line.tl-latest {
+    stroke: var(--ink-bright);
+  }
+  .stop-timeline text.tl-latest {
+    fill: var(--ink-bright);
+  }
+  .countdown-figure {
+    font-size: 36px;
+    font-weight: 300;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+}

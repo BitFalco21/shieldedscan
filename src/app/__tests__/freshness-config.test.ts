@@ -191,16 +191,20 @@ describe("freshness configuration", () => {
    * The prerendered `/network` tabs read no query parameter (lens, toggles and camera are
    * client state). Cached: the crawl's instant is printed, so a stale render is visibly dated.
    */
-  it.each(["/network", "/network/map", "/network/software", "/network/upgrade", "/network/health"])(
-    "keeps %s edge-cached, with no scan word",
-    (route) => {
-      const page = pages.find((p) => p.route === route);
-      expect(page, `no page.tsx for ${route}`).toBeDefined();
-      expect(page?.source).not.toContain(FRESH);
-      expect(page?.source).toContain(DYNAMIC);
-      expect(page?.source).not.toContain("searchParams");
-    },
-  );
+  it.each([
+    "/network",
+    "/network/map",
+    "/network/software",
+    "/network/software/[client]",
+    "/network/upgrade",
+    "/network/health",
+  ])("keeps %s edge-cached, with no scan word", (route) => {
+    const page = pages.find((p) => p.route === route);
+    expect(page, `no page.tsx for ${route}`).toBeDefined();
+    expect(page?.source).not.toContain(FRESH);
+    expect(page?.source).toContain(DYNAMIC);
+    expect(page?.source).not.toContain("searchParams");
+  });
 
   it("keeps the sky's own endpoint out of every cache", () => {
     // The tab may be cached; the graph it fetches after mount may not.

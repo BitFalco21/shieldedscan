@@ -125,6 +125,15 @@ export const SITE_PAGES: Readonly<Record<string, PageEntry>> = {
   "/network/software": {
     what: "Which implementations the answering nodes run — Zebra, Zakura, zcashd — as a share of the answering set, how often each answers a crawl, which releases are out there with the newest SEEN tagged, and which protocol versions the handshake declared. Every figure is what a node said about itself; a user agent is not verified.",
   },
+  "/network/software/zakura": {
+    what: `Zakura, the Zcash full node forked from Zebra: how many listening nodes run it, the share of the last seven days' blocks built on it (the cherry-blossom mark its nodes write into a coinbase, which a pool can strip), how many run the newest release and how many were behind our tip, and an upgrade countdown — each release refuses to run past a block height written in its source, so the page counts the nodes already past their height, those stopping before the newest release and those stopping with it, with estimated dates at the last week's measured block pace. Also what each mining pool builds on, release shares week by week, our own node's peers by version (one node's view), and hosting with GeoIP countries.`,
+  },
+  "/network/software/zebra": {
+    what: `Zebra, the Zcash Foundation's full node: how many listening nodes run it, the share of the last seven days' blocks built on it (the zebra mark in a coinbase, which a pool can strip), its releases week by week and how fast each reached half of its nodes, how many nodes were behind our tip, what each mining pool builds on, our own node's peers by version (one node's view), and hosting with GeoIP countries.`,
+  },
+  "/network/software/zcashd": {
+    what: `zcashd, the original Zcash full node now at end of life: how many listening nodes still run it and which releases, how many were behind our tip, and hosting with GeoIP countries. zcashd writes no mark into a coinbase, so no block can be attributed to it; the page shows the network's split by the other two marks instead.`,
+  },
   "/network/upgrade": {
     what: `Whether the answering nodes run software that can follow NU7 on mainnet. A node counts as ready only when it declares protocol version 170190 or higher (ZIP 259's minimum) AND runs a release whose own notes set the mainnet activation height; the protocol version alone is not readiness, because Zakura 1.5.0 and later already declare 170190 while their notes leave NU7 unscheduled. Until the mainnet height is assigned (on October 20) no release can carry it, so the ready count is zero by construction. It also counts nodes behind our tip — the height a node declared against the height our own node had when it answered, the one measured figure on the tab — and draws all three as a share of the answering nodes, day by day, since the crawler began recording on 2026-10-03.`,
   },

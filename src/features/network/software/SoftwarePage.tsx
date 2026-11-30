@@ -12,6 +12,7 @@ import { NetRuleHeading } from "../NetRuleHeading";
 import { Badge } from "@/components/Badge";
 import { EmptyState } from "@/components/EmptyState";
 import { formatCount } from "@/lib/format";
+import { ClientLinks } from "./ClientLinks";
 
 export interface SoftwarePageProps {
   summary: NetSummary;
@@ -33,6 +34,7 @@ export function SoftwarePage({ summary, releases }: SoftwarePageProps) {
   const total = summary.reachable;
   return (
     <div className="grid min-w-0 gap-4">
+      <ClientLinks summary={summary} />
       <Panel
         title="software answering right now"
         action={<span className="text-xs text-ink-faint">{formatCount(total)} nodes</span>}

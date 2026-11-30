@@ -19,7 +19,16 @@ import { expect, test } from "@playwright/test";
  * - Nothing leaves the origin.
  */
 
-const TABS = ["/network", "/network/map", "/network/software", "/network/health", "/network/nodes"];
+const TABS = [
+  "/network",
+  "/network/map",
+  "/network/software",
+  "/network/software/zakura",
+  "/network/software/zebra",
+  "/network/software/zcashd",
+  "/network/health",
+  "/network/nodes",
+];
 const IPV4 = /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/;
 
 test.describe("/network", () => {
