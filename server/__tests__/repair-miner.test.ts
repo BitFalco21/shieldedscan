@@ -11,7 +11,7 @@ import { parseBlock } from "@/data/chain/parse";
 import type { RpcBlock, RpcBlockSummary, RpcTransaction } from "@/data/chain/rpc-types";
 import { minerRewardZat } from "@/domain";
 import type { Pacer } from "../job-pacer";
-import { minerFieldsFor, repairMiner, type MinerRpc } from "../repair-miner";
+import { minerFieldsFor, repairMiner, verifyMinerFields, type MinerRpc } from "../repair-miner";
 
 /**
  * The miner repair hands `parseBlock` a verbosity-1 header with the coinbase as its only
@@ -184,5 +184,39 @@ describe("repairMiner", () => {
     const { pool, rpc, table } = fakeChain(FIXTURES);
     await repairMiner({ pool, rpc, pacer: pacer(), log: () => {}, end: 3_000_000 });
     expect(table.filter((r) => r.miner_kind !== null).map((r) => r.height)).toEqual([460_495]);
+  });
+});
+
+describe("verifyMinerFields", () => {
+  const b = shieldedCoinbase as unknown as RpcBlock;
+  const rpc: MinerRpc = {
+    getBlockSummaryByHash: async () => summaryOf(b),
+    getRawTransaction: async () => b.tx[0]! as RpcTransaction,
+  };
+  const stored = (reward: string | null) =>
+    ({
+      query: async () => ({
+        rows: [
+          {
+            height: b.height,
+            hash: b.hash,
+            miner_kind: "shielded",
+            miner_address: null,
+            coinbase_tag: minerFieldsFor(
+              { height: b.height, hash: b.hash },
+              summaryOf(b),
+              b.tx[0]!,
+            )!.coinbaseTag,
+            miner_reward_zat: reward,
+          },
+        ],
+      }),
+    }) as unknown as Pool;
+
+  it("accepts a shielded row stored before its reward was derived, and checks one stored since", async () => {
+    const unstored = await verifyMinerFields({ pool: stored(null), rpc, heights: [b.height] });
+    expect(unstored).toMatchObject({ checked: 1, failed: 0, mismatches: [] });
+    const wrong = await verifyMinerFields({ pool: stored("1"), rpc, heights: [b.height] });
+    expect(wrong.mismatches.map((m) => m.field)).toEqual(["minerRewardZat"]);
   });
 });

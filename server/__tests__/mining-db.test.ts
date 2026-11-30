@@ -443,6 +443,12 @@ describeDb("mining", () => {
       expect(await miningDaysToCompute(pool, D0, D4 + 6 * DAY, NOW)).toContain(D0);
       await pool.query("UPDATE mining_day SET revision = NULL WHERE day = '2026-10-01'");
       expect(await miningDaysToCompute(pool, D0, D4 + 6 * DAY, NOW)).toContain(D0);
+      // An older image's upsert rewrites the day and moves computed_at, never the revision stamp.
+      await computeMiningDay(pool, D0, NOW);
+      await pool.query(
+        "UPDATE mining_day SET computed_at = computed_at + 60 WHERE day = '2026-10-01'",
+      );
+      expect(await miningDaysToCompute(pool, D0, D4 + 6 * DAY, NOW)).toContain(D0);
       await computeMiningDay(pool, D0, NOW);
       expect(await miningDaysToCompute(pool, D0, D4 + 6 * DAY, NOW)).not.toContain(D0);
     });
@@ -452,16 +458,17 @@ describeDb("mining", () => {
       // blocks) never computed: due. The newest three, whatever their state: due.
       await computeMiningDay(pool, D1, NOW);
       await pool.query(
-        "UPDATE mining_day SET unrecorded_blocks = 1, computed_at = $1 WHERE day = '2026-10-02'",
+        "UPDATE mining_day SET unrecorded_blocks = 1, computed_at = $1, revision_at = $1 WHERE day = '2026-10-02'",
         [NOW - 2 * 3600],
       );
       const due = await miningDaysToCompute(pool, D0, D4 + 6 * DAY, NOW);
       expect(due).toContain(D1);
       expect(due).not.toContain(D0);
       // Recomputed half an hour ago: not due again yet.
-      await pool.query("UPDATE mining_day SET computed_at = $1 WHERE day = '2026-10-02'", [
-        NOW - 1800,
-      ]);
+      await pool.query(
+        "UPDATE mining_day SET computed_at = $1, revision_at = $1 WHERE day = '2026-10-02'",
+        [NOW - 1800],
+      );
       expect(await miningDaysToCompute(pool, D0, D4 + 6 * DAY, NOW)).not.toContain(D1);
       // Put D1 back as it really is: whole.
       expect(await computeMiningDay(pool, D1, NOW)).toEqual({ blocks: 4, unrecorded: 0 });

@@ -10,7 +10,8 @@ import { DAY_SECONDS } from "./time";
  * A pool's figures add up its reviewed payout addresses (`MINING_POOL_LABELS`): right only if every
  * label is, and never inferred from a coinbase tag. An address with no reviewed label stays its
  * own row inside "unattributed", never merged with another. A shielded coinbase is counted and
- * never attributed: its amount is encrypted, so it has no ZEC and no USD here.
+ * never attributed to an address: ZIP 213 hides its payee, not its amount, so its reward is stated
+ * apart (`shielded`).
  *
  * "Paid to miners" is `reward_zat`: what the coinbase paid the miner's address, the subsidy share
  * plus the miner's part of the fees (all of them before NU7, 40% from it). Funding streams, the

@@ -26,8 +26,13 @@ function validate(f: Findings, rows: readonly Row[]): void {
       f.add("mining payout address does not match its kind", where);
     }
     if (r.address !== null) addresses.add(String(r.address));
-    if (r.reward_zat !== null && r.kind !== "transparent") {
-      f.add("mining payout reward on a non-transparent kind", where);
+    // A shielded coinbase (ZIP 213) hides its payee, not its amount: it may carry a reward. A
+    // bare-key payout's take is not settled, so a figure there is a fault.
+    if (r.reward_zat !== null && r.kind === "unknown") {
+      f.add("mining payout reward on an address-less coinbase", where);
+    }
+    if (r.reward_zat !== null && (r.reward_zat as bigint) < 0n) {
+      f.add("mining payout reward below zero", where);
     }
     if ((r.fee_blocks as number) > (r.blocks as number)) {
       f.add("mining payout with more fee blocks than blocks", where);

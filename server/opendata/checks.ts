@@ -154,8 +154,9 @@ export class BlockChecker {
     if (row.miner_kind !== null && !MINER_KINDS.has(row.miner_kind)) {
       this.failures.add("unknown miner_kind", String(h));
     }
-    if (row.miner_reward_zat !== null && row.miner_kind !== "transparent") {
-      this.failures.add("miner reward on a non-transparent coinbase", String(h));
+    // A shielded coinbase's amount is public (ZIP 213); only a bare-key miner's take is unsettled.
+    if (row.miner_reward_zat !== null && row.miner_kind === "unknown") {
+      this.failures.add("miner reward on an address-less coinbase", String(h));
     }
     // More than the block could pay anyone means a non-miner output was counted as the miner's.
     // An alert, not a failure: a stored row is corrected by a supervised repair, and a release

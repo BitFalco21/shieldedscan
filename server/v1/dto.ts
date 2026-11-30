@@ -329,8 +329,8 @@ export interface V1Block {
    * What the coinbase paid out in total: the block subsidy plus the fees it swept.
    *
    * Not the same quantity as `/v1/network/halving`'s subsidy, which is consensus arithmetic for a
-   * height; this is what the block actually paid. Null for a shielded coinbase (ZIP 213), where
-   * the amount is encrypted; `unknowns` says which.
+   * height; this is what the block actually paid, a shielded coinbase's included: ZIP 213 hides
+   * its payee, not its amount. Null when it could not be derived; `unknowns` says so.
    */
   blockRewardZat: number | null;
   /**

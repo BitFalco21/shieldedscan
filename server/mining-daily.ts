@@ -61,21 +61,25 @@ export const MINING_DAY_PAYOUT_SQL = `
                            ELSE b.total_fee_zat END), 0),
          count(b.total_fee_zat)::int, min(b.height), max(b.height)
     FROM block b
-    LEFT JOIN tx c ON c.block_height = b.height AND c.is_coinbase AND b.miner_kind = 'shielded'
+    -- The CASE keeps a non-shielded block from probing tx at all: as a plain join filter the planner
+    -- probes tx_block_idx for every block of the day and discards the rows afterwards.
+    LEFT JOIN tx c
+      ON c.block_height = CASE WHEN b.miner_kind = 'shielded' THEN b.height END AND c.is_coinbase
    WHERE b.timestamp >= $1::bigint AND b.timestamp < $2::bigint AND b.miner_kind IS NOT NULL
    GROUP BY b.miner_kind, COALESCE(b.miner_address, '')`;
 
 /** The day's header, `$3` the computation time. */
 export const MINING_DAY_SQL = `
   INSERT INTO mining_day (day, blocks, unrecorded_blocks, first_height, last_height, computed_at,
-                          revision)
+                          revision, revision_at)
   SELECT ${DAY_OF}, count(*)::int, count(*) FILTER (WHERE miner_kind IS NULL)::int,
-         min(height), max(height), $3::bigint, ${MINING_DAY_REVISION}
+         min(height), max(height), $3::bigint, ${MINING_DAY_REVISION}, $3::bigint
     FROM block WHERE timestamp >= $1::bigint AND timestamp < $2::bigint
   ON CONFLICT (day) DO UPDATE SET
     blocks = EXCLUDED.blocks, unrecorded_blocks = EXCLUDED.unrecorded_blocks,
     first_height = EXCLUDED.first_height, last_height = EXCLUDED.last_height,
-    computed_at = EXCLUDED.computed_at, revision = EXCLUDED.revision
+    computed_at = EXCLUDED.computed_at, revision = EXCLUDED.revision,
+    revision_at = EXCLUDED.revision_at
   RETURNING blocks, unrecorded_blocks`;
 
 /**
@@ -142,7 +146,8 @@ export async function miningDaysToCompute(
   }>(
     `SELECT EXTRACT(EPOCH FROM day)::bigint::text AS day, unrecorded_blocks AS unrecorded,
             computed_at::text AS computed_at, (blocks = 0 OR first_height IS NOT NULL) AS bounded,
-            revision IS NOT DISTINCT FROM ${MINING_DAY_REVISION} AS current
+            (revision IS NOT DISTINCT FROM ${MINING_DAY_REVISION}
+             AND revision_at IS NOT DISTINCT FROM computed_at) AS current
        FROM mining_day`,
   );
   // A row computed before the height bounds existed is not settled either: `windowHeightRange`
@@ -152,7 +157,8 @@ export async function miningDaysToCompute(
       .filter(
         (r) =>
           r.bounded &&
-          // Computed under an older rule (or by an image that does not know this one).
+          // Computed under an older rule, or rewritten since by an image that does not know this
+          // one: such an upsert moves computed_at and leaves revision_at behind.
           r.current &&
           (r.unrecorded === 0 || Number(r.computed_at) > nowSec - UNRECORDED_RECHECK_SECONDS),
       )
