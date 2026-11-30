@@ -49,7 +49,9 @@ export function AwakeningsBody({ spent }: AwakeningsBodyProps) {
         <StatCard
           label="REVIVED · 1Y+"
           value={totals === null ? <Unmeasured /> : zec(totals.valueZat)}
-          sub={totals === null || days === 0 ? undefined : `about ${zec(totals.valueZat / days)} a day`}
+          sub={
+            totals === null || days === 0 ? undefined : `about ${zec(totals.valueZat / days)} a day`
+          }
         />
         <StatCard
           label="5+ YEARS OLD"
