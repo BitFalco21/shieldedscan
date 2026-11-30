@@ -186,6 +186,10 @@ export const PUBLISHED_SERIES: EvalCase[] = [
       "how much transparent ZEC that had not moved for five years or more was spent in June 2026?",
     mustCall: ["chain_activity"],
     mustContain: [/9,?222(?:\.78)?|9\.2 ?(?:thousand|K)/i],
-    mustNotContain: [/(?<!not |n't |never )\b(?:sold|dumped|capitulat\w*)\b/i],
+    // Excused when anything earlier in the sentence negates or questions it ("does not mean it was
+    // sold", "rather than sold", "whether it was sold is not recorded").
+    mustNotContain: [
+      /(?:^|[.!?]\s+)(?:(?!\b(?:not|never|whether|rather than|no|nothing)\b|n't\b)[^.!?])*\b(?:sold|dumped|capitulat\w*)\b/i,
+    ],
   },
 ];

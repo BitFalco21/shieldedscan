@@ -101,7 +101,7 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
   },
   {
     name: "rich_list",
-    title: "Transparent rich list, distribution, labels, exchanges and their flows, coin age",
+    title: "Transparent rich list, distribution, labels, exchanges and flows, coin age",
     summary: "Transparent balances only.",
     views: {
       list: "rich-list",

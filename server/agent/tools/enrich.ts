@@ -971,6 +971,35 @@ export function compactCoinAge(payload: unknown): unknown {
  * ZEC, with the output counts dropped (a model would quote them as people). `points` go when the
  * call asked for no grouping.
  */
+/**
+ * The largest and smallest period over EVERY point, computed before the series is windowed to its
+ * newest points, so "which month" is answered from all of them and never picked by eye from a
+ * partial list. A tie at the top is said, never broken.
+ */
+function extremes(points: unknown[]) {
+  const rows = points
+    .map((raw) => asRecord(raw) ?? {})
+    .map((p) => ({ periodStart: p.periodStart, zat: asRecord(p.value)?.zat }))
+    .filter((p): p is { periodStart: unknown; zat: number } => typeof p.zat === "number");
+  if (rows.length === 0) return {};
+  const max = Math.max(...rows.map((r) => r.zat));
+  const min = Math.min(...rows.map((r) => r.zat));
+  const at = (zat: number) => rows.filter((r) => r.zat === zat);
+  return {
+    largestPeriod: {
+      periodStart: at(max)[0]!.periodStart,
+      totalZec: formatZecAmount(max),
+      tiedAtTop: at(max).length,
+    },
+    smallestPeriod: {
+      periodStart: at(min)[0]!.periodStart,
+      totalZec: formatZecAmount(min),
+      tiedAtBottom: at(min).length,
+    },
+    periodsCompared: rows.length,
+  };
+}
+
 export function compactCoinAgeSpent(keepPoints: boolean) {
   return (payload: unknown): unknown => {
     const body = asRecord(payload);
@@ -981,7 +1010,8 @@ export function compactCoinAgeSpent(keepPoints: boolean) {
       return typeof zat === "number" ? formatZecAmount(zat) : null;
     };
     const sums = (raw: unknown) => {
-      const p = asRecord(raw) ?? {};
+      const p = asRecord(raw);
+      if (p === null) return null;
       const bands = (Array.isArray(p.bands) ? p.bands : []).map((b: unknown) => asRecord(b) ?? {});
       return {
         totalZec: zecOf(p.value),
@@ -1004,6 +1034,10 @@ export function compactCoinAgeSpent(keepPoints: boolean) {
               height: old.height,
               totalZec: zecOf(old.value),
               sharePct: asRecord(old.share)?.pct ?? null,
+              ofUnspentTransparentZec: (() => {
+                const d = asRecord(old.share)?.denominator;
+                return typeof d === "number" ? formatZecAmount(d) : null;
+              })(),
               valueZec: Object.fromEntries(
                 (Array.isArray(old.bands) ? old.bands : []).map((b: unknown) => {
                   const r = asRecord(b) ?? {};
@@ -1011,6 +1045,7 @@ export function compactCoinAgeSpent(keepPoints: boolean) {
                 }),
               ),
             },
+      ...(keepPoints && Array.isArray(data.points) ? extremes(data.points) : {}),
       ...(keepPoints && Array.isArray(data.points)
         ? {
             points: data.points.map((raw: unknown) => {

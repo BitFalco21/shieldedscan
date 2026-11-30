@@ -20,7 +20,7 @@ import { rejectUnknown } from "./params";
 export const V1_COIN_AGE_SPENT_PATH = "/v1/analytics/coin-age/spent";
 
 export const COIN_AGE_SPENT_BASIS =
-  "every transparent output this explorer indexes that a block spent at least a year after the block that created it, by the coin-age chart's calendar bands measured on the day it was spent (`1y2y` is created after the same date two years before and on or before the same date one year before). A block's day is the latest header day at or below its height. The whole output counts, even when most of it returns as change. An address is not a holder: one wallet moving its own coins, an exchange's included, spends them. `unspentOverOneYear` is read at the coin-age table's newest block, not at the window's end.";
+  "every transparent output this explorer indexes that a block spent at least a year after the block that created it, by the coin-age chart's calendar bands measured on the day it was spent (`1y2y` is created after the same date two years before and on or before the same date one year before). A block's day is the latest header day at or below its height. The whole output counts, even when most of it returns as change. An address is not a holder: one wallet moving its own coins, an exchange's included, spends them. `unspentOverOneYear` is read at the coin-age table's newest block, not at the window's end, and its share is of all unspent transparent ZEC, not of the supply.";
 
 type Amount = ReturnType<typeof amount>;
 
@@ -64,7 +64,7 @@ export function buildCoinAgeSpent(series: WokenSeries, w: SeriesWindow, tipHeigh
       interval: win.interval,
       bands: WOKEN_BANDS.map((b) => ({ key: b.key, label: b.label })),
       counted: win.counted,
-      totals: sumsOut(win.totals),
+      totals: win.totals === null ? null : sumsOut(win.totals),
       points: win.points.map((p) => ({
         periodStart: p.periodStart,
         ...(p.from === undefined ? {} : { from: p.from }),
@@ -82,7 +82,10 @@ export function buildCoinAgeSpent(series: WokenSeries, w: SeriesWindow, tipHeigh
               bands: old.bands.map((b) => ({ key: b.key, value: safeAmount(b.valueZat) })),
             },
     },
-    unknowns: old === null ? { "data.unspentOverOneYear": "unmeasured" } : {},
+    unknowns: {
+      ...(win.totals === null ? { "data.totals": "unmeasured" } : {}),
+      ...(old === null ? { "data.unspentOverOneYear": "unmeasured" } : {}),
+    },
   };
 }
 
@@ -126,7 +129,7 @@ export function v1CoinAgeSpentRoutes(deps: V1CoinAgeSpentDeps): Hono {
       return {
         query: echo,
         coverage: built.coverage,
-        source: { name: "ShieldedScan", url: `${SITE}/awakenings` },
+        source: { name: "ShieldedScan", url: `${SITE}/api-docs#analytics-coin-age-spent` },
         basis: COIN_AGE_SPENT_BASIS,
         data: built.data,
         unknowns: built.unknowns,

@@ -81,7 +81,11 @@ export interface WokenWindow {
   interval: WokenInterval;
   /** The whole days counted, inclusive; null when the window holds none. */
   counted: { from: string; to: string } | null;
-  totals: WokenSums;
+  /**
+   * Null when no whole day of the window is counted yet (today, or a day the coin-age table has
+   * not passed): not measured, never zero. A window wholly before the chain began is a real zero.
+   */
+  totals: WokenSums | null;
   points: WokenPoint[];
   unspentOverOneYear: UnspentOverOneYear | null;
   notes: string[];
@@ -129,7 +133,7 @@ export function wokenWindow(
     return {
       interval: w.interval,
       counted: null,
-      totals: newSums(),
+      totals: null,
       points: [],
       unspentOverOneYear: null,
       notes: ["Nothing is computed yet."],
@@ -187,7 +191,7 @@ export function wokenWindow(
   return {
     interval: w.interval,
     counted: lastDay >= firstDay ? { from: firstDay, to: lastDay } : null,
-    totals,
+    totals: lastDay >= firstDay || (windowLast !== null && windowLast < first) ? totals : null,
     points,
     unspentOverOneYear,
     notes,

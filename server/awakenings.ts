@@ -7,6 +7,7 @@ import {
   type WokenSeries,
 } from "@/domain/awakenings";
 import { coinAgeState, loadCoinAgeDays, loadLatestCells } from "./coin-age";
+import { rollbackQuietly } from "./pg-pool";
 
 /**
  * Coins waking up: transparent value spent at least a year after it was created, banded by how
@@ -53,7 +54,7 @@ if (monthEdges(WOKEN_BAND_KEYS[0]).from !== WOKEN_MIN_MONTHS) {
   throw new Error("the youngest woken band must start at WOKEN_MIN_MONTHS");
 }
 
-/** Woken value by spend day and band, over the whole matrix: one scan, 0.4 s on production. */
+/** Woken value by spend day and band, over the whole matrix: one scan, about a second on production. */
 export const WOKEN_DAYS_SQL = `
   SELECT spend_day::text AS day, ${wokenBandSql("spend_day", "creation_day")} AS band,
          sum(value_zat)::bigint AS value_zat, sum(outputs)::bigint AS outputs
@@ -61,27 +62,45 @@ export const WOKEN_DAYS_SQL = `
    WHERE spend_day IS NOT NULL AND ${wokenSql("spend_day", "creation_day")}
    GROUP BY 1, 2`;
 
-export async function loadWokenSeries(pool: Pick<Pool, "query">): Promise<WokenSeries> {
-  const state = await coinAgeState(pool);
-  if (state === null || state.appliedDay === null) {
-    return { days: [], rows: [], applied: null, latest: null };
+/**
+ * The whole series, read in ONE repeatable-read snapshot: the watermark, the days, the woken rows and
+ * the unspent cells must all be the same instant, or a tracker commit landing between two reads
+ * would state one block's height beside another's cells (and a day crossing would make the banding
+ * throw).
+ */
+export async function loadWokenSeries(pool: Pool): Promise<WokenSeries> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const state = await coinAgeState(client);
+    if (state === null || state.appliedDay === null) {
+      await client.query("COMMIT");
+      return { days: [], rows: [], applied: null, latest: null };
+    }
+    const days = await loadCoinAgeDays(client);
+    const rows = await client.query<{
+      day: string;
+      band: WokenBandKey;
+      value_zat: string;
+      outputs: string;
+    }>(WOKEN_DAYS_SQL);
+    const latestCells = await loadLatestCells(client, state.appliedDay);
+    await client.query("COMMIT");
+    return {
+      days,
+      rows: rows.rows.map((r) => ({
+        day: r.day,
+        band: r.band,
+        valueZat: Number(r.value_zat),
+        outputs: Number(r.outputs),
+      })),
+      applied: { height: state.appliedHeight, day: state.appliedDay },
+      latest: coinAgeBands(latestCells, state.appliedDay),
+    };
+  } catch (error) {
+    await rollbackQuietly(client);
+    throw error;
+  } finally {
+    client.release();
   }
-  const [days, rows, latestCells] = await Promise.all([
-    loadCoinAgeDays(pool),
-    pool.query<{ day: string; band: WokenBandKey; value_zat: string; outputs: string }>(
-      WOKEN_DAYS_SQL,
-    ),
-    loadLatestCells(pool, state.appliedDay),
-  ]);
-  return {
-    days,
-    rows: rows.rows.map((r) => ({
-      day: r.day,
-      band: r.band,
-      valueZat: Number(r.value_zat),
-      outputs: Number(r.outputs),
-    })),
-    applied: { height: state.appliedHeight, day: state.appliedDay },
-    latest: coinAgeBands(latestCells, state.appliedDay),
-  };
 }

@@ -1291,7 +1291,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
       path: "/v1/analytics/coin-age/spent",
       title: "Old transparent coins spent",
       description:
-        "Transparent ZEC spent 1+ year after creation, by age, per day or month; ZEC unspent 1+ year.",
+        "Transparent ZEC 1+ year old when spent, by age and day or month; ZEC unspent 1+ year.",
       params: [
         {
           name: "from",
@@ -1330,9 +1330,9 @@ export const ANALYTICS_GROUP: ApiGroup = {
   },
   "source": {
     "name": "ShieldedScan",
-    "url": "https://shieldedscan.xyz/awakenings"
+    "url": "https://shieldedscan.xyz/api-docs#analytics-coin-age-spent"
   },
-  "basis": "every transparent output this explorer indexes that a block spent at least a year after the block that created it, by the coin-age chart's calendar bands measured on the day it was spent (\`1y2y\` is created after the same date two years before and on or before the same date one year before). A block's day is the latest header day at or below its height. The whole output counts, even when most of it returns as change. An address is not a holder: one wallet moving its own coins, an exchange's included, spends them. \`unspentOverOneYear\` is read at the coin-age table's newest block, not at the window's end.",
+  "basis": "every transparent output this explorer indexes that a block spent at least a year after the block that created it, by the coin-age chart's calendar bands measured on the day it was spent (\`1y2y\` is created after the same date two years before and on or before the same date one year before). A block's day is the latest header day at or below its height. The whole output counts, even when most of it returns as change. An address is not a holder: one wallet moving its own coins, an exchange's included, spends them. \`unspentOverOneYear\` is read at the coin-age table's newest block, not at the window's end, and its share is of all unspent transparent ZEC, not of the supply.",
   "data": {
     "interval": "month",
     "bands": [
@@ -1495,7 +1495,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
         "An address is not a holder: an exchange or anyone else moving its own old coins between its own addresses spends them. Spent is not sold.",
         "`unspentOverOneYear` is read at the coin-age table's newest block, whatever the window, with every unspent transparent output as its denominator.",
       ],
-      toolNotes: ["Spent is not sold."],
+      toolNotes: ["Spent is not sold; share is of transparent ZEC."],
     },
     {
       id: "analytics-network",

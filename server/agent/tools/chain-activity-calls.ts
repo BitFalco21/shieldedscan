@@ -362,8 +362,18 @@ export function chainActivityCalls(
       if (typeof days === "string") return days;
       const groupBy = str("groupBy") ?? "none";
       if (!isOneOf(WINDOW_GROUP_BY, groupBy)) return `groupBy must be ${orList(WINDOW_GROUP_BY)}`;
-      if (groupBy === "day" && (days.from === null || days.to === null)) {
-        return "per-day old coins spent needs a window of at most a year: pass from/to or lastDays";
+      if (groupBy === "day") {
+        const span =
+          days.from === null || days.to === null
+            ? Infinity
+            : (Date.parse(`${days.to}T00:00:00Z`) - Date.parse(`${days.from}T00:00:00Z`)) /
+              86_400_000;
+        if (span > MAX_DAY_BUCKETS) {
+          return `per-day old coins spent needs a window of at most ${MAX_DAY_BUCKETS} days: pass from/to or lastDays, or use groupBy month`;
+        }
+      }
+      if (str("sort") !== null) {
+        return "sort ranks 'window' and 'transparent' only; for old-coins-spent use groupBy day or month, whose payload names the largest and smallest period";
       }
       const interval = groupBy === "day" ? "day" : "month";
       const query = new URLSearchParams();

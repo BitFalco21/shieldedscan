@@ -55,7 +55,7 @@ interface Body {
     interval: string;
     bands: { key: string }[];
     counted: { from: string; to: string } | null;
-    totals: Omit<Point, "periodStart">;
+    totals: Omit<Point, "periodStart"> | null;
     points: Point[];
     unspentOverOneYear: {
       asOf: string;
@@ -78,8 +78,8 @@ const get = async (q: string, s = series(), tip: number | null = 450) => {
   return { status: res.status, body: (await res.json()) as Body };
 };
 
-const zatOf = (p: Omit<Point, "periodStart">, key: string) =>
-  p.bands.find((b) => b.key === key)!.value.zat;
+const zatOf = (p: Omit<Point, "periodStart"> | null, key: string) =>
+  p!.bands.find((b) => b.key === key)!.value.zat;
 
 describe("/v1/analytics/coin-age/spent", () => {
   it("sums each band by day, zero-fills quiet days and never counts the watermark's day", async () => {
@@ -92,8 +92,8 @@ describe("/v1/analytics/coin-age/spent", () => {
     expect(feb10.value.zat).toBe(8 * ZEC);
     expect(zatOf(feb10, "5y")).toBe(7 * ZEC);
     expect(body.data.points.find((p) => p.periodStart === "2026-02-11")!.value.zat).toBe(0);
-    expect(body.data.totals.value.zat).toBe(11 * ZEC);
-    expect(body.data.totals.outputs).toBe(3);
+    expect(body.data.totals!.value.zat).toBe(11 * ZEC);
+    expect(body.data.totals!.outputs).toBe(3);
     expect(body.coverage.notes.join(" ")).toMatch(/Counted through 2026-03-02/);
   });
 
@@ -108,7 +108,7 @@ describe("/v1/analytics/coin-age/spent", () => {
     expect(body.data.points[0]!.through).toBeUndefined();
     expect(body.data.points[2]).toMatchObject({ through: "2026-03-02" });
     expect(body.data.points[1]!.from).toBeUndefined();
-    expect(body.data.totals.value.zat).toBe(16 * ZEC);
+    expect(body.data.totals!.value.zat).toBe(16 * ZEC);
   });
 
   it("states the old unspent value against everything unspent, at the table's own block", async () => {
@@ -132,6 +132,18 @@ describe("/v1/analytics/coin-age/spent", () => {
     expect(empty.body.data.counted).toBeNull();
     expect(empty.body.data.unspentOverOneYear).toBeNull();
     expect(empty.body.unknowns["data.unspentOverOneYear"]).toBe("unmeasured");
+  });
+
+  it("states no figure, never zero, for a window no whole day of which is counted yet", async () => {
+    // 2026-03-03 is the watermark's own day: still filling.
+    const { body } = await get("?from=2026-03-03&to=2026-03-04&interval=day");
+    expect(body.data.counted).toBeNull();
+    expect(body.data.totals).toBeNull();
+    expect(body.unknowns["data.totals"]).toBe("unmeasured");
+    // A window wholly before the chain began is a real zero.
+    const before = await get("?from=2015-01-01&to=2015-02-01&interval=day");
+    expect(before.body.data.totals!.value.zat).toBe(0);
+    expect(before.body.unknowns["data.totals"]).toBeUndefined();
   });
 
   it("refuses an unknown parameter and a day series with no window", async () => {

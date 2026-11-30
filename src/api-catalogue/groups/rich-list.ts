@@ -204,9 +204,7 @@ export const RICH_LIST_GROUP: ApiGroup = {
         "A balance is a level: never add points together. `data.change` is the window's last close minus the close of the day before the window (or of its first day when nothing precedes it).",
         "An exchange reads `null` where one of its addresses is not computed yet, with `unmeasured` in `unknowns`. `addresses=true` adds each address's balance at the last close and its change; the daily per-address series is the open dataset's `address_balance_daily`.",
       ],
-      toolNotes: [
-        "Labelled addresses only, grouped by us: not an exchange's holdings. Never sum points.",
-      ],
+      toolNotes: ["Labelled addresses only: not an exchange's holdings. Never sum points."],
     },
     {
       id: "exchange-flows",
