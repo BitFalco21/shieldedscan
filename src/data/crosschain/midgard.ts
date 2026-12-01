@@ -205,6 +205,8 @@ function parseAction(action: MidgardAction, protocol: MidgardProtocol): CrossCha
     protocol,
     counterpartChain: described.chain,
     counterpartAsset: described.symbol,
+    // The venue's own asset string (`ETH.USDC-0XA0…`), kept so the label can be re-derived.
+    counterpartAssetId: counterAsset,
     counterpartIsSynthetic: described.synthetic,
     counterpartAmount: Number.isFinite(counterAmountRaw)
       ? counterAmountRaw / MIDGARD_BASE_UNITS

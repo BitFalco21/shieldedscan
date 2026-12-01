@@ -28,7 +28,11 @@ const PAGE_ATTEMPTS = 4;
  * so transient timeouts are expected; without retries the walk would only advance as far as its
  * unluckiest page. Backoff is generous because the failures worth retrying are slow servers.
  */
-async function withRetry<T>(deps: IngestDeps, label: string, task: () => Promise<T>): Promise<T> {
+export async function withRetry<T>(
+  deps: Pick<IngestDeps, "log">,
+  label: string,
+  task: () => Promise<T>,
+): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= PAGE_ATTEMPTS; attempt += 1) {
     try {

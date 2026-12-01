@@ -25,3 +25,4 @@ src/components/hosting-marks.generated.ts
 src/app/styles/hosting-marks.css
 src/lib/country-codes.generated.ts
 brand/world-map-source/
+src/data/crosschain/intents-tokens.generated.json

@@ -40,6 +40,7 @@ describe("THORChain's first ZEC swaps", () => {
       protocol: "thorchain",
       counterpartChain: "ETH",
       counterpartAsset: "ETH",
+      counterpartAssetId: "ETH.ETH",
       counterpartIsSynthetic: false,
       counterpartAmount: 0.00380983,
       counterpartTxHash: "6a8abe8bb3b5fb0d5e66a674cad6b0a2382ca58273ffe879de08a244072d4ffb",

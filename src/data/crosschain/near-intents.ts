@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
-import { type CrossChainTransfer, ZATS_PER_ZEC, classifyZcashAddress } from "@/domain";
+import {
+  type CrossChainTransfer,
+  NATIVE_COIN_BY_CHAIN,
+  ZATS_PER_ZEC,
+  ZCASH_CHAIN,
+  classifyZcashAddress,
+  nativeCoinPlaceholder,
+} from "@/domain";
 import { parseFiniteOrNull } from "@/lib/finite";
+import { intentsChainTicker, intentsToken, intentsTokenList } from "./intents-tokens";
 
 /**
  * NEAR Intents transaction → `CrossChainTransfer`. Pure: no fetch, no clock, no config.
@@ -64,15 +72,15 @@ function zecLegTouchedZcash(tx: IntentsTx, zecIsOrigin: boolean): boolean {
 }
 
 /**
- * Contract-addressed tokens whose symbol is not recoverable from the asset id alone.
+ * Reviewed overrides, ahead of the venue's own token list (`intents-tokens.ts`).
  *
- * A lookup table, not inference: each address is the canonical deployment, corroborated by
- * the venue's own USD figures (each stablecoin divides out to $1.00). Without it these
- * render as "ARB asset" / "BASE asset", hiding that most cross-chain ZEC trades against
- * stablecoins.
+ * Each address is the canonical deployment, corroborated by the venue's own USD figures (each
+ * stablecoin divides out to $1.00). They win over the list so a label already published does not
+ * change under a venue's rename (it lists Arbitrum's USDT as `USDT0`).
  *
- * Add an entry only with the same evidence. An unlisted contract keeps the `<CHAIN> asset`
- * fallback; guessing a ticker from an address is how a page ends up confidently wrong.
+ * Add an entry only with the same evidence. A contract in neither table keeps the
+ * `<CHAIN> asset` fallback; guessing a ticker from an address is how a page ends up confidently
+ * wrong.
  */
 const TOKEN_SYMBOLS: Record<string, string> = {
   "arb-0xaf88d065e77c8cc2239327c5edb3a432268e5831": "USDC",
@@ -85,51 +93,152 @@ const TOKEN_SYMBOLS: Record<string, string> = {
 };
 
 /**
- * The chain and asset an Intents id refers to, across the three id shapes seen live.
+ * Whether an id names Zcash's own ZEC — the Zcash side of a swap — read from the id's shape.
  *
- *   nep141:eth-0xa0b8….omft.near        token on Ethereum
- *   nep141:btc.omft.near                native BTC
- *   1cs_v1:btc:native:coin              also native BTC — a second, unrelated shape
- *   1cs_v1:near:nep141:zec.omft.near    ZEC held on NEAR
+ *   nep141:zec.omft.near                Zcash ZEC
+ *   1cs_v1:near:nep141:zec.omft.near    the same token in the 1Click spelling
  *
- * The `1cs_v1:<chain>:native:coin` form matters: taking the last segment yields "coin",
- * which would mislabel native BTC as a NEAR asset. Anything unrecognised resolves to NEAR,
- * where NEP-141 tokens live.
+ * Kept exactly as the parser has always decided it, and never from the token list: which side of
+ * a swap is Zcash decides whether a row exists at all, and `zecLegTouchedZcash` then rejects a
+ * swap that settled inside Intents. The list only names the other side.
  */
-function resolveAsset(asset: string): { chain: string; symbol: string | null } {
+function isZcashZec(asset: string): boolean {
   const parts = asset.split(":");
-
   if (parts[0] === "1cs_v1" && parts.length >= 3) {
-    const chain = (parts[1] ?? "").toUpperCase();
-    // `native:coin` means the chain's own coin, so the chain is also the symbol.
-    if (parts[2] === "native") return { chain, symbol: chain };
-    // Otherwise the tail is an ordinary asset id, wrapped.
-    return resolveAsset(parts.slice(2).join(":"));
+    return parts[2] === "native"
+      ? parts[1]?.toLowerCase() === "zec"
+      : isZcashZec(parts.slice(2).join(":"));
   }
+  return /^zec(-.*)?\.omft\.near$/.test(parts[parts.length - 1] ?? "");
+}
 
+/**
+ * The bridge spellings that put a token on another chain, keyed as the id writes them: the head
+ * of `<head>-<contract>.omft.near` / `.omdep.near` (`bnb`), or the numeric chain of the HOT
+ * bridge's `nep245:v2_1.omni.hot.tg:<n>_…` (`56`). Learned from the venue's own list, so a token
+ * the list does not carry still sits on the chain its namespace says (BNB Chain, not NEAR).
+ */
+const BRIDGE_CHAINS: ReadonlyMap<string, string> = (() => {
+  const chains = new Map<string, string>();
+  for (const [assetId, token] of Object.entries(intentsTokenList())) {
+    const head = /^nep141:([a-z0-9]+)(?:-[^.]+)?\.om(?:ft|dep)\.near$/.exec(assetId)?.[1];
+    const hot = /^nep245:v2_1\.omni\.hot\.tg:(\d+)_/.exec(assetId)?.[1];
+    const key = head ?? (hot === undefined ? undefined : `hot:${hot}`);
+    if (key !== undefined) chains.set(key, intentsChainTicker(token.chain));
+  }
+  return chains;
+})();
+
+interface ResolvedAsset {
+  chain: string;
+  /** The ticker, or null when no evidence names it. */
+  symbol: string | null;
+  /** The id is the chain's own coin, whatever its ticker. */
+  native: boolean;
+  /** A wrapped claim: ZEC held on another chain. */
+  synthetic: boolean;
+}
+
+/**
+ * The chain and token an Intents id names, in order of evidence:
+ *
+ *  1. Zcash's own ZEC, by the id's shape (`isZcashZec`).
+ *  2. A reviewed override (`TOKEN_SYMBOLS`).
+ *  3. An exact match in the venue's own token list.
+ *  4. The id's shape alone: the chain its namespace says, and for a chain's own coin
+ *     (`nep141:base.omft.near`, `1cs_v1:base:native:coin`) the coin `NATIVE_COIN_BY_CHAIN`
+ *     names. Never the chain's name as its ticker: native ETH on Base is ETH, not "BASE".
+ *
+ * Whatever is left has no ticker, and the caller labels it rather than guessing.
+ */
+export function resolveIntentsAsset(asset: string): ResolvedAsset {
+  if (isZcashZec(asset))
+    return { chain: ZCASH_CHAIN, symbol: "ZEC", native: true, synthetic: false };
+
+  const parts = asset.split(":");
+  const oneClick = parts[0] === "1cs_v1" && parts.length >= 3;
   const id = parts[parts.length - 1] ?? asset;
-  if (!id.endsWith(".omft.near")) {
-    // NEP-141 tokens that are not omni-bridged, and anything unrecognised, live on NEAR.
-    return { chain: "NEAR", symbol: id === "wrap.near" ? "NEAR" : null };
+  const bridged = /^([a-z0-9]+)(-[^.]+)?\.om(?:ft|dep)\.near$/.exec(id);
+  const head = bridged === null ? null : `${bridged[1]}${bridged[2] ?? ""}`;
+
+  if (head !== null && TOKEN_SYMBOLS[head] !== undefined) {
+    const chain = BRIDGE_CHAINS.get(bridged?.[1] ?? "") ?? (bridged?.[1] ?? "").toUpperCase();
+    return { chain, symbol: TOKEN_SYMBOLS[head], native: false, synthetic: false };
+  }
+  // NEAR's own coin moves through Intents wrapped; the list says `wNEAR`, every stored row and
+  // every reader says NEAR, as for ETH held as WETH by a bridge.
+  if (asset === "nep141:wrap.near") {
+    return { chain: "NEAR", symbol: "NEAR", native: true, synthetic: false };
   }
 
-  const head = id.slice(0, -".omft.near".length);
-  const chain = (head.split("-")[0] ?? "").toUpperCase();
-  const symbol = head.includes("-") ? (TOKEN_SYMBOLS[head] ?? null) : head.toUpperCase();
-  return { chain, symbol };
+  const listed = intentsToken(asset);
+  if (listed !== null) {
+    const symbol = listed.symbol;
+    const zecElsewhere = symbol.toUpperCase() === "ZEC" && listed.chain !== ZCASH_CHAIN;
+    return {
+      chain: listed.chain,
+      symbol,
+      native: NATIVE_COIN_BY_CHAIN[listed.chain]?.toUpperCase() === symbol.toUpperCase(),
+      synthetic: zecElsewhere,
+    };
+  }
+
+  // Unlisted: the chain from the id's own namespace.
+  if (oneClick) {
+    const chain = (parts[1] ?? "").toUpperCase();
+    const native = parts[2] === "native";
+    return {
+      chain,
+      symbol: native ? (NATIVE_COIN_BY_CHAIN[chain] ?? null) : null,
+      native,
+      synthetic: false,
+    };
+  }
+  if (bridged !== null) {
+    const chain = BRIDGE_CHAINS.get(bridged[1] ?? "") ?? (bridged[1] ?? "").toUpperCase();
+    const native = bridged[2] === undefined;
+    return {
+      chain,
+      symbol: native ? (NATIVE_COIN_BY_CHAIN[chain] ?? null) : null,
+      native,
+      synthetic: false,
+    };
+  }
+  const hot = /^v2_1\.omni\.hot\.tg$/.test(parts[1] ?? "") ? /^(\d+)_/.exec(id)?.[1] : undefined;
+  if (hot !== undefined) {
+    const chain = BRIDGE_CHAINS.get(`hot:${hot}`) ?? "NEAR";
+    return { chain, symbol: null, native: false, synthetic: false };
+  }
+  // NEP-141 tokens that are not bridged, and anything unrecognised, live on NEAR.
+  return {
+    chain: "NEAR",
+    symbol: id === "wrap.near" ? "NEAR" : null,
+    native: id === "wrap.near",
+    synthetic: false,
+  };
 }
 
 /** `nep141:eth-0xa0b8….omft.near` → `ETH`; `1cs_v1:btc:native:coin` → `BTC`. */
 export function chainFromIntentsAsset(asset: string): string {
-  return resolveAsset(asset).chain;
+  return resolveIntentsAsset(asset).chain;
 }
 
 /**
- * `nep141:btc.omft.near` → `BTC`. A token contract's symbol is not recoverable from its
- * asset id, so it returns null rather than a guess derived from the contract address.
+ * `nep141:btc.omft.near` → `BTC`; `nep141:base.omft.near` → `ETH`. Null when neither a reviewed
+ * table nor the venue's own list names the token, rather than a guess from the contract address.
  */
 export function symbolFromIntentsAsset(asset: string): string | null {
-  return resolveAsset(asset).symbol;
+  return resolveIntentsAsset(asset).symbol;
+}
+
+/**
+ * The label a counterpart leg is stored under: its ticker, or, without one, a placeholder that
+ * says why (`assetTickerIsKnown` reads either placeholder as "no ticker").
+ */
+export function intentsAssetLabel(asset: string): string {
+  const r = resolveIntentsAsset(asset);
+  if (r.symbol !== null) return r.symbol;
+  return r.native ? nativeCoinPlaceholder(r.chain) : `${r.chain} asset`;
 }
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]+$/;
@@ -190,20 +299,22 @@ export function parseIntentsTransactions(root: unknown): CrossChainTransfer[] {
     if (!Number.isFinite(zecAmountZat) || zecAmountZat <= 0) continue;
 
     const counterAsset = zecIsOrigin ? tx.destinationAsset : tx.originAsset;
-    const counterChain = chainFromIntentsAsset(counterAsset);
+    const counter = resolveIntentsAsset(counterAsset);
     const counterAmount = Number(zecIsOrigin ? tx.amountOutFormatted : tx.amountInFormatted);
 
     transfers.push({
       id: intentsId(tx),
       direction: zecIsOrigin ? "out" : "in",
       protocol: "near-intents",
-      counterpartChain: counterChain,
-      // Null symbol means a token contract whose ticker is unrecoverable. Naming it after
-      // its chain is honest; guessing from the contract address would not be.
-      counterpartAsset: symbolFromIntentsAsset(counterAsset) ?? `${counterChain} asset`,
-      // Intents has no synth notation; its wrapped ZEC only appears when the Zcash
-      // chain did not move, and those rows are rejected above.
-      counterpartIsSynthetic: false,
+      counterpartChain: counter.chain,
+      // Without a ticker the label says so, after its chain; guessing from the contract address
+      // would not be honest.
+      counterpartAsset: intentsAssetLabel(counterAsset),
+      // Kept verbatim, so a later list can re-resolve the label without re-reading the venue.
+      counterpartAssetId: counterAsset,
+      // ZEC the venue lists on another chain (Solana, Starknet) is a wrapped claim, labelled as
+      // one like Maya's synths.
+      counterpartIsSynthetic: counter.synthetic,
       counterpartAmount: Number.isFinite(counterAmount) ? counterAmount : null,
       counterpartTxHash:
         (zecIsOrigin ? tx.destinationChainTxHashes?.[0] : tx.originChainTxHashes?.[0]) ?? null,

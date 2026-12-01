@@ -356,6 +356,21 @@ describeDb("the narrowed aggregate agrees between Postgres and memory", () => {
       usdValueAtSwap: null,
     }),
     transfer("agg-e", at("2026-08-01T00:00:00Z"), { counterpartChain: "SOL", zecAmountZat: 1_600 }),
+    // For the token grouping: a wrapped claim, kept apart from the asset it wraps, and a token the
+    // venue named only by contract.
+    transfer("agg-f", at("2026-06-10T00:00:00Z"), {
+      counterpartChain: "MAYA",
+      counterpartAsset: "ZEC",
+      counterpartIsSynthetic: true,
+      zecAmountZat: 3_200,
+    }),
+    transfer("agg-g", at("2026-06-11T00:00:00Z"), {
+      counterpartChain: "SOL",
+      counterpartAsset: "SOL asset",
+      protocol: "near-intents",
+      id: "near-agg-g",
+      zecAmountZat: 6_400,
+    }),
   ];
 
   beforeAll(async () => {
@@ -377,6 +392,9 @@ describeDb("the narrowed aggregate agrees between Postgres and memory", () => {
     ["everything, by venue", {}, "venue"],
     ["everything, by month — the boundary rows", {}, "month"],
     ["everything, by day", {}, "day"],
+    ["everything, by token — a wrapped claim and a placeholder kept apart", {}, "token"],
+    ["July only, by token", JULY, "token"],
+    ["one venue, by token", { protocol: "near-intents" }, "token"],
     ["July only, ungrouped", JULY, "none"],
     ["July only, by chain", JULY, "chain"],
     ["one chain in one month", { ...JULY, sourceChains: ["BTC"] }, "month"],

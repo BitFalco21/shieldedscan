@@ -51,6 +51,12 @@ ALTER TABLE crosschain_transfer
 ALTER TABLE crosschain_transfer
   ADD COLUMN IF NOT EXISTS venue_deposit_address TEXT;
 
+-- The venue's own id for the counterpart asset (`nep141:eth-0xa0b8….omft.near`, `ETH.USDC-0X…`),
+-- the string `counterpart_asset` was resolved from. NULL on rows ingested before the column
+-- existed; `repair-crosschain-assets` fills the NEAR Intents ones from the venue's history.
+ALTER TABLE crosschain_transfer
+  ADD COLUMN IF NOT EXISTS counterpart_asset_id TEXT;
+
 -- The keyset index. Both columns DESC so `WHERE (timestamp, id) < ($ts, $id)
 -- ORDER BY timestamp DESC, id DESC` is one index scan with no sort.
 CREATE INDEX IF NOT EXISTS crosschain_transfer_keyset_idx
