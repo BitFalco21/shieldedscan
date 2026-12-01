@@ -92,6 +92,9 @@ export const SITE_PAGES: Readonly<Record<string, PageEntry>> = {
   "/cross-chain/protocols": {
     what: "The same crossings per protocol — NEAR Intents, Maya Protocol and THORChain side by side: swaps inbound and outbound, ZEC crossed, the venues' own swap-time dollars, each protocol's share, its counterpart chains with their volume and its largest swap, over a selectable window.",
   },
+  "/cross-chain/tokens": {
+    what: "The same crossings per token: which tokens ZEC is swapped for and from (stablecoins, native coins and other tokens), what share of each direction went to stablecoins, and each token across the chains it crossed from, over a selectable window. A token the protocol named only by its contract address is shown as unidentified, never as a guessed ticker.",
+  },
   "/compare": {
     what: "ZEC valued at another asset's market capitalisation: pick an asset and the page states what one ZEC would be worth if Zcash reached that asset's market cap. It is an arithmetic comparison, never a forecast, and it refuses stablecoins and any asset it will not compare against rather than silently substituting one.",
   },

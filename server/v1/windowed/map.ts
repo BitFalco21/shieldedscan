@@ -1,4 +1,5 @@
-import type { ChainWindowBucket, CrossChainVolumeSide } from "@/domain";
+import type { ChainWindowBucket, CrossChainTokenKey, CrossChainVolumeSide } from "@/domain";
+import { assetTickerIsKnown, tokenKind } from "@/domain";
 import { DAY_SECONDS, utcDayFromSeconds } from "@/domain/time";
 import { zec } from "../format";
 import type { PoolMigrationRaw } from "../../chain-window";
@@ -6,6 +7,7 @@ import type { FlowRow } from "./data";
 import type {
   ActivityBucket,
   CrossChainSide,
+  CrossChainTokenDto,
   MigrationCell,
   AnalyticsCoverageStatus,
   AnalyticsPool,
@@ -157,6 +159,19 @@ export function migrationCell(r: PoolMigrationRaw, currency: string): MigrationC
       amount: r.value === null ? null : money(r.value, currency),
       pricedTxs: r.pricedTxCount,
     },
+  };
+}
+
+/**
+ * A token group's parts on the wire. A stored placeholder (`"SOL asset"`) never travels as a
+ * ticker: the asset is null and the response's `unknowns` names it.
+ */
+export function crossToken(t: CrossChainTokenKey): CrossChainTokenDto {
+  return {
+    chain: t.chain,
+    asset: assetTickerIsKnown(t.asset) ? t.asset : null,
+    wrapped: t.synthetic,
+    kind: tokenKind(t),
   };
 }
 

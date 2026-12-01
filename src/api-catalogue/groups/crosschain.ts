@@ -167,7 +167,7 @@ export const CROSSCHAIN_GROUP: ApiGroup = {
       path: "/v1/crosschain/aggregate",
       title: "Cross-chain totals over any window",
       description:
-        "ZEC crossing to and from other chains through public swap protocols, totalled over any window and optionally grouped by counterpart chain, protocol, day or month. Both directions on every row, never netted, each with the protocols' own swap-time dollar value and how many transfers carried one.",
+        "ZEC crossing to and from other chains through public swap protocols, totalled over any window and optionally grouped by counterpart chain, protocol, token, day or month. Both directions on every row, never netted, each with the protocols' own swap-time dollar value and how many transfers carried one.",
       params: [
         {
           name: "from",
@@ -188,7 +188,7 @@ export const CROSSCHAIN_GROUP: ApiGroup = {
         {
           name: "groupBy",
           kind: "query",
-          type: "none | chain | protocol | day | month",
+          type: "none | chain | protocol | token | day | month",
           required: false,
           description: "Rows beside the totals; `day` covers at most 366 days.",
           example: "chain",
@@ -329,10 +329,11 @@ export const CROSSCHAIN_GROUP: ApiGroup = {
       notes: [
         "`coverage.status` is always `floor`: public swap protocols only, completed transfers only. Exchange withdrawals and aggregators are not included.",
         "`firstAt` and `lastAt` are the first and last transfer counted, which can sit well inside the window; both are null when none matched.",
+        "`groupBy=token` gives each row a `token`: its chain, its asset, whether it is a wrapped claim, and its kind (native coin, stablecoin, other token). A null asset is a token the protocol named only by its contract address; it is never replaced by the chain's own coin.",
         "For a single transfer or the largest ones, use `/v1/crosschain/transfers` and `/v1/crosschain/transfers/top`.",
       ],
       toolNotes: [
-        "`coverage.status` is always `floor`: public swap protocols, completed transfers only. `firstAt`/`lastAt` are the first and last transfer counted. Single transfers: `/v1/crosschain/transfers/top`.",
+        "`coverage.status` is always `floor`: public swap protocols, completed transfers only. A null `token.asset` was named by contract only. Single transfers: `/v1/crosschain/transfers/top`.",
       ],
     },
     {

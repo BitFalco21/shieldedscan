@@ -31,7 +31,14 @@ export const CROSSCHAIN_PROTOCOLS = [
   "thorchain",
 ] as const satisfies readonly CrossChainProtocol[];
 const INTERVALS: readonly AnalyticsInterval[] = ["none", "day", "month"];
-const GROUP_KEYS: readonly CrossChainGroupKey[] = ["none", "chain", "protocol", "day", "month"];
+const GROUP_KEYS: readonly CrossChainGroupKey[] = [
+  "none",
+  "chain",
+  "protocol",
+  "day",
+  "month",
+  "token",
+];
 
 export interface ParsedWindow {
   from: string;

@@ -377,6 +377,58 @@ describe("cross-chain", () => {
     });
   });
 
+  it("names each token, and a token named only by contract as an unmeasured asset", async () => {
+    const side = {
+      transfers: 1,
+      zecAmountZat: 100_000_000,
+      usdAtSwap: 400,
+      usdCoveredTransfers: 1,
+    };
+    const none = { transfers: 0, zecAmountZat: 0, usdAtSwap: 0, usdCoveredTransfers: 0 };
+    const { get, calls } = stub({
+      crosschain: async (f: CrossChainNarrowing, g: CrossChainGroupBy) => {
+        calls.crosschain = [[f, g]];
+        return {
+          ...emptyCross(),
+          groupBy: "token",
+          firstAt: SEP_1 + 600,
+          lastAt: OCT_1 - 600,
+          groups: [
+            {
+              key: "TRON:USDT",
+              token: { chain: "TRON", asset: "USDT", synthetic: false },
+              in: side,
+              out: none,
+            },
+            {
+              key: "SOL:SOL asset",
+              token: { chain: "SOL", asset: "SOL asset", synthetic: false },
+              in: side,
+              out: none,
+            },
+            {
+              key: "MAYA:ZEC:wrapped",
+              token: { chain: "MAYA", asset: "ZEC", synthetic: true },
+              in: none,
+              out: side,
+            },
+          ],
+        };
+      },
+    });
+    const body = await (await get(`/v1/crosschain/aggregate?${SEPT}&groupBy=token`)).json();
+    expect((calls.crosschain?.[0] as [unknown, CrossChainGroupBy])[1]).toBe("token");
+    expect(body.query.groupBy).toBe("token");
+    expect(body.data.groups.map((g: { token: unknown }) => g.token)).toEqual([
+      { chain: "TRON", asset: "USDT", wrapped: false, kind: "stable" },
+      // Never "SOL": a token on Solana is not Solana's coin.
+      { chain: "SOL", asset: null, wrapped: false, kind: "unidentified" },
+      { chain: "MAYA", asset: "ZEC", wrapped: true, kind: "token" },
+    ]);
+    expect(body.unknowns).toEqual({ "data.groups[1].token.asset": "unmeasured" });
+    expect(body.source.url).toMatch(/\/cross-chain\/tokens$/);
+  });
+
   it("states the first and last transfer counted, and null with a reason when none matched", async () => {
     const counted = stub({
       crosschain: async () => ({ ...emptyCross(), firstAt: SEP_1 + 600, lastAt: OCT_1 - 600 }),

@@ -17,6 +17,7 @@ import {
   activityBucket,
   coverage,
   crossSide,
+  crossToken,
   flowBucket,
   iso,
   migrationCell,
@@ -513,26 +514,46 @@ export function windowedAnalyticsRoutes(deps: WindowedAnalyticsDeps): Hono {
           "A transfer with no published dollar value is excluded by minUsd rather than assumed to clear it.",
         );
       }
+      if (groupBy === "token") {
+        floorNotes.push(
+          "A token the protocol named only by its contract address is unidentified: its asset is null, per chain.",
+        );
+      }
       // The store spells "no transfer matched" as 0 on both bounds.
       const counted = agg.firstAt > 0;
+      const groups = agg.groups.map((g) => ({
+        key: g.key,
+        ...(g.token === undefined ? {} : { token: crossToken(g.token) }),
+        in: crossSide(g.in),
+        out: crossSide(g.out),
+      }));
       return {
         query,
         ...(await frame(w, null, floorNotes)),
-        source: { name: "ShieldedScan" as const, url: `${SITE}/cross-chain/flows` },
+        source: {
+          name: "ShieldedScan" as const,
+          url: `${SITE}/cross-chain/${groupBy === "token" ? "tokens" : "flows"}`,
+        },
         data: {
           groupBy,
           totals: { in: crossSide(agg.totals.in), out: crossSide(agg.totals.out) },
-          groups: agg.groups.map((g) => ({
-            key: g.key,
-            in: crossSide(g.in),
-            out: crossSide(g.out),
-          })),
+          groups,
           firstAt: counted ? agg.firstAt : null,
           lastAt: counted ? agg.lastAt : null,
         },
-        unknowns: counted
-          ? {}
-          : { "data.firstAt": "nonexistent" as const, "data.lastAt": "nonexistent" as const },
+        unknowns: {
+          ...(counted
+            ? {}
+            : { "data.firstAt": "nonexistent" as const, "data.lastAt": "nonexistent" as const }),
+          // A token named only by contract is unknown to us, never encrypted.
+          ...Object.fromEntries(
+            groups.flatMap((g, i) =>
+              g.token?.asset === null
+                ? [[`data.groups[${i}].token.asset`, "unmeasured" as const]]
+                : [],
+            ),
+          ),
+        },
       } satisfies AnalyticsEnvelope<CrossChainQuery, CrossChainData>;
     });
     return c.json(applyShape(body, shape));

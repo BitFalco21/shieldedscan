@@ -491,7 +491,7 @@ export const CROSSCHAIN_VENUES = ["maya", "thorchain", "near-intents"] as const;
 
 export const CROSSCHAIN_DIRECTIONS = ["in", "out"] as const;
 
-export const CROSSCHAIN_GROUP_BY = ["none", "chain", "venue", "month", "day"] as const;
+export const CROSSCHAIN_GROUP_BY = ["none", "chain", "venue", "month", "day", "token"] as const;
 
 export const CROSSCHAIN_SORTS = ["newest", "largest", "smallest"] as const;
 
