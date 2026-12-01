@@ -1,8 +1,5 @@
-"use client";
-
-import { useElementWidth } from "@/lib/use-element-width";
 import { formatCount } from "@/lib/format";
-import { formatDayMonth } from "./client-format";
+import { formatDayMonth, formatReadInstant } from "./client-format";
 
 export interface TimelineStop {
   stopHeight: number;
@@ -17,58 +14,39 @@ export interface TimelineStop {
 
 export interface StopTimelineProps {
   stops: TimelineStop[];
-  /** The read's instant, unix seconds: "today" on the axis. */
+  /** The read's instant, unix seconds: the axis starts there, never at "today". */
   asOf: number;
 }
 
 const DAY = 86_400;
-const PAD = 8;
-const AXIS_Y = 16;
-const ROW = 17;
-const FONT = 11;
-/** JetBrains Mono's advance at 11px, for keeping a label inside the frame. */
-const CHAR_W = FONT * 0.6;
+const AXIS_Y = 12;
 
 /**
- * The stop heights still ahead, on a line of days from today. Drawn at the width it renders at, so
- * the text stays 11px on a phone; every label has a row of its own, so two stops a day apart never
- * print over each other. Dates are estimates, and each label says so.
+ * The stop heights still ahead, on a line of days from the read. Positions are percentages, so
+ * the line needs no measuring and fits any width from the server render on; the labels are a
+ * list beneath it, one row each, so two stops a day apart never print over each other and a
+ * phone wraps them instead of clipping. The axis starts at the read, not at "today": the page can
+ * be served from a cache a day old, and the start of the line says which instant it counts from.
  */
 export function StopTimeline({ stops, asOf }: StopTimelineProps) {
-  const [measure, measured] = useElementWidth<HTMLDivElement>();
-  const width = measured ?? 640;
-  if (stops.length === 0) return <div ref={measure} />;
+  if (stops.length === 0) return null;
   const days = Math.max(1, Math.ceil(Math.max(...stops.map((s) => s.inSeconds)) / DAY));
-  const x = (seconds: number) => PAD + (seconds / (days * DAY)) * (width - 2 * PAD);
-  const height = AXIS_Y + 10 + (stops.length + 1) * ROW;
-  const place = (at: number, text: string) => {
-    const w = text.length * CHAR_W;
-    return at + w > width - PAD
-      ? { x: Math.max(PAD + w, Math.min(at, width - PAD)), anchor: "end" as const }
-      : { x: at, anchor: "start" as const };
-  };
-  const rows = [
-    { at: x(0), text: `today · ${formatDayMonth(asOf)}`, tone: "today" as const },
-    ...stops.map((s) => ({
-      at: x(s.inSeconds),
-      text: `${formatCount(s.nodes)} · ${s.label} · est. ${formatDayMonth(asOf + s.inSeconds)}`,
-      tone: s.tone,
-    })),
-  ];
+  // Two percent in from each end, so the read's dot and the last stop are not cut in half.
+  const x = (seconds: number) => `${(2 + (seconds / (days * DAY)) * 96).toFixed(2)}%`;
   return (
-    <div ref={measure} className="stop-timeline my-3 min-w-0">
+    <div className="stop-timeline my-3 min-w-0">
       <svg
         width="100%"
-        height={height}
+        height={AXIS_Y * 2}
         role="img"
-        aria-label={`Stop heights from today: ${stops
+        aria-label={`Stop heights from our read at ${formatReadInstant(asOf)}: ${stops
           .map(
             (s) =>
               `${s.label} at block ${formatCount(s.stopHeight)}, est. ${formatDayMonth(asOf + s.inSeconds)}`,
           )
           .join("; ")}`}
       >
-        <line className="tl-axis" x1={PAD} x2={width - PAD} y1={AXIS_Y} y2={AXIS_Y} />
+        <line className="tl-axis" x1="2%" x2="98%" y1={AXIS_Y} y2={AXIS_Y} />
         {Array.from({ length: days + 1 }, (_, d) => (
           <line
             key={d}
@@ -91,22 +69,16 @@ export function StopTimeline({ stops, asOf }: StopTimelineProps) {
             strokeWidth={2}
           />
         ))}
-        {rows.map((r, i) => {
-          const p = place(r.at, r.text);
-          return (
-            <text
-              key={r.text}
-              x={p.x}
-              y={AXIS_Y + 10 + (i + 1) * ROW - 4}
-              textAnchor={p.anchor}
-              fontSize={FONT}
-              className={r.tone === "today" ? "" : r.tone === "latest" ? "tl-latest" : "tl-soon"}
-            >
-              {r.text}
-            </text>
-          );
-        })}
       </svg>
+      <ol className="mt-1 grid gap-0.5 text-xs tabular-nums">
+        <li className="text-ink-dim">read {formatReadInstant(asOf)}</li>
+        {stops.map((s) => (
+          <li key={s.stopHeight} className={s.tone === "latest" ? "text-ink-bright" : "text-warn"}>
+            {formatCount(s.nodes)} · {s.label} · block {formatCount(s.stopHeight)} · est.{" "}
+            {formatDayMonth(asOf + s.inSeconds)}
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

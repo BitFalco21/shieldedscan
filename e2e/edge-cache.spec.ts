@@ -16,6 +16,7 @@ const SAMPLE: Record<string, string> = {
   "/name/:name": "/name/zenith",
   "/charts/:slug": "/charts/median-fee",
   "/miners/:pool": "/miners/foundry",
+  "/network/software/:client": "/network/software/zakura",
 };
 const urlFor = (source: string): string => SAMPLE[source] ?? source;
 

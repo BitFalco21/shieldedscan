@@ -14,6 +14,11 @@ export function formatDayMonth(timestamp: number): string {
   });
 }
 
+/** "30 Nov 22:05 UTC" from unix seconds: the instant a figure was read at. */
+export function formatReadInstant(timestamp: number): string {
+  return `${formatDayMonth(timestamp)} ${new Date(timestamp * 1000).toISOString().slice(11, 16)} UTC`;
+}
+
 /** "5 Dec" from a `YYYY-MM-DD` UTC day. */
 export function formatIsoDay(day: string): string {
   return formatDayMonth(Date.parse(`${day}T00:00:00Z`) / 1000);

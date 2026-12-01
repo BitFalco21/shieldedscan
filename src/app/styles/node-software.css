@@ -75,20 +75,11 @@
   .stop-timeline .tl-today {
     fill: var(--green);
   }
-  .stop-timeline text {
-    fill: var(--ink-dim);
-  }
-  .stop-timeline line.tl-soon {
+  .stop-timeline .tl-soon {
     stroke: var(--warn);
   }
-  .stop-timeline text.tl-soon {
-    fill: var(--warn);
-  }
-  .stop-timeline line.tl-latest {
+  .stop-timeline .tl-latest {
     stroke: var(--ink-bright);
-  }
-  .stop-timeline text.tl-latest {
-    fill: var(--ink-bright);
   }
   .countdown-figure {
     font-size: 36px;
