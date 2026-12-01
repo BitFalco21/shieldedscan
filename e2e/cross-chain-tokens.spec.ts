@@ -89,18 +89,23 @@ test("pointing at a kind fades the others in both bars and the legend, and back"
       .locator(selector)
       .first()
       .evaluate((el) => Number(getComputedStyle(el).opacity));
-  const stable = 'svg[data-kind-bar="arriving"] rect[data-kind="stable"]';
+  const kinds = ["native", "stable", "token", "unidentified"];
+
+  // Every kind's rule: its own entry stays lit, every other entry fades.
+  for (const kind of kinds) {
+    await page.locator(`[data-kind-legend="${kind}"]`).hover();
+    await expect.poll(() => opacity(`[data-kind-legend="${kind}"]`)).toBe(1);
+    for (const other of kinds.filter((k) => k !== kind)) {
+      await expect.poll(() => opacity(`[data-kind-legend="${other}"]`)).toBeLessThan(0.5);
+    }
+  }
+
+  // A bar part points the other way: the parts of other kinds fade in both bars.
   const native = 'svg[data-kind-bar="leaving"] rect[data-kind="native"]';
-
-  await page.locator('[data-kind-legend="stable"]').hover();
-  await expect.poll(() => opacity(stable)).toBe(1);
-  await expect.poll(() => opacity(native)).toBeLessThan(0.5);
-  await expect.poll(() => opacity('[data-kind-legend="native"]')).toBeLessThan(0.5);
-
-  // A bar part points the other way, at its own legend entry.
+  const stable = 'svg[data-kind-bar="arriving"] rect[data-kind="stable"]';
   await page.locator(native).hover();
   await expect.poll(() => opacity('[data-kind-legend="native"]')).toBe(1);
-  await expect.poll(() => opacity('[data-kind-legend="stable"]')).toBeLessThan(0.5);
+  await expect.poll(() => opacity(stable)).toBeLessThan(0.5);
 
   await page.mouse.move(0, 0);
   await expect.poll(() => opacity(stable)).toBe(1);
