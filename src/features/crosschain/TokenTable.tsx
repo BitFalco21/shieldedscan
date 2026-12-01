@@ -1,5 +1,5 @@
 import type { CrossChainTokenGroup, CrossChainTokenRow, CrossChainVolumeSide } from "@/domain";
-import { ZATS_PER_ZEC, addSides } from "@/domain";
+import { ZATS_PER_ZEC, addSides, assetTickerIsKnown } from "@/domain";
 import { Badge } from "@/components/Badge";
 import { ChainLogo } from "@/components/ChainLogo";
 import { DataTable, type TableColumn } from "@/components/DataTable";
@@ -17,14 +17,20 @@ export interface TokenTableProps {
 const CHAINS_SHOWN = 4;
 
 /**
- * A ZEC volume in a column whose header names the unit: compact from 10K, whole coins from 100
- * (the cents of a hundred-ZEC sum say nothing here, and cost a phone its second column), two
- * decimals below. The exact amount rides in the cell's `title`.
+ * A ZEC volume in a column whose header names the unit: two decimals below 100, whole coins to
+ * 10K, then compact, in whole thousands from 100K ("509K": a fourth digit says nothing here, and
+ * costs a 360px phone its second column). A direction nothing crossed reads `0`, and an amount
+ * below the grain `<0.01`, so a real crossing never reads as none. The exact amount rides in the
+ * cell's `title`.
  */
 function columnZec(zat: number): string {
-  return zat >= 100 * ZATS_PER_ZEC && zat < 10_000 * ZATS_PER_ZEC
-    ? formatCount(Math.round(zat / ZATS_PER_ZEC))
-    : formatZecVolumeCompact(zat);
+  if (zat === 0) return "0";
+  if (zat < ZATS_PER_ZEC / 100) return "<0.01";
+  const zec = zat / ZATS_PER_ZEC;
+  if (zec >= 100 && zec < 10_000) return formatCount(Math.round(zec));
+  const thousands = Math.round(zec / 1_000);
+  if (zec >= 100_000 && thousands < 1_000) return `${formatCount(thousands)}K`;
+  return formatZecVolumeCompact(zat);
 }
 
 const COLUMNS: TableColumn[] = [
@@ -42,8 +48,10 @@ const COLUMNS: TableColumn[] = [
  * Every token, largest first, each opening to the chains it crossed from.
  *
  * Each token is its own `<tbody>`, and its chain rows show while that body's checkbox is ticked
- * (`group-has-[input:checked]`), so the rows open and close with JavaScript off, as the filter
- * menus do. The checkbox is the toggle, drawn as a chevron, and keeps its native focus ring.
+ * (`group-has-[input:checked]/token`), so the rows open and close with JavaScript off, as the
+ * filter menus do. The checkbox is the toggle, drawn as a chevron, and keeps its native focus
+ * ring; the token's mark and name are its label, so the name is what a screen reader hears and
+ * the whole name is the target.
  */
 export function TokenTable({ groups, openIds }: TokenTableProps) {
   return (
@@ -57,9 +65,10 @@ export function TokenTable({ groups, openIds }: TokenTableProps) {
 
 function TokenBody({ group, open }: { group: CrossChainTokenGroup; open: boolean }) {
   const multi = group.chains.length > 1;
-  const name = group.ticker ?? "unidentified token";
+  const lead = group.chains[0] as CrossChainTokenRow;
+  const name = tokenName(group, lead);
   return (
-    <tbody className="group" data-token={group.id}>
+    <tbody className="group/token" data-token={group.id}>
       <tr
         className="hairline-b"
         data-filter-row={`${group.id}:${group.in.zecAmountZat + group.out.zecAmountZat}`}
@@ -68,13 +77,12 @@ function TokenBody({ group, open }: { group: CrossChainTokenGroup; open: boolean
           {/* On a phone the name may wrap ("unidentified / token") and a badge drops below it;
               the toggle and the mark never part from the name. */}
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="flex items-center gap-1.5 sm:gap-2">
-              {multi ? (
+            {multi ? (
+              <label className="flex cursor-pointer items-center gap-1.5 py-1 sm:gap-2">
                 <span className="relative inline-flex h-4 w-4 shrink-0">
                   <input
                     type="checkbox"
                     defaultChecked={open}
-                    aria-label={`${name}: show its ${group.chains.length} chains`}
                     className="peer absolute inset-0 m-0 h-4 w-4 cursor-pointer appearance-none rounded-sm"
                   />
                   <svg
@@ -86,12 +94,19 @@ function TokenBody({ group, open }: { group: CrossChainTokenGroup; open: boolean
                     <path d="M6 4l5 4-5 4z" />
                   </svg>
                 </span>
-              ) : (
+                <TokenMark group={group} lead={lead} />
+                <span className="min-w-0 text-ink-bright">
+                  {name}
+                  <span className="sr-only">, {group.chains.length} chains</span>
+                </span>
+              </label>
+            ) : (
+              <span className="flex items-center gap-1.5 sm:gap-2">
                 <span className="h-4 w-4 shrink-0" aria-hidden />
-              )}
-              <TokenMark group={group} />
-              <span className="min-w-0 text-ink-bright">{name}</span>
-            </span>
+                <TokenMark group={group} lead={lead} />
+                <span className="min-w-0 text-ink-bright">{name}</span>
+              </span>
+            )}
             {group.synthetic ? <Badge tone="faint">wrapped</Badge> : null}
             {group.kind === "stable" ? (
               <span className="hidden sm:inline">
@@ -101,7 +116,7 @@ function TokenBody({ group, open }: { group: CrossChainTokenGroup; open: boolean
           </span>
           {multi ? null : (
             <span className="mt-0.5 block pl-6 text-xs text-ink-dim md:hidden">
-              on {chainName((group.chains[0] as CrossChainTokenRow).chain)}
+              on {chainName(lead.chain)}
             </span>
           )}
         </th>
@@ -114,13 +129,15 @@ function TokenBody({ group, open }: { group: CrossChainTokenGroup; open: boolean
         ? group.chains.map((row) => (
             <tr
               key={`${row.chain}:${row.asset}`}
-              className="hidden text-ink-dim group-has-[input:checked]:table-row"
+              className="hidden text-ink-dim group-has-[input:checked]/token:table-row"
               data-token-chain={row.chain}
             >
               <th scope="row" className="pl-6 text-left text-xs font-normal">
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                {/* The name may wrap beside its mark ("on Robinhood / Chain") so a long chain
+                    name never pushes the figures off a 360px phone. */}
+                <span className="flex items-center gap-1.5">
                   <ChainLogo chain={row.chain} size="sm" />
-                  on {chainName(row.chain)}
+                  <span className="min-w-0">on {chainName(row.chain)}</span>
                 </span>
               </th>
               <td className="hidden md:table-cell" />
@@ -171,8 +188,18 @@ function Figures({
   );
 }
 
+/**
+ * How a token row is named. A chain's own coin whose ticker no source names is named by its
+ * chain ("Fogo native coin"): it is that chain's coin, never an unidentified contract.
+ */
+function tokenName(group: CrossChainTokenGroup, lead: CrossChainTokenRow): string {
+  if (group.ticker === null) return "unidentified token";
+  if (!assetTickerIsKnown(group.ticker)) return `${chainName(lead.chain)} native coin`;
+  return group.ticker;
+}
+
 /** The token's mark: its own when a reviewed mark exists, a lettermark otherwise. */
-function TokenMark({ group }: { group: CrossChainTokenGroup }) {
+function TokenMark({ group, lead }: { group: CrossChainTokenGroup; lead: CrossChainTokenRow }) {
   if (group.ticker === null) {
     // No ticker, so no mark to borrow: a chain's mark would claim the chain's own coin.
     return (
@@ -184,6 +211,8 @@ function TokenMark({ group }: { group: CrossChainTokenGroup }) {
       </span>
     );
   }
+  // A coin without a known ticker is the chain's coin, so the chain's mark is the true one.
+  if (!assetTickerIsKnown(group.ticker)) return <ChainLogo chain={lead.chain} />;
   return <ChainLogo chain={group.ticker} />;
 }
 

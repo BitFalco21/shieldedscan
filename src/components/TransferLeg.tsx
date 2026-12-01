@@ -1,4 +1,4 @@
-import { assetTickerIsKnown } from "@/domain";
+import { assetTickerIsKnown, nativeCoinPlaceholder } from "@/domain";
 import { Badge } from "@/components/Badge";
 import { ChainLogo } from "@/components/ChainLogo";
 import { CopyButton } from "@/components/CopyButton";
@@ -89,7 +89,15 @@ export function TransferLeg({
               not a symbol. */}
           {assetTickerIsKnown(asset) ? <span className="text-ink-dim">{asset}</span> : null}
         </span>
-        {assetTickerIsKnown(asset) ? null : (
+        {assetTickerIsKnown(asset) ? null : asset === nativeCoinPlaceholder(chain) ? (
+          // The chain's own coin, whose ticker no source names: a coin, not a contract.
+          <span
+            className="text-ink-faint italic"
+            title={`${chainName(chain)}'s own coin; the swap record names no ticker for it.`}
+          >
+            native coin
+          </span>
+        ) : (
           // Never the chain's native ticker in its place — an SPL token on Solana is not
           // SOL, and saying so would be a fabricated identification.
           <span

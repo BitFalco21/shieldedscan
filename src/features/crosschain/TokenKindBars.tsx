@@ -15,17 +15,23 @@ export interface TokenKindBarsProps {
  * What ZEC was swapped for, by kind, one bar per direction, each against its own total.
  *
  * SVG with width attributes rather than inline styles, as `ShareBar` draws a proportion. Each bar
- * is one image with its shares spoken; the exact totals sit beside it as text.
+ * is one image with its shares spoken; each direction's ZEC total sits beside it as text, and the
+ * legend states every kind's share of each direction, so a phone or a screenshot has the figures
+ * and not only the shape.
  */
 export function TokenKindBars({ arriving, leaving }: TokenKindBarsProps) {
+  const inTotal = sum(arriving);
+  const outTotal = sum(leaving);
+  const share = (part: number, total: number) =>
+    total > 0 ? formatSharePct((part / total) * 100, 0) : "—";
   return (
     <div>
       <KindBar label="ARRIVING" kinds={arriving} />
       <KindBar label="LEAVING" kinds={leaving} />
-      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-dim">
+      <ul className="mt-3 grid gap-x-6 gap-y-1 text-xs text-ink-dim sm:grid-cols-2">
         {TOKEN_KINDS.map((kind) => (
-          <li key={kind} className="inline-flex items-center gap-1.5">
-            <svg viewBox="0 0 10 10" className="h-2.5 w-2.5" aria-hidden>
+          <li key={kind} className="flex items-center gap-1.5" data-kind-legend={kind}>
+            <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 shrink-0" aria-hidden>
               <rect
                 width="10"
                 height="10"
@@ -34,7 +40,10 @@ export function TokenKindBars({ arriving, leaving }: TokenKindBarsProps) {
                 fill="currentColor"
               />
             </svg>
-            {TOKEN_KIND_LABELS[kind]}
+            <span>{TOKEN_KIND_LABELS[kind]}</span>
+            <span className="ml-auto text-ink-faint tabular-nums sm:ml-2">
+              {share(arriving[kind], inTotal)} in · {share(leaving[kind], outTotal)} out
+            </span>
           </li>
         ))}
       </ul>
@@ -42,18 +51,36 @@ export function TokenKindBars({ arriving, leaving }: TokenKindBarsProps) {
   );
 }
 
+/**
+ * The smallest width a kind that carried anything is drawn at, in the bar's 100 units: a share
+ * of 0.2% is a pixel and would read as absent beside a legend naming it. The extra comes out of
+ * the largest part, which no reader measures to the pixel; the figures are in the legend.
+ */
+export const MIN_PART_UNITS = 1.5;
+
+/** Drawn widths, in percent of the bar: every non-zero part at least `MIN_PART_UNITS`. */
+export function drawnWidths(widths: readonly number[]): number[] {
+  const raised = widths.map((w) => (w > 0 && w < MIN_PART_UNITS ? MIN_PART_UNITS : w));
+  const extra = raised.reduce((s, w) => s + w, 0) - widths.reduce((s, w) => s + w, 0);
+  if (extra <= 0) return raised;
+  const largest = raised.indexOf(Math.max(...raised));
+  return raised.map((w, i) => (i === largest ? Math.max(w - extra, 0) : w));
+}
+
 function KindBar({ label, kinds }: { label: string; kinds: Record<TokenKind, number> }) {
   const total = sum(kinds);
   const widths = TOKEN_KINDS.map((kind) => (total > 0 ? (kinds[kind] / total) * 100 : 0));
+  const drawn = drawnWidths(widths);
   // Each part starts where the ones before it end.
   const parts = TOKEN_KINDS.map((kind, i) => ({
     kind,
-    x: widths.slice(0, i).reduce((s, w) => s + w, 0),
-    width: widths[i] ?? 0,
+    x: drawn.slice(0, i).reduce((s, w) => s + w, 0),
+    width: drawn[i] ?? 0,
+    share: widths[i] ?? 0,
   }));
   const spoken = parts
-    .filter((p) => p.width > 0)
-    .map((p) => `${TOKEN_KIND_LABELS[p.kind]} ${formatSharePct(p.width, 0)}`)
+    .filter((p) => p.share > 0)
+    .map((p) => `${TOKEN_KIND_LABELS[p.kind]} ${formatSharePct(p.share, 0)}`)
     .join(", ");
 
   return (
@@ -80,7 +107,7 @@ function KindBar({ label, kinds }: { label: string; kinds: Record<TokenKind, num
               className={TOKEN_KIND_CLASSES[p.kind]}
               fill="currentColor"
             >
-              <title>{`${TOKEN_KIND_LABELS[p.kind]} ${formatSharePct(p.width)}`}</title>
+              <title>{`${TOKEN_KIND_LABELS[p.kind]} ${formatSharePct(p.share)}`}</title>
             </rect>
           ) : null,
         )}

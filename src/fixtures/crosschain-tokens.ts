@@ -12,6 +12,11 @@ import { TIP_TIME } from "./ids";
  * page and a small row drops out of the shortest one.
  *
  * Columns: asset, chain, swaps in, ZEC in, USD in, swaps out, ZEC out, USD out, wrapped.
+ *
+ * Beside the real rows, three shapes the ninety days happen not to show, so the page renders them
+ * in every preview build: a chain's coin whose ticker no source names (`MIDEN native coin`), ZEC
+ * wrapped on a second chain (Solana, beside Maya), and swaps the venue left unpriced (DAI's, whose
+ * dollar figure is then a floor). THORChain's USDC and USDT are its secured assets, wrapped.
  */
 type Row = [string, string, number, number, number, number, number, number, boolean?];
 
@@ -36,6 +41,7 @@ const NINETY_DAYS: readonly Row[] = [
   ["NEAR", "NEAR", 242, 165.48, 208351, 514, 950.72, 1364860],
   ["DAI", "ETH", 80, 976.78, 875501, 2, 1.03, 1267],
   ["ZEC", "MAYA", 64, 412.5, 488120, 37, 205.66, 244810, true],
+  ["ZEC", "SOL", 12, 30.2, 36000, 9, 18.4, 22100, true],
   ["USDT", "ARB", 182, 100.08, 108026, 317, 388.85, 498680],
   ["ADA", "CARDANO", 45, 193.0, 240242, 16, 32.37, 39825],
   ["DOGE", "DOGE", 135, 170.61, 226129, 159, 32.69, 38713],
@@ -56,7 +62,7 @@ const NINETY_DAYS: readonly Row[] = [
   ["HOOD asset", "HOOD", 45, 9.85, 14006, 41, 6.49, 8371],
   ["ATOM", "GAIA", 5, 3.01, 3715, 22, 11.74, 14369],
   ["RUJI", "THOR", 8, 9.53, 11240, 0, 0, 0],
-  ["USDC", "THOR", 4, 5.09, 6605, 1, 3.8, 5345],
+  ["USDC", "THOR", 4, 5.09, 6605, 1, 3.8, 5345, true],
   ["ALEO", "ALEO", 9, 3.14, 3523, 5, 2.19, 3307],
   ["QTC", "QTC", 1, 0.01, 9, 8, 3.72, 4612],
   ["APTOS asset", "APTOS", 20, 2.58, 3089, 6, 0.27, 317],
@@ -65,12 +71,13 @@ const NINETY_DAYS: readonly Row[] = [
   ["BTCB", "BSC", 4, 0.92, 742, 1, 0.4, 287],
   ["XPL", "PLASMA", 0, 0, 0, 1, 1.2, 1492],
   ["BUSD", "BSC", 0, 0, 0, 4, 0.98, 1318],
-  ["USDT", "THOR", 0, 0, 0, 1, 0.8, 693],
+  ["USDT", "THOR", 0, 0, 0, 1, 0.8, 693, true],
   ["USDT", "AVAX", 0, 0, 0, 2, 0.54, 490],
   ["xDAI", "GNOSIS", 1, 0.22, 244, 1, 0.24, 255],
   ["ETH", "BSC", 1, 0.41, 563, 0, 0, 0],
   ["BERA", "BERA", 7, 0.05, 68, 2, 0.09, 103],
   ["MOVE", "MOVEMENT", 0, 0, 0, 2, 0.09, 103],
+  ["MIDEN native coin", "MIDEN", 2, 0.6, 700, 1, 0.3, 350],
   ["BTC", "THOR", 0, 0, 0, 1, 0.01, 6, true],
 ];
 
@@ -87,7 +94,16 @@ function windowFactor(windowDays: number | null): number {
   return windowDays <= 90 ? windowDays / 90 : 1 + ((windowDays - 90) / 275) * 2.6;
 }
 
-function side(n: number, zec: number, usd: number, factor: number): CrossChainVolumeSide {
+/** Rows the venue priced only in part: one swap per side carried no dollar figure. */
+const PARTLY_PRICED = new Set(["DAI@ETH"]);
+
+function side(
+  n: number,
+  zec: number,
+  usd: number,
+  factor: number,
+  partlyPriced: boolean,
+): CrossChainVolumeSide {
   const transfers = Math.round(n * factor);
   if (transfers === 0)
     return { transfers: 0, zecAmountZat: 0, usdAtSwap: 0, usdCoveredTransfers: 0 };
@@ -95,7 +111,7 @@ function side(n: number, zec: number, usd: number, factor: number): CrossChainVo
     transfers,
     zecAmountZat: Math.round(zec * factor * ZATS_PER_ZEC),
     usdAtSwap: Math.round(usd * factor * 100) / 100,
-    usdCoveredTransfers: transfers,
+    usdCoveredTransfers: partlyPriced ? transfers - 1 : transfers,
   };
 }
 
@@ -111,8 +127,8 @@ export function getCrossChainTokens(windowDays: number | null = null): CrossChai
       chain,
       asset,
       synthetic: wrapped === true,
-      in: side(inN, inZec, inUsd, factor),
-      out: side(outN, outZec, outUsd, factor),
+      in: side(inN, inZec, inUsd, factor, PARTLY_PRICED.has(`${asset}@${chain}`)),
+      out: side(outN, outZec, outUsd, factor, PARTLY_PRICED.has(`${asset}@${chain}`)),
     };
     if (row.in.transfers + row.out.transfers > 0) rows.push(row);
   }

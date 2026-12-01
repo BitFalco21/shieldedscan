@@ -47,15 +47,6 @@ export interface CrossChainProtocolsPageProps {
 const TOP_CHAINS = 3;
 
 /**
- * A protocol's share of the ZEC crossed, refusing to round to a whole. A 99.97% share printed as
- * "100.0%" beside other cards carrying ZEC would state they carried nothing. Exactly 100 (one
- * protocol active) still prints 100.0%, because that is a measurement.
- */
-export function protocolSharePct(pct: number): string {
-  return pct < 100 && pct >= 99.95 ? ">99.9%" : formatSharePct(pct);
-}
-
-/**
  * The protocols side by side: who carried the ZEC that crossed.
  *
  * Cards rather than a table: a reader compares a few protocols across seven quantities, and a
@@ -158,7 +149,7 @@ function ProtocolCard({
           </h2>
           {share === null ? null : (
             <span className="text-sm text-ink tabular-nums" data-protocol-share>
-              {protocolSharePct(share)}
+              {formatSharePct(share)}
             </span>
           )}
         </div>

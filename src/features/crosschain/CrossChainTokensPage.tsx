@@ -10,12 +10,17 @@ import { CrossChainTabs } from "./CrossChainTabs";
 import { TokenKindBars } from "./TokenKindBars";
 import { TokenTable } from "./TokenTable";
 import { tokensHref } from "./crossChainHref";
-import { stablecoinHeadline, sum } from "./token-copy";
+import { stableShare, stablecoinHeadline, sum } from "./token-copy";
 import { windowPhrase } from "./window-copy";
 
 export interface CrossChainTokensPageProps {
   summary: CrossChainTokenSummary;
   range: ChartRange;
+}
+
+/** A part of one direction's ZEC, or a dash where nothing crossed that way. */
+function directionShare(part: number, total: number): string {
+  return total > 0 ? formatSharePct((part / total) * 100, 0) : "—";
 }
 
 /** Tokens whose chains are open when the page loads: the two that show the idea at rest. */
@@ -78,12 +83,12 @@ export function CrossChainTokensPage({ summary, range }: CrossChainTokensPagePro
             <StatGrid columns={4} className="mt-3">
               <StatCard
                 label="ZEC IN FOR STABLECOINS"
-                value={inTotal > 0 ? formatSharePct((arriving.stable / inTotal) * 100) : "none"}
+                value={inTotal > 0 ? stableShare(arriving, 1, "≥ ") : "none"}
                 sub={`${formatZecWhole(arriving.stable)} of ${formatZecWhole(inTotal)} arriving`}
               />
               <StatCard
                 label="ZEC OUT TO STABLECOINS"
-                value={outTotal > 0 ? formatSharePct((leaving.stable / outTotal) * 100) : "none"}
+                value={outTotal > 0 ? stableShare(leaving, 1, "≥ ") : "none"}
                 sub={`${formatZecWhole(leaving.stable)} of ${formatZecWhole(outTotal)} leaving`}
               />
               <StatCard
@@ -93,10 +98,8 @@ export function CrossChainTokensPage({ summary, range }: CrossChainTokensPagePro
               />
               <StatCard
                 label="UNIDENTIFIED"
-                value={formatSharePct(
-                  ((arriving.unidentified + leaving.unidentified) / (inTotal + outTotal)) * 100,
-                )}
-                sub="of ZEC crossed · named by contract only"
+                value={`${directionShare(arriving.unidentified, inTotal)} · ${directionShare(leaving.unidentified, outTotal)}`}
+                sub="of ZEC in · out, named by contract only"
               />
             </StatGrid>
 

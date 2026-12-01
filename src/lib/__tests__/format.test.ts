@@ -158,6 +158,15 @@ describe("formatSharePct", () => {
     expect(formatSharePct(-0.049)).toBe(">-0.1%");
   });
 
+  it("never rounds a share short of the whole up to 100%", () => {
+    // "100%" beside another part carrying something would state that part carried nothing.
+    expect(formatSharePct(99.97)).toBe(">99.9%");
+    expect(formatSharePct(99.94)).toBe("99.9%");
+    expect(formatSharePct(99.6, 0)).toBe(">99%");
+    expect(formatSharePct(99.4, 0)).toBe("99%");
+    expect(formatSharePct(100, 0)).toBe("100%");
+  });
+
   it("still prints 0.0% for a term that is exactly zero", () => {
     // Exactly zero is a measurement, not a rounding artefact, and must stay distinguishable
     // from "smaller than this column can show".

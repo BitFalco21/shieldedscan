@@ -1,12 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { formatSharePct } from "@/lib/format";
 import type { CrossChainProtocolStats, CrossChainProtocolSummary } from "@/domain";
-import {
-  CrossChainProtocolsPage,
-  SHARE_CELLS,
-  protocolSharePct,
-  shareCells,
-} from "../CrossChainProtocolsPage";
+import { CrossChainProtocolsPage, SHARE_CELLS, shareCells } from "../CrossChainProtocolsPage";
 
 const NOW = 1_790_950_000;
 const side = (transfers: number, zat: number, usd: number, covered = transfers) => ({
@@ -121,9 +117,9 @@ describe("CrossChainProtocolsPage", () => {
   });
 
   it("never rounds a share to 100% while another protocol carried ZEC", () => {
-    expect(protocolSharePct(99.97)).toBe(">99.9%");
-    expect(protocolSharePct(100)).toBe("100.0%");
-    expect(protocolSharePct(0.01)).toBe("<0.1%");
+    expect(formatSharePct(99.97)).toBe(">99.9%");
+    expect(formatSharePct(100)).toBe("100.0%");
+    expect(formatSharePct(0.01)).toBe("<0.1%");
   });
 
   it("lists every chain, with its figures, behind the +N more control", () => {

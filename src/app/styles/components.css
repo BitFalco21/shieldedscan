@@ -1257,6 +1257,13 @@
     color: var(--ink-faint);
     transition: color 150ms ease;
   }
+  /* Four tabs fit one row on a 360px phone; wider rows still wrap. */
+  @media (max-width: 639px) {
+    .tabs a {
+      padding-inline: 0.5rem;
+      letter-spacing: 0.12em;
+    }
+  }
   .tabs a:hover {
     color: var(--ink-dim);
   }

@@ -36,19 +36,22 @@ export function formatZatUsdCompact(zat: number, priceUsd: number): string {
 }
 
 /**
- * A share of a whole at one-decimal grain that never rounds a real share down to "0.0%".
+ * A share of a whole at one-decimal grain that never rounds a real share to a whole: neither down
+ * to "0.0%" nor up to "100.0%".
  *
  * A non-zero value smaller than the display grain prints "<0.1%" (or ">-0.1%"; a tiny outflow
- * is still a direction), so a label never contradicts a visible amount beside it. An exact zero
- * still prints "0.0%": it is a measurement, not a rounding artefact. Callers pair the result
- * with a stated denominator.
+ * is still a direction), so a label never contradicts a visible amount beside it. Likewise a
+ * share within the grain of 100 prints ">99.9%": "100.0%" beside another part carrying something
+ * would state that part carried nothing. An exact 0 or 100 still prints as such: a measurement,
+ * not a rounding artefact. Callers pair the result with a stated denominator.
  */
 export function formatSharePct(pct: number, decimals = 1): string {
   // The grain follows the precision: at 1 decimal anything under 0.05 rounds to "0.0%", at 2
-  // anything under 0.005 rounds to "0.00%".
+  // anything under 0.005 rounds to "0.00%", and at 0 anything from 99.5 rounds to "100%".
   const grain = 0.5 * 10 ** -decimals;
   const floor = (0.1 ** decimals).toFixed(decimals);
   if (pct !== 0 && Math.abs(pct) < grain) return pct > 0 ? `<${floor}%` : `>-${floor}%`;
+  if (pct < 100 && pct >= 100 - grain) return `>${(100 - 0.1 ** decimals).toFixed(decimals)}%`;
   return `${pct.toFixed(decimals)}%`;
 }
 

@@ -21,6 +21,9 @@ for (const javaScriptEnabled of [true, false]) {
       await expect(eth.locator("tr[data-token-chain]").first()).toBeHidden();
       await eth.getByRole("checkbox").click();
       await expect(eth.locator("tr[data-token-chain]").first()).toBeVisible();
+      // The name is the toggle's label, so it is the target too.
+      await eth.locator("label").click();
+      await expect(eth.locator("tr[data-token-chain]").first()).toBeHidden();
     });
   });
 }
@@ -37,21 +40,42 @@ test("an unnamed contract reads as unidentified, its chain named only as where i
   await expect(page.locator("main")).not.toContainText(/\b[A-Z]+ asset\b/);
 });
 
-test("at 375px the page does not scroll sideways and the figures stay on screen", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto("/cross-chain/tokens?range=90d");
-  await page.evaluate(() => document.fonts.ready);
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-  // The table may scroll inside its panel below `lg`; here it must not need to: a figure behind
-  // a sideways swipe is a figure a phone reader never sees.
-  const excess = await page.evaluate(() => {
-    const table = document.querySelector("main table")!;
-    return table.getBoundingClientRect().width - table.parentElement!.clientWidth;
-  });
-  expect(excess).toBeLessThanOrEqual(1);
+for (const width of [360, 375, 414]) {
+  for (const range of ["90d", "all"]) {
+    test(`at ${width}px on ${range} the page does not scroll sideways and the figures stay on screen`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/cross-chain/tokens?range=${range}`);
+      await page.evaluate(() => document.fonts.ready);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+      // The table may scroll inside its panel below `lg`; here it must not need to: a figure
+      // behind a sideways swipe is a figure a phone reader never sees.
+      const excess = await page.evaluate(() => {
+        const table = document.querySelector("main table")!;
+        return table.getBoundingClientRect().width - table.parentElement!.clientWidth;
+      });
+      expect(excess).toBeLessThanOrEqual(1);
+    });
+  }
+}
+
+test("the cross-chain tabs sit on one row from a 360px phone up", async ({ page }) => {
+  for (const width of [360, 375, 390, 414]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const tab of ["", "/flows", "/protocols", "/tokens"]) {
+      await page.goto(`/cross-chain${tab}`);
+      await page.evaluate(() => document.fonts.ready);
+      const rows = await page.evaluate(() => {
+        const tops = [...document.querySelectorAll("nav.tabs a")].map(
+          (a) => a.getBoundingClientRect().top,
+        );
+        return new Set(tops.map((t) => Math.round(t))).size;
+      });
+      expect(rows, `${width}px /cross-chain${tab}`).toBe(1);
+    }
+  }
 });
