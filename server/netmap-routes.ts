@@ -7,6 +7,7 @@ import {
   deriveMap,
   deriveNodesPage,
   deriveReleases,
+  deriveSoftwareProfile,
   deriveSummary,
   deriveTopology,
 } from "./netmap/derive";
@@ -40,6 +41,7 @@ export const NETMAP_PATHS = {
   crawls: "/chain/network/crawls",
   releases: "/chain/network/releases",
   hosting: "/chain/network/hosting",
+  software: "/chain/network/software",
 } as const;
 
 const UNAVAILABLE = { error: "network map unavailable" } as const;
@@ -84,6 +86,17 @@ export function netmapRoutes(connection?: string, reader?: NetmapReader): Hono {
   serve(NETMAP_PATHS.crawls, (snap) => deriveCrawls(snap));
   serve(NETMAP_PATHS.releases, (snap) => deriveReleases(snap));
   serve(NETMAP_PATHS.hosting, (snap) => deriveHosting(snap));
+  // One client at a time. The client set is open, so a well-formed name nobody runs is an empty
+  // profile; a missing or malformed one is a 400, never every client's nodes under no name.
+  app.get(NETMAP_PATHS.software, async (c) => {
+    const client = parseNetClientFilter(c.req.query("client"));
+    if (client === null) return c.json({ error: "client is required" }, 400);
+    try {
+      return c.json(deriveSoftwareProfile(await store.read(), client));
+    } catch {
+      return c.json(UNAVAILABLE, 503);
+    }
+  });
 
   return app;
 }

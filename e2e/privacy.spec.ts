@@ -19,6 +19,8 @@ test.describe("a shielded value is never a number", () => {
     // The veil is the site's core promise. It must be announced, not merely drawn: a
     // screen-reader user hearing nothing where a value should be learns less than one who
     // hears "value shielded".
+    // A sweep over every route, not a slow page.
+    test.slow();
     let seen = 0;
     for (const route of ROUTES) {
       await page.goto(route);
@@ -158,6 +160,8 @@ test.describe("the chain's silence is respected", () => {
   test("no page offers a viewing-key field, not even disabled", async ({ page }) => {
     // A viewing key reveals an entire transaction history. Rendering the control at all —
     // even inert — teaches the habit of pasting one into a website.
+    // A sweep over every route, not a slow page.
+    test.slow();
     const offenders: string[] = [];
     for (const route of ROUTES) {
       await page.goto(route);
@@ -257,6 +261,8 @@ test.describe("no third-party request leaves the page", () => {
   });
 
   test("nothing writes a cookie", async ({ page, context }) => {
+    // A sweep over every route, not a slow page.
+    test.slow();
     for (const route of ROUTES) await page.goto(route);
     const cookies = await context.cookies();
     expect(

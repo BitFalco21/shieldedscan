@@ -163,6 +163,9 @@ function buildUntagged(tipRevalidateSeconds?: number): ExplorerDataSource {
     getNetworkPeers: () => chain.getNetworkPeers(),
     getNetworkReleases: () => chain.getNetworkReleases(),
     getNodeHosting: () => chain.getNodeHosting(),
+    getNodeSoftwareProfile: (client) => chain.getNodeSoftwareProfile(client),
+    getBlockMarks: () => chain.getBlockMarks(),
+    getPeerSoftware: () => chain.getPeerSoftware(),
 
     /**
      * `ChainInfo` is the one deliberately mixed value in the source, mixed here so it stays

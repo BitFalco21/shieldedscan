@@ -1,4 +1,5 @@
 import type { NetMap } from "@/domain";
+import { CountryFlag } from "@/components/CountryFlag";
 import { Panel } from "@/components/Panel";
 import { netPct } from "../net-format";
 import { NetBar } from "../NetBar";
@@ -31,7 +32,8 @@ export function CountryTable({ map, total }: CountryTableProps) {
         {top.map((r) => (
           <li key={r.country ?? "unplaced"} className="net-row">
             <span className={`net-row-name ${r.country === null ? "text-ink-faint" : ""}`.trim()}>
-              {r.country ?? "unplaced"}
+              <CountryFlag country={r.country} />
+              <span className="truncate">{r.country ?? "unplaced"}</span>
             </span>
             <NetBar share={r.count / max} toneClass="text-green-dim" height={6} />
             <span className="net-row-count">

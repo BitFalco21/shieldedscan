@@ -10,6 +10,8 @@
 @import "./styles/motion.css";
 @import "./styles/network.css";
 @import "./styles/brand-marks.css";
+@import "./styles/hosting-marks.css";
+@import "./styles/node-software.css";
 @import "./styles/social-cards.css";
 @import "./styles/satoshi.css";
 @import "./styles/pulse.css";

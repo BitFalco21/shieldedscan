@@ -6,6 +6,7 @@ import { type IndexChainSource, NoNodeError } from "../index-chain-source";
 import type { CrossChainStorePort } from "../crosschain-store";
 import { KrakenTracker } from "../kraken";
 import { LIVE_STATE_PATH, liveStateRoutes } from "../live-state";
+import { blockMarksRoutes } from "../block-marks";
 import { miningRoutes } from "../mining-routes";
 import { minersRoutes } from "../miners-routes";
 import { miningTermsRoutes } from "../mining-terms-routes";
@@ -91,6 +92,13 @@ export function mountNodeRoutes(
       }),
     );
     log("mining overview route mounted");
+    // The per-client node pages' blocks by coinbase mark: a week of `block` rows, cached ten
+    // minutes, on a pool of its own.
+    app.route(
+      "/",
+      blockMarksRoutes({ pool: createPool(DATABASE_URL, { max: 1, statement_timeout: 30_000 }) }),
+    );
+    log("block marks route mounted");
     // `/miners`: the daily payout rollup the trackers keep on mainnet only, and the NSM's days
     // from the index beside its balance from the node. No poller, so every replica serves it.
     if (!IS_TESTNET) {

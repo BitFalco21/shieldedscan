@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isTransientUpstream, nullIfTransient } from "../transient-upstream";
+import {
+  isTransientUpstream,
+  nullIfTransient,
+  nullIfTransientOrUnmounted,
+} from "../transient-upstream";
 
 describe("transient upstream failures", () => {
   it("treats a timeout as transient — the case that took a deploy down", () => {
@@ -49,6 +53,26 @@ describe("nullIfTransient", () => {
   it("lets a shape error through — the version-skew tripwire stays loud", async () => {
     await expect(
       nullIfTransient(async () => Promise.reject(new Error("unrecognised months shape"))),
+    ).rejects.toThrow(/shape/);
+  });
+});
+
+describe("a read of a route the API may not mount yet", () => {
+  it("resolves null on a 404 and on a transient failure, and still throws a shape error", async () => {
+    await expect(
+      nullIfTransientOrUnmounted(async () =>
+        Promise.reject(new Error("chain API returned 404 for block marks")),
+      ),
+    ).resolves.toBeNull();
+    await expect(
+      nullIfTransientOrUnmounted(async () =>
+        Promise.reject(new Error("chain API returned 503 for block marks")),
+      ),
+    ).resolves.toBeNull();
+    await expect(
+      nullIfTransientOrUnmounted(async () =>
+        Promise.reject(new Error("chain API returned an unrecognised block marks shape")),
+      ),
     ).rejects.toThrow(/shape/);
   });
 });

@@ -9,6 +9,7 @@ import type {
   NetNodePage,
   NetReleases,
   NodeHosting,
+  NodeSoftwareProfile,
   NetSummary,
   NetTopology,
 } from "@/domain";
@@ -198,6 +199,8 @@ describeDb("netmap routes publish no full address", () => {
     "/chain/network/crawls",
     "/chain/network/releases",
     "/chain/network/hosting",
+    "/chain/network/software?client=Zebra",
+    "/chain/network/software?client=Zakura",
   ];
 
   it.each(routes)("%s returns 200 and never leaks an address", async (path) => {
@@ -369,6 +372,48 @@ describeDb("netmap routes publish no full address", () => {
       { day: "2026-11-02", answering: 2, networks: [], other: 2, otherNetworks: 1, unknown: 0 },
     ]);
     expect(JSON.stringify(body)).not.toContain("OVH");
+  });
+
+  it("software profile narrows the snapshot to one client, folds small networks, echoes the client", async () => {
+    const res = await app.request("/chain/network/software?client=Zebra");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as NodeSoftwareProfile;
+    expect(body.client).toBe("Zebra");
+    expect(body.basis).toBe("floor");
+    expect(body.answering).toBe(3);
+    expect(body.nodes).toBe(2);
+    // The same lag as the releases route: protocol versions merged, B behind.
+    expect(body.releases).toEqual([
+      { version: "6.2.3", nodes: 1, behindTip: 1, tipUnknown: 0 },
+      { version: "6.3.0", nodes: 1, behindTip: 0, tipUnknown: 0 },
+    ]);
+    // Two Hetzner nodes are under the three-node minimum: folded, never named.
+    expect(body.hosting).toEqual({
+      minNodes: 3,
+      networks: [],
+      other: 2,
+      otherNetworks: 1,
+      unknown: 0,
+    });
+    expect(JSON.stringify(body)).not.toContain("Hetzner");
+    expect(body.countries).toEqual([{ country: "Germany", count: 2 }]);
+    // The day record, narrowed to Zebra: both spellings of 6.3.0 merged.
+    expect(body.history).toEqual([
+      { day: "2026-10-01", nodes: 2, releases: [{ version: "6.3.0", nodes: 2 }] },
+      { day: "2026-10-02", nodes: 2, releases: [{ version: "6.3.0", nodes: 2 }] },
+    ]);
+  });
+
+  it("software profile: an unknown client is an honest empty profile, a missing one a 400", async () => {
+    const empty = (await (
+      await app.request("/chain/network/software?client=Nobody")
+    ).json()) as NodeSoftwareProfile;
+    expect(empty.client).toBe("Nobody");
+    expect(empty.nodes).toBe(0);
+    expect(empty.releases).toEqual([]);
+    expect(empty.answering).toBe(3);
+    expect((await app.request("/chain/network/software")).status).toBe(400);
+    expect((await app.request("/chain/network/software?client=%3Cscript%3E")).status).toBe(400);
   });
 
   it("health carries histograms with denominators, ASN shares, the /24 label and the facts", async () => {

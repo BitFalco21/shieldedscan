@@ -24,6 +24,9 @@ import {
   type NetTopology,
   type NetTopologyScope,
   type NodeHosting,
+  type ClientRelease,
+  type ClientReleaseDay,
+  type NodeSoftwareProfile,
   HOSTING_MIN_NODES,
   foldHosting,
 } from "@/domain";
@@ -500,6 +503,79 @@ export function deriveReleases(snap: NetmapSnapshot): NetReleases {
     behindTipBlocks: behindTipBlocks(snap.recentBlocks.at(-1)?.height ?? 0),
     groups,
     history,
+    asOf: snap.at,
+  };
+}
+
+/**
+ * One client's answering nodes, from the same snapshot as every other route: its releases (the
+ * release groups' own lag counting, protocol versions merged), the daily record narrowed to it,
+ * its hosting networks folded under `HOSTING_MIN_NODES` like the daily record, and GeoIP's
+ * country per node. A client nobody runs is an honest empty profile, not an error.
+ */
+export function deriveSoftwareProfile(snap: NetmapSnapshot, client: string): NodeSoftwareProfile {
+  const mine = snap.live.filter((n) => clientOf(n) === client);
+  const releases = new Map<string, ClientRelease>();
+  for (const g of classifyReleaseGroups(rawReleaseGroups(mine, snap.recentBlocks))) {
+    const k = g.version ?? "";
+    const r = releases.get(k) ?? { version: g.version, nodes: 0, behindTip: 0, tipUnknown: 0 };
+    r.nodes += g.nodes;
+    r.behindTip += g.behindTip;
+    r.tipUnknown += g.tipUnknown;
+    releases.set(k, r);
+  }
+  const history: ClientReleaseDay[] = deriveReleases(snap).history.map((d) => {
+    const byVersion = new Map<string, { version: string | null; nodes: number }>();
+    for (const g of d.groups) {
+      if (g.client !== client) continue;
+      const k = g.version ?? "";
+      const e = byVersion.get(k) ?? { version: g.version, nodes: 0 };
+      e.nodes += g.nodes;
+      byVersion.set(k, e);
+    }
+    const list = [...byVersion.values()].sort(
+      (a, b) => b.nodes - a.nodes || (a.version ?? "").localeCompare(b.version ?? ""),
+    );
+    return { day: d.day, nodes: list.reduce((s, r) => s + r.nodes, 0), releases: list };
+  });
+  const networks = new Map<number, { asn: number; org: string; nodes: number }>();
+  let unknown = 0;
+  for (const n of mine) {
+    if (n.asn === null) {
+      unknown += 1;
+      continue;
+    }
+    const e = networks.get(n.asn) ?? { asn: n.asn, org: n.asn_org ?? `AS${n.asn}`, nodes: 0 };
+    e.nodes += 1;
+    networks.set(n.asn, e);
+  }
+  const named = [...networks.values()]
+    .filter((n) => n.nodes >= HOSTING_MIN_NODES)
+    .sort((a, b) => b.nodes - a.nodes || a.org.localeCompare(b.org) || a.asn - b.asn);
+  const small = [...networks.values()].filter((n) => n.nodes < HOSTING_MIN_NODES);
+  const UNPLACED = "\u0000";
+  const countries = countBy(mine, (n) => n.country ?? UNPLACED);
+  return {
+    basis: "floor",
+    client,
+    windowSeconds: REACHABLE_WINDOW_SEC,
+    answering: snap.live.length,
+    nodes: mine.length,
+    behindTipBlocks: behindTipBlocks(snap.recentBlocks.at(-1)?.height ?? 0),
+    releases: [...releases.values()].sort(
+      (a, b) => b.nodes - a.nodes || (a.version ?? "").localeCompare(b.version ?? ""),
+    ),
+    history,
+    hosting: {
+      minNodes: HOSTING_MIN_NODES,
+      networks: named,
+      other: small.reduce((s, n) => s + n.nodes, 0),
+      otherNetworks: small.length,
+      unknown,
+    },
+    countries: [...countries.entries()]
+      .map(([c, count]) => ({ country: c === UNPLACED ? null : c, count }))
+      .sort((a, b) => b.count - a.count || (a.country ?? "").localeCompare(b.country ?? "")),
     asOf: snap.at,
   };
 }

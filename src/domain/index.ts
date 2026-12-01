@@ -41,6 +41,7 @@ export * from "./zips";
 export * from "./zns";
 export * from "./netmap";
 export * from "./node-history";
+export * from "./node-software";
 export * from "./network-upgrade";
 export * from "./consensus";
 export * from "./all-pools";

@@ -62,6 +62,8 @@ const VALID_ROUTES: readonly RegExp[] = [
   // before matching, like every other list's.
   /^\/network$/,
   /^\/network\/(map|software|upgrade|health|nodes)$/,
+  // A node implementation's own page.
+  /^\/network\/software\/(zakura|zebra|zcashd)$/,
   /^\/zips$/,
   /^\/ecosystem$/,
   // A Zcash Name System name: the registry's own rule, lowercase letters and digits, 1–62.
@@ -135,6 +137,8 @@ test.describe("internal links", () => {
     page,
     request,
   }) => {
+    // A sweep over every route and then every href it found, not a slow page.
+    test.slow();
     const seen = new Map<string, string>(); // href -> first page that linked it
     for (const route of ROUTES) {
       await page.goto(route);

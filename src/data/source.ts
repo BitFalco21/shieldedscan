@@ -36,9 +36,13 @@ import type {
   NetMap,
   NetNodeFilters,
   NetNodePage,
+  NetClient,
   NetPeers,
   NetReleases,
   NodeHosting,
+  NodeSoftwareProfile,
+  BlockMarks,
+  NetPeerSoftware,
   NetSummary,
   NetTopology,
   NetTopologyScope,
@@ -500,6 +504,19 @@ export interface ExplorerDataSource {
   getNetworkReleases(): Promise<NetReleases>;
   /** Answering nodes by hosting network, day by day, small networks folded into "other". */
   getNodeHosting(): Promise<NodeHosting>;
+  /**
+   * One client's answering nodes off the same snapshot: its releases and their tip lag, the
+   * daily record narrowed to it, its hosting (small networks folded) and its GeoIP countries.
+   * The client is echoed; an adapter refuses a profile for any other.
+   */
+  getNodeSoftwareProfile(client: NetClient): Promise<NodeSoftwareProfile>;
+  /** The last seven days' blocks by coinbase mark, per mining pool, and the same by week. */
+  getBlockMarks(): Promise<BlockMarks>;
+  /**
+   * Our node's peers by the software they reported to it. `null` when the node could not be
+   * read; one node's view, never folded into a crawl figure.
+   */
+  getPeerSoftware(): Promise<NetPeerSoftware | null>;
 
   /**
    * The transparent rich list — every address holding a positive balance, largest first.

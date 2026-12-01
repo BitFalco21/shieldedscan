@@ -53,3 +53,18 @@ export async function nullIfTransient<T>(read: () => Promise<T>): Promise<T | nu
     return null;
   }
 }
+
+/**
+ * `nullIfTransient`, and also `null` for a 404: for a read of a route the API may not mount yet.
+ * A page whose sections read new routes uses it so the frontend can ship before the API, each
+ * section showing it did not load, never the whole page failing. Only for such routes: elsewhere
+ * a 404 is version skew that must stay loud.
+ */
+export async function nullIfTransientOrUnmounted<T>(read: () => Promise<T>): Promise<T | null> {
+  try {
+    return await nullIfTransient(read);
+  } catch (error) {
+    if (error instanceof Error && /returned 404\b/.test(error.message)) return null;
+    throw error;
+  }
+}
