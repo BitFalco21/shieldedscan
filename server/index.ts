@@ -16,6 +16,7 @@ import { createNetmapReader } from "./netmap/snapshot";
 import { createPool } from "./pg-pool";
 import { isPublicPath } from "./public-paths";
 import { RateLimiter } from "./rate-limit";
+import { venueSlot } from "./venue-slot";
 import { reorgRoutes } from "./reorg-routes";
 import { socialRoutes } from "./social-routes";
 import { V1_VERSION } from "./v1/descriptor";
@@ -88,7 +89,22 @@ const ingestDeps: IngestDeps = {
   store,
   midgardVenues: MIDGARD_VENUES,
   intentsJwt: INTENTS_JWT,
-  intentsLimiter: new RateLimiter(INTENTS_MIN_INTERVAL_MS),
+  // The slot is shared with any other process holding the key (a one-off repair); a pool is
+  // lazy, so a replica that never polls never connects.
+  intentsLimiter: new RateLimiter(
+    INTENTS_MIN_INTERVAL_MS,
+    USE_POSTGRES
+      ? venueSlot(
+          createPool(DATABASE_URL, {
+            max: 1,
+            statement_timeout: 5_000,
+            connectionTimeoutMillis: 5_000,
+          }),
+          "near-intents",
+          INTENTS_MIN_INTERVAL_MS,
+        )
+      : undefined,
+  ),
   now: () => Date.now(),
   log,
 };

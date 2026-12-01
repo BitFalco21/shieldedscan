@@ -146,7 +146,7 @@ export interface MigrationsData {
 
 // ---------------------------------------------------------------------------- /crosschain
 
-export type CrossChainGroupKey = "none" | "chain" | "protocol" | "day" | "month";
+export type CrossChainGroupKey = "none" | "chain" | "protocol" | "day" | "month" | "token";
 
 export interface CrossChainQuery {
   from: string;
@@ -165,10 +165,31 @@ export interface CrossChainSide extends AnalyticsAmount {
   usdPricedTransfers: number;
 }
 
+/** What a `token` group is: the counterpart token on its chain. */
+export interface CrossChainTokenDto {
+  chain: string;
+  /**
+   * The token's ticker; null when the venue named it only by contract (`unknowns` says
+   * `unmeasured`). Never the chain's coin in its place: a token on Solana is not SOL.
+   */
+  asset: string | null;
+  /** A wrapped claim (Maya's synthetic ZEC, ZEC bridged to Solana) rather than the asset itself. */
+  wrapped: boolean;
+  kind: "native" | "stable" | "token" | "unidentified";
+}
+
+export interface CrossChainGroupDto {
+  key: string;
+  /** On `groupBy=token` only; every other grouping's key is the whole answer. */
+  token?: CrossChainTokenDto;
+  in: CrossChainSide;
+  out: CrossChainSide;
+}
+
 export interface CrossChainData {
   groupBy: CrossChainGroupKey;
   totals: { in: CrossChainSide; out: CrossChainSide };
-  groups: { key: string; in: CrossChainSide; out: CrossChainSide }[];
+  groups: CrossChainGroupDto[];
   /**
    * The first and last transfer counted (unix seconds), which can sit well inside the window: the
    * protocols' records begin years after Zcash's. Null, with `unknowns`, when none matched.

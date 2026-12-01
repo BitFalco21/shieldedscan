@@ -64,6 +64,8 @@ const MUST_BE_FRESH = [
   // Same `?range=` as flows. Its adapter memoises for one minute per instance, which is
   // bounded; the durable Data Cache is not.
   "/cross-chain/protocols",
+  // The same `?range=` and the same one-minute adapter memo.
+  "/cross-chain/tokens",
   // Whole-day windows ending at the last counted day; the adapter's minute memo stands in.
   "/exchanges",
   // The same whole-day windows, from the coin-age table; the adapter's minute memo stands in.

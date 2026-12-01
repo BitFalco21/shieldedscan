@@ -36,6 +36,7 @@ export * from "./mining-hardware";
 export * from "./search";
 export * from "./crosschain";
 export * from "./crosschain-protocols";
+export * from "./crosschain-tokens";
 export * from "./value";
 export * from "./zips";
 export * from "./zns";

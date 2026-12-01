@@ -377,6 +377,112 @@ describe("cross-chain", () => {
     });
   });
 
+  it("names each token, and a token named only by contract as an unmeasured asset", async () => {
+    const side = {
+      transfers: 1,
+      zecAmountZat: 100_000_000,
+      usdAtSwap: 400,
+      usdCoveredTransfers: 1,
+    };
+    const none = { transfers: 0, zecAmountZat: 0, usdAtSwap: 0, usdCoveredTransfers: 0 };
+    const { get, calls } = stub({
+      crosschain: async (f: CrossChainNarrowing, g: CrossChainGroupBy) => {
+        calls.crosschain = [[f, g]];
+        return {
+          ...emptyCross(),
+          groupBy: "token",
+          firstAt: SEP_1 + 600,
+          lastAt: OCT_1 - 600,
+          groups: [
+            {
+              key: "TRON:USDT",
+              token: { chain: "TRON", asset: "USDT", synthetic: false },
+              in: side,
+              out: none,
+            },
+            {
+              key: "SOL:SOL asset",
+              token: { chain: "SOL", asset: "SOL asset", synthetic: false },
+              in: side,
+              out: none,
+            },
+            {
+              key: "MAYA:ZEC:wrapped",
+              token: { chain: "MAYA", asset: "ZEC", synthetic: true },
+              in: none,
+              out: side,
+            },
+          ],
+        };
+      },
+    });
+    const body = await (await get(`/v1/crosschain/aggregate?${SEPT}&groupBy=token`)).json();
+    expect((calls.crosschain?.[0] as [unknown, CrossChainGroupBy])[1]).toBe("token");
+    expect(body.query.groupBy).toBe("token");
+    expect(body.data.groups.map((g: { token: unknown }) => g.token)).toEqual([
+      { chain: "TRON", asset: "USDT", wrapped: false, kind: "stable" },
+      // Never "SOL": a token on Solana is not Solana's coin.
+      { chain: "SOL", asset: null, wrapped: false, kind: "unidentified" },
+      { chain: "MAYA", asset: "ZEC", wrapped: true, kind: "token" },
+    ]);
+    expect(body.unknowns).toEqual({ "data.groups.1.token.asset": "unmeasured" });
+    // The placeholder never travels, not even in the key.
+    expect(body.data.groups.map((g: { key: string }) => g.key)).toEqual([
+      "TRON:USDT",
+      "SOL:unidentified",
+      "MAYA:ZEC:wrapped",
+    ]);
+    expect(body.source.url).toMatch(/\/cross-chain\/tokens$/);
+  });
+
+  it("keeps a token's unknown on its own row through sort and top", async () => {
+    const side = (transfers: number) => ({
+      transfers,
+      zecAmountZat: transfers * 100_000_000,
+      usdAtSwap: 400,
+      usdCoveredTransfers: transfers,
+    });
+    const { get } = stub({
+      crosschain: async () => ({
+        ...emptyCross(),
+        groupBy: "token",
+        firstAt: SEP_1 + 600,
+        lastAt: OCT_1 - 600,
+        groups: [
+          {
+            key: "TRON:USDT",
+            token: { chain: "TRON", asset: "USDT", synthetic: false },
+            in: side(2),
+            out: side(0),
+          },
+          {
+            key: "SOL:SOL asset",
+            token: { chain: "SOL", asset: "SOL asset", synthetic: false },
+            in: side(5),
+            out: side(0),
+          },
+          {
+            key: "BTC:BTC",
+            token: { chain: "BTC", asset: "BTC", synthetic: false },
+            in: side(1),
+            out: side(0),
+          },
+        ],
+      }),
+    });
+    const sorted = await (
+      await get(`/v1/crosschain/aggregate?${SEPT}&groupBy=token&sort=in.transfers`)
+    ).json();
+    expect(sorted.data.groups[0].key).toBe("SOL:unidentified");
+    expect(sorted.unknowns).toEqual({ "data.groups.0.token.asset": "unmeasured" });
+
+    const lowest = await (
+      await get(`/v1/crosschain/aggregate?${SEPT}&groupBy=token&sort=in.transfers&order=asc&top=1`)
+    ).json();
+    expect(lowest.data.groups.map((g: { key: string }) => g.key)).toEqual(["BTC:BTC"]);
+    expect(lowest.unknowns["data.groups.0.token.asset"]).toBeUndefined();
+  });
+
   it("states the first and last transfer counted, and null with a reason when none matched", async () => {
     const counted = stub({
       crosschain: async () => ({ ...emptyCross(), firstAt: SEP_1 + 600, lastAt: OCT_1 - 600 }),

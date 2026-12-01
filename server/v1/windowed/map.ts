@@ -1,4 +1,5 @@
-import type { ChainWindowBucket, CrossChainVolumeSide } from "@/domain";
+import type { ChainWindowBucket, CrossChainTokenKey, CrossChainVolumeSide } from "@/domain";
+import { assetTickerIsKnown, tokenKind } from "@/domain";
 import { DAY_SECONDS, utcDayFromSeconds } from "@/domain/time";
 import { zec } from "../format";
 import type { PoolMigrationRaw } from "../../chain-window";
@@ -6,6 +7,7 @@ import type { FlowRow } from "./data";
 import type {
   ActivityBucket,
   CrossChainSide,
+  CrossChainTokenDto,
   MigrationCell,
   AnalyticsCoverageStatus,
   AnalyticsPool,
@@ -158,6 +160,29 @@ export function migrationCell(r: PoolMigrationRaw, currency: string): MigrationC
       pricedTxs: r.pricedTxCount,
     },
   };
+}
+
+/**
+ * A token group's parts on the wire. A stored placeholder (`"SOL asset"`) never travels as a
+ * ticker: the asset is null and the response's `unknowns` names it.
+ */
+export function crossToken(t: CrossChainTokenKey): CrossChainTokenDto {
+  return {
+    chain: t.chain,
+    asset: assetTickerIsKnown(t.asset) ? t.asset : null,
+    wrapped: t.synthetic,
+    kind: tokenKind(t),
+  };
+}
+
+/**
+ * A token group's public key, `CHAIN:ASSET[:wrapped]`, built from the published fields rather than
+ * the stored label, so a placeholder (`"SOL asset"`) never travels: an unnamed token reads
+ * `SOL:unidentified`, a coin with no known ticker `SOL:native`.
+ */
+export function publicTokenKey(t: CrossChainTokenDto): string {
+  const asset = t.asset ?? (t.kind === "native" ? "native" : "unidentified");
+  return `${t.chain}:${asset}${t.wrapped ? ":wrapped" : ""}`;
 }
 
 export function crossSide(s: CrossChainVolumeSide): CrossChainSide {

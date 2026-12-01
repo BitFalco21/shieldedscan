@@ -140,6 +140,10 @@ export function narrowingClauses(options: ListOptions, params: unknown[]): strin
 /** One row of the narrowed aggregate, as Postgres returns it (bigints arrive as strings). */
 interface AggregateRow {
   key: string;
+  /** Present on a `token` grouping only. */
+  token_chain?: string;
+  token_asset?: string;
+  token_synthetic?: boolean;
   in_transfers: string;
   in_zec: string;
   in_usd: string;
@@ -183,8 +187,16 @@ function groupKeyExpression(groupBy: CrossChainGroupBy): string | null {
       return "to_char(to_timestamp(timestamp) AT TIME ZONE 'UTC', 'YYYY-MM')";
     case "day":
       return "to_char(to_timestamp(timestamp) AT TIME ZONE 'UTC', 'YYYY-MM-DD')";
+    case "token":
+      // `tokenGroupKey` in SQL; the parts ride beside it (`TOKEN_COLUMNS`), so nothing parses it.
+      return `counterpart_chain || ':' || counterpart_asset ||
+              CASE WHEN counterpart_is_synthetic THEN ':wrapped' ELSE '' END`;
   }
 }
+
+/** A `token` group's parts, grouped beside its key. */
+const TOKEN_COLUMNS = `counterpart_chain AS token_chain, counterpart_asset AS token_asset,
+  counterpart_is_synthetic AS token_synthetic`;
 
 const emptyAggregateSide = (): CrossChainVolumeSide => ({
   transfers: 0,
@@ -317,6 +329,7 @@ export class PostgresStorePort implements CrossChainStorePort {
         t.usdValueAtSwap,
         t.counterpartUsdAtSwap,
         t.venueDepositAddress,
+        t.counterpartAssetId ?? null,
         now,
       ];
       const placeholders = row.map((_, j) => `$${values.length + j + 1}`);
@@ -331,7 +344,8 @@ export class PostgresStorePort implements CrossChainStorePort {
          counterpart_amount, counterpart_tx_hash, counterpart_address,
          counterpart_is_synthetic, zcash_txid,
          zcash_address, zcash_address_kind, zec_amount_zat, usd_value_at_swap,
-         counterpart_usd_at_swap, venue_deposit_address, first_seen_at, updated_at
+         counterpart_usd_at_swap, venue_deposit_address, counterpart_asset_id,
+         first_seen_at, updated_at
        ) VALUES ${tuples.join(",")}
        ON CONFLICT (id) DO UPDATE SET
          protocol = EXCLUDED.protocol,
@@ -351,6 +365,9 @@ export class PostgresStorePort implements CrossChainStorePort {
          usd_value_at_swap = EXCLUDED.usd_value_at_swap,
          counterpart_usd_at_swap = EXCLUDED.counterpart_usd_at_swap,
          venue_deposit_address = EXCLUDED.venue_deposit_address,
+         -- A caller that knows no id (a test, an older parser) never erases one already stored.
+         counterpart_asset_id = COALESCE(EXCLUDED.counterpart_asset_id,
+                                         crosschain_transfer.counterpart_asset_id),
          updated_at = EXCLUDED.updated_at
        RETURNING (xmax = 0) AS inserted`,
       values,
@@ -600,8 +617,12 @@ export class PostgresStorePort implements CrossChainStorePort {
 
     // A fixed expression per axis, chosen by the enum and never interpolated from the caller.
     const keyExpr = groupKeyExpression(groupBy);
-    const selectKey = keyExpr === null ? `''::text AS key` : `${keyExpr} AS key`;
-    const groupClause = keyExpr === null ? "" : " GROUP BY 1";
+    const token = groupBy === "token";
+    const selectKey =
+      keyExpr === null
+        ? `''::text AS key`
+        : `${keyExpr} AS key${token ? `, ${TOKEN_COLUMNS}` : ""}`;
+    const groupClause = keyExpr === null ? "" : token ? " GROUP BY 1, 2, 3, 4" : " GROUP BY 1";
 
     const { rows } = await this.#pool.query<AggregateRow>(
       `SELECT ${selectKey},
@@ -641,7 +662,22 @@ export class PostgresStorePort implements CrossChainStorePort {
       const outSide = side("out");
       addSides(totals.in, inSide);
       addSides(totals.out, outSide);
-      if (keyExpr !== null) groups.push({ key: row.key, in: inSide, out: outSide });
+      if (keyExpr !== null) {
+        groups.push({
+          key: row.key,
+          ...(token
+            ? {
+                token: {
+                  chain: row.token_chain as string,
+                  asset: row.token_asset as string,
+                  synthetic: row.token_synthetic === true,
+                },
+              }
+            : {}),
+          in: inSide,
+          out: outSide,
+        });
+      }
       if (row.first_at !== null) firstAt = Math.min(firstAt, Number(row.first_at));
       if (row.last_at !== null) lastAt = Math.max(lastAt, Number(row.last_at));
     }

@@ -129,6 +129,8 @@ const CALLS: { tool: ToolName; args: Record<string, unknown> }[] = [
   { tool: "zip_index", args: { section: "draft" } },
   { tool: "zip_index", args: { section: "retired", query: "sapling" } },
   { tool: "crosschain", args: { mode: "aggregate", groupBy: "chain" } },
+  // Per token: each row's `token` parts, keys the chain grouping does not carry.
+  { tool: "crosschain", args: { mode: "aggregate", groupBy: "token" } },
   { tool: "crosschain", args: { mode: "transfers", sort: "largest", sortBy: "zec" } },
   { tool: "crosschain", args: { mode: "destinations" } },
   // Per source chain: each chain's own buckets and share, keys the totals do not carry.

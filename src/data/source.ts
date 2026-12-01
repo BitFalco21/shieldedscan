@@ -7,6 +7,7 @@ import type {
   ListedChain,
   CrossChainFlowSummary,
   CrossChainProtocolSummary,
+  CrossChainTokenSummary,
   CrossChainNarrowing,
   ActivityPoint,
   Fees24h,
@@ -247,6 +248,11 @@ export interface ExplorerDataSource {
    * carried nothing is a finding, not a missing card.
    */
   getCrossChainProtocols(windowDays?: number | null): Promise<CrossChainProtocolSummary>;
+  /**
+   * ZEC per counterpart token and chain over the same trailing window as the protocols tab.
+   * A token the venue named only by contract stays a placeholder row, never a guessed ticker.
+   */
+  getCrossChainTokens(windowDays?: number | null): Promise<CrossChainTokenSummary>;
   /**
    * The per-direction chain lists the SOURCE/DESTINATION filter menus are built from: every
    * chain the transfer list shows, in any status. Not the flows aggregate, which counts completed

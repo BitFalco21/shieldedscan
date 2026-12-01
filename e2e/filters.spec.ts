@@ -22,6 +22,7 @@ const FILTERABLE_PAGES = [
   "/cross-chain",
   "/cross-chain/flows",
   "/cross-chain/protocols",
+  "/cross-chain/tokens",
   "/network/nodes",
 ];
 

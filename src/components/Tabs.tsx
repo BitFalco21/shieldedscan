@@ -27,7 +27,7 @@ export function Tabs<K extends string>({ label, tabs, active, className = "" }: 
   return (
     <nav
       aria-label={label}
-      className={`tabs flex flex-wrap gap-2 border-b border-edge-faint ${className}`.trim()}
+      className={`tabs flex flex-wrap gap-1 border-b border-edge-faint sm:gap-2 ${className}`.trim()}
     >
       {tabs.map((tab) => (
         <Link key={tab.key} href={tab.href} aria-current={tab.key === active ? "page" : undefined}>

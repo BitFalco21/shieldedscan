@@ -704,6 +704,7 @@ export function getReorgSummary(): ReorgSummary {
 
 export { getMinersOverview, getMinerSeries, getMiningPoolBlocks } from "./miners";
 export { getMarketSnapshot } from "./market";
+export { getCrossChainTokens } from "./crosschain-tokens";
 export { getHalvingSchedule } from "./halving";
 export { getMiningTerms } from "./mining-terms";
 export { getNsmOverview } from "./nsm";

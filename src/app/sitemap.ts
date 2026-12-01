@@ -16,6 +16,7 @@ export const STATIC_PATHS = [
   "/cross-chain",
   "/cross-chain/flows",
   "/cross-chain/protocols",
+  "/cross-chain/tokens",
   "/mempool",
   "/reorgs",
   "/analytics",

@@ -1857,6 +1857,17 @@ describe("crosschain", () => {
       expect(result.content).toContain('"key": "maya"');
     });
 
+    it("groups by token, each row naming its chain, asset and kind", async () => {
+      const result = await call({ mode: "aggregate", groupBy: "token" });
+      expect(result.content).toContain('"groupBy": "token"');
+      expect(result.content).toMatch(/"token": \{\s*"chain": "[A-Z]+",\s*"asset": /);
+      expect(result.content).toMatch(/"kind": "(native|stable|token|unidentified)"/);
+      // The note tells the model what a null asset means, by kind: an unnamed contract, or a
+      // chain's coin with no known ticker.
+      expect(result.content).toContain("kind 'unidentified' means the venue named that token only");
+      expect(result.content).toContain("with kind 'native' it is that chain's own coin");
+    });
+
     it("groups by month in chronological order, so a trend reads as one", async () => {
       const result = await call({ mode: "aggregate", groupBy: "month" });
       // Read the keys out of the payload rather than scanning the whole envelope: a month string

@@ -42,6 +42,7 @@ const V1_GROUP_BY: Readonly<Record<(typeof CROSSCHAIN_GROUP_BY)[number], string>
   venue: "protocol",
   month: "month",
   day: "day",
+  token: "token",
 };
 
 const opposite = (direction: "in" | "out"): "in" | "out" => (direction === "in" ? "out" : "in");
@@ -210,6 +211,7 @@ export function crossChainCalls(args: ToolArgs, nowMs: number): ToolCall[] | str
         return `'destinations' takes direction, chain, groupBy 'chain' and a window — not a venue or a threshold`;
       }
       const groupBy = str("groupBy") ?? "none";
+      // `token` is the aggregate's axis; destinations land on Zcash and have no token.
       if (groupBy !== "none" && groupBy !== "chain") {
         return `'destinations' groups by 'chain' (each source or destination chain's share) or 'none'`;
       }

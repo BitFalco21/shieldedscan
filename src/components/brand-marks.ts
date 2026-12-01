@@ -321,6 +321,10 @@ const MARK_ALIASES: Record<string, string> = {
   RADIX: "XRD",
   // THORChain's native asset carries the network's own mark, as ETH carries Ethereum's.
   RUNE: "THOR",
+  // The same for three chains whose coin has its own ticker: the coin's logo is the network's.
+  TRX: "TRON",
+  ADA: "CARDANO",
+  XLM: "STELLAR",
 };
 
 /**

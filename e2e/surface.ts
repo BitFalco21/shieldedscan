@@ -50,6 +50,7 @@ export const ROUTES: readonly string[] = [
   "/cross-chain",
   "/cross-chain/flows",
   "/cross-chain/protocols",
+  "/cross-chain/tokens",
   "/cross-chain/thor-8842",
   "/analytics",
   // The landing view only. Every `?vs=` selection renders the same components against a

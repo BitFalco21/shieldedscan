@@ -17,6 +17,7 @@ const ROUTES = [
   { path: "/cross-chain", heading: "Cross-Chain" },
   { path: "/cross-chain/flows", heading: "Cross-Chain" },
   { path: "/cross-chain/protocols", heading: "Cross-Chain" },
+  { path: "/cross-chain/tokens", heading: "Cross-Chain" },
   // The transfer page's h1 is the direction; the protocol lives in the route badge.
   { path: "/cross-chain/thor-8842", heading: "Inbound to Zcash" },
   { path: "/analytics", heading: "Network activity" },

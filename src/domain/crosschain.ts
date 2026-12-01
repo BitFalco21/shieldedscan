@@ -37,6 +37,13 @@ export interface CrossChainTransfer {
   /** Counterpart chain ticker, e.g. "BTC", "ETH", "NEAR". */
   counterpartChain: string;
   counterpartAsset: string;
+  /**
+   * The venue's own id for the counterpart asset (`nep141:eth-0xa0b8….omft.near`,
+   * `ETH.USDC-0XA0B8…`): what `counterpartAsset` was resolved from, stored so a label can be
+   * re-resolved later without re-reading the venue. Set by the parsers on ingest; absent on
+   * rows read back, which no page needs it for.
+   */
+  counterpartAssetId?: string | null;
   /** Asset units (decimal); null while unknown (unsettled leg). */
   counterpartAmount: number | null;
   /**
@@ -586,11 +593,12 @@ export interface CrossChainVolume {
 /**
  * The axis a narrowed aggregate is grouped along.
  *
- * `asset` is intentionally absent: NEAR Intents rows often carry a `"<CHAIN> asset"`
- * placeholder instead of a ticker (see `assetTickerIsKnown`), so grouping on it would present
- * placeholders as assets.
+ * `token` groups by the counterpart token on its chain, a wrapped claim apart (`tokenGroupKey`).
+ * A row whose token the venue named only by contract keeps the parser's `"<CHAIN> asset"`
+ * placeholder, so a token group is never read as a ticker without `assetTickerIsKnown`: those
+ * rows stay one honest "unidentified" bucket per chain.
  */
-export const CROSS_CHAIN_GROUP_BYS = ["none", "chain", "venue", "month", "day"] as const;
+export const CROSS_CHAIN_GROUP_BYS = ["none", "chain", "venue", "month", "day", "token"] as const;
 export type CrossChainGroupBy = (typeof CROSS_CHAIN_GROUP_BYS)[number];
 
 /**
@@ -608,10 +616,39 @@ export type CrossChainTopBasis = "zec" | "usd";
  */
 export type CrossChainTopOrder = "largest" | "smallest";
 
+/** Which counterpart token a `token` group is: the asset on its chain, a wrapped claim apart. */
+export interface CrossChainTokenKey {
+  chain: string;
+  /** The stored label: a ticker, or a placeholder (see `assetTickerIsKnown`). */
+  asset: string;
+  synthetic: boolean;
+}
+
+/**
+ * A token group's key: `CHAIN:ASSET`, with `:wrapped` for a wrapped claim. A ticker never holds a
+ * colon, so the key splits back unambiguously; readers use the group's `token` field instead.
+ */
+export function tokenGroupKey(t: CrossChainTokenKey): string {
+  return `${t.chain}:${t.asset}${t.synthetic ? ":wrapped" : ""}`;
+}
+
+/** The token a transfer's counterpart leg is, as a `token` group names it. */
+export function transferTokenKey(
+  t: Pick<CrossChainTransfer, "counterpartChain" | "counterpartAsset" | "counterpartIsSynthetic">,
+): CrossChainTokenKey {
+  return {
+    chain: t.counterpartChain,
+    asset: t.counterpartAsset,
+    synthetic: t.counterpartIsSynthetic,
+  };
+}
+
 /** One row of a narrowed aggregate: both directions of one key, never netted. */
 export interface CrossChainGroup {
-  /** A chain ticker, a venue id, or a UTC `YYYY-MM` / `YYYY-MM-DD`, per the `groupBy`. */
+  /** A chain ticker, a venue id, a UTC `YYYY-MM` / `YYYY-MM-DD` or a `tokenGroupKey`. */
   key: string;
+  /** Present on `token` groups only: the key's parts, so no reader parses the key. */
+  token?: CrossChainTokenKey;
   in: CrossChainVolumeSide;
   out: CrossChainVolumeSide;
 }
@@ -672,6 +709,8 @@ function groupKeyOf(t: CrossChainTransfer, groupBy: CrossChainGroupBy): string |
     case "month":
     case "day":
       return periodKey(t.timestamp, groupBy);
+    case "token":
+      return tokenGroupKey(transferTokenKey(t));
   }
 }
 
@@ -702,7 +741,12 @@ export function aggregateCrossChain(
     addToSide(totals[t.direction], t);
     const key = groupKeyOf(t, groupBy);
     if (key !== null) {
-      const row = byKey.get(key) ?? { key, in: emptySide(), out: emptySide() };
+      const row: CrossChainGroup = byKey.get(key) ?? {
+        key,
+        ...(groupBy === "token" ? { token: transferTokenKey(t) } : {}),
+        in: emptySide(),
+        out: emptySide(),
+      };
       addToSide(row[t.direction], t);
       byKey.set(key, row);
     }

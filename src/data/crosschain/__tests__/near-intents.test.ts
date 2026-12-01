@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { classifyZcashAddress } from "@/domain";
 import {
   chainFromIntentsAsset,
+  intentsAssetLabel,
+  resolveIntentsAsset,
   parseIntentsTransactions,
   symbolFromIntentsAsset,
 } from "../near-intents";
@@ -36,10 +38,98 @@ describe("asset id parsing", () => {
     });
   });
 
+  it("reads the 1Click spelling of a NEAR token as the token itself", () => {
+    expect(resolveIntentsAsset("1cs_v1:near:nep141:btc.omft.near")).toEqual(
+      resolveIntentsAsset("nep141:btc.omft.near"),
+    );
+    expect(intentsAssetLabel("1cs_v1:near:nep141:btc.omft.near")).toBe("BTC");
+    expect(chainFromIntentsAsset("1cs_v1:near:nep141:btc.omft.near")).toBe("BTC");
+    expect(intentsAssetLabel("1cs_v1:near:nep141:wrap.near")).toBe("NEAR");
+  });
+
+  it("names Toncoin TON, the chain's own coin, though the list calls it GRAM", () => {
+    expect(resolveIntentsAsset("nep245:v2_1.omni.hot.tg:1117_")).toEqual({
+      chain: "TON",
+      symbol: "TON",
+      native: true,
+      synthetic: false,
+    });
+  });
+
   it("recovers a symbol only for native assets, never guessing from a contract", () => {
     expect(symbolFromIntentsAsset("nep141:btc.omft.near")).toBe("BTC");
     expect(symbolFromIntentsAsset("nep141:wrap.near")).toBe("NEAR");
     expect(symbolFromIntentsAsset("nep141:eth-0xa0b8.omft.near")).toBeNull();
+  });
+
+  describe("REGRESSION: a chain's own coin was named after the chain", () => {
+    it("names native ETH on Base and Arbitrum ETH, never BASE or ARB", () => {
+      // ARB is also a real, different token: the label was wrong twice over.
+      expect(intentsAssetLabel("nep141:base.omft.near")).toBe("ETH");
+      expect(chainFromIntentsAsset("nep141:base.omft.near")).toBe("BASE");
+      expect(intentsAssetLabel("nep141:arb.omft.near")).toBe("ETH");
+      expect(intentsAssetLabel("nep141:tron.omft.near")).toBe("TRX");
+      expect(intentsAssetLabel("nep141:cardano.omft.near")).toBe("ADA");
+    });
+
+    it("reads the 1Click native spelling the same way", () => {
+      expect(intentsAssetLabel("1cs_v1:btc:native:coin")).toBe("BTC");
+      expect(resolveIntentsAsset("1cs_v1:base:native:coin")).toMatchObject({
+        chain: "BASE",
+        symbol: "ETH",
+        native: true,
+      });
+    });
+
+    it("labels a chain's coin it cannot name as a native coin, never as its chain", () => {
+      expect(intentsAssetLabel("1cs_v1:nochain:native:coin")).toBe("NOCHAIN native coin");
+      expect(intentsAssetLabel("nep141:nochain.omft.near")).toBe("NOCHAIN native coin");
+    });
+  });
+
+  describe("the venue's own token list", () => {
+    it("names a listed contract and puts it on its own chain", () => {
+      // Solana's USDC, once "SOL asset".
+      expect(
+        intentsAssetLabel("nep141:sol-5ce3bf3a31af18be40ba30f721101b4341690186.omft.near"),
+      ).toBe("USDC");
+      // BNB Chain's coin, once "NEAR asset" on chain NEAR: its id is not omft.
+      expect(resolveIntentsAsset("nep141:bnb.omdep.near")).toMatchObject({
+        chain: "BSC",
+        symbol: "BNB",
+      });
+      // The HOT bridge's native marker.
+      expect(resolveIntentsAsset("nep245:v2_1.omni.hot.tg:56_11111111111111111111")).toMatchObject({
+        chain: "BSC",
+        symbol: "BNB",
+      });
+    });
+
+    it("keeps a reviewed override over the list's rename", () => {
+      expect(
+        intentsAssetLabel("nep141:arb-0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9.omft.near"),
+      ).toBe("USDT");
+    });
+
+    it("leaves an unlisted contract unnamed, on the chain its namespace says", () => {
+      expect(intentsAssetLabel("nep141:sol-deadbeef.omft.near")).toBe("SOL asset");
+      expect(intentsAssetLabel("nep141:bnb-0xdeadbeef.omdep.near")).toBe("BSC asset");
+      expect(intentsAssetLabel("nep141:token.unlisted.near")).toBe("NEAR asset");
+    });
+
+    it("marks ZEC listed on another chain as a wrapped claim, never as Zcash", () => {
+      const solZec = "1cs_v1:sol:spl:A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS";
+      expect(resolveIntentsAsset(solZec)).toMatchObject({
+        chain: "SOL",
+        symbol: "ZEC",
+        synthetic: true,
+      });
+    });
+
+    it("never moves Zcash's own ZEC off Zcash, whatever the list says", () => {
+      expect(chainFromIntentsAsset("nep141:zec.omft.near")).toBe("ZEC");
+      expect(chainFromIntentsAsset("1cs_v1:near:nep141:zec.omft.near")).toBe("ZEC");
+    });
   });
 });
 
@@ -98,6 +188,25 @@ describe("parseIntentsTransactions, against the live capture", () => {
     });
   });
 
+  it("decides the Zcash side by Zcash's own coin, never by a chain named zec", () => {
+    // A token under Zcash's 1Click namespace that is not its coin: the row must not exist, since
+    // its raw amount is the token's, not zatoshis.
+    const row = {
+      intentHashes: "Zsa1",
+      originAsset: "1cs_v1:zec:zsa:abc",
+      destinationAsset: "nep141:btc.omft.near",
+      status: "SUCCESS",
+      createdAtTimestamp: 1_790_000_000,
+      amountIn: "5000000000000",
+      amountInFormatted: "50000",
+      amountOutFormatted: "1",
+      depositType: "ORIGIN_CHAIN",
+      recipientType: "DESTINATION_CHAIN",
+      depositAddress: "dep-zsa",
+    };
+    expect(parseIntentsTransactions([row])).toEqual([]);
+  });
+
   it("rejects the ZEC→ZEC internal transfer — it crosses no boundary", () => {
     expect(fixture.in).toHaveLength(3);
     expect(inbound).toHaveLength(2);
@@ -140,8 +249,15 @@ describe("parseIntentsTransactions, against the live capture", () => {
   });
 
   describe("asset symbols", () => {
-    it("names native assets from the id", () => {
-      expect(outbound[0]?.counterpartAsset).toBe("TRON"); // native tron.omft.near
+    it("names native assets by their coin, not their chain", () => {
+      // native tron.omft.near: Tron's coin is TRX.
+      expect(outbound[0]?.counterpartChain).toBe("TRON");
+      expect(outbound[0]?.counterpartAsset).toBe("TRX");
+    });
+
+    it("keeps the venue's raw asset id beside the label", () => {
+      expect(outbound[0]?.counterpartAssetId).toBe("nep141:tron.omft.near");
+      expect(inbound.every((t) => typeof t.counterpartAssetId === "string")).toBe(true);
     });
 
     it("resolves known contracts, so stablecoins are not hidden as '<CHAIN> asset'", () => {

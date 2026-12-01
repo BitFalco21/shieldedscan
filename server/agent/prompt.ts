@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, utcDayFromMs } from "@/domain"
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 58;
+export const SYSTEM_PROMPT_VERSION = 59;
 
 /**
  * Two numbers, because `AGENT_EXPORTS_ENABLED` changes the prompt: an agent without `export_data`
@@ -39,9 +39,10 @@ export const SYSTEM_PROMPT_VERSION = 58;
  * v54, and v53 without exports, add Poolin, Flypool and Coinotron to the mining pools; v55, and v54
  * without exports, add OKX, KuCoin, Bitget and Gate to the exchange reserves; v56, and v55 without
  * exports, add `chain_activity` 'exchange-flows'; v57, and v56 without exports, add 'old-coins-spent';
- * v58, and v57 without exports, add Sluicey and name a pool by its own tag on a shielded coinbase.
+ * v58, and v57 without exports, add Sluicey and name a pool by its own tag on a shielded coinbase;
+ * v59, and v58 without exports, add `crosschain` groupBy 'token'.
  */
-export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 57;
+export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 58;
 
 /** The version of the prompt an agent with or without `export_data` runs on. */
 export const promptVersion = (exports: boolean): number =>
