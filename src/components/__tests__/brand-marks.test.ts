@@ -100,6 +100,23 @@ describe("brandMark", () => {
     expect(brandMark("COSMOS")).toBe(brandMark("ATOM"));
   });
 
+  it("files a token by its own ticker, whatever case the venue sends", () => {
+    // Venues send `cbBTC` and `USDCx`; the colour class is the lowercased canonical key.
+    expect(canonicalMarkTicker("cbBTC")).toBe("CBBTC");
+    expect(brandMark("OKB")).not.toBeNull();
+  });
+
+  it("aliases only where the alias's own published mark is the target's", () => {
+    expect(canonicalMarkTicker("MON")).toBe("MONAD");
+    expect(canonicalMarkTicker("HYPERCORE")).toBe("HYPE");
+    expect(canonicalMarkTicker("XLAYER")).toBe("OKB");
+    expect(canonicalMarkTicker("USDCx")).toBe("USDC");
+    // Each of these publishes a mark of its own, so none may borrow another's.
+    for (const own of ["USDT0", "BTCB", "XDAI", "GAIA", "MOVE"]) {
+      expect(canonicalMarkTicker(own), `${own} must stay a lettermark`).toBeNull();
+    }
+  });
+
   it("reports the canonical key, so the colour class follows the silhouette", () => {
     expect(canonicalMarkTicker("GNOSIS")).toBe("GNO");
     expect(canonicalMarkTicker("cosmos")).toBe("ATOM");
@@ -121,6 +138,14 @@ describe("brandMark", () => {
       "XRD",
       "ALEO",
       "BASE",
+      // Cross-chain token and chain marks added from the tokens tab.
+      "DAI",
+      "WBTC",
+      "CBBTC",
+      "XAUT",
+      "MONAD",
+      "OP",
+      "HOOD",
     ]) {
       const mark = brandMark(ticker);
       expect(mark, `${ticker} has no mark`).not.toBeNull();

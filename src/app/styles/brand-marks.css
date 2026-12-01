@@ -68,6 +68,39 @@
   .brand-xrd {
     color: #3ccf8d;
   }
+  /* published (cryptocurrency-icons), readable as-is */
+  .brand-dai {
+    color: #f4b731;
+  }
+  /* the current artwork's ring and arcs are black (the orange B cannot ride on one
+     currentColor), so the achromatic treatment, as for Aptos */
+  .brand-wbtc {
+    color: #7a7a7a;
+  }
+  /* lightened from Coinbase's published #0052ff (luminance 0.13 → 0.18) */
+  .brand-cbbtc {
+    color: #266cff;
+  }
+  /* Tether Gold's published gold, readable as-is */
+  .brand-xaut {
+    color: #d3b25b;
+  }
+  /* OKX publishes a black checker; same treatment as Aptos */
+  .brand-okb {
+    color: #7a7a7a;
+  }
+  /* published, readable as-is */
+  .brand-monad {
+    color: #836ef9;
+  }
+  /* published (simple-icons), readable as-is */
+  .brand-op {
+    color: #ff0420;
+  }
+  /* Robinhood's published neon (simple-icons), readable as-is */
+  .brand-hood {
+    color: #ccff00;
+  }
   .brand-atom {
     color: #9ea3c9;
   }
