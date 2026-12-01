@@ -95,7 +95,11 @@ const ingestDeps: IngestDeps = {
     INTENTS_MIN_INTERVAL_MS,
     USE_POSTGRES
       ? venueSlot(
-          createPool(DATABASE_URL, { max: 1, statement_timeout: 5_000 }),
+          createPool(DATABASE_URL, {
+            max: 1,
+            statement_timeout: 5_000,
+            connectionTimeoutMillis: 5_000,
+          }),
           "near-intents",
           INTENTS_MIN_INTERVAL_MS,
         )

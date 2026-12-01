@@ -62,7 +62,7 @@ export interface NativePhaseResult {
  * The three shapes are `isNativeId`'s in `intents-tokens.ts`.
  */
 export const NATIVE_ASSET_ID_PATTERN =
-  "^(nep141:[a-z0-9]+\\.om(ft|dep)\\.near|1cs_v1:[a-z0-9]+:native:coin|nep245:v2_1\\.omni\\.hot\\.tg:[0-9]+_1{20})$";
+  "^((1cs_v1:near:)?nep141:[a-z0-9]+\\.om(ft|dep)\\.near|1cs_v1:[a-z0-9]+:native:coin|nep245:v2_1\\.omni\\.hot\\.tg:[0-9]+_1{20})$";
 
 const NATIVE_ROWS = `protocol = 'near-intents'
           AND counterpart_asset = counterpart_chain

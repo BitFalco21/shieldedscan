@@ -13,8 +13,8 @@ import { repairIntentsDirection, repairNativeLabels } from "./repair-crosschain-
  *     [-e REPAIR_PHASE=natives|intents] [-e REPAIR_MAX_PAGES=<n>] [-e REPAIR_ALL_IDS=1] \
  *     [-e REPAIR_COMMIT=1] <api-image> node repair-crosschain-assets.mjs
  *
- * A dry run unless `REPAIR_COMMIT=1`: it prints what it would change and writes nothing, the
- * walk's cursor included. Safe beside the running API and its poller: the natives phase is one
+ * A dry run unless `REPAIR_COMMIT=1`: it prints what it would change and writes no row and no
+ * cursor; only the intents phase's slot reservations touch the shared slot row, as they must. Safe beside the running API and its poller: the natives phase is one
  * short transaction, and the intents phase reserves each request from the same shared slot the
  * poller uses (`venue-slot.ts`), so the two never send within the venue's per-key interval. That
  * needs an API image that reserves the slot too: run this only after it is deployed.
@@ -61,7 +61,24 @@ try {
       INTENTS_MIN_INTERVAL_MS * 2,
       venueSlot(pool, "near-intents", INTENTS_MIN_INTERVAL_MS),
     );
-    log("intents: requests share the live poller's slot; the API must reserve it too");
+    // Refuse rather than run uncoordinated: the slot only works while the poller reserves it too,
+    // and it reserves about once a minute.
+    const fresh = await pool
+      .query<{ fresh: boolean }>(
+        `SELECT to_regclass('venue_request_slot') IS NOT NULL
+              AND EXISTS (SELECT 1 FROM venue_request_slot
+                          WHERE venue = 'near-intents'
+                            AND next_at_ms > (extract(epoch FROM now()) * 1000)::bigint - 180000)
+              AS fresh`,
+      )
+      .then((r) => r.rows[0]?.fresh === true)
+      .catch(() => false);
+    if (!fresh) {
+      throw new Error(
+        "the live poller is not reserving the shared slot (no recent near-intents row): deploy the API image first",
+      );
+    }
+    log("intents: requests share the live poller's slot");
     for (const direction of ["out", "in"] as const) {
       const r = await repairIntentsDirection(
         {
