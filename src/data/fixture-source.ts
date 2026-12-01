@@ -76,6 +76,9 @@ export const fixtureDataSource: ExplorerDataSource = {
   async getCrossChainProtocols(windowDays = null) {
     return fixtures.getCrossChainProtocols(windowDays);
   },
+  async getCrossChainTokens(windowDays = null) {
+    return fixtures.getCrossChainTokens(windowDays);
+  },
   async getCrossChainChains() {
     // Always all-time: a menu lists which chains exist, and narrowing it by the flows tab's
     // window would hide a chain from the list filter because it was quiet last month.

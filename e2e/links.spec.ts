@@ -31,6 +31,7 @@ const VALID_ROUTES: readonly RegExp[] = [
   /^\/cross-chain$/,
   /^\/cross-chain\/flows$/,
   /^\/cross-chain\/protocols$/,
+  /^\/cross-chain\/tokens$/,
   /^\/cross-chain\/[a-z]+-\d+$/,
   // The production shape for a Midgard venue: `<protocol>-<inbound txid>` (midgard.ts).
   /^\/cross-chain\/(?:maya|thorchain)-[0-9a-f]{64}$/,

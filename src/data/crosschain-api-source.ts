@@ -20,9 +20,14 @@ import type {
   CrossChainSwapRef,
   CrossChainProtocolStats,
   CrossChainProtocolSummary,
+  CrossChainGroup,
+  CrossChainTokenKey,
+  CrossChainTokenSummary,
+  CrossChainVolumeSide,
 } from "@/domain";
 import {
   CROSSCHAIN_PROTOCOLS,
+  tokenSummaryFromAggregate,
   orderProtocols,
   serializeChainFilter,
   utcDayFromSeconds,
@@ -303,6 +308,82 @@ async function loadProtocols(
   return { windowDays, windowStart, protocols: orderProtocols(protocols) };
 }
 
+/**
+ * A `token`-grouped aggregate's groups, checked: every group must name its token. An API one
+ * deploy behind answers an unknown `groupBy` as `none`, which the caller's echo check refuses;
+ * one that grouped but sent no `token` parts is refused here rather than rendered keyless.
+ */
+function isTokenGroup(g: unknown): g is CrossChainGroup & { token: CrossChainTokenKey } {
+  const group = g as Partial<CrossChainGroup> | null;
+  const side = (s: unknown) =>
+    typeof (s as CrossChainVolumeSide | null)?.zecAmountZat === "number" &&
+    typeof (s as CrossChainVolumeSide).transfers === "number" &&
+    typeof (s as CrossChainVolumeSide).usdAtSwap === "number" &&
+    typeof (s as CrossChainVolumeSide).usdCoveredTransfers === "number";
+  return (
+    typeof group?.key === "string" &&
+    typeof group.token?.chain === "string" &&
+    typeof group.token.asset === "string" &&
+    typeof group.token.synthetic === "boolean" &&
+    side(group.in) &&
+    side(group.out)
+  );
+}
+
+/** The tokens tab, read as one `token`-grouped aggregate with its axis and window checked. */
+async function loadTokens(
+  config: CrossChainApiConfig,
+  windowDays: number | null,
+): Promise<CrossChainTokenSummary> {
+  const windowStart = protocolWindowStart(windowDays, Math.floor(Date.now() / 1_000));
+  const params = new URLSearchParams({ groupBy: "token" });
+  if (windowStart !== null) params.set("from", utcDayFromSeconds(windowStart));
+  const res = await request(config, `/crosschain/aggregate?${params}`);
+  if (!res.ok) throw new Error(`cross-chain API returned ${res.status} for the token aggregate`);
+  const body = (await res.json()) as Partial<CrossChainAggregate>;
+  if (
+    typeof body?.firstAt !== "number" ||
+    typeof body.lastAt !== "number" ||
+    !Array.isArray(body.groups)
+  ) {
+    throw new Error("cross-chain API returned an unrecognised token aggregate shape");
+  }
+  // An older API reads `groupBy=token` as `none` and answers totals with no rows: a well-formed
+  // aggregate that would render as "no tokens".
+  if (body.groupBy !== "token") throw new Error("cross-chain API ignored the token grouping");
+  const applied = body.applied as { fromTimestamp?: unknown } | undefined;
+  if (windowStart !== null && applied?.fromTimestamp !== windowStart) {
+    throw new Error("cross-chain API ignored the window for the token aggregate");
+  }
+  if (!body.groups.every(isTokenGroup)) {
+    throw new Error("cross-chain API returned a token group without its token");
+  }
+  return tokenSummaryFromAggregate(body as CrossChainAggregate, windowDays, windowStart);
+}
+
+/** One minute per warm instance and window, as `protocols` and for the same reason. */
+const tokenMemo = new Map<string, { at: number; value: Promise<CrossChainTokenSummary> }>();
+
+/** Test seam, for the reason `resetCrossChainChainListMemo` exists. */
+export function resetCrossChainTokenMemo(): void {
+  tokenMemo.clear();
+}
+
+function tokens(
+  config: CrossChainApiConfig,
+  windowDays: number | null,
+): Promise<CrossChainTokenSummary> {
+  const key = String(windowDays);
+  const hit = tokenMemo.get(key);
+  if (hit && Date.now() - hit.at < PROTOCOL_MEMO_MS) return hit.value;
+  const value = loadTokens(config, windowDays);
+  tokenMemo.set(key, { at: Date.now(), value });
+  value.catch(() => {
+    if (tokenMemo.get(key)?.value === value) tokenMemo.delete(key);
+  });
+  return value;
+}
+
 function protocols(
   config: CrossChainApiConfig,
   windowDays: number | null,
@@ -511,6 +592,10 @@ export function createCrossChainApiSource(config: CrossChainApiConfig) {
       windowDays: number | null = null,
     ): Promise<CrossChainProtocolSummary> {
       return protocols(config, windowDays);
+    },
+
+    async getCrossChainTokens(windowDays: number | null = null): Promise<CrossChainTokenSummary> {
+      return tokens(config, windowDays);
     },
 
     async getCrossChainTransfer(id: string): Promise<CrossChainTransfer | undefined> {

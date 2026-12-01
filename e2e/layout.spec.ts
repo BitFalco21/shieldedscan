@@ -124,6 +124,7 @@ test.describe("a table fits its panel", () => {
     "/network/nodes",
     "/rich-list",
     "/cross-chain",
+    "/cross-chain/tokens",
     "/reorgs",
     "/api-docs",
     "/zips",

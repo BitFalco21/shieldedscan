@@ -81,6 +81,7 @@ function buildUntagged(tipRevalidateSeconds?: number): ExplorerDataSource {
     getCrossChainFlows: (windowDays) => crossChain.getCrossChainFlows(windowDays),
     getCrossChainChains: () => crossChain.getCrossChainChains(),
     getCrossChainProtocols: (windowDays) => crossChain.getCrossChainProtocols(windowDays),
+    getCrossChainTokens: (windowDays) => crossChain.getCrossChainTokens(windowDays),
     countCrossChainTransfers: (filters) => crossChain.countCrossChainTransfers(filters),
     getCrossChainVolume: () => crossChain.getCrossChainVolume(),
     getCrossChainVolumeSeries: () => crossChain.getCrossChainVolumeSeries(),

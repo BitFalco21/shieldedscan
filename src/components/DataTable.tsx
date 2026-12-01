@@ -41,6 +41,11 @@ export interface DataTableProps {
    * focusable region named by `caption`, so a keyboard can scroll it.
    */
   bounded?: boolean;
+  /**
+   * The children are `<tbody>` elements of the caller's own, not rows: one body per group, so a
+   * group can carry state its rows read (the tokens table opens a token's chains from it).
+   */
+  rowGroups?: boolean;
   children: ReactNode;
 }
 
@@ -74,6 +79,7 @@ export function DataTable({
   columns,
   density = "regular",
   bounded = false,
+  rowGroups = false,
   children,
 }: DataTableProps) {
   return (
@@ -116,7 +122,7 @@ export function DataTable({
             ))}
           </tr>
         </thead>
-        <tbody>{children}</tbody>
+        {rowGroups ? children : <tbody>{children}</tbody>}
       </table>
     </div>
   );

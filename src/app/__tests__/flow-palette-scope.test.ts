@@ -25,6 +25,8 @@ const ALLOWED = new Set([
   // The node-history bands: release lines and hosting networks, by rank.
   "lib/node-band-palette.ts",
   "lib/exchange-palette.ts",
+  // The tokens tab's by-kind bars.
+  "lib/token-kind-palette.ts",
   "features/network/topology/sky-palette.ts",
   "features/ecosystem/StageCard.tsx",
   "features/ecosystem/StageScene.tsx",

@@ -97,6 +97,11 @@ export function protocolsHref(range: ChartRange): string {
   return range === "all" ? "/cross-chain/protocols" : `/cross-chain/protocols?range=${range}`;
 }
 
+/** The tokens tab's window links, on the same vocabulary. */
+export function tokensHref(range: ChartRange): string {
+  return range === "all" ? "/cross-chain/tokens" : `/cross-chain/tokens?range=${range}`;
+}
+
 /**
  * Switch direction, dropping chain selections the new direction cannot offer. Under INBOUND
  * every destination is Zcash, so a destination selection is unreachable rather than empty;
