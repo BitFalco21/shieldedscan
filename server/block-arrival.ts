@@ -210,10 +210,12 @@ const STAMPED_DAY_SQL = `
   ) AS stamped`;
 
 /**
- * The first UTC day with a stamped block, or null before any. Read from the table once it holds a
- * measured day. Before that, walked forward a day at a time from `floor` to today: each step is one
- * bounded index read, never a scan of `block` (there is no index on `received_at`). A database
- * whose follower never stamped (a backfilled self-host) costs one walk and answers null.
+ * The first UTC day with a stamped block, or null before any: walked forward a day at a time from
+ * `floor`, each step one bounded index read, never a scan of `block` (there is no index on
+ * `received_at`). The table's oldest measured day only caps the walk, never answers it: the days
+ * are computed newest first, so a pass stopped partway leaves the oldest days missing, and the
+ * table's minimum would then cut them off for good. A database whose follower never stamped (a
+ * backfilled self-host) costs one walk and answers null.
  */
 export async function arrivalRecordingStart(
   pool: Pick<Pool, "query">,
@@ -225,12 +227,12 @@ export async function arrivalRecordingStart(
       WHERE grp = '${ARRIVAL_ALL_GROUP}' AND measured + late > 0`,
   );
   const known = stored.rows[0]?.day;
-  if (known != null) return Number(known);
-  for (let d = midnight(floor); d <= midnight(nowSec); d += DAY_SECONDS) {
+  const last = known == null ? midnight(nowSec) : Number(known) - DAY_SECONDS;
+  for (let d = midnight(floor); d <= last; d += DAY_SECONDS) {
     const { rows } = await pool.query<{ stamped: boolean }>(STAMPED_DAY_SQL, [d, d + DAY_SECONDS]);
     if (rows[0]?.stamped) return d;
   }
-  return null;
+  return known == null ? null : Number(known);
 }
 
 /**
