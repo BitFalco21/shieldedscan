@@ -17,7 +17,8 @@ export interface TokenKindBarsProps {
  * SVG with width attributes rather than inline styles, as `ShareBar` draws a proportion. Each bar
  * is one image with its shares spoken; each direction's ZEC total sits beside it as text, and the
  * legend states every kind's share of each direction, so a phone or a screenshot has the figures
- * and not only the shape.
+ * and not only the shape. Pointing at a legend entry or a part fades the other kinds in both bars
+ * and the legend (`.kind-bars` in the stylesheet, no script).
  */
 export function TokenKindBars({ arriving, leaving }: TokenKindBarsProps) {
   const inTotal = sum(arriving);
@@ -25,7 +26,7 @@ export function TokenKindBars({ arriving, leaving }: TokenKindBarsProps) {
   const share = (part: number, total: number) =>
     total > 0 ? formatSharePct((part / total) * 100, 0) : "—";
   return (
-    <div>
+    <div className="kind-bars">
       <KindBar label="ARRIVING" kinds={arriving} />
       <KindBar label="LEAVING" kinds={leaving} />
       <ul className="mt-3 grid gap-x-6 gap-y-1 text-xs text-ink-dim sm:grid-cols-2">
@@ -104,6 +105,7 @@ function KindBar({ label, kinds }: { label: string; kinds: Record<TokenKind, num
               x={p.x}
               width={p.width}
               height="6"
+              data-kind={p.kind}
               className={TOKEN_KIND_CLASSES[p.kind]}
               fill="currentColor"
             >

@@ -1271,4 +1271,33 @@
     color: var(--green);
     border-bottom-color: var(--green);
   }
+
+  /* Token kinds (`TokenKindBars`): pointing at a legend entry or a bar part fades the other kinds
+     in both bars and the legend. CSS only, so the server-rendered page needs no script. Only where
+     the device hovers: on a phone a tap would leave the others faded. */
+  .kind-bars [data-kind],
+  .kind-bars [data-kind-legend] {
+    transition: opacity 150ms ease;
+  }
+  @media (hover: hover) {
+    .kind-bars:has([data-kind="native"]:hover, [data-kind-legend="native"]:hover)
+      :is([data-kind], [data-kind-legend]):not([data-kind="native"], [data-kind-legend="native"]) {
+      opacity: 0.3;
+    }
+    .kind-bars:has([data-kind="stable"]:hover, [data-kind-legend="stable"]:hover)
+      :is([data-kind], [data-kind-legend]):not([data-kind="stable"], [data-kind-legend="stable"]) {
+      opacity: 0.3;
+    }
+    .kind-bars:has([data-kind="token"]:hover, [data-kind-legend="token"]:hover)
+      :is([data-kind], [data-kind-legend]):not([data-kind="token"], [data-kind-legend="token"]) {
+      opacity: 0.3;
+    }
+    .kind-bars:has([data-kind="unidentified"]:hover, [data-kind-legend="unidentified"]:hover)
+      :is([data-kind], [data-kind-legend]):not(
+        [data-kind="unidentified"],
+        [data-kind-legend="unidentified"]
+      ) {
+      opacity: 0.3;
+    }
+  }
 }
