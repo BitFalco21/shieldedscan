@@ -88,6 +88,14 @@ CREATE TABLE IF NOT EXISTS ingest_state (
   updated_at BIGINT NOT NULL
 );
 
+-- The next free request instant per venue key, shared by every process holding the key (the live
+-- poller and a one-off repair). A venue limiting per key counts both, so two in-process limiters
+-- would each keep their spacing and still collide; each caller reserves a slot here instead.
+CREATE TABLE IF NOT EXISTS venue_request_slot (
+  venue      TEXT PRIMARY KEY,
+  next_at_ms BIGINT NOT NULL
+);
+
 -- Daily ZEC/USD closes, one row per day since launch.
 --
 -- `source` matters: there is no canonical daily ZEC price. Free aggregators (Yahoo Finance's

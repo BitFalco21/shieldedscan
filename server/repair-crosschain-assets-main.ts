@@ -1,6 +1,7 @@
 import { createPool } from "./pg-pool";
 import { envNumber, log, requirePostgres } from "./entrypoint";
 import { RateLimiter } from "./rate-limit";
+import { venueSlot } from "./venue-slot";
 import { withRetry } from "./venue-backfill";
 import { INTENTS_BACKFILL_PAGE, INTENTS_MIN_INTERVAL_MS, fetchIntentsPage } from "./venues";
 import { repairIntentsDirection, repairNativeLabels } from "./repair-crosschain-assets";
@@ -14,8 +15,9 @@ import { repairIntentsDirection, repairNativeLabels } from "./repair-crosschain-
  *
  * A dry run unless `REPAIR_COMMIT=1`: it prints what it would change and writes nothing, the
  * walk's cursor included. Safe beside the running API and its poller: the natives phase is one
- * short transaction, and the intents phase spends the venue's per-key budget at half the rate the
- * limit allows, so the poller's one request a minute always fits beside it.
+ * short transaction, and the intents phase reserves each request from the same shared slot the
+ * poller uses (`venue-slot.ts`), so the two never send within the venue's per-key interval. That
+ * needs an API image that reserves the slot too: run this only after it is deployed.
  *
  * Env:
  *   PGHOST / DATABASE_URL     required
@@ -43,14 +45,23 @@ try {
     for (const c of r.byChain) {
       log(`natives: ${c.chain} → ${c.coin}: ${c.rows} rows, ${c.zecAmountZat} zat`);
     }
-    log(`natives: ${r.rewritten} rows ${commit ? "rewritten" : "would be rewritten (dry run)"}`);
+    const counted = r.byChain.reduce((n, c) => n + c.rows, 0);
+    log(
+      commit
+        ? `natives: ${r.rewritten} rows rewritten`
+        : `natives: ${counted} rows would be rewritten (dry run)`,
+    );
   }
 
   if (phase !== "natives") {
     const jwt = process.env.NEAR_INTENTS_API_KEY;
     if (!jwt) throw new Error("NEAR_INTENTS_API_KEY is required for the intents phase");
-    // Twice the venue's minimum spacing: the live poller holds the same key.
-    const limiter = new RateLimiter(INTENTS_MIN_INTERVAL_MS * 2);
+    // Twice the venue's spacing locally, and every request from the slot the live poller shares.
+    const limiter = new RateLimiter(
+      INTENTS_MIN_INTERVAL_MS * 2,
+      venueSlot(pool, "near-intents", INTENTS_MIN_INTERVAL_MS),
+    );
+    log("intents: requests share the live poller's slot; the API must reserve it too");
     for (const direction of ["out", "in"] as const) {
       const r = await repairIntentsDirection(
         {

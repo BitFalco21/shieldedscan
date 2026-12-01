@@ -17,8 +17,10 @@ import type { IntentsCursor, IntentsPage } from "./venues";
  *    A stored row whose direction, ZEC amount or timestamp disagrees with the venue's is refused,
  *    never rewritten; a page where most rows disagree stops the run.
  *
- * Resumable: the walk's cursor is saved after every committed page (`repair:intents-assets:<dir>`),
- * and a finished direction is skipped. Idempotent: a re-run rewrites nothing it already wrote.
+ * Resumable: the walk's cursor is saved after every committed page, per mode and direction, and a
+ * finished walk is skipped. Idempotent: the natives phase touches only rows with no id or a native
+ * coin's id, so a token the parser or the intents phase named (`(ARB, "ARB")`, the ARB token)
+ * survives any number of re-runs; the intents phase only replaces placeholders.
  */
 
 /** One stored row, as much of it as the repair compares and rewrites. */
@@ -54,44 +56,57 @@ export interface NativePhaseResult {
 }
 
 /**
- * The native-coin relabel, in one transaction. Counts first, so a dry run prints exactly what a
- * commit would change; rolled back unless `commit`.
+ * A row's id is either absent (stored before ids were kept) or the venue's spelling of a chain's
+ * own coin. Only such a row can be the bug: since the parser keeps ids, `(ARB, "ARB")` with a
+ * contract id is the real ARB token, `(OP, "OP")` the OP token, and they must survive a re-run.
+ * The three shapes are `isNativeId`'s in `intents-tokens.ts`.
+ */
+export const NATIVE_ASSET_ID_PATTERN =
+  "^(nep141:[a-z0-9]+\\.om(ft|dep)\\.near|1cs_v1:[a-z0-9]+:native:coin|nep245:v2_1\\.omni\\.hot\\.tg:[0-9]+_1{20})$";
+
+const NATIVE_ROWS = `protocol = 'near-intents'
+          AND counterpart_asset = counterpart_chain
+          AND (counterpart_asset_id IS NULL OR counterpart_asset_id ~ $2)`;
+
+/**
+ * The native-coin relabel. Counts first, so a dry run prints exactly what a commit would change;
+ * a dry run runs only the count, and takes no row lock on the live table.
  */
 export async function repairNativeLabels(pool: Pool, commit: boolean): Promise<NativePhaseResult> {
   const pairs = nativeRelabels();
+  const coinOf = new Map(pairs.map((p) => [p.chain, p.coin]));
+  const { rows } = await pool.query<{ chain: string; rows: string; zat: string }>(
+    `SELECT counterpart_chain AS chain, count(*)::bigint AS rows,
+            COALESCE(sum(zec_amount_zat), 0)::bigint AS zat
+       FROM crosschain_transfer
+      WHERE ${NATIVE_ROWS}
+        AND counterpart_chain = ANY($1)
+      GROUP BY 1 ORDER BY 1`,
+    [pairs.map((p) => p.chain), NATIVE_ASSET_ID_PATTERN],
+  );
+  const byChain = rows.map((r) => ({
+    chain: r.chain,
+    coin: coinOf.get(r.chain) as string,
+    rows: Number(r.rows),
+    zecAmountZat: Number(r.zat),
+  }));
+  if (!commit) return { byChain, rewritten: 0 };
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const { rows } = await client.query<{ chain: string; rows: string; zat: string }>(
-      `SELECT counterpart_chain AS chain, count(*)::bigint AS rows,
-              COALESCE(sum(zec_amount_zat), 0)::bigint AS zat
-         FROM crosschain_transfer
-        WHERE protocol = 'near-intents'
-          AND counterpart_asset = counterpart_chain
-          AND counterpart_chain = ANY($1)
-        GROUP BY 1 ORDER BY 1`,
-      [pairs.map((p) => p.chain)],
-    );
-    const coinOf = new Map(pairs.map((p) => [p.chain, p.coin]));
-    const byChain = rows.map((r) => ({
-      chain: r.chain,
-      coin: coinOf.get(r.chain) as string,
-      rows: Number(r.rows),
-      zecAmountZat: Number(r.zat),
-    }));
     let rewritten = 0;
     for (const p of pairs) {
       const res = await client.query(
         `UPDATE crosschain_transfer
-            SET counterpart_asset = $2, updated_at = $3
-          WHERE protocol = 'near-intents'
-            AND counterpart_chain = $1
-            AND counterpart_asset = $1`,
-        [p.chain, p.coin, Math.floor(Date.now() / 1000)],
+            SET counterpart_asset = $3, updated_at = $4
+          WHERE ${NATIVE_ROWS}
+            AND counterpart_chain = $1`,
+        [p.chain, NATIVE_ASSET_ID_PATTERN, p.coin, Math.floor(Date.now() / 1000)],
       );
       rewritten += res.rowCount ?? 0;
     }
-    await client.query(commit ? "COMMIT" : "ROLLBACK");
+    await client.query("COMMIT");
     return { byChain, rewritten };
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
@@ -141,7 +156,12 @@ export interface IntentsRepairDeps {
 /** A page where more than this share of the stored rows disagree is a parser regression. */
 const MISMATCH_STOP_SHARE = 0.5;
 
-const stateKey = (direction: "in" | "out") => `repair:intents-assets:${direction}`;
+/**
+ * Keyed by mode as well as direction: a placeholder walk is done once it passes the oldest unnamed
+ * row, which says nothing about whether an all-ids walk has read the rest of history.
+ */
+const stateKey = (direction: "in" | "out", allIds: boolean) =>
+  `repair:intents-assets:${allIds ? "all-ids" : "placeholders"}:${direction}`;
 
 /** The oldest stored placeholder still lacking an id, the point past which a walk is done. */
 async function oldestUnresolved(pool: Pool, direction: "in" | "out"): Promise<number | null> {
@@ -170,7 +190,7 @@ export async function repairIntentsDirection(
 ): Promise<IntentsPhaseResult> {
   const saved = (
     await deps.pool.query<{ state: WalkState }>(`SELECT state FROM ingest_state WHERE key = $1`, [
-      stateKey(direction),
+      stateKey(direction, deps.allIds),
     ])
   ).rows[0]?.state;
   const result: IntentsPhaseResult = {
@@ -296,7 +316,7 @@ export async function repairIntentsDirection(
         await client.query(
           `INSERT INTO ingest_state (key, state, updated_at) VALUES ($1, $2, $3)
            ON CONFLICT (key) DO UPDATE SET state = EXCLUDED.state, updated_at = EXCLUDED.updated_at`,
-          [stateKey(direction), JSON.stringify(state), Math.floor(Date.now() / 1000)],
+          [stateKey(direction, deps.allIds), JSON.stringify(state), Math.floor(Date.now() / 1000)],
         );
         await client.query("COMMIT");
       } catch (error) {

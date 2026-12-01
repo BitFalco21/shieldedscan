@@ -3,7 +3,6 @@ import {
   type CrossChainTokenRow,
   type CrossChainTransfer,
   aggregateCrossChain,
-  buildTokenSummary,
   groupTokenRows,
   nativeCoinPlaceholder,
   tokenGroupKey,
@@ -99,31 +98,6 @@ describe("the token grouping", () => {
     expect(tokenGroupKey({ chain: "MAYA", asset: "ZEC", synthetic: true })).toBe(
       "MAYA:ZEC:wrapped",
     );
-  });
-
-  it("counts completed swaps only and leaves settlement legs out", () => {
-    const summary = buildTokenSummary(
-      [
-        transfer({ counterpartAsset: "USDC" }),
-        transfer({ counterpartAsset: "USDC", status: "pending" }),
-        transfer({ counterpartChain: "MAYA", counterpartAsset: "CACAO" }),
-      ],
-      null,
-      1_790_000_000,
-    );
-    expect(summary.rows).toHaveLength(1);
-    expect(summary.rows[0]?.in.transfers).toBe(1);
-  });
-
-  it("windows from the UTC midnight that makes N days, today included", () => {
-    const now = 1_790_000_000;
-    const summary = buildTokenSummary(
-      [transfer({ timestamp: now - 10 * 86_400 }), transfer({ timestamp: now - 100 })],
-      7,
-      now,
-    );
-    expect(summary.rows[0]?.in.transfers).toBe(1);
-    expect(summary.windowStart).not.toBeNull();
   });
 });
 

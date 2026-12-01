@@ -2,11 +2,10 @@ import type {
   CrossChainAggregate,
   CrossChainDirection,
   CrossChainTokenKey,
-  CrossChainTransfer,
   CrossChainVolumeSide,
 } from "./crosschain";
-import { SETTLEMENT_ASSETS, aggregateCrossChain, assetTickerIsKnown } from "./crosschain";
-import { addSides, protocolWindowStart } from "./crosschain-protocols";
+import { assetTickerIsKnown } from "./crosschain";
+import { addSides } from "./crosschain-protocols";
 
 /**
  * Which tokens ZEC is swapped for and from, per chain: the `/cross-chain/tokens` tab.
@@ -59,6 +58,7 @@ export const NATIVE_COIN_BY_CHAIN: Readonly<Record<string, string>> = {
   STELLAR: "XLM",
   SUI: "SUI",
   THOR: "RUNE",
+  TON: "TON",
   TRON: "TRX",
   XLAYER: "OKB",
   XRD: "XRD",
@@ -77,6 +77,7 @@ export const STABLECOINS: ReadonlySet<string> = new Set([
   "GBPE",
   "PYUSD",
   "TUSD",
+  "USAD",
   "USD1",
   "USDC",
   "USDCX",
@@ -134,7 +135,11 @@ export interface CrossChainTokenSummary {
   lastAt: number;
 }
 
-/** The tab's summary from a `token`-grouped aggregate: the API path and the fixtures alike. */
+/**
+ * The tab's summary from a `token`-grouped aggregate, as the API answers it. Completed swaps only
+ * and settlement legs left out are the aggregate's rules (`COUNTED` and `narrowingClauses` in SQL),
+ * not this function's.
+ */
 export function tokenSummaryFromAggregate(
   aggregate: CrossChainAggregate,
   windowDays: number | null,
@@ -152,22 +157,6 @@ export function tokenSummaryFromAggregate(
     firstAt: aggregate.firstAt,
     lastAt: aggregate.lastAt,
   };
-}
-
-/** The whole tab from an in-memory list of transfers — the fixture path. */
-export function buildTokenSummary(
-  transfers: readonly CrossChainTransfer[],
-  windowDays: number | null,
-  nowSeconds: number,
-): CrossChainTokenSummary {
-  const counted = transfers.filter((t) => !SETTLEMENT_ASSETS.includes(t.counterpartAsset));
-  const windowStart = protocolWindowStart(windowDays, nowSeconds);
-  const aggregate = aggregateCrossChain(
-    counted,
-    windowStart === null ? {} : { fromTimestamp: windowStart },
-    "token",
-  );
-  return tokenSummaryFromAggregate(aggregate, windowDays, windowStart);
 }
 
 const zatBoth = (r: { in: CrossChainVolumeSide; out: CrossChainVolumeSide }): number =>

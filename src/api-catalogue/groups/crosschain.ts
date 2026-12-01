@@ -329,11 +329,11 @@ export const CROSSCHAIN_GROUP: ApiGroup = {
       notes: [
         "`coverage.status` is always `floor`: public swap protocols only, completed transfers only. Exchange withdrawals and aggregators are not included.",
         "`firstAt` and `lastAt` are the first and last transfer counted, which can sit well inside the window; both are null when none matched.",
-        "`groupBy=token` gives each row a `token`: its chain, its asset, whether it is a wrapped claim, and its kind (native coin, stablecoin, other token). A null asset is a token the protocol named only by its contract address; it is never replaced by the chain's own coin.",
+        "`groupBy=token` gives each row a `token`: its chain, its asset, whether it is a wrapped claim, and its kind (`native`, `stable`, `token` or `unidentified`). A null asset is either a token the protocol named only by its contract address (kind `unidentified`, never replaced by the chain's own coin) or a chain's own coin whose ticker no source names (kind `native`). A group's `key` never carries a placeholder: such rows read `SOL:unidentified` or `MIDEN:native`.",
         "For a single transfer or the largest ones, use `/v1/crosschain/transfers` and `/v1/crosschain/transfers/top`.",
       ],
       toolNotes: [
-        "`coverage.status` is always `floor`: public swap protocols, completed transfers only. A null `token.asset` was named by contract only. Single transfers: `/v1/crosschain/transfers/top`.",
+        "`coverage.status` is always `floor`: public protocols, completed only. Null `token.asset`: contract-only token, or unnamed coin. Single transfers: `/v1/crosschain/transfers/top`.",
       ],
     },
     {

@@ -38,6 +38,24 @@ describe("asset id parsing", () => {
     });
   });
 
+  it("reads the 1Click spelling of a NEAR token as the token itself", () => {
+    expect(resolveIntentsAsset("1cs_v1:near:nep141:btc.omft.near")).toEqual(
+      resolveIntentsAsset("nep141:btc.omft.near"),
+    );
+    expect(intentsAssetLabel("1cs_v1:near:nep141:btc.omft.near")).toBe("BTC");
+    expect(chainFromIntentsAsset("1cs_v1:near:nep141:btc.omft.near")).toBe("BTC");
+    expect(intentsAssetLabel("1cs_v1:near:nep141:wrap.near")).toBe("NEAR");
+  });
+
+  it("names Toncoin TON, the chain's own coin, though the list calls it GRAM", () => {
+    expect(resolveIntentsAsset("nep245:v2_1.omni.hot.tg:1117_")).toEqual({
+      chain: "TON",
+      symbol: "TON",
+      native: true,
+      synthetic: false,
+    });
+  });
+
   it("recovers a symbol only for native assets, never guessing from a contract", () => {
     expect(symbolFromIntentsAsset("nep141:btc.omft.near")).toBe("BTC");
     expect(symbolFromIntentsAsset("nep141:wrap.near")).toBe("NEAR");
@@ -168,6 +186,25 @@ describe("parseIntentsTransactions, against the live capture", () => {
       const bothForeign = { ...foreignSender, depositAddress: "somebody.near" };
       expect(parseIntentsTransactions([bothForeign])[0]?.zcashAddress).toBeNull();
     });
+  });
+
+  it("decides the Zcash side by Zcash's own coin, never by a chain named zec", () => {
+    // A token under Zcash's 1Click namespace that is not its coin: the row must not exist, since
+    // its raw amount is the token's, not zatoshis.
+    const row = {
+      intentHashes: "Zsa1",
+      originAsset: "1cs_v1:zec:zsa:abc",
+      destinationAsset: "nep141:btc.omft.near",
+      status: "SUCCESS",
+      createdAtTimestamp: 1_790_000_000,
+      amountIn: "5000000000000",
+      amountInFormatted: "50000",
+      amountOutFormatted: "1",
+      depositType: "ORIGIN_CHAIN",
+      recipientType: "DESTINATION_CHAIN",
+      depositAddress: "dep-zsa",
+    };
+    expect(parseIntentsTransactions([row])).toEqual([]);
   });
 
   it("rejects the ZEC→ZEC internal transfer — it crosses no boundary", () => {

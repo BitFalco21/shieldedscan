@@ -102,7 +102,7 @@ const TOKEN_SYMBOLS: Record<string, string> = {
  * a swap is Zcash decides whether a row exists at all, and `zecLegTouchedZcash` then rejects a
  * swap that settled inside Intents. The list only names the other side.
  */
-function isZcashZec(asset: string): boolean {
+export function isZcashZec(asset: string): boolean {
   const parts = asset.split(":");
   if (parts[0] === "1cs_v1" && parts.length >= 3) {
     return parts[2] === "native"
@@ -156,6 +156,13 @@ export function resolveIntentsAsset(asset: string): ResolvedAsset {
     return { chain: ZCASH_CHAIN, symbol: "ZEC", native: true, synthetic: false };
 
   const parts = asset.split(":");
+  // `1cs_v1:near:nep141:<id>` is the 1Click spelling of the NEAR token `nep141:<id>`, so it names
+  // what that id names (`btc.omft.near` is BTC on Bitcoin, `wrap.near` NEAR). Only where the
+  // plain id names nothing does a listing under the 1Click spelling decide.
+  if (parts[0] === "1cs_v1" && parts[1] === "near" && parts[2] === "nep141" && parts.length > 3) {
+    const plain = resolveIntentsAsset(`nep141:${parts.slice(3).join(":")}`);
+    if (plain.symbol !== null || intentsToken(asset) === null) return plain;
+  }
   const oneClick = parts[0] === "1cs_v1" && parts.length >= 3;
   const id = parts[parts.length - 1] ?? asset;
   const bridged = /^([a-z0-9]+)(-[^.]+)?\.om(?:ft|dep)\.near$/.exec(id);
@@ -169,6 +176,11 @@ export function resolveIntentsAsset(asset: string): ResolvedAsset {
   // every reader says NEAR, as for ETH held as WETH by a bridge.
   if (asset === "nep141:wrap.near") {
     return { chain: "NEAR", symbol: "NEAR", native: true, synthetic: false };
+  }
+  // Toncoin: the list files it under TON with no contract and CoinGecko's `the-open-network`, but
+  // under its pre-launch name GRAM. Every exchange and reader calls it TON.
+  if (asset === "nep245:v2_1.omni.hot.tg:1117_") {
+    return { chain: "TON", symbol: "TON", native: true, synthetic: false };
   }
 
   const listed = intentsToken(asset);
@@ -286,8 +298,10 @@ export function parseIntentsTransactions(root: unknown): CrossChainTransfer[] {
   for (const tx of root as IntentsTx[]) {
     if (tx?.status !== "SUCCESS" || !tx.originAsset || !tx.destinationAsset) continue;
 
-    const zecIsOrigin = chainFromIntentsAsset(tx.originAsset) === "ZEC";
-    const zecIsDest = chainFromIntentsAsset(tx.destinationAsset) === "ZEC";
+    // The Zcash side by the id's shape alone, never by the list: a list entry on chain `zec` that
+    // is not Zcash's own coin must not turn a token's raw amount into a ZEC crossing.
+    const zecIsOrigin = isZcashZec(tx.originAsset);
+    const zecIsDest = isZcashZec(tx.destinationAsset);
     // ZEC on neither side, or on both, is not a Zcash boundary crossing.
     if (zecIsOrigin === zecIsDest) continue;
     // Nor is a swap that settled inside Intents without touching Zcash.

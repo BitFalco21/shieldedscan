@@ -9,6 +9,8 @@ import {
   repairNativeLabels,
 } from "../repair-crosschain-assets";
 import type { IntentsCursor, IntentsPage } from "../venues";
+import { RateLimiter } from "../rate-limit";
+import { venueSlot } from "../venue-slot";
 
 /**
  * The cross-chain label repair against a real Postgres, in a database of its own, with a fake
@@ -142,6 +144,43 @@ describeDb("the cross-chain token label repair", () => {
     expect((await row("near-intents-a")).counterpart_asset_id).toBe(SOL_USDC);
   });
 
+  describe("the venue slot both processes share", () => {
+    beforeEach(async () => {
+      await pool.query("TRUNCATE venue_request_slot");
+    });
+
+    it("hands a second caller the next free instant, and a free slot no wait", async () => {
+      const a = venueSlot(pool, "near-intents", 5_200);
+      const b = venueSlot(pool, "near-intents", 5_200);
+      expect(await a()).toBe(0);
+      const wait = await b();
+      expect(wait).toBeGreaterThan(5_000);
+      expect(wait).toBeLessThanOrEqual(5_200);
+      // Another venue's slot is its own.
+      expect(await venueSlot(pool, "maya", 5_200)()).toBe(0);
+    });
+
+    it("spaces two limiters that share it, as two processes would be", async () => {
+      const starts: number[] = [];
+      const limiter = () => new RateLimiter(0, venueSlot(pool, "near-intents", 300));
+      const task = async () => {
+        starts.push(Date.now());
+      };
+      // A caller starts when its reservation returns, so two starts can sit one query's latency
+      // closer than the interval; the venue's real interval keeps 200 ms over its limit for that.
+      await Promise.all([limiter().run(task), limiter().run(task), limiter().run(task)]);
+      starts.sort((x, y) => x - y);
+      expect(starts[1]! - starts[0]!).toBeGreaterThanOrEqual(250);
+      expect(starts[2]! - starts[1]!).toBeGreaterThanOrEqual(250);
+    });
+
+    it("costs the caller nothing when the database cannot answer", async () => {
+      const broken = new Pool({ connectionString: "postgres://nobody@127.0.0.1:1/none", max: 1 });
+      expect(await venueSlot(broken, "near-intents", 5_200)()).toBe(0);
+      await broken.end();
+    });
+  });
+
   describe("natives", () => {
     beforeEach(async () => {
       await store.upsert([
@@ -177,8 +216,52 @@ describeDb("the cross-chain token label repair", () => {
         ["BASE", 1],
         ["TRON", 1],
       ]);
-      expect(r.rewritten).toBe(3);
+      expect(r.rewritten).toBe(0);
       expect((await row("near-intents-base")).counterpart_asset).toBe("BASE");
+    });
+
+    it("never relabels a token the parser or the intents phase named, on any number of runs", async () => {
+      await store.upsert([
+        // The real ARB and OP tokens, as the new parser stores them: the chain's name is the
+        // token's ticker, and the id is a contract's.
+        stored("near-intents-arb-token", {
+          counterpartChain: "ARB",
+          counterpartAsset: "ARB",
+          counterpartAssetId: "nep141:arb-0x912ce59144191c1204e64559fe8253a0e49e6548.omft.near",
+        }),
+        stored("near-intents-op-token", {
+          counterpartChain: "OP",
+          counterpartAsset: "OP",
+          counterpartAssetId: "nep245:v2_1.omni.hot.tg:10_vLAiSt9KfUGKpw5cD3vsSyNYBo7",
+        }),
+        // A legacy native row whose id the intents phase filled before natives ran: still native.
+        stored("near-intents-base-id", {
+          counterpartChain: "BASE",
+          counterpartAsset: "BASE",
+          counterpartAssetId: "nep141:base.omft.near",
+        }),
+        stored("near-intents-arb-1cs", {
+          counterpartChain: "ARB",
+          counterpartAsset: "ARB",
+          counterpartAssetId: "1cs_v1:arb:native:coin",
+        }),
+      ]);
+      const dry = await repairNativeLabels(pool, false);
+      expect(dry.byChain.map((c) => [c.chain, c.rows])).toEqual([
+        ["ARB", 2],
+        ["BASE", 2],
+        ["TRON", 1],
+      ]);
+      await repairNativeLabels(pool, true);
+      expect((await row("near-intents-arb-token")).counterpart_asset).toBe("ARB");
+      expect((await row("near-intents-op-token")).counterpart_asset).toBe("OP");
+      expect((await row("near-intents-base-id")).counterpart_asset).toBe("ETH");
+      expect((await row("near-intents-arb-1cs")).counterpart_asset).toBe("ETH");
+      const again = await repairNativeLabels(pool, true);
+      expect(again.rewritten).toBe(0);
+      expect(again.byChain).toEqual([]);
+      expect((await row("near-intents-arb-token")).counterpart_asset).toBe("ARB");
+      expect((await row("near-intents-op-token")).counterpart_asset).toBe("OP");
     });
 
     it("relabels Intents rows only, and a second run finds nothing", async () => {
@@ -295,6 +378,14 @@ describeDb("the cross-chain token label repair", () => {
       const third = fakeVenue(PAGES);
       await repairIntentsDirection(deps(third.fetchPage, true), "in");
       expect(third.asked).toHaveLength(0);
+    });
+
+    it("keeps a finished placeholder walk from blocking an all-ids walk", async () => {
+      await repairIntentsDirection(deps(fakeVenue(PAGES).fetchPage, true), "in");
+      const all = fakeVenue(PAGES);
+      const r = await repairIntentsDirection({ ...deps(all.fetchPage, true), allIds: true }, "in");
+      expect(all.asked).toHaveLength(PAGES.length);
+      expect(r.stop).toBe("end-of-history");
     });
 
     it("stops, writing nothing for the page, when most stored rows disagree with the venue", async () => {

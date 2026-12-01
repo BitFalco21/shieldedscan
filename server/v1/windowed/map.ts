@@ -175,6 +175,16 @@ export function crossToken(t: CrossChainTokenKey): CrossChainTokenDto {
   };
 }
 
+/**
+ * A token group's public key, `CHAIN:ASSET[:wrapped]`, built from the published fields rather than
+ * the stored label, so a placeholder (`"SOL asset"`) never travels: an unnamed token reads
+ * `SOL:unidentified`, a coin with no known ticker `SOL:native`.
+ */
+export function publicTokenKey(t: CrossChainTokenDto): string {
+  const asset = t.asset ?? (t.kind === "native" ? "native" : "unidentified");
+  return `${t.chain}:${asset}${t.wrapped ? ":wrapped" : ""}`;
+}
+
 export function crossSide(s: CrossChainVolumeSide): CrossChainSide {
   return {
     transfers: s.transfers,

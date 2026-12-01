@@ -18,6 +18,7 @@ import {
   coverage,
   crossSide,
   crossToken,
+  publicTokenKey,
   flowBucket,
   iso,
   migrationCell,
@@ -516,17 +517,20 @@ export function windowedAnalyticsRoutes(deps: WindowedAnalyticsDeps): Hono {
       }
       if (groupBy === "token") {
         floorNotes.push(
-          "A token the protocol named only by its contract address is unidentified: its asset is null, per chain.",
+          "A null asset is either a token the protocol named only by its contract address (kind unidentified) or a chain's own coin with no known ticker (kind native).",
         );
       }
       // The store spells "no transfer matched" as 0 on both bounds.
       const counted = agg.firstAt > 0;
-      const groups = agg.groups.map((g) => ({
-        key: g.key,
-        ...(g.token === undefined ? {} : { token: crossToken(g.token) }),
-        in: crossSide(g.in),
-        out: crossSide(g.out),
-      }));
+      const groups = agg.groups.map((g) => {
+        const token = g.token === undefined ? undefined : crossToken(g.token);
+        return {
+          key: token === undefined ? g.key : publicTokenKey(token),
+          ...(token === undefined ? {} : { token }),
+          in: crossSide(g.in),
+          out: crossSide(g.out),
+        };
+      });
       return {
         query,
         ...(await frame(w, null, floorNotes)),
@@ -549,7 +553,7 @@ export function windowedAnalyticsRoutes(deps: WindowedAnalyticsDeps): Hono {
           ...Object.fromEntries(
             groups.flatMap((g, i) =>
               g.token?.asset === null
-                ? [[`data.groups[${i}].token.asset`, "unmeasured" as const]]
+                ? [[`data.groups.${i}.token.asset`, "unmeasured" as const]]
                 : [],
             ),
           ),
