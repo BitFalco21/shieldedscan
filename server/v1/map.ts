@@ -1227,7 +1227,7 @@ const SERIES_GROUP_KIND: Record<string, V1MiningSeriesGroup["kind"]> = {
 };
 const SERIES_GROUP_NAME: Record<string, string> = {
   [UNATTRIBUTED_GROUP]: "Unattributed",
-  [SHIELDED_GROUP]: "Shielded coinbase",
+  [SHIELDED_GROUP]: "Shielded coinbase, unnamed",
   [NO_ADDRESS_GROUP]: "No address",
 };
 

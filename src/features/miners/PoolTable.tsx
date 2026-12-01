@@ -180,7 +180,7 @@ export function PoolTable({ overview, livePriceUsd }: PoolTableProps) {
               <span aria-hidden className={`${miningGroupClass("shielded")} text-xs`}>
                 ▉
               </span>
-              <span className="text-ink-dim">shielded coinbase · no pool tag</span>
+              <span className="text-ink-dim">shielded coinbase · unnamed</span>
             </span>
           </td>
           <td className={`${WIDE} text-right tabular-nums`}>{formatCount(unnamed.blocks)}</td>

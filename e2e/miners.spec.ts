@@ -31,7 +31,7 @@ for (const width of [390, 1280]) {
       await expect(page.getByRole("link", { name: "ALL", exact: true })).toHaveCount(1);
 
       const table = page.getByRole("table", { name: /Mining pools/ });
-      const shielded = table.getByRole("row").filter({ hasText: "no pool tag" });
+      const shielded = table.getByRole("row").filter({ hasText: "shielded coinbase · unnamed" });
       // Its payee is not public, its amount is (ZIP 213): a number, never the veil.
       await expect(shielded.locator(".redact")).toHaveCount(0);
       await expect(shielded.locator("td").nth(3)).toHaveText(/\d/);

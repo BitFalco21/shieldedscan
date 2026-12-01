@@ -525,6 +525,7 @@ export const MINING_GROUP: ApiGroup = {
       notes: [
         "`blocks` pages back to the first block, newest first.",
         "A pool that mined nothing in the window answers with zero blocks: a measurement, not an outage.",
+        "A block whose coinbase is shielded and carries the pool's reviewed marker has `shieldedCoinbase: true` and `address: null`, its reason `shielded` in `unknowns`: the payee is encrypted, the reward is not.",
       ],
       toolNotes: [],
     },
@@ -636,7 +637,7 @@ export const MINING_GROUP: ApiGroup = {
       },
       {
         "id": "shielded",
-        "name": "Shielded coinbase",
+        "name": "Shielded coinbase, unnamed",
         "kind": "shielded-coinbase"
       }
     ],
@@ -1327,6 +1328,7 @@ export const MINING_GROUP: ApiGroup = {
         "The example response is abridged to its last three months and the groups that mined in them.",
         "Each share is of every block in that period. The running period holds today and says so with `partial`.",
         "A shielded coinbase's reward and fees are stated: its payee is not public, its amount is (ZIP 213).",
+        "The `shielded` group holds only the shielded coinbases no pool's marker names; a pool's cell holds its own, as `shieldedBlocks`.",
       ],
       toolNotes: [],
     },
