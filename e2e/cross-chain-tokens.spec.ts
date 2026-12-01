@@ -79,3 +79,30 @@ test("the cross-chain tabs sit on one row from a 360px phone up", async ({ page 
     }
   }
 });
+
+test("pointing at a kind fades the others in both bars and the legend, and back", async ({
+  page,
+}) => {
+  await page.goto("/cross-chain/tokens?range=90d");
+  const opacity = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => Number(getComputedStyle(el).opacity));
+  const stable = 'svg[data-kind-bar="arriving"] rect[data-kind="stable"]';
+  const native = 'svg[data-kind-bar="leaving"] rect[data-kind="native"]';
+
+  await page.locator('[data-kind-legend="stable"]').hover();
+  await expect.poll(() => opacity(stable)).toBe(1);
+  await expect.poll(() => opacity(native)).toBeLessThan(0.5);
+  await expect.poll(() => opacity('[data-kind-legend="native"]')).toBeLessThan(0.5);
+
+  // A bar part points the other way, at its own legend entry.
+  await page.locator(native).hover();
+  await expect.poll(() => opacity('[data-kind-legend="native"]')).toBe(1);
+  await expect.poll(() => opacity('[data-kind-legend="stable"]')).toBeLessThan(0.5);
+
+  await page.mouse.move(0, 0);
+  await expect.poll(() => opacity(stable)).toBe(1);
+  await expect.poll(() => opacity('[data-kind-legend="native"]')).toBe(1);
+});
