@@ -186,7 +186,7 @@ test.describe("brand marks are visible and fit their box", () => {
    * whitespace, and a mark drawn off-centre inside its viewBox sits hard against one edge and
    * reads as clipped. Neither throws, and both look like a styling accident.
    */
-  for (const route of ["/cross-chain", "/cross-chain/flows"]) {
+  for (const route of ["/cross-chain", "/cross-chain/flows", "/cross-chain/tokens"]) {
     test(`${route} — every brand mark paints ink and sits inside its viewBox`, async ({ page }) => {
       await page.goto(route);
       await page.waitForLoadState("networkidle");
@@ -197,6 +197,9 @@ test.describe("brand marks are visible and fit their box", () => {
         for (const svg of svgs) {
           const ticker =
             (svg.getAttribute("class") ?? "").match(/brand-([a-z0-9]+)/)?.[1] ?? "(unknown)";
+          // A mark inside a closed menu (the tokens tab's "+N more" chains) is not laid out,
+          // so it has no box to measure; the same mark is measured where it is visible.
+          if (svg.getClientRects().length === 0) continue;
           const box = svg.viewBox.baseVal;
           const paths = Array.from(svg.querySelectorAll<SVGPathElement>("path"));
           if (paths.length === 0) {
