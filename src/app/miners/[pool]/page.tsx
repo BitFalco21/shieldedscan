@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     ? { title: "Mining pool not found" }
     : {
         title: `${pool.name} · Miners`,
-        description: `${pool.name}'s Zcash blocks and what they paid, from its reviewed payout addresses.`,
+        description: `${pool.name}'s Zcash blocks and what they paid, from this explorer's reviewed labels.`,
       };
 }
 

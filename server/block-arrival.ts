@@ -16,6 +16,7 @@ import {
 } from "@/domain";
 import { DAY_SECONDS, utcDayFromSeconds } from "@/domain/time";
 import type { Pacer } from "./job-pacer";
+import { ARRIVAL_LABEL_SET, markerParams, shieldedPoolSql } from "./shielded-pool-markers";
 
 /**
  * Block age on arrival, per UTC day and reviewed mining pool, kept in `block_arrival_day` and
@@ -24,7 +25,8 @@ import type { Pacer } from "./job-pacer";
  * A day is one range read of `block` on `block_timestamp_idx`: a few thousand rows at NU7's 25 s
  * target. The windows are three larger range reads per pass. Pools are this site's reviewed labels
  * on payout addresses (`MINING_POOL_LABELS`), passed in as array parameters, so no SQL is built
- * from the registry and an address no label names is `unattributed`, as on `/miners`.
+ * from the registry and an address no label names is `unattributed`, as on `/miners`. A shielded
+ * coinbase is its pool's when the pool's reviewed marker names it, as on `/miners` too.
  *
  * Percentiles are `percentile_disc` (nearest rank): every age reported is one a block had. They
  * do not combine: a window's median is computed over the window's blocks, never from its days'.
@@ -37,12 +39,15 @@ const registry = (() => {
 
 /**
  * Every group over `[$1, $2)` unix seconds, plus the `all` row from the ROLLUP. A block with no
- * stamp has a NULL age, which every FILTER below leaves out and `blocks` still counts.
+ * stamp has a NULL age, which every FILTER below leaves out and `blocks` still counts. A shielded
+ * coinbase has no address: it is its pool's when the pool's reviewed marker names it (`$6`–`$9`).
  */
 export const BLOCK_ARRIVAL_SPAN_SQL = `
   WITH reg AS (SELECT * FROM unnest($3::text[], $4::text[]) AS r(address, pool)),
   b AS (
-    SELECT COALESCE(reg.pool, '${UNATTRIBUTED_GROUP}') AS grp,
+    SELECT COALESCE(reg.pool,
+                    ${shieldedPoolSql({ kind: "blk.miner_kind", tag: "blk.coinbase_tag", height: "blk.height" }, 6)},
+                    '${UNATTRIBUTED_GROUP}') AS grp,
            blk.received_at - blk.timestamp AS age
       FROM block blk
       LEFT JOIN reg ON reg.address = blk.miner_address
@@ -78,6 +83,7 @@ export async function computeArrivalSpan(
     registry.addresses,
     registry.pools,
     ARRIVAL_LATE_SECONDS,
+    ...markerParams(),
   ]);
   return rows.map((r) => {
     const enough = r.measured >= ARRIVAL_MIN_BLOCKS;
@@ -124,8 +130,9 @@ async function insertDayCells(
 ): Promise<void> {
   if (cells.length === 0) return;
   await client.query(
-    `INSERT INTO block_arrival_day (day, grp, blocks, measured, late, p50_seconds, p90_seconds, computed_at)
-     SELECT (to_timestamp($1) AT TIME ZONE 'UTC')::date, u.g, u.b, u.m, u.l, u.p50, u.p90, $8
+    `INSERT INTO block_arrival_day (day, grp, blocks, measured, late, p50_seconds, p90_seconds,
+                                   computed_at, label_revision)
+     SELECT (to_timestamp($1) AT TIME ZONE 'UTC')::date, u.g, u.b, u.m, u.l, u.p50, u.p90, $8, $9
        FROM unnest($2::text[], $3::int[], $4::int[], $5::int[], $6::int[], $7::int[])
          AS u(g, b, m, l, p50, p90)`,
     [
@@ -137,6 +144,7 @@ async function insertDayCells(
       cells.map((c) => c.p50Seconds),
       cells.map((c) => c.p90Seconds),
       nowSec,
+      ARRIVAL_LABEL_SET,
     ],
   );
 }
@@ -202,10 +210,12 @@ const STAMPED_DAY_SQL = `
   ) AS stamped`;
 
 /**
- * The first UTC day with a stamped block, or null before any. Read from the table once it holds a
- * measured day. Before that, walked forward a day at a time from `floor` to today: each step is one
- * bounded index read, never a scan of `block` (there is no index on `received_at`). A database
- * whose follower never stamped (a backfilled self-host) costs one walk and answers null.
+ * The first UTC day with a stamped block, or null before any: walked forward a day at a time from
+ * `floor`, each step one bounded index read, never a scan of `block` (there is no index on
+ * `received_at`). The table's oldest measured day only caps the walk, never answers it: the days
+ * are computed newest first, so a pass stopped partway leaves the oldest days missing, and the
+ * table's minimum would then cut them off for good. A database whose follower never stamped (a
+ * backfilled self-host) costs one walk and answers null.
  */
 export async function arrivalRecordingStart(
   pool: Pick<Pool, "query">,
@@ -217,15 +227,19 @@ export async function arrivalRecordingStart(
       WHERE grp = '${ARRIVAL_ALL_GROUP}' AND measured + late > 0`,
   );
   const known = stored.rows[0]?.day;
-  if (known != null) return Number(known);
-  for (let d = midnight(floor); d <= midnight(nowSec); d += DAY_SECONDS) {
+  const last = known == null ? midnight(nowSec) : Number(known) - DAY_SECONDS;
+  for (let d = midnight(floor); d <= last; d += DAY_SECONDS) {
     const { rows } = await pool.query<{ stamped: boolean }>(STAMPED_DAY_SQL, [d, d + DAY_SECONDS]);
     if (rows[0]?.stamped) return d;
   }
-  return null;
+  return known == null ? null : Number(known);
 }
 
-/** The days to (re)compute: every recorded day missing, plus today and yesterday. */
+/**
+ * The days to (re)compute, newest first: every recorded day missing, every day grouped under other
+ * labels than today's (`ARRIVAL_LABEL_SET`: an address or a marker added, so its blocks move out of
+ * `unattributed`), plus today and yesterday.
+ */
 export async function arrivalDaysToCompute(
   pool: Pick<Pool, "query">,
   nowSec: number,
@@ -234,11 +248,12 @@ export async function arrivalDaysToCompute(
   const today = midnight(nowSec);
   const done = await pool.query<{ day: string }>(
     `SELECT EXTRACT(EPOCH FROM day)::bigint::text AS day FROM block_arrival_day
-      WHERE grp = '${ARRIVAL_ALL_GROUP}'`,
+      WHERE grp = '${ARRIVAL_ALL_GROUP}' AND label_revision IS NOT DISTINCT FROM $1`,
+    [ARRIVAL_LABEL_SET],
   );
   const have = new Set(done.rows.map((r) => Number(r.day)));
   const days: number[] = [];
-  for (let d = start; d <= today; d += DAY_SECONDS) {
+  for (let d = today; d >= start; d -= DAY_SECONDS) {
     // Today and yesterday stay open: late blocks stamped into them and reorgs are absorbed.
     if (d >= today - DAY_SECONDS || !have.has(d)) days.push(d);
   }

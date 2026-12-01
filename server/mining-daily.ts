@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from "pg";
 import { rollbackQuietly } from "./pg-pool";
 import { DAY_SECONDS } from "@/domain/time";
 import { NU7_HEIGHT } from "@/domain/halving";
+import { MARKER_SET, markerParams, shieldedPoolSql } from "./shielded-pool-markers";
 
 /**
  * Who mined each UTC day, by payout address: `mining_day` and `mining_day_payout`, kept by
@@ -15,7 +16,9 @@ import { NU7_HEIGHT } from "@/domain/halving";
  * Every figure is a column the follower writes from `parseBlock` (the miner repair filled the
  * oldest blocks with the same function); nothing here re-derives a miner, and two payout
  * addresses are never merged, so any share is a lower bound for an operator behind several
- * addresses. Names are not stored: `/v1` serves none.
+ * addresses. Address labels are not stored (readers group by the registry). A shielded coinbase
+ * has no address, so the pool its reviewed marker names is stored beside the payout rows
+ * (`mining_day_shielded_pool`), a subset of the day's shielded row, never instead of it.
  */
 
 /** A day computed while some of its blocks had no recorded miner is recomputed at most hourly. */
@@ -40,46 +43,62 @@ export const MINER_REWARD_SQL = `
 /**
  * Bumped when a day's rows would be computed differently: a day stamped with an older revision is
  * recomputed, newest first, so a rule change reaches history by itself. 2: a shielded coinbase's
- * reward is stated (it was NULL).
+ * reward is stated (it was NULL). 3: a shielded coinbase is filed under the pool its reviewed
+ * marker names (`mining_day_shielded_pool`). A change to the markers alone needs no bump: each day
+ * also carries the registry it was computed under (`MARKER_SET`).
  */
-export const MINING_DAY_REVISION = 2;
+export const MINING_DAY_REVISION = 3;
 
 /**
- * One day's rows, `$1`/`$2` its half-open unix-second edges.
+ * One day's rows, `$1`/`$2` its half-open unix-second edges and `$3`–`$6` the marker registry
+ * (`markerParams`): the payout rows and the shielded coinbases each reviewed marker names, from one
+ * read of the day's blocks in one statement, so the two tables cannot disagree about a block.
  *
  * `fee_zat` is what the miner was paid in fees: the block's whole fee total before NU7, and from it
  * the total less the `floor(6 × fees / 10)` ZIP 235 removes into the NSM balance (`minerFeeShareZat`,
  * on the block total exactly as consensus rounds it). Mainnet's height: the trackers run there only.
  */
-export const MINING_DAY_PAYOUT_SQL = `
-  INSERT INTO mining_day_payout (day, kind, address, blocks, reward_zat, fee_zat, fee_blocks,
-                                 first_height, last_height)
-  SELECT ${DAY_OF}, b.miner_kind, COALESCE(b.miner_address, ''), count(*)::int,
-         CASE WHEN count(${MINER_REWARD_SQL}) = count(*) THEN sum(${MINER_REWARD_SQL}) END,
-         COALESCE(sum(CASE WHEN b.height >= ${NU7_HEIGHT}
-                           THEN b.total_fee_zat - (b.total_fee_zat * 6) / 10
-                           ELSE b.total_fee_zat END), 0),
-         count(b.total_fee_zat)::int, min(b.height), max(b.height)
-    FROM block b
-    -- The CASE keeps a non-shielded block from probing tx at all: as a plain join filter the planner
-    -- probes tx_block_idx for every block of the day and discards the rows afterwards.
-    LEFT JOIN tx c
-      ON c.block_height = CASE WHEN b.miner_kind = 'shielded' THEN b.height END AND c.is_coinbase
-   WHERE b.timestamp >= $1::bigint AND b.timestamp < $2::bigint AND b.miner_kind IS NOT NULL
-   GROUP BY b.miner_kind, COALESCE(b.miner_address, '')`;
+export const MINING_DAY_ROWS_SQL = `
+  WITH blk AS (
+    SELECT b.height, b.miner_kind, COALESCE(b.miner_address, '') AS address,
+           ${MINER_REWARD_SQL} AS reward,
+           CASE WHEN b.height >= ${NU7_HEIGHT} THEN b.total_fee_zat - (b.total_fee_zat * 6) / 10
+                ELSE b.total_fee_zat END AS fee,
+           ${shieldedPoolSql({ kind: "b.miner_kind", tag: "b.coinbase_tag", height: "b.height" }, 3)}
+             AS mining_pool
+      FROM block b
+      -- The CASE keeps a non-shielded block from probing tx at all: as a plain join filter the
+      -- planner probes tx_block_idx for every block of the day and discards the rows afterwards.
+      LEFT JOIN tx c
+        ON c.block_height = CASE WHEN b.miner_kind = 'shielded' THEN b.height END AND c.is_coinbase
+     WHERE b.timestamp >= $1::bigint AND b.timestamp < $2::bigint AND b.miner_kind IS NOT NULL
+  ), payout AS (
+    INSERT INTO mining_day_payout (day, kind, address, blocks, reward_zat, fee_zat, fee_blocks,
+                                   first_height, last_height)
+    SELECT ${DAY_OF}, miner_kind, address, count(*)::int,
+           CASE WHEN count(reward) = count(*) THEN sum(reward) END, COALESCE(sum(fee), 0),
+           count(fee)::int, min(height), max(height)
+      FROM blk GROUP BY miner_kind, address
+  )
+  INSERT INTO mining_day_shielded_pool (day, mining_pool, blocks, reward_zat, fee_zat, fee_blocks,
+                                        first_height, last_height)
+  SELECT ${DAY_OF}, mining_pool, count(*)::int,
+         CASE WHEN count(reward) = count(*) THEN sum(reward) END, COALESCE(sum(fee), 0),
+         count(fee)::int, min(height), max(height)
+    FROM blk WHERE mining_pool IS NOT NULL GROUP BY mining_pool`;
 
-/** The day's header, `$3` the computation time. */
+/** The day's header, `$3` the computation time, `$4` the marker registry's fingerprint. */
 export const MINING_DAY_SQL = `
   INSERT INTO mining_day (day, blocks, unrecorded_blocks, first_height, last_height, computed_at,
-                          revision, revision_at)
+                          revision, revision_at, marker_set)
   SELECT ${DAY_OF}, count(*)::int, count(*) FILTER (WHERE miner_kind IS NULL)::int,
-         min(height), max(height), $3::bigint, ${MINING_DAY_REVISION}, $3::bigint
+         min(height), max(height), $3::bigint, ${MINING_DAY_REVISION}, $3::bigint, $4::text
     FROM block WHERE timestamp >= $1::bigint AND timestamp < $2::bigint
   ON CONFLICT (day) DO UPDATE SET
     blocks = EXCLUDED.blocks, unrecorded_blocks = EXCLUDED.unrecorded_blocks,
     first_height = EXCLUDED.first_height, last_height = EXCLUDED.last_height,
     computed_at = EXCLUDED.computed_at, revision = EXCLUDED.revision,
-    revision_at = EXCLUDED.revision_at
+    revision_at = EXCLUDED.revision_at, marker_set = EXCLUDED.marker_set
   RETURNING blocks, unrecorded_blocks`;
 
 /**
@@ -117,10 +136,11 @@ export async function writeMiningDay(
   nowSec: number,
 ): Promise<{ blocks: number; unrecorded: number }> {
   await client.query(`DELETE FROM mining_day_payout WHERE day = ${DAY_OF}`, [dayStart]);
-  await client.query(MINING_DAY_PAYOUT_SQL, [dayStart, dayStart + DAY_SECONDS]);
+  await client.query(`DELETE FROM mining_day_shielded_pool WHERE day = ${DAY_OF}`, [dayStart]);
+  await client.query(MINING_DAY_ROWS_SQL, [dayStart, dayStart + DAY_SECONDS, ...markerParams()]);
   const { rows } = await client.query<{ blocks: number; unrecorded_blocks: number }>(
     MINING_DAY_SQL,
-    [dayStart, dayStart + DAY_SECONDS, nowSec],
+    [dayStart, dayStart + DAY_SECONDS, nowSec, MARKER_SET],
   );
   return { blocks: rows[0]!.blocks, unrecorded: rows[0]!.unrecorded_blocks };
 }
@@ -147,8 +167,10 @@ export async function miningDaysToCompute(
     `SELECT EXTRACT(EPOCH FROM day)::bigint::text AS day, unrecorded_blocks AS unrecorded,
             computed_at::text AS computed_at, (blocks = 0 OR first_height IS NOT NULL) AS bounded,
             (revision IS NOT DISTINCT FROM ${MINING_DAY_REVISION}
-             AND revision_at IS NOT DISTINCT FROM computed_at) AS current
+             AND revision_at IS NOT DISTINCT FROM computed_at
+             AND marker_set IS NOT DISTINCT FROM $1) AS current
        FROM mining_day`,
+    [MARKER_SET],
   );
   // A row computed before the height bounds existed is not settled either: `windowHeightRange`
   // reads them, and recomputing is one cheap unit.

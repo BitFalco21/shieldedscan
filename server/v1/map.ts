@@ -42,7 +42,8 @@ import {
   NSM_FEE_SHARE_PCT,
   SHIELDED_GROUP,
   UNATTRIBUTED_GROUP,
-  groupMinersByPool,
+  SHIELDED_POOL_MARKERS,
+  groupMiners,
   minerValueUsd,
   netIssuedZat,
   nsmWindow,
@@ -1005,7 +1006,7 @@ function miningCoverage(o: MinersOverview): V1MiningPools["coverage"] {
 
 /** Said on every mining-pool answer: what a pool is here, and what the figures are. */
 export const MINING_POOLS_BASIS =
-  "A mining pool here is this explorer's reviewed label on specific payout addresses (each address carries its `basis`); a pool's figures add up those addresses and nothing else. Addresses no label names stay in `unattributed`, each its own row and never merged; some of their blocks may be a pool's, so a pool's share is a lower bound. Every share is of every block in the window, unattributed, shielded-coinbase and unrecorded ones included. `reward` is what the coinbase paid the address, its subsidy share plus its fee share, so it already contains `fees`: never add the two. From NU7 a miner keeps 40% of a block's fees and 60% goes to the NSM (/v1/analytics/nsm). A shielded coinbase (ZIP 213) hides its payee, not its amount: `byKind.shieldedCoinbase` states what those coinbases paid into the pools. `valueUsd` values each closed UTC day at that day's stored close and today at the live price; `floor` marks a closed day with no stored close, left out rather than priced at 0. Windows are the last 7, 30, 90 or 365 UTC days, today unfinished, or all of history from `historyFrom`; blocks that paid a bare public key have no address and are counted apart.";
+  "A mining pool here is this explorer's reviewed label on specific payout addresses (each address carries its `basis`), plus the shielded coinbases whose own tag carries the pool's reviewed marker (`shieldedBlocks`; basis `coinbase-tag`, self-declared); a transparent payout is never named from its tag. A pool's figures add up those and nothing else. Addresses no label names stay in `unattributed`, each its own row and never merged; some of their blocks may be a pool's, so a pool's share is a lower bound. Every share is of every block in the window, unattributed, shielded-coinbase and unrecorded ones included. `reward` is what the coinbase paid the address, its subsidy share plus its fee share, so it already contains `fees`: never add the two. From NU7 a miner keeps 40% of a block's fees and 60% goes to the NSM (/v1/analytics/nsm). A shielded coinbase (ZIP 213) hides its payee, not its amount: `byKind.shieldedCoinbase` states every one, named or not; `unnamedShieldedCoinbase` is the part no marker names. `valueUsd` values each closed UTC day at that day's stored close and today at the live price; `floor` marks a closed day with no stored close, left out rather than priced at 0. Windows are the last 7, 30, 90 or 365 UTC days, today unfinished, or all of history from `historyFrom`; blocks that paid a bare public key have no address and are counted apart.";
 
 /**
  * How a pool's payout address was reviewed. Every address grouped into a pool has a label, so a
@@ -1029,6 +1030,7 @@ function poolSummary(
   if (s === null) unknowns[`${path}.share`] = "nonexistent";
   if (g.rewardZat === null) unknowns[`${path}.reward`] = "unmeasured";
   if (g.feeZat === null) unknowns[`${path}.fees`] = "unmeasured";
+  if (g.shieldedRewardZat === null) unknowns[`${path}.shieldedReward`] = "unmeasured";
   return {
     id: g.pool.id,
     name: g.pool.name,
@@ -1037,11 +1039,23 @@ function poolSummary(
     reward: amountOrNull(g.rewardZat),
     fees: amountOrNull(g.feeZat),
     valueUsd: valueUsd(g.rewardZat, g.usd, livePriceUsd, `${path}.valueUsd`, unknowns),
+    shieldedBlocks: g.shieldedBlocks,
+    shieldedReward: amountOrNull(g.shieldedRewardZat),
     addresses: g.addresses.map((r, i) => ({
       ...minerRow(r, o.blocks, `${path}.addresses.${i}`, unknowns),
       basis: reviewedBasis(r.address),
     })),
   };
+}
+
+/** The reviewed markers that name a pool's shielded coinbases. */
+function reviewedMarkers(id: MiningPoolId): V1MiningPool["data"]["reviewedMarkers"] {
+  return SHIELDED_POOL_MARKERS.filter((m) => m.miningPool === id).map((m) => ({
+    marker: m.marker,
+    fromHeight: m.fromHeight,
+    toHeight: m.toHeight,
+    basis: m.basis,
+  }));
 }
 
 /** `/v1/analytics/mining-pools`: every reviewed pool over the window, beside what no label names. */
@@ -1057,7 +1071,7 @@ export function toMiningPools(
     if (s === null) unknowns[`${path}.share`] = "nonexistent";
     return { blocks, share: s };
   };
-  const { pools } = groupMinersByPool(o.labelled);
+  const { pools, unnamedShielded: unnamed } = groupMiners(o);
   const u = o.unattributed;
   if (u.rewardZat === null) unknowns["data.unattributed.reward"] = "unmeasured";
   if (u.feeZat === null) unknowns["data.unattributed.fees"] = "unmeasured";
@@ -1102,6 +1116,23 @@ export function toMiningPools(
         unrecorded: count(o.unrecordedBlocks, "data.byKind.unrecorded"),
       },
       pools: pools.map((g, i) => poolSummary(g, o, livePriceUsd, `data.pools.${i}`, unknowns)),
+      unnamedShieldedCoinbase: (() => {
+        const path = "data.unnamedShieldedCoinbase";
+        if (unnamed.rewardZat === null) unknowns[`${path}.reward`] = "unmeasured";
+        if (unnamed.feeZat === null) unknowns[`${path}.fees`] = "unmeasured";
+        return {
+          ...count(unnamed.blocks, path),
+          reward: amountOrNull(unnamed.rewardZat),
+          fees: amountOrNull(unnamed.feeZat),
+          valueUsd: valueUsd(
+            unnamed.rewardZat,
+            unnamed.usd,
+            livePriceUsd,
+            `${path}.valueUsd`,
+            unknowns,
+          ),
+        };
+      })(),
       unattributed: {
         blocks: u.blocks,
         addresses: u.addresses,
@@ -1136,7 +1167,7 @@ export function toMiningPool(
   asOf: number,
 ): V1MiningPool {
   const unknowns: V1Unknowns = {};
-  const group = groupMinersByPool(o.labelled).pools.find((g) => g.pool.id === pool.id);
+  const group = groupMiners(o).pools.find((g) => g.pool.id === pool.id);
   const empty: MiningPoolGroup = {
     pool,
     blocks: 0,
@@ -1144,6 +1175,10 @@ export function toMiningPool(
     feeZat: 0,
     usd: { closedUsd: 0, unpricedZat: 0, todayZat: 0 },
     addresses: [],
+    shieldedBlocks: 0,
+    shieldedRewardZat: 0,
+    shieldedFeeZat: 0,
+    shieldedUsd: { closedUsd: 0, unpricedZat: 0, todayZat: 0 },
   };
   const {
     id: _id,
@@ -1152,11 +1187,15 @@ export function toMiningPool(
   } = poolSummary(group ?? empty, o, livePriceUsd, "data.totals", unknowns);
   const items = blocks.map((b, i): V1MiningPoolBlock => {
     if (b.rewardZat === null) unknowns[`data.blocks.items.${i}.reward`] = "unmeasured";
+    const shielded = b.shieldedCoinbase === true;
+    // A shielded coinbase's payee is encrypted on-chain (ZIP 213): no address to state.
+    if (shielded) unknowns[`data.blocks.items.${i}.address`] = "shielded";
     return {
       height: b.height,
       timestamp: b.timestamp,
       time: new Date(b.timestamp * 1000).toISOString(),
-      address: b.address,
+      address: shielded ? null : b.address,
+      shieldedCoinbase: shielded,
       reward: amountOrNull(b.rewardZat),
     };
   });
@@ -1170,6 +1209,7 @@ export function toMiningPool(
       reviewedAddresses: Object.entries(MINING_POOL_LABELS)
         .filter(([, l]) => l.miningPool === pool.id)
         .map(([address, l]) => ({ address, basis: l.basis })),
+      reviewedMarkers: reviewedMarkers(pool.id),
       window: miningWindow(o),
       historyFrom: MINING_HISTORY_FROM,
       totals,
@@ -1187,7 +1227,7 @@ const SERIES_GROUP_KIND: Record<string, V1MiningSeriesGroup["kind"]> = {
 };
 const SERIES_GROUP_NAME: Record<string, string> = {
   [UNATTRIBUTED_GROUP]: "Unattributed",
-  [SHIELDED_GROUP]: "Shielded coinbase",
+  [SHIELDED_GROUP]: "Shielded coinbase, unnamed",
   [NO_ADDRESS_GROUP]: "No address",
 };
 
@@ -1256,6 +1296,8 @@ export function toMiningPoolSeries(
           share: sh,
           reward: amountOrNull(reward),
           fees: amountOrNull(fees),
+          // Only on a pool that had marker-named shielded coinbases: most cells have none.
+          ...(point?.shieldedBlocks ? { shieldedBlocks: point.shieldedBlocks } : {}),
         };
       }),
     majority: majorityOf(majorities[i]!, `data.periods.${i}.majority`, unknowns),
@@ -1270,7 +1312,7 @@ export function toMiningPoolSeries(
         : [],
     },
     source: { name: "ShieldedScan", url: `${siteUrl}/miners` },
-    basis: `${MINING_POOLS_BASIS} Each period's share is of every block in that period, and a period lists only the groups that mined in it. \`majority.pools\` is how many reviewed pools, largest first, mined 51% of the period's blocks; attributing more blocks could only lower it, and it is null when every reviewed pool together mined less. Months run from ${MINING_HISTORY_FROM}; days cover the trailing year.`,
+    basis: `${MINING_POOLS_BASIS} Each period's share is of every block in that period, and a period lists only the groups that mined in it. A pool's cell holds its marker-named shielded coinbases (\`shieldedBlocks\`), so the \`shielded\` group holds only those no marker names. \`majority.pools\` is how many reviewed pools, largest first, mined 51% of the period's blocks; attributing more blocks could only lower it, and it is null when every reviewed pool together mined less. Months run from ${MINING_HISTORY_FROM}; days cover the trailing year.`,
     data: { interval: s.interval, fromDay: s.fromDay, toDay: s.toDay, groups, periods },
     unknowns,
     asOf,

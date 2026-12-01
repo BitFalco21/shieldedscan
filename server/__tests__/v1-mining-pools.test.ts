@@ -53,15 +53,33 @@ describe("/v1/analytics/mining-pools", () => {
       expect(p.share!.denominator).toBe(d.blocks);
     }
     for (const r of d.unattributed.largest) expect(MINING_POOL_LABELS[r.address]).toBeUndefined();
-    // The partition: pools, unattributed, shielded, no address and unrecorded make every block.
+    // The partition: pools (marker-named shielded coinbases included), unattributed, the unnamed
+    // shielded coinbases, no address and unrecorded make every block.
     const pooled = d.pools.reduce((s, p) => s + p.blocks, 0);
     expect(
       pooled +
         d.unattributed.blocks +
-        d.byKind.shieldedCoinbase.blocks +
+        d.unnamedShieldedCoinbase.blocks +
         d.byKind.noAddress.blocks +
         d.byKind.unrecorded.blocks,
     ).toBe(d.blocks);
+    // The kind keeps its meaning: every shielded coinbase, named or not.
+    const named = d.pools.reduce((s, p) => s + p.shieldedBlocks, 0);
+    expect(named).toBeGreaterThan(0);
+    expect(d.unnamedShieldedCoinbase.blocks + named).toBe(d.byKind.shieldedCoinbase.blocks);
+    expect(
+      d.unnamedShieldedCoinbase.reward!.zat +
+        d.pools.reduce((s, p) => s + p.shieldedReward!.zat, 0),
+    ).toBe(d.byKind.shieldedCoinbase.reward!.zat);
+    // A pool named only by its marker has no address; a mixed one has both.
+    const sluicey = d.pools.find((p) => p.id === "sluicey")!;
+    expect(sluicey.addresses).toEqual([]);
+    expect(sluicey.shieldedBlocks).toBe(sluicey.blocks);
+    expect(sluicey.share!.numerator).toBe(sluicey.blocks);
+    const zmp = d.pools.find((p) => p.id === "zec-mining-pool")!;
+    expect(zmp.addresses).toHaveLength(1);
+    expect(zmp.blocks).toBe(zmp.addresses[0]!.blocks + zmp.shieldedBlocks);
+    expect(zmp.shieldedBlocks).toBeGreaterThan(0);
     expect(d.historyFrom).toBe("2016-10-28");
     expect(body.basis).toMatch(/never add/);
   });
@@ -118,13 +136,38 @@ describe("/v1/analytics/mining-pools/{id}", () => {
   });
 
   it("states a pool that mined nothing in the window as zero, and 404s an unknown one", async () => {
-    // Zec Mining Pool is reviewed but absent from the fixture's window.
-    const { body } = await get<V1MiningPool>("/v1/analytics/mining-pools/zec-mining-pool");
+    // Flypool is reviewed but absent from the fixture's window.
+    const { body } = await get<V1MiningPool>("/v1/analytics/mining-pools/flypool");
     expect(body.data.totals.blocks).toBe(0);
     expect(body.data.totals.reward).toEqual({ zat: 0, zec: "0.00000000" });
+    expect(body.data.totals.shieldedBlocks).toBe(0);
+    expect(body.data.reviewedMarkers).toEqual([]);
     const missing = await get<{ error: { code: string } }>("/v1/analytics/mining-pools/nobody");
     expect(missing.status).toBe(404);
     expect(missing.body.error.code).toBe("not_found");
+  });
+
+  it("names a marker-only pool's shielded coinbases, their payee stated as shielded", async () => {
+    const { body } = await get<V1MiningPool>("/v1/analytics/mining-pools/sluicey?limit=3");
+    expect(body.data.reviewedAddresses).toEqual([]);
+    expect(body.data.reviewedMarkers).toEqual([
+      {
+        marker: "Get Sluicey Yall sluicey.xyz",
+        fromHeight: 3_433_173,
+        toHeight: null,
+        basis: "coinbase-tag",
+      },
+    ]);
+    expect(body.data.totals.blocks).toBe(body.data.totals.shieldedBlocks);
+    expect(body.data.totals.blocks).toBeGreaterThan(0);
+    expect(body.data.blocks.items).toHaveLength(3);
+    body.data.blocks.items.forEach((b, i) => {
+      expect(b).toMatchObject({ address: null, shieldedCoinbase: true });
+      expect(b.reward).not.toBeNull();
+      expect(body.unknowns[`data.blocks.items.${i}.address`]).toBe("shielded");
+    });
+    const transparent = await get<V1MiningPool>("/v1/analytics/mining-pools/foundry?limit=1");
+    expect(transparent.body.data.blocks.items[0]!.shieldedCoinbase).toBe(false);
   });
 
   it("rejects a cursor it did not issue, and a limit out of range", async () => {
@@ -163,6 +206,12 @@ describe("/v1/analytics/mining-pools/series", () => {
       expect(listed).toBeLessThanOrEqual(p.blocks);
     }
     expect(body.basis).toMatch(/only the groups that mined in it/);
+    // A pool's cell carries its marker-named part; a group that is not a pool never does.
+    const sluicey = cells.filter((c) => c.group === "sluicey");
+    expect(sluicey.length).toBeGreaterThan(0);
+    expect(sluicey.every((c) => c.shieldedBlocks === c.blocks)).toBe(true);
+    const others = cells.filter((c) => ["shielded", "unattributed", "foundry"].includes(c.group));
+    expect(others.every((c) => c.shieldedBlocks === undefined)).toBe(true);
   });
 
   it("counts the reviewed pools that mined 51% of each period, every block in the denominator", async () => {

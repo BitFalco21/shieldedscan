@@ -149,7 +149,8 @@ describeDb("block arrival", () => {
     const now = (D0 + DAY + 50_000) * 1000;
     // The walk skips day -1, whose blocks the backfiller wrote unstamped.
     expect(await arrivalRecordingStart(pool, now / 1000)).toBe(D0);
-    expect(await arrivalDaysToCompute(pool, now / 1000, D0)).toEqual([D0, D0 + DAY]);
+    // Newest first, so a label change reaches the days people read first.
+    expect(await arrivalDaysToCompute(pool, now / 1000, D0)).toEqual([D0 + DAY, D0]);
     const tracker = new BlockArrivalTracker({ pool, pacer, log: () => {}, now: () => now });
     expect(await tracker.refresh()).toEqual({ computed: 5, aborted: false });
     const series = await loadBlockArrival(pool, now / 1000);
@@ -167,6 +168,27 @@ describeDb("block arrival", () => {
       ),
     );
     expect(week).toMatchObject({ blocks: 16, measured: 14, late: 1 });
+  });
+
+  it("a first pass stopped after the newest day still leaves the oldest days to the next", async () => {
+    const now = (D0 + DAY + 50_000) * 1000;
+    await pool.query("DELETE FROM block_arrival_day");
+    const stopping = (): Pacer => ({ ...pacer(), afterUnit: async () => "abort" });
+    const first = new BlockArrivalTracker({ pool, pacer: stopping, log: () => {}, now: () => now });
+    expect(await first.refresh()).toEqual({ computed: 1, aborted: true });
+    const stored = async () =>
+      (
+        await pool.query<{ day: string }>(
+          `SELECT EXTRACT(EPOCH FROM day)::bigint::text AS day FROM block_arrival_day
+            WHERE grp = '${ARRIVAL_ALL_GROUP}' ORDER BY day`,
+        )
+      ).rows.map((r) => Number(r.day));
+    expect(await stored()).toEqual([D0 + DAY]);
+    // The table's oldest day is not where recording began: D0 is still found, and filled.
+    expect(await arrivalRecordingStart(pool, now / 1000)).toBe(D0);
+    const next = new BlockArrivalTracker({ pool, pacer, log: () => {}, now: () => now });
+    expect((await next.refresh()).aborted).toBe(false);
+    expect(await stored()).toEqual([D0, D0 + DAY]);
   });
 
   it("files a day under its UTC date whatever the session's time zone", async () => {

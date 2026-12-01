@@ -53,7 +53,7 @@ export function MinersPage({ overview, terms, months, days, nsm, windowHref }: M
       <PageHeader
         eyebrow="EXPLORE"
         title="Miners"
-        lede="Who mined Zcash and what their blocks paid them. A pool is named only from payout addresses we reviewed."
+        lede="Who mined Zcash and what their blocks paid them. A pool is named from payout addresses we reviewed, or by its own tag on a shielded coinbase."
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -100,9 +100,9 @@ export function MinersPage({ overview, terms, months, days, nsm, windowHref }: M
       <Panel title="POOLS" className="mt-3">
         <PoolTable overview={overview} livePriceUsd={livePriceUsd} />
         <p className="mt-3 text-xs text-ink-faint">
-          A pool adds up its reviewed payout addresses, so it is right only if every label is.
-          Shielded coinbase blocks are counted, never attributed. USD uses each day&apos;s close,
-          today the live price.
+          A pool adds up its reviewed payout addresses, and the shielded coinbases whose tag carries
+          its reviewed marker, so it is right only if every label is. USD uses each day&apos;s
+          close, today the live price.
         </p>
       </Panel>
 

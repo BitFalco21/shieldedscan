@@ -53,7 +53,7 @@ describe("allPayouts", () => {
 describe("the payout figures on /miners", () => {
   it("shows the shielded coinbases' reward as a number, never the redaction bar", () => {
     render(<PoolTable overview={base} livePriceUsd={500} />);
-    const row = screen.getByText("shielded coinbase").closest("tr")!;
+    const row = screen.getByText("shielded coinbase · unnamed").closest("tr")!;
     expect(row.querySelector(".redact")).toBeNull();
     expect(row.textContent).toMatch(/\d/);
   });

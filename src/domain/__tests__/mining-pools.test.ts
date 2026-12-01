@@ -4,7 +4,13 @@ import { describe, expect, it } from "vitest";
 import { ECOSYSTEM_LOGOS } from "@/features/ecosystem/logos.generated";
 import { ADDRESS_LABELS } from "../address-label";
 import { base58checkDecode } from "../encoding/base58check";
-import { MINING_POOLS, MINING_POOL_LABELS, miningPoolOf } from "../mining-pools";
+import {
+  MINING_POOLS,
+  MINING_POOL_LABELS,
+  SHIELDED_POOL_MARKERS,
+  miningPoolOf,
+  shieldedCoinbasePoolOf,
+} from "../mining-pools";
 
 /**
  * The reviewed list, restated by hand so an edit to the registry has to be made twice. Exact
@@ -138,9 +144,79 @@ describe("miningPoolOf", () => {
     });
   });
 
+  it("never names an address from a marker: Sluicey has no reviewed address", () => {
+    expect(Object.values(MINING_POOL_LABELS).some((l) => l.miningPool === "sluicey")).toBe(false);
+  });
+
   it("is null for any other address, never a guess", () => {
     expect(miningPoolOf("t1cpC3SS8okUsMQwTqWgzyA1k237B3WCeco")).toBeNull();
     // A near miss: one character off a labelled address names nobody.
     expect(miningPoolOf("t1SEgZvXCu3ceE42qrq5pCeSq7HbLjX8NJw")).toBeNull();
+  });
+});
+
+describe("SHIELDED_POOL_MARKERS", () => {
+  it("names exactly the reviewed markers, each a pool's, over bounded heights", () => {
+    expect(
+      SHIELDED_POOL_MARKERS.map((m) => [m.miningPool, m.marker, m.fromHeight, m.toHeight]),
+    ).toEqual([
+      ["sluicey", "Get Sluicey Yall sluicey.xyz", 3_433_173, null],
+      ["zec-mining-pool", "zecminingpool.com", 3_482_343, null],
+      ["poolin", "/poolin.com/", 1_048_601, 1_168_819],
+    ]);
+    for (const m of SHIELDED_POOL_MARKERS) {
+      expect(Object.hasOwn(MINING_POOLS, m.miningPool)).toBe(true);
+      expect(m.basis).toBe("coinbase-tag");
+      // A short marker would match tags it was never reviewed on; an empty one matches every tag.
+      expect(m.marker.length, m.marker).toBeGreaterThanOrEqual(8);
+      expect(m.evidence.length).toBeGreaterThan(20);
+      if (m.toHeight !== null) expect(m.toHeight).toBeGreaterThanOrEqual(m.fromHeight);
+    }
+  });
+
+  it("holds no marker inside another pool's, so one marker cannot imply a second pool", () => {
+    for (const a of SHIELDED_POOL_MARKERS) {
+      for (const b of SHIELDED_POOL_MARKERS) {
+        if (a.miningPool !== b.miningPool) expect(a.marker.includes(b.marker)).toBe(false);
+      }
+    }
+  });
+});
+
+describe("shieldedCoinbasePoolOf", () => {
+  const tag = `"🌸: Get Sluicey Yall sluicey.xyz`;
+  const at = (over: { minerKind?: string | null; coinbaseTag?: string | null; height?: number }) =>
+    shieldedCoinbasePoolOf({
+      minerKind: "shielded",
+      coinbaseTag: tag,
+      height: 3_600_000,
+      ...over,
+    });
+
+  it("names the pool on a shielded coinbase whose tag carries its marker", () => {
+    expect(at({})).toBe("sluicey");
+    expect(at({ coinbaseTag: "🌸zecminingpool.com" })).toBe("zec-mining-pool");
+    expect(at({ coinbaseTag: "/poolin.com/", height: 1_100_000 })).toBe("poolin");
+  });
+
+  it("names nobody outside the marker's reviewed heights", () => {
+    expect(at({ height: 3_433_172 })).toBeNull();
+    expect(at({ height: 3_433_173 })).toBe("sluicey");
+    expect(at({ coinbaseTag: "/poolin.com/", height: 1_168_819 })).toBe("poolin");
+    expect(at({ coinbaseTag: "/poolin.com/", height: 1_168_820 })).toBeNull();
+    expect(at({ coinbaseTag: "/poolin.com/", height: 1_048_600 })).toBeNull();
+  });
+
+  it("never names a transparent payout, or a block with no tag, from a tag", () => {
+    expect(at({ minerKind: "transparent" })).toBeNull();
+    expect(at({ minerKind: "unknown" })).toBeNull();
+    expect(at({ minerKind: null })).toBeNull();
+    expect(at({ coinbaseTag: null })).toBeNull();
+    expect(at({ coinbaseTag: "🌸" })).toBeNull();
+  });
+
+  it("names nobody when a tag carries two pools' markers, and matches case exactly", () => {
+    expect(at({ coinbaseTag: `${tag} zecminingpool.com` })).toBeNull();
+    expect(at({ coinbaseTag: "ZECMININGPOOL.COM" })).toBeNull();
   });
 });

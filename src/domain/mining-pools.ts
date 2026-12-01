@@ -1,9 +1,11 @@
 /**
- * Mining pools named by their payout addresses.
+ * Mining pools named by their payout addresses, and on shielded coinbases by their own marker.
  *
  * A pool's name is a claim about a real company, so it attaches to an address only after a
- * person has reviewed the evidence for that address, and never to a block's coinbase tag: a tag
- * is miner-written text that anyone can copy.
+ * person has reviewed the evidence for that address, and a transparent payout is never named from
+ * a block's coinbase tag: a tag is miner-written text that anyone can copy. A shielded coinbase
+ * (ZIP 213) has no address to review, so there the pool's reviewed marker is the only evidence
+ * there is (`SHIELDED_POOL_MARKERS`).
  *
  * Kept apart from `ADDRESS_LABELS` on purpose. A pool name is shown only where an address is a
  * block's payout (the miner column, the block page) and on that address's own page, never in a
@@ -26,7 +28,8 @@ export type MiningPoolId =
   | "zec-mining-pool"
   | "poolin"
   | "flypool"
-  | "coinotron";
+  | "coinotron"
+  | "sluicey";
 
 export interface MiningPool {
   id: MiningPoolId;
@@ -52,6 +55,8 @@ export const MINING_POOLS: { readonly [K in MiningPoolId]: MiningPool & { id: K 
   nicehash: { id: "nicehash", name: "NiceHash", logo: "nicehash" },
   "mining-dutch": { id: "mining-dutch", name: "Mining-Dutch", logo: "mining-dutch" },
   "zec-mining-pool": { id: "zec-mining-pool", name: "ZEC Mining Pool", logo: null },
+  // Pays every block into a shielded pool, so it is named only by its marker.
+  sluicey: { id: "sluicey", name: "Sluicey", logo: "sluicey" },
   // Pools that mined Zcash in earlier years and no longer do.
   poolin: { id: "poolin", name: "Poolin", logo: null },
   flypool: { id: "flypool", name: "Flypool", logo: null },
@@ -398,4 +403,81 @@ export const MINING_POOL_LABELS: Readonly<Record<string, MiningPoolLabel>> = {
 export function miningPoolOf(address: string): MiningPool | null {
   const label = MINING_POOL_LABELS[address];
   return label ? MINING_POOLS[label.miningPool] : null;
+}
+
+// ------------------------------------------------------------------- shielded coinbases
+
+/**
+ * A pool's own marker in the coinbase tag of its shielded-coinbase blocks, over the heights it was
+ * reviewed for. Self-declared and copyable, so its basis is always `coinbase-tag`.
+ */
+export interface ShieldedPoolMarker {
+  miningPool: MiningPoolId;
+  /** Matched as a substring of the stored (sanitised) tag, case and all. */
+  marker: string;
+  fromHeight: number;
+  /** The last height it names, or null while the pool still writes it. */
+  toHeight: number | null;
+  basis: "coinbase-tag";
+  /** What was checked, and when. Recorded here, rendered nowhere. */
+  evidence: string;
+}
+
+/**
+ * The reviewed markers: a shielded coinbase whose miner says in its tag that it is the pool is
+ * filed under the pool. They name a block only when its coinbase is shielded: a transparent payout
+ * carrying the same text is named by its address or by nobody. A tag holding two pools' markers
+ * names nobody.
+ */
+export const SHIELDED_POOL_MARKERS: readonly ShieldedPoolMarker[] = [
+  {
+    miningPool: "sluicey",
+    marker: "Get Sluicey Yall sluicey.xyz",
+    fromHeight: 3_433_173,
+    toHeight: null,
+    basis: "coinbase-tag",
+    evidence:
+      "On every shielded coinbase it mined from 3,433,173; 1,089 blocks in the 7 days to 2026-11-30. Its own block list matched the chain 100 of 100 both ways (2026-11-14)",
+  },
+  {
+    miningPool: "zec-mining-pool",
+    marker: "zecminingpool.com",
+    fromHeight: 3_482_343,
+    toHeight: null,
+    basis: "coinbase-tag",
+    evidence:
+      "Its coinbases went shielded at 3,482,343, after its last payout to t1Uo7EN1… at 3,481,431; 522 shielded blocks in the 7 days to 2026-11-30",
+  },
+  {
+    miningPool: "poolin",
+    marker: "/poolin.com/",
+    fromHeight: 1_048_601,
+    toHeight: 1_168_819,
+    basis: "coinbase-tag",
+    evidence:
+      "`/poolin.com/`, the marker its labelled addresses carry, on 6,507 shielded coinbases, heights 1,048,601–1,168,819 (2026-11-30)",
+  },
+];
+
+/**
+ * The pool a shielded coinbase names by its own marker, or null: for any other kind of coinbase,
+ * for a tag with no reviewed marker in force at its height, and for one holding two pools' markers.
+ * `server/shielded-pool-markers.ts` is the SQL twin, and a database test keeps the two equal.
+ */
+export function shieldedCoinbasePoolOf(block: {
+  minerKind: string | null;
+  coinbaseTag: string | null;
+  height: number;
+}): MiningPoolId | null {
+  const tag = block.coinbaseTag;
+  if (block.minerKind !== "shielded" || tag === null) return null;
+  const pools = new Set(
+    SHIELDED_POOL_MARKERS.filter(
+      (m) =>
+        block.height >= m.fromHeight &&
+        (m.toHeight === null || block.height <= m.toHeight) &&
+        tag.includes(m.marker),
+    ).map((m) => m.miningPool),
+  );
+  return pools.size === 1 ? [...pools][0]! : null;
 }

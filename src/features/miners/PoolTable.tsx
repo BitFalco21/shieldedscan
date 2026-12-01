@@ -13,7 +13,7 @@ import { MiningPoolMark } from "@/components/MiningPoolMark";
 import { Unmeasured } from "@/components/Unmeasured";
 import { formatCount, formatSharePct } from "@/lib/format";
 import { miningGroupClass } from "@/lib/mining-pool-palette";
-import { PoolAddressRows } from "./PoolAddressRows";
+import { PoolAddressRows, type PoolAddressRowsProps } from "./PoolAddressRows";
 import { allPayouts, grouped, usdText, zecShort } from "./miners-view";
 
 export interface PoolTableProps {
@@ -37,21 +37,20 @@ const POOL_LINK =
   "font-bold text-ink-bright hover:text-green focus-visible:text-green active:text-green";
 
 /**
- * Pools by blocks over the window, each the sum of its reviewed payout addresses; a row opens to
- * list them. Unattributed addresses are one row that opens to the largest of them, never merged
- * into an operator; a shielded coinbase is counted apart, its amount stated (ZIP 213 hides only
- * its payee). Where bare-key or unrecorded blocks have no figure, the total row's sum is a floor
- * and says so: every take is non-negative.
+ * Pools by blocks over the window, each the sum of its reviewed payout addresses and the shielded
+ * coinbases its own marker names; a row opens to list them. Unattributed addresses are one row that
+ * opens to the largest of them, never merged into an operator; the shielded coinbases no marker
+ * names are one row, their amount stated (ZIP 213 hides only the payee). Where bare-key or
+ * unrecorded blocks have no figure, the total row's sum is a floor and says so.
  */
 export function PoolTable({ overview, livePriceUsd }: PoolTableProps) {
   const [open, setOpen] = useState<string | null>(null);
-  const { pools, strays } = grouped(overview);
+  const { pools, strays, unnamedShielded: unnamed } = grouped(overview);
   const share = (blocks: number) => {
     const pct = blockSharePct(blocks, overview.blocks);
     return pct === null ? "—" : formatSharePct(pct);
   };
   const zec = (zat: number | null) => (zat === null ? <Unmeasured /> : zecShort(zat));
-  const shielded = overview.shielded;
   const all = allPayouts(overview);
   // Short of every block, the sum is a floor (every take is non-negative), and says so.
   const floor = all.complete ? "" : "≥ ";
@@ -72,9 +71,18 @@ export function PoolTable({ overview, livePriceUsd }: PoolTableProps) {
       {open === key ? "▾" : "▸"}
     </button>
   );
-  const addressRows = (key: string, rows: readonly MinerAddressRow[]) =>
+  const addressRows = (
+    key: string,
+    rows: readonly MinerAddressRow[],
+    shielded?: PoolAddressRowsProps["shielded"],
+  ) =>
     open === key ? (
-      <PoolAddressRows id={`addresses-${key}`} rows={rows} livePriceUsd={livePriceUsd} />
+      <PoolAddressRows
+        id={`addresses-${key}`}
+        rows={rows}
+        livePriceUsd={livePriceUsd}
+        shielded={shielded}
+      />
     ) : null;
 
   return (
@@ -101,7 +109,13 @@ export function PoolTable({ overview, livePriceUsd }: PoolTableProps) {
               {g.addresses.length}
             </td>
           </tr>
-          {addressRows(g.pool.id, g.addresses)}
+          {addressRows(
+            g.pool.id,
+            g.addresses,
+            g.shieldedBlocks > 0
+              ? { blocks: g.shieldedBlocks, rewardZat: g.shieldedRewardZat, usd: g.shieldedUsd }
+              : undefined,
+          )}
         </Fragment>
       ))}
 
@@ -159,24 +173,22 @@ export function PoolTable({ overview, livePriceUsd }: PoolTableProps) {
         </Fragment>
       ) : null}
 
-      {overview.shieldedBlocks > 0 ? (
+      {unnamed.blocks > 0 ? (
         <tr className="row-hover hairline-b">
           <td>
             <span className="flex items-center gap-2 pl-5 whitespace-nowrap">
               <span aria-hidden className={`${miningGroupClass("shielded")} text-xs`}>
                 ▉
               </span>
-              <span className="text-ink-dim">shielded coinbase</span>
+              <span className="text-ink-dim">shielded coinbase · unnamed</span>
             </span>
           </td>
-          <td className={`${WIDE} text-right tabular-nums`}>
-            {formatCount(overview.shieldedBlocks)}
-          </td>
-          <td className="text-right text-ink-dim tabular-nums">{share(overview.shieldedBlocks)}</td>
+          <td className={`${WIDE} text-right tabular-nums`}>{formatCount(unnamed.blocks)}</td>
+          <td className="text-right text-ink-dim tabular-nums">{share(unnamed.blocks)}</td>
           {/* The payee is not public; the amount is (ZIP 213), so it is a number, never the Veil. */}
-          <td className="text-right tabular-nums">{zec(shielded?.rewardZat ?? null)}</td>
+          <td className="text-right tabular-nums">{zec(unnamed.rewardZat)}</td>
           <td className={`${WIDE} text-right text-ink-dim tabular-nums`}>
-            {shielded === undefined ? <Unmeasured /> : usd(shielded.rewardZat, shielded.usd)}
+            {usd(unnamed.rewardZat, unnamed.usd)}
           </td>
           <td className={WIDE} />
         </tr>
