@@ -65,7 +65,7 @@ export function ClientHosting({ profile }: ClientHostingProps) {
       ) : null}
       {shown.length > 0 ? (
         <div className="mt-4">
-          <div className="microlabel mb-2">data centres</div>
+          <div className="microlabel mb-2">server locations</div>
           <ul className="flex flex-wrap gap-x-3.5 gap-y-1.5 text-xs text-ink-dim">
             {shown.map((c) => (
               <li

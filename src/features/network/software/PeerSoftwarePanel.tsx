@@ -22,17 +22,16 @@ const SHOWN = 4;
 /**
  * This client among our own node's peers, by the user agent each reported to it. It includes
  * nodes that only connect out, which no crawler reaches, so it is a second view rather than a
- * larger count: one node's peers, labelled as such and never added to a crawl figure.
+ * larger count: one node's peers, labelled as such and never added to a crawl figure. A node
+ * whose peers classify to no client at all draws no panel.
  */
 export function PeerSoftwarePanel({ software, peers, tipHeight }: PeerSoftwarePanelProps) {
+  // No peer classified to any client: nothing to say about this one, so no panel at all.
+  if (peers !== null && peers.reported === 0) return null;
   return (
     <Panel title="seen from our node" action={<Badge tone="outline">ours</Badge>} fill>
       {peers === null ? (
         <p className="text-xs text-ink-faint">Our node could not be read just now.</p>
-      ) : peers.reported === 0 ? (
-        <p className="text-xs text-ink-dim">
-          Our node holds {formatCount(peers.count)} peers and reports none of their software.
-        </p>
       ) : (
         <PeerRows software={software} peers={peers} tipHeight={tipHeight} />
       )}
@@ -70,7 +69,10 @@ function PeerRows({
       });
     }
     if (c.latest !== null) {
-      rows.push({ label: `on ${c.latest.version}`, value: formatCount(c.atLatest.nodes) });
+      rows.push({
+        label: `on releases stopping at ${formatCount(c.latest.stopHeight)}`,
+        value: formatCount(c.atLatest.nodes),
+      });
     }
     const own = mine
       .filter((r) => r.version?.endsWith("-modified"))

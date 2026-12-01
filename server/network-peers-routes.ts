@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { NET_UNIDENTIFIED_CLIENT, type NetPeerSoftware, type NetPeers } from "@/domain";
 import { Cached } from "./cached";
 import type { RpcPeerInfo } from "./node-rpc";
+import { sanitizeUserAgent } from "./p2p/codec";
 import { classifyUserAgent } from "./p2p/user-agent";
 
 /**
@@ -49,15 +50,38 @@ export function summarisePeers(peers: RpcPeerInfo[], now: number): NetPeers {
 }
 
 /**
- * Peers by reported software. A peer with no `subver`, or one that classifies to no client, is
- * counted in `count` and not in `reported`: an unreported agent is not a client.
+ * What a peer's software may be called on the wire: letters first, then letters, digits, spaces,
+ * `_` and `-`. No dot and no colon, so a peer naming itself `/1.2.3.4:x/` or `/a.onion:1/` cannot
+ * put an address on a page (the adapter's address guard would refuse the whole payload) and a
+ * name cannot carry a link.
+ */
+const CLIENT_SHAPE = /^[A-Za-z][A-Za-z0-9 _-]{0,31}$/;
+/** A release as a release is written; anything else, such as free text a peer chose, is dropped. */
+const VERSION_SHAPE = /^\d+\.\d+\.\d+(-[A-Za-z0-9.]+)?$/;
+/** The name a peer's agent is counted under when it names itself in no shape we publish. */
+export const PEER_OTHER_CLIENT = "Other";
+
+/**
+ * Peers by reported software. `subver` is text a stranger chose: it is sanitised as the crawler
+ * sanitises a handshake's user agent, then the name and the version must each pass a strict shape
+ * or are not published. A peer with no `subver`, or one that classifies to no client, is counted
+ * in `count` and not in `reported`: an unreported agent is not a client.
  */
 export function summarisePeerSoftware(peers: RpcPeerInfo[], now: number): NetPeerSoftware {
   const groups = new Map<string, { client: string; version: string | null; count: number }>();
   let reported = 0;
   for (const p of peers) {
-    const id = classifyUserAgent(typeof p.subver === "string" ? p.subver : null);
-    if (id.client === null || id.client === NET_UNIDENTIFIED_CLIENT) continue;
+    const raw = typeof p.subver === "string" ? sanitizeUserAgent(p.subver) : null;
+    const classified = classifyUserAgent(raw === "" ? null : raw);
+    if (classified.client === null || classified.client === NET_UNIDENTIFIED_CLIENT) continue;
+    const shaped = CLIENT_SHAPE.test(classified.client);
+    const id = {
+      client: shaped ? classified.client : PEER_OTHER_CLIENT,
+      version:
+        shaped && classified.version !== null && VERSION_SHAPE.test(classified.version)
+          ? classified.version
+          : null,
+    };
     reported += 1;
     const k = JSON.stringify([id.client, id.version]);
     const g = groups.get(k) ?? { client: id.client, version: id.version, count: 0 };

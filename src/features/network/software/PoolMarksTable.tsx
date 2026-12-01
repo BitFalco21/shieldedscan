@@ -33,7 +33,9 @@ function MarkCell({ n, of }: { n: number; of: number }) {
 export function PoolMarksTable({ marks }: PoolMarksTableProps) {
   const total = marks.totals.blocks;
   const rows = [
-    ...marks.pools.filter((p) => isReviewed(p.pool)),
+    // Pools first, an id this build does not know included under its own id, so the rows always
+    // sum to the totals; then the two rows that are not pools.
+    ...marks.pools.filter((p) => p.pool !== "shielded" && p.pool !== "unattributed"),
     ...marks.pools.filter((p) => p.pool === "shielded"),
     ...marks.pools.filter((p) => p.pool === "unattributed"),
   ];

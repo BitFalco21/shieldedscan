@@ -49,6 +49,39 @@ describe("the Zakura page", async () => {
     expect(container.textContent).toMatch(/est\./);
   });
 
+  it("counts from the read instant, not 'today', and footnotes only the rows that need it", () => {
+    const { container } = render(
+      <ClientSoftwarePage software={zakura} profile={p} marks={marks} peers={peers} />,
+    );
+    const text = container.textContent ?? "";
+    expect(text).toContain("read 30 Nov 22:05 UTC");
+    expect(text).not.toMatch(/\btoday\b/);
+    expect(text).toMatch(/after the read/);
+    expect(text).toContain("1.9.0-rc2 stops before 1.9.0");
+    expect(text).toContain("1.0.0 has no tag in our table");
+    const plain = render(
+      <ClientSoftwarePage
+        software={zakura}
+        profile={{ ...p, releases: p.releases.filter((r) => r.version === "1.9.0") }}
+        marks={marks}
+        peers={peers}
+      />,
+    );
+    expect(plain.container.textContent).not.toMatch(/no tag in our table|own build \(/);
+  });
+
+  it("keeps a pool id this build does not know, so the rows still sum to the total", () => {
+    const withNew = {
+      ...marks,
+      pools: [
+        ...marks.pools,
+        { pool: "newpool" as never, blocks: 3, zakura: 3, zebra: 0, none: 0 },
+      ],
+    };
+    render(<ClientSoftwarePage software={zakura} profile={p} marks={withNew} peers={peers} />);
+    expect(screen.getByText("newpool")).toBeTruthy();
+  });
+
   it("names pools by reviewed address only, with the shielded and unattributed rows apart", () => {
     render(<ClientSoftwarePage software={zakura} profile={p} marks={marks} peers={peers} />);
     expect(screen.getAllByText("ViaBTC").length).toBeGreaterThan(0);
@@ -108,12 +141,12 @@ describe("the Zebra and zcashd pages", async () => {
     }
   });
 
-  it("Zebra leads with its blocks and its newest release", () => {
+  it("Zebra leads with its blocks and its newest release seen", () => {
     const { container } = render(
       <ClientSoftwarePage software={zebra} profile={pz} marks={marks} peers={peers} />,
     );
     expect(container.textContent).toContain("Blocks built on Zebra");
-    expect(container.textContent).toMatch(/run 7\.1\.0, its newest release/);
+    expect(container.textContent).toMatch(/run 7\.1\.0, the newest release seen/);
     expect(container.textContent).not.toContain("fork of Zebra");
   });
 
@@ -151,7 +184,7 @@ describe("each read degrades on its own", async () => {
     expect(text).toContain("unavailable");
   });
 
-  it("our node unread, or reporting no software, says so instead of a zero", () => {
+  it("our node unread says so; reporting no software draws no panel, never a zero", () => {
     const unread = render(
       <ClientSoftwarePage software={zakura} profile={p} marks={marks} peers={null} />,
     );
@@ -165,7 +198,7 @@ describe("each read degrades on its own", async () => {
         peers={{ basis: "ours", count: 449, reported: 0, releases: [], asOf: 1 }}
       />,
     );
-    expect(silent.container.textContent).toContain("reports none of their software");
+    expect(silent.container.textContent).not.toMatch(/seen from our node/i);
   });
 });
 

@@ -59,7 +59,7 @@ export function ClientHeadline({ software, profile, marks, countdown }: ClientHe
       ) : newest !== null ? (
         <>
           {formatCount(onNewest)} of its {formatCount(profile.nodes)} listening nodes run {newest},
-          its newest release.
+          the newest release seen.
         </>
       ) : (
         <>

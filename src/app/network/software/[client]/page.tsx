@@ -5,7 +5,7 @@ import { getCachedDataSource } from "@/data";
 import { ClientSoftwarePage } from "@/features/network/software/ClientSoftwarePage";
 import { networkShareMetadata } from "@/features/network/net-share";
 import { isTestnet } from "@/lib/network";
-import { nullIfTransient } from "@/lib/transient-upstream";
+import { nullIfTransientOrUnmounted } from "@/lib/transient-upstream";
 
 /**
  * One node implementation's page: `/network/software/zakura`, `/zebra`, `/zcashd`. Rendered on
@@ -37,9 +37,9 @@ export default async function Page({ params }: PageProps) {
   if (isTestnet || software === null) notFound();
   const data = getCachedDataSource();
   const [profile, marks, peers] = await Promise.all([
-    nullIfTransient(() => data.getNodeSoftwareProfile(software.client)),
-    nullIfTransient(() => data.getBlockMarks()),
-    nullIfTransient(() => data.getPeerSoftware()),
+    nullIfTransientOrUnmounted(() => data.getNodeSoftwareProfile(software.client)),
+    nullIfTransientOrUnmounted(() => data.getBlockMarks()),
+    nullIfTransientOrUnmounted(() => data.getPeerSoftware()),
   ]);
   return <ClientSoftwarePage software={software} profile={profile} marks={marks} peers={peers} />;
 }

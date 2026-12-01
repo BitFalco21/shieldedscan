@@ -61,6 +61,31 @@ describe("summarisePeerSoftware", () => {
     });
   });
 
+  it("publishes no name or version outside a strict shape, so a peer cannot plant an address", () => {
+    const hostile: RpcPeerInfo[] = [
+      { addr: "x", inbound: true, subver: "/1.2.3.4:8233/" },
+      { addr: "x", inbound: true, subver: "/abcdefgh.onion:1/" },
+      { addr: "x", inbound: true, subver: "/Zakura:visit scam.example now/" },
+      { addr: "x", inbound: true, subver: "zeeder/1.8.0 f6e3e93" },
+      { addr: "x", inbound: true, subver: "/Zebra:7.1.0\u0007\n/" },
+      { addr: "x", inbound: true, subver: "/Zakura:1.9.0-modified/" },
+    ];
+    const s = summarisePeerSoftware(hostile, 1);
+    const body = JSON.stringify(s);
+    expect(body).not.toMatch(/\d+\.\d+\.\d+\.\d+/);
+    expect(body).not.toContain("onion");
+    expect(body).not.toContain("scam");
+    expect(s.reported).toBe(6);
+    expect(s.releases).toEqual(
+      expect.arrayContaining([
+        { client: "Other", version: null, count: 3 },
+        { client: "Zakura", version: null, count: 1 },
+        { client: "Zakura", version: "1.9.0-modified", count: 1 },
+        { client: "Zebra", version: "7.1.0", count: 1 },
+      ]),
+    );
+  });
+
   it("a node that reports no agents yields zero reported, never invented clients", () => {
     const s = summarisePeerSoftware(PEERS, 1);
     expect(s.reported).toBe(0);

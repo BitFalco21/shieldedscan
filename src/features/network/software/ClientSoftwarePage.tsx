@@ -77,7 +77,11 @@ export function ClientSoftwarePage({ software, profile, marks, peers }: ClientSo
           />
           <ClientTiles software={software} profile={profile} marks={marks} />
           {countdown !== null && marks !== null ? (
-            <UpgradeCountdown countdown={countdown} marks={marks} />
+            <UpgradeCountdown
+              countdown={countdown}
+              marks={marks}
+              windowSeconds={profile.windowSeconds}
+            />
           ) : software.slug === "zakura" && marks === null ? (
             <DataUnavailable what="The block tip the countdown counts from" />
           ) : null}

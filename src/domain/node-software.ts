@@ -162,7 +162,8 @@ const eos = (version: string, releaseHeight: number, stopHeight: number): StopHe
 
 /**
  * 1.4.0 to 1.6.0 stop at release + EOS_PANIC_AFTER × 1,152 (21, 30 and 30 days); from 1.7.0 the
- * stop is `MAINNET_EOS_HEIGHT`, the cap, which 1.8.x and 1.9.0-rc2 share. 1.0.0 has no tag to read.
+ * stop is `MAINNET_EOS_HEIGHT`, the cap, which 1.8.x and 1.9.0-rc2 share. 1.0.0 has no tag to read,
+ * and 1.9.1 had none on 2026-11-30.
  */
 export const ZAKURA_STOP_HEIGHTS: readonly StopHeight[] = [
   eos("1.4.0", 3_480_539, 3_504_731),
@@ -170,9 +171,14 @@ export const ZAKURA_STOP_HEIGHTS: readonly StopHeight[] = [
   eos("1.6.0", 3_501_907, 3_536_467),
   eos("1.7.0", 3_527_516, 3_640_098),
   eos("1.8.0", 3_540_067, 3_643_309),
+  eos("1.8.1", 3_542_067, 3_643_309),
+  eos("1.8.2", 3_542_467, 3_643_309),
+  eos("1.8.3", 3_543_667, 3_643_309),
+  eos("1.8.4", 3_544_467, 3_643_309),
   eos("1.8.5", 3_545_947, 3_643_309),
   eos("1.8.6", 3_559_602, 3_643_309),
   eos("1.8.7", 3_573_519, 3_643_309),
+  eos("1.8.8", 3_575_919, 3_643_309),
   eos("1.8.9", 3_583_758, 3_643_309),
   eos("1.9.0-rc2", 3_611_814, 3_643_309),
   eos("1.9.0", 3_621_814, 3_660_343),
@@ -433,7 +439,7 @@ export interface HalfwayTime {
 /**
  * How quickly a release reached half of this client's nodes, for the newest `count` plain
  * releases. A release first seen on the first recorded day may have been out before the record
- * began, so its time is a ceiling the page names as such.
+ * began, so its time is a lower bound, and the page says the release was already out.
  */
 export function halfwayTimes(history: readonly ClientReleaseDay[], count = 2): HalfwayTime[] {
   const versions = new Set<string>();

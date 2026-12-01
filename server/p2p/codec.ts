@@ -197,7 +197,7 @@ export interface ParsedVersion {
 
 const MAX_USER_AGENT_CHARS = 128;
 
-function sanitizeUserAgent(raw: string): string {
+export function sanitizeUserAgent(raw: string): string {
   const collapsed = raw.replace(/\s+/g, " ").trim();
   return printableOnly(collapsed).slice(0, MAX_USER_AGENT_CHARS);
 }

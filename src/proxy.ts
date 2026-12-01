@@ -150,6 +150,6 @@ export const config = {
    * stays matched because each distinct query is a real function call.
    */
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|api/(?:live|stats|supply|pulse|network)|fonts/|hero-city/|brand/|og.png|icon.png|icon-|apple-icon.png|donate-qr.svg|robots.txt|sitemap.xml).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/(?:live|stats|supply|pulse|network)|fonts/|flags/|hero-city/|brand/|og.png|icon.png|icon-|apple-icon.png|donate-qr.svg|robots.txt|sitemap.xml).*)",
   ],
 };

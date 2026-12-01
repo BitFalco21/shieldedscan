@@ -9,7 +9,7 @@ import { StatCard } from "@/components/StatCard";
 import { StatGrid } from "@/components/StatGrid";
 import { Unmeasured } from "@/components/Unmeasured";
 import { formatCount } from "@/lib/format";
-import { netPct } from "../net-format";
+import { formatWindow, netPct } from "../net-format";
 import { formatIsoDay } from "./client-format";
 
 export interface ClientTilesProps {
@@ -34,7 +34,7 @@ export function ClientTiles({ software, profile, marks }: ClientTilesProps) {
       <StatCard
         label="Listening nodes"
         value={formatCount(profile.nodes)}
-        sub={`of ${formatCount(profile.answering)} answering in 24 h · ${netPct(profile.nodes, profile.answering)}`}
+        sub={`of ${formatCount(profile.answering)} answering in the last ${formatWindow(profile.windowSeconds)} · ${netPct(profile.nodes, profile.answering)}`}
       />
       <StatCard
         label={`Blocks built on ${profile.client}`}
@@ -56,7 +56,7 @@ export function ClientTiles({ software, profile, marks }: ClientTilesProps) {
         }
       />
       <StatCard
-        label={newest === null ? "Newest release" : `On ${newest}`}
+        label={newest === null ? "Newest release seen" : `On ${newest}`}
         value={newest === null ? <Unmeasured /> : formatCount(onNewest)}
         sub={
           newest === null

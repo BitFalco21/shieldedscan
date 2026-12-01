@@ -9,13 +9,21 @@ import { Badge } from "@/components/Badge";
 import { DataTable } from "@/components/DataTable";
 import { Panel } from "@/components/Panel";
 import { formatCount } from "@/lib/format";
-import { formatDayMonth, formatDaysAhead, summariseVersions } from "./client-format";
+import { formatWindow } from "../net-format";
+import {
+  formatDayMonth,
+  formatDaysAhead,
+  formatReadInstant,
+  summariseVersions,
+} from "./client-format";
 import { StopTimeline } from "./StopTimeline";
 
 export interface UpgradeCountdownProps {
   countdown: Countdown;
   /** The tip, the measured spacing and the read's instant every estimate counts from. */
   marks: BlockMarks;
+  /** The crawl's answering window, seconds: what "still answered" covers. */
+  windowSeconds: number;
 }
 
 /** A week at most: past it a stop is not yet a warning. */
@@ -27,7 +35,7 @@ const SOON_SECONDS = 7 * 86_400;
  * last seven days' measured spacing, in UTC; a release whose height cannot be read is listed and
  * left out of the three counts.
  */
-export function UpgradeCountdown({ countdown, marks }: UpgradeCountdownProps) {
+export function UpgradeCountdown({ countdown, marks, windowSeconds }: UpgradeCountdownProps) {
   const { tipHeight, spacingSeconds, asOf } = marks;
   const when = (height: number) => estimateStop(height, tipHeight, spacingSeconds, asOf);
   const latest = countdown.latest;
@@ -54,19 +62,21 @@ export function UpgradeCountdown({ countdown, marks }: UpgradeCountdownProps) {
         Each release stops at a block height written in its source. Dates are estimates at the last
         seven days&apos; measured{" "}
         {spacingSeconds === null ? "pace" : `${spacingSeconds.toFixed(1)} s a block`}, UTC, from
-        block {formatCount(tipHeight)}.
+        block {formatCount(tipHeight)}, read {formatReadInstant(asOf)}.
       </p>
       <div className="grid gap-3 sm:grid-cols-3">
         <CountdownCard
           label="Past their stop height"
           bucket={countdown.stopped}
           tone="text-red"
-          detail={(b) => `${summariseVersions(b.versions)} · still answered in 24 h`}
+          detail={(b) =>
+            `${summariseVersions(b.versions)} · still answered in the last ${formatWindow(windowSeconds)}`
+          }
         />
         <CountdownCard
           label={
             countdown.sooner.byHeight !== null && when(countdown.sooner.byHeight).at !== null
-              ? `Stop in ${formatDaysAhead(when(countdown.sooner.byHeight).at! - asOf)}`
+              ? `Stop ${formatDaysAhead(when(countdown.sooner.byHeight).at! - asOf)} after the read`
               : "Stop before the newest"
           }
           bucket={countdown.sooner}
@@ -76,7 +86,7 @@ export function UpgradeCountdown({ countdown, marks }: UpgradeCountdownProps) {
         <CountdownCard
           label={
             countdown.atLatest.byHeight !== null && when(countdown.atLatest.byHeight).at !== null
-              ? `Stop in ${formatDaysAhead(when(countdown.atLatest.byHeight).at! - asOf)}`
+              ? `Stop ${formatDaysAhead(when(countdown.atLatest.byHeight).at! - asOf)} after the read`
               : "Stop with the newest"
           }
           bucket={countdown.atLatest}
@@ -126,11 +136,7 @@ export function UpgradeCountdown({ countdown, marks }: UpgradeCountdownProps) {
           );
         })}
       </DataTable>
-      <p className="mt-3 max-w-[74ch] text-xs text-ink-faint">
-        A pre-release can carry an earlier cap than the release after it, so 1.9.0-rc2 stops with
-        1.8.x. An own build (&quot;-modified&quot;) is its operator&apos;s source and 1.0.0 has no
-        tag, so neither height can be read.
-      </p>
+      <CountdownNotes countdown={countdown} />
     </Panel>
   );
 }
@@ -181,4 +187,44 @@ function StopBadge({
       {(seconds / 86_400).toFixed(1)} days
     </Badge>
   );
+}
+
+/** The footnotes the rows call for, and only those: each names the versions it is about. */
+function CountdownNotes({ countdown }: { countdown: Countdown }) {
+  const latest = countdown.latest;
+  const early = countdown.rows.flatMap((r) =>
+    r.version !== null &&
+    /-/.test(r.version) &&
+    r.stop.kind === "height" &&
+    latest !== null &&
+    r.stop.stop.stopHeight < latest.stopHeight &&
+    r.version.startsWith(latest.version)
+      ? [r.version]
+      : [],
+  );
+  const own = countdown.rows.filter(
+    (r) => r.stop.kind === "unreadable" && r.stop.reason === "own build",
+  );
+  const untagged = countdown.rows.flatMap((r) =>
+    r.stop.kind === "unreadable" && r.stop.reason === "not in our table"
+      ? [r.version ?? "no version"]
+      : [],
+  );
+  const notes = [
+    ...(early.length > 0 && latest !== null
+      ? [
+          `A pre-release can carry an earlier cap than the release after it: ${early.join(", ")} stops before ${latest.version}.`,
+        ]
+      : []),
+    ...(own.length > 0
+      ? ["An own build (-modified) is its operator's source, so its height cannot be read."]
+      : []),
+    ...(untagged.length > 0
+      ? [
+          `${untagged.join(", ")} ${untagged.length === 1 ? "has" : "have"} no tag in our table, so no height is stated.`,
+        ]
+      : []),
+  ];
+  if (notes.length === 0) return null;
+  return <p className="mt-3 max-w-[74ch] text-xs text-ink-faint">{notes.join(" ")}</p>;
 }
