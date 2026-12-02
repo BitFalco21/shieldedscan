@@ -57,6 +57,13 @@ ALTER TABLE crosschain_transfer
 ALTER TABLE crosschain_transfer
   ADD COLUMN IF NOT EXISTS counterpart_asset_id TEXT;
 
+-- Where zec_amount_zat came from: the venue's report, or the Zcash leg as our index shows it
+-- (`crosschain-chain-amounts.ts`). A checked amount is never overwritten by a venue re-read.
+-- The CHECK makes adding it one validating scan under an exclusive lock: about a second here.
+ALTER TABLE crosschain_transfer
+  ADD COLUMN IF NOT EXISTS zec_amount_basis TEXT NOT NULL DEFAULT 'venue'
+    CHECK (zec_amount_basis IN ('venue', 'chain'));
+
 -- The keyset index. Both columns DESC so `WHERE (timestamp, id) < ($ts, $id)
 -- ORDER BY timestamp DESC, id DESC` is one index scan with no sort.
 CREATE INDEX IF NOT EXISTS crosschain_transfer_keyset_idx

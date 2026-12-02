@@ -5,6 +5,7 @@ import { ReserveTracker } from "../exchange-reserves";
 import { LabelFlowTracker } from "../label-flows";
 import { ADDRESS_LABELS, EXCHANGE_MEMBERS } from "@/domain";
 import { CoinAgeTracker } from "../coin-age";
+import { reconcileChainAmounts } from "../crosschain-chain-amounts";
 import { backfillFxRates, refreshRecentFxRates } from "../fx-history";
 import { hostPacer } from "../job-pacer";
 import { HttpNodeRpc } from "../node-rpc";
@@ -162,4 +163,30 @@ export function startChainTrackers(databaseUrl: string | undefined, nodeRpcUrl: 
   const coinAgePool = createPool(databaseUrl, { max: 2, statement_timeout: 60_000 });
   new CoinAgeTracker({ pool: coinAgePool, pacer: pacerFor(coinAgePool), log }).start();
   log("coin age tracker started");
+
+  // NEAR Intents payouts into Zcash set from the chain, for those the follower indexed since the
+  // last pass. Three days back covers a payout indexed late; the history is the repair's.
+  const chainAmountPool = createPool(databaseUrl, { max: 1, statement_timeout: 30_000 });
+  const reconcile = () =>
+    reconcileChainAmounts(chainAmountPool, {
+      commit: true,
+      since: Math.floor(Date.now() / 1000) - CHAIN_AMOUNT_LOOKBACK_SEC,
+    })
+      .then((r) => {
+        if (r.written > 0) {
+          log(
+            `chain amounts: ${r.written} set from the chain, ${r.verdicts["too-far"]} too far ` +
+              `from the venue's to take`,
+          );
+        }
+      })
+      .catch((error: unknown) =>
+        log(`chain amounts failed: ${error instanceof Error ? error.message : String(error)}`),
+      );
+  setTimeout(reconcile, 60_000).unref();
+  setInterval(reconcile, CHAIN_AMOUNT_INTERVAL_MS).unref();
+  log("chain amount reconcile started");
 }
+
+const CHAIN_AMOUNT_INTERVAL_MS = 10 * 60_000;
+const CHAIN_AMOUNT_LOOKBACK_SEC = 3 * 86_400;

@@ -67,10 +67,16 @@ export interface CrossChainTransfer {
    * Null (never `""`) when the venue publishes none.
    */
   zcashAddress: string | null;
+  /**
+   * The ZEC that crossed. For a NEAR Intents payout into Zcash, what the user received on chain
+   * wherever our index can see it (`server/crosschain-chain-amounts.ts`); otherwise the venue's
+   * figure, which out of Zcash is what it swapped (a deposit's excess is refunded).
+   */
   zecAmountZat: number;
   /**
-   * The venue's own published USD value of the ZEC leg at swap time. Null when the venue
-   * published no price; never substitute a spot price.
+   * The ZEC leg's USD at swap time, at the venue's own published price; where the amount was set
+   * from the chain, that price applied to it. Null when the venue published no price; never
+   * substitute a spot price.
    */
   usdValueAtSwap: number | null;
   /**

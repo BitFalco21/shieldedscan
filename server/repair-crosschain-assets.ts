@@ -14,13 +14,18 @@ import type { IntentsCursor, IntentsPage } from "./venues";
  *  - `intents`: re-reads the venue's history, newest first, and for each crossing it returns that
  *    is stored under the same id fills `counterpart_asset_id` and, where the stored label is a
  *    placeholder (`"<CHAIN> asset"`), the label, chain and wrapped flag the parser now resolves.
- *    A stored row whose direction, ZEC amount or timestamp disagrees with the venue's is refused,
- *    never rewritten; a page where most rows disagree stops the run.
+ *    It also fills a missing Zcash txid and venue deposit address, which is what lets
+ *    `crosschain-chain-amounts.ts` find an old payout on chain. The ZEC amount is not part of a
+ *    crossing's identity, because the venue revises it: into Zcash the chain settles it (that
+ *    phase); out of Zcash the venue's revised figure is taken when it is the shape of a refunded
+ *    excess, below the stored deposit by at most `MAX_OUT_REVISION`. A stored row whose direction
+ *    or timestamp disagrees with the venue's is refused, never rewritten; a page where most rows
+ *    disagree stops the run.
  *
  * Resumable: the walk's cursor is saved after every committed page, per mode and direction, and a
  * finished walk is skipped. Idempotent: the natives phase touches only rows with no id or a native
  * coin's id, so a token the parser or the intents phase named (`(ARB, "ARB")`, the ARB token)
- * survives any number of re-runs; the intents phase only replaces placeholders.
+ * survives any number of re-runs; the intents phase only replaces placeholders and fills nulls.
  */
 
 /** One stored row, as much of it as the repair compares and rewrites. */
@@ -33,6 +38,8 @@ interface StoredRow {
   counterpart_asset: string;
   counterpart_is_synthetic: boolean;
   counterpart_asset_id: string | null;
+  zcash_txid: string | null;
+  venue_deposit_address: string | null;
 }
 
 /** A chain whose coin the parser once stored under the chain's own name, and the coin. */
@@ -128,6 +135,13 @@ export interface IntentsPhaseResult {
   relabelled: number;
   /** Stored rows still unnamed after the re-read: the venue lists no ticker for them. */
   stillUnnamed: number;
+  /** Stored rows that gained a Zcash txid or a venue deposit address. */
+  legsFilled: number;
+  /** Outbound rows that took the venue's revised (swapped) amount, and the zatoshis that moved. */
+  outRevised: number;
+  outRevisedZat: number;
+  /** Outbound rows whose venue figure differs in a shape this walk does not take. */
+  outRevisionsRefused: number;
   /** Stored rows that disagreed with the venue and were left alone. */
   refused: string[];
   done: boolean;
@@ -153,6 +167,16 @@ export interface IntentsRepairDeps {
   log: (message: string) => void;
 }
 
+/** A Zcash transaction id; the venue's field sometimes holds a NEAR hash instead. */
+const ZCASH_TXID = /^[0-9a-f]{64}$/;
+
+/**
+ * The largest drop from a stored outbound deposit to the venue's revised figure taken as a
+ * refunded excess. Measured (2026-12-02): stored deposits sit up to ~2% above the venue's revised
+ * figure, and the one traced surplus came back as a refund.
+ */
+export const MAX_OUT_REVISION = 0.05;
+
 /** A page where more than this share of the stored rows disagree is a parser regression. */
 const MISMATCH_STOP_SHARE = 0.5;
 
@@ -161,7 +185,7 @@ const MISMATCH_STOP_SHARE = 0.5;
  * row, which says nothing about whether an all-ids walk has read the rest of history.
  */
 const stateKey = (direction: "in" | "out", allIds: boolean) =>
-  `repair:intents-assets:${allIds ? "all-ids" : "placeholders"}:${direction}`;
+  `repair:intents-assets-v2:${allIds ? "all-ids" : "placeholders"}:${direction}`;
 
 /** The oldest stored placeholder still lacking an id, the point past which a walk is done. */
 async function oldestUnresolved(pool: Pool, direction: "in" | "out"): Promise<number | null> {
@@ -174,13 +198,12 @@ async function oldestUnresolved(pool: Pool, direction: "in" | "out"): Promise<nu
   return rows[0]?.at === null || rows[0]?.at === undefined ? null : Number(rows[0].at);
 }
 
-/** Whether a stored row is the same crossing the venue now describes under its id. */
+/**
+ * Whether a stored row is the same crossing the venue now describes under its id. Not the amount:
+ * the venue revises it after settlement, so a revised amount is still the same crossing.
+ */
 function sameCrossing(stored: StoredRow, venue: CrossChainTransfer): boolean {
-  return (
-    stored.direction === venue.direction &&
-    Number(stored.zec_amount_zat) === venue.zecAmountZat &&
-    Number(stored.timestamp) === venue.timestamp
-  );
+  return stored.direction === venue.direction && Number(stored.timestamp) === venue.timestamp;
 }
 
 /** One direction's walk. */
@@ -200,6 +223,10 @@ export async function repairIntentsDirection(
     idsFilled: 0,
     relabelled: 0,
     stillUnnamed: 0,
+    legsFilled: 0,
+    outRevised: 0,
+    outRevisedZat: 0,
+    outRevisionsRefused: 0,
     refused: [],
     done: saved?.done ?? false,
     stop: "complete",
@@ -228,7 +255,7 @@ export async function repairIntentsDirection(
     const ids = page.transfers.map((t) => t.id);
     const { rows } = await deps.pool.query<StoredRow>(
       `SELECT id, direction, zec_amount_zat, timestamp, counterpart_chain, counterpart_asset,
-              counterpart_is_synthetic, counterpart_asset_id
+              counterpart_is_synthetic, counterpart_asset_id, zcash_txid, venue_deposit_address
          FROM crosschain_transfer WHERE id = ANY($1)`,
       [ids],
     );
@@ -239,6 +266,11 @@ export async function repairIntentsDirection(
       assetId: string;
       storedLabel: string;
       relabel: CrossChainTransfer | null;
+      /** The venue's leg pointers, written only where the stored row has none. */
+      txid: string | null;
+      depositAddress: string | null;
+      /** An outbound revision: the venue's swapped amount and its USD, over the stored deposit. */
+      outAmount: { storedZat: number; zat: number; usd: number | null } | null;
     }[] = [];
     let mismatched = 0;
     for (const venue of page.transfers) {
@@ -257,13 +289,43 @@ export async function repairIntentsDirection(
           row.counterpart_is_synthetic !== venue.counterpartIsSynthetic)
           ? venue
           : null;
-      if (relabel === null && row.counterpart_asset_id === venue.counterpartAssetId) continue;
+      // Only a Zcash txid: some venue rows carry a NEAR hash in that field.
+      const txid =
+        row.zcash_txid === null && venue.zcashTxid !== null && ZCASH_TXID.test(venue.zcashTxid)
+          ? venue.zcashTxid
+          : null;
+      const storedZat = Number(row.zec_amount_zat);
+      let outAmount: (typeof updates)[number]["outAmount"] = null;
+      if (row.direction === "out" && storedZat !== venue.zecAmountZat) {
+        const drop = storedZat - venue.zecAmountZat;
+        if (drop > 0 && drop <= storedZat * MAX_OUT_REVISION) {
+          outAmount = { storedZat, zat: venue.zecAmountZat, usd: venue.usdValueAtSwap };
+          result.outRevised += 1;
+          result.outRevisedZat += -drop;
+        } else {
+          result.outRevisionsRefused += 1;
+        }
+      }
+      const depositAddress = row.venue_deposit_address === null ? venue.venueDepositAddress : null;
+      if (
+        relabel === null &&
+        txid === null &&
+        depositAddress === null &&
+        outAmount === null &&
+        row.counterpart_asset_id === venue.counterpartAssetId
+      ) {
+        continue;
+      }
       updates.push({
         id: venue.id,
         assetId: venue.counterpartAssetId,
         storedLabel: row.counterpart_asset,
         relabel,
+        txid,
+        depositAddress,
+        outAmount,
       });
+      if (txid !== null || depositAddress !== null) result.legsFilled += 1;
       if (row.counterpart_asset_id === null) result.idsFilled += 1;
       if (relabel !== null) result.relabelled += 1;
       if (placeholder && !assetTickerIsKnown(venue.counterpartAsset)) result.stillUnnamed += 1;
@@ -299,8 +361,14 @@ export async function repairIntentsDirection(
                     counterpart_asset = COALESCE($3, counterpart_asset),
                     counterpart_chain = COALESCE($4, counterpart_chain),
                     counterpart_is_synthetic = COALESCE($5, counterpart_is_synthetic),
+                    zcash_txid = COALESCE(zcash_txid, $8),
+                    venue_deposit_address = COALESCE(venue_deposit_address, $9),
+                    zec_amount_zat = COALESCE($10, zec_amount_zat),
+                    usd_value_at_swap = CASE WHEN $10::bigint IS NULL THEN usd_value_at_swap
+                                             ELSE COALESCE($11, usd_value_at_swap) END,
                     updated_at = $6
-              WHERE id = $1 AND counterpart_asset = $7`,
+              WHERE id = $1 AND counterpart_asset = $7
+                AND zec_amount_zat = COALESCE($12, zec_amount_zat)`,
             [
               u.id,
               u.assetId,
@@ -309,6 +377,11 @@ export async function repairIntentsDirection(
               u.relabel?.counterpartIsSynthetic ?? null,
               Math.floor(Date.now() / 1000),
               u.storedLabel,
+              u.txid,
+              u.depositAddress,
+              u.outAmount?.zat ?? null,
+              u.outAmount?.usd ?? null,
+              u.outAmount?.storedZat ?? null,
             ],
           );
         }
