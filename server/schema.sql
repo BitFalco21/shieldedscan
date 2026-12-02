@@ -59,7 +59,7 @@ ALTER TABLE crosschain_transfer
 
 -- Where zec_amount_zat came from: the venue's report, or the Zcash leg as our index shows it
 -- (`crosschain-chain-amounts.ts`). A checked amount is never overwritten by a venue re-read.
--- A constant default makes this metadata-only on an existing table.
+-- The CHECK makes adding it one validating scan under an exclusive lock: about a second here.
 ALTER TABLE crosschain_transfer
   ADD COLUMN IF NOT EXISTS zec_amount_basis TEXT NOT NULL DEFAULT 'venue'
     CHECK (zec_amount_basis IN ('venue', 'chain'));

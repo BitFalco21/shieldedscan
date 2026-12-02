@@ -68,9 +68,9 @@ export interface CrossChainTransfer {
    */
   zcashAddress: string | null;
   /**
-   * The ZEC that crossed. For NEAR Intents, what the Zcash leg moved on chain wherever our index
-   * can see it (`server/crosschain-chain-amounts.ts`), and the venue's report otherwise: the
-   * venue's figure is a quote on older rows and sometimes net of its fee.
+   * The ZEC that crossed. For a NEAR Intents payout into Zcash, what the user received on chain
+   * wherever our index can see it (`server/crosschain-chain-amounts.ts`); otherwise the venue's
+   * figure, which out of Zcash is what it swapped (a deposit's excess is refunded).
    */
   zecAmountZat: number;
   /**

@@ -445,4 +445,66 @@ describeDb("the cross-chain token label repair", () => {
       });
     });
   });
+  describe("an outbound amount the venue revised", () => {
+    const outRow = (h: string, at: number, zat: number, txid: string) => ({
+      ...venueRow(h, "nep141:zec.omft.near", at),
+      destinationAsset: SOL_USDC,
+      amountIn: String(zat),
+      amountInUsd: "390",
+      amountOut: "10000000",
+      amountOutFormatted: "10",
+      depositType: "ORIGIN_CHAIN",
+      originChainTxHashes: [txid],
+    });
+
+    it("takes the swapped figure below a stored deposit, refuses any other shape, and fills only a Zcash txid", async () => {
+      await store.upsert([
+        // Stored the full deposit; the venue now reports what it swapped.
+        stored("near-intents-o1", { direction: "out", zecAmountZat: 101_000_000 }),
+        // The venue reports more than the deposit: not a refund, not taken.
+        stored("near-intents-o2", { direction: "out", timestamp: T0 - 100 }),
+        // Far below: a different shape, not taken.
+        stored("near-intents-o3", {
+          direction: "out",
+          timestamp: T0 - 200,
+          zecAmountZat: 200_000_000,
+        }),
+      ]);
+      const page = [
+        [
+          outRow("o1", T0, 100_000_000, "CC".repeat(32)),
+          outRow("o2", T0 - 100, 100_500_000, "dd".repeat(32)),
+          // A NEAR hash where the Zcash txid belongs: never stored as one.
+          outRow("o3", T0 - 200, 100_000_000, "8XnFtyyhUA4ZZzvVQVGySjWW4yvBFZ3uZPAXAgxJHTGK"),
+        ],
+      ];
+      const r = await repairIntentsDirection(
+        {
+          pool,
+          fetchPage: fakeVenue(page).fetchPage,
+          commit: true,
+          maxPages: 10,
+          allIds: true,
+          log: () => undefined,
+        },
+        "out",
+      );
+      expect(r).toMatchObject({ outRevised: 1, outRevisedZat: -1_000_000, outRevisionsRefused: 2 });
+      const got = async (id: string) =>
+        (
+          await pool.query(
+            `SELECT zec_amount_zat::bigint AS zat, usd_value_at_swap AS usd, zcash_txid
+               FROM crosschain_transfer WHERE id = $1`,
+            [id],
+          )
+        ).rows[0];
+      expect(await got("near-intents-o1")).toMatchObject({
+        zat: 100_000_000,
+        usd: 390,
+        zcash_txid: "cc".repeat(32),
+      });
+      expect(await got("near-intents-o2")).toMatchObject({ zat: 100_000_000 });
+      expect(await got("near-intents-o3")).toMatchObject({ zat: 200_000_000, zcash_txid: null });
+    });
+  });
 });

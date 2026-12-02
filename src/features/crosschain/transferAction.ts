@@ -8,8 +8,9 @@ import { formatCount } from "@/lib/format";
  * What a cross-chain transfer did, as one sentence of parts — the same grammar as a
  * transaction's (`txAction`), so a crossing reads like every other action on the site.
  *
- * Both amounts are the venue's published figures, and only the Zcash leg is checked against
- * the chain here; `farSideNote` says so. A counterpart amount the venue has not published yet
+ * The counterpart amount is the venue's published figure; the ZEC amount is a payout as our
+ * index saw it on chain where it could, and the venue's figure otherwise. Only the Zcash leg is
+ * checkable against the chain; `farSideNote` says so. A counterpart amount the venue has not published yet
  * is left out rather than rendered as a placeholder figure.
  */
 export interface TransferAction {

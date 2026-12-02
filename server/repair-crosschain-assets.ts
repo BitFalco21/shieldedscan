@@ -15,10 +15,12 @@ import type { IntentsCursor, IntentsPage } from "./venues";
  *    is stored under the same id fills `counterpart_asset_id` and, where the stored label is a
  *    placeholder (`"<CHAIN> asset"`), the label, chain and wrapped flag the parser now resolves.
  *    It also fills a missing Zcash txid and venue deposit address, which is what lets
- *    `crosschain-chain-amounts.ts` find an old crossing's leg on chain. The ZEC amount is not
- *    compared here: the venue revises it, and the chain is what settles it (that phase). A stored
- *    row whose direction or timestamp disagrees with the venue's is refused, never rewritten; a
- *    page where most rows disagree stops the run.
+ *    `crosschain-chain-amounts.ts` find an old payout on chain. The ZEC amount is not part of a
+ *    crossing's identity, because the venue revises it: into Zcash the chain settles it (that
+ *    phase); out of Zcash the venue's revised figure is taken when it is the shape of a refunded
+ *    excess, below the stored deposit by at most `MAX_OUT_REVISION`. A stored row whose direction
+ *    or timestamp disagrees with the venue's is refused, never rewritten; a page where most rows
+ *    disagree stops the run.
  *
  * Resumable: the walk's cursor is saved after every committed page, per mode and direction, and a
  * finished walk is skipped. Idempotent: the natives phase touches only rows with no id or a native
@@ -135,6 +137,11 @@ export interface IntentsPhaseResult {
   stillUnnamed: number;
   /** Stored rows that gained a Zcash txid or a venue deposit address. */
   legsFilled: number;
+  /** Outbound rows that took the venue's revised (swapped) amount, and the zatoshis that moved. */
+  outRevised: number;
+  outRevisedZat: number;
+  /** Outbound rows whose venue figure differs in a shape this walk does not take. */
+  outRevisionsRefused: number;
   /** Stored rows that disagreed with the venue and were left alone. */
   refused: string[];
   done: boolean;
@@ -159,6 +166,16 @@ export interface IntentsRepairDeps {
   allIds: boolean;
   log: (message: string) => void;
 }
+
+/** A Zcash transaction id; the venue's field sometimes holds a NEAR hash instead. */
+const ZCASH_TXID = /^[0-9a-f]{64}$/;
+
+/**
+ * The largest drop from a stored outbound deposit to the venue's revised figure taken as a
+ * refunded excess. Measured (2026-12-02): stored deposits sit up to ~2% above the venue's revised
+ * figure, and the one traced surplus came back as a refund.
+ */
+export const MAX_OUT_REVISION = 0.05;
 
 /** A page where more than this share of the stored rows disagree is a parser regression. */
 const MISMATCH_STOP_SHARE = 0.5;
@@ -207,6 +224,9 @@ export async function repairIntentsDirection(
     relabelled: 0,
     stillUnnamed: 0,
     legsFilled: 0,
+    outRevised: 0,
+    outRevisedZat: 0,
+    outRevisionsRefused: 0,
     refused: [],
     done: saved?.done ?? false,
     stop: "complete",
@@ -249,6 +269,8 @@ export async function repairIntentsDirection(
       /** The venue's leg pointers, written only where the stored row has none. */
       txid: string | null;
       depositAddress: string | null;
+      /** An outbound revision: the venue's swapped amount and its USD, over the stored deposit. */
+      outAmount: { storedZat: number; zat: number; usd: number | null } | null;
     }[] = [];
     let mismatched = 0;
     for (const venue of page.transfers) {
@@ -267,12 +289,29 @@ export async function repairIntentsDirection(
           row.counterpart_is_synthetic !== venue.counterpartIsSynthetic)
           ? venue
           : null;
-      const txid = row.zcash_txid === null ? venue.zcashTxid : null;
+      // Only a Zcash txid: some venue rows carry a NEAR hash in that field.
+      const txid =
+        row.zcash_txid === null && venue.zcashTxid !== null && ZCASH_TXID.test(venue.zcashTxid)
+          ? venue.zcashTxid
+          : null;
+      const storedZat = Number(row.zec_amount_zat);
+      let outAmount: (typeof updates)[number]["outAmount"] = null;
+      if (row.direction === "out" && storedZat !== venue.zecAmountZat) {
+        const drop = storedZat - venue.zecAmountZat;
+        if (drop > 0 && drop <= storedZat * MAX_OUT_REVISION) {
+          outAmount = { storedZat, zat: venue.zecAmountZat, usd: venue.usdValueAtSwap };
+          result.outRevised += 1;
+          result.outRevisedZat += -drop;
+        } else {
+          result.outRevisionsRefused += 1;
+        }
+      }
       const depositAddress = row.venue_deposit_address === null ? venue.venueDepositAddress : null;
       if (
         relabel === null &&
         txid === null &&
         depositAddress === null &&
+        outAmount === null &&
         row.counterpart_asset_id === venue.counterpartAssetId
       ) {
         continue;
@@ -284,6 +323,7 @@ export async function repairIntentsDirection(
         relabel,
         txid,
         depositAddress,
+        outAmount,
       });
       if (txid !== null || depositAddress !== null) result.legsFilled += 1;
       if (row.counterpart_asset_id === null) result.idsFilled += 1;
@@ -323,8 +363,12 @@ export async function repairIntentsDirection(
                     counterpart_is_synthetic = COALESCE($5, counterpart_is_synthetic),
                     zcash_txid = COALESCE(zcash_txid, $8),
                     venue_deposit_address = COALESCE(venue_deposit_address, $9),
+                    zec_amount_zat = COALESCE($10, zec_amount_zat),
+                    usd_value_at_swap = CASE WHEN $10::bigint IS NULL THEN usd_value_at_swap
+                                             ELSE COALESCE($11, usd_value_at_swap) END,
                     updated_at = $6
-              WHERE id = $1 AND counterpart_asset = $7`,
+              WHERE id = $1 AND counterpart_asset = $7
+                AND zec_amount_zat = COALESCE($12, zec_amount_zat)`,
             [
               u.id,
               u.assetId,
@@ -335,6 +379,9 @@ export async function repairIntentsDirection(
               u.storedLabel,
               u.txid,
               u.depositAddress,
+              u.outAmount?.zat ?? null,
+              u.outAmount?.usd ?? null,
+              u.outAmount?.storedZat ?? null,
             ],
           );
         }

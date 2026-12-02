@@ -164,8 +164,8 @@ export function startChainTrackers(databaseUrl: string | undefined, nodeRpcUrl: 
   new CoinAgeTracker({ pool: coinAgePool, pacer: pacerFor(coinAgePool), log }).start();
   log("coin age tracker started");
 
-  // NEAR Intents amounts from the chain, for crossings whose leg the follower has indexed since
-  // the last pass. Three days back covers a leg indexed late; the history is the repair's.
+  // NEAR Intents payouts into Zcash set from the chain, for those the follower indexed since the
+  // last pass. Three days back covers a payout indexed late; the history is the repair's.
   const chainAmountPool = createPool(databaseUrl, { max: 1, statement_timeout: 30_000 });
   const reconcile = () =>
     reconcileChainAmounts(chainAmountPool, {

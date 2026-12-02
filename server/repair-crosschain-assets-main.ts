@@ -25,7 +25,8 @@ import { hostPacer } from "./job-pacer";
  * Env:
  *   PGHOST / DATABASE_URL     required
  *   NEAR_INTENTS_API_KEY      required for the intents phase (never printed)
- *   REPAIR_PHASE              natives, intents, amounts, or unset for all three in that order
+ *   REPAIR_PHASE              natives, intents, or amounts; unset runs natives then intents, and
+ *                             amounts runs only when named, after its own dry run has been read
  *   NODE_RPC_URL              when set, the amounts phase paces itself against ingestion
  *   REPAIR_MAX_PAGES          pages per direction this run (default 20 dry, unlimited committed)
  *   REPAIR_ALL_IDS=1          walk all of history, filling every row's asset id
@@ -101,14 +102,25 @@ try {
       log(
         `intents ${direction}: ${r.pages} pages, ${r.seen} crossings seen, ${r.idsFilled} ids ` +
           `filled, ${r.relabelled} relabelled, ${r.stillUnnamed} still unnamed, ` +
-          `${r.legsFilled} gained a txid or deposit address, ` +
+          `${r.legsFilled} gained a txid or deposit address, ${r.outRevised} outbound amounts ` +
+          `took the venue's swapped figure (${r.outRevisedZat} zat), ${r.outRevisionsRefused} ` +
+          `outbound revisions not taken, ` +
           `${r.refused.length} refused — stopped at ${r.stop}${commit ? "" : " (dry run)"}`,
       );
       for (const id of r.refused.slice(0, 20)) log(`  refused ${id}: differs from the venue`);
       if (r.stop === "mismatch") process.exitCode = 1;
     }
   }
-  if (phase === "all" || phase === "amounts") {
+  if (phase === "amounts") {
+    if (commit) {
+      // The venue's figures as they stood, once, so a committed run can be undone by hand.
+      await pool.query(
+        `CREATE TABLE IF NOT EXISTS crosschain_amount_snapshot AS
+           SELECT id, zec_amount_zat, usd_value_at_swap, now() AS taken_at
+             FROM crosschain_transfer WHERE protocol = 'near-intents'`,
+      );
+      log("amounts: venue figures kept in crosschain_amount_snapshot");
+    }
     const nodeRpcUrl = process.env.NODE_RPC_URL;
     const pacer = nodeRpcUrl ? hostPacer(pool, nodeRpcUrl, log, { duty: 0.5 }) : null;
     await pacer?.preflight();
@@ -125,7 +137,7 @@ try {
       `amounts: ${r.seen} crossings checked — ${v.same} already equal the chain, ${v.corrected} ` +
         `${commit ? "corrected" : "would be corrected"} (chain minus stored ${r.deltaZat} zat), ` +
         `${v["no-leg"]} not visible on chain, ${v["shared-txid"]} share a transaction, ` +
-        `${v["too-far"]} too far from the venue to be a revision` +
+        `${v["too-far"]} too far from the venue's figure to be a revision` +
         (commit ? `; ${r.written} rows written` : "") +
         ` — ${r.stop}${commit ? "" : " (dry run)"}`,
     );
@@ -136,6 +148,7 @@ try {
           .join(", ")}`,
       );
     }
+    for (const w of r.widest) log(`  widest ${w.id}: stored ${w.stored}, chain ${w.chain}`);
     for (const f of r.farSamples) log(`  too far ${f.id}: stored ${f.stored}, chain ${f.chain}`);
   }
 

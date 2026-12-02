@@ -46,6 +46,12 @@ import { keysetSlice } from "./keyset-page";
 import { clampPageSize, MAX_PAGE_SIZE } from "./page-size";
 import "./pg-types";
 
+/** A chain-checked amount still describes the row: same transaction, address and direction. */
+const CHAIN_STILL_HOLDS = `crosschain_transfer.zec_amount_basis = 'chain'
+  AND EXCLUDED.zcash_txid IS NOT DISTINCT FROM crosschain_transfer.zcash_txid
+  AND EXCLUDED.zcash_address IS NOT DISTINCT FROM crosschain_transfer.zcash_address
+  AND EXCLUDED.direction = crosschain_transfer.direction`;
+
 /**
  * The status every total counts: `countsTowardTotals` in SQL. A pending transfer has not happened
  * and a refunded one was undone; lists still show both, with their status.
@@ -361,13 +367,18 @@ export class PostgresStorePort implements CrossChainStorePort {
          zcash_txid = EXCLUDED.zcash_txid,
          zcash_address = EXCLUDED.zcash_address,
          zcash_address_kind = EXCLUDED.zcash_address_kind,
-         -- An amount checked against the chain outranks the venue's report, and its USD with it.
-         zec_amount_zat = CASE WHEN crosschain_transfer.zec_amount_basis = 'chain'
+         -- An amount checked against the chain outranks the venue's report while the row still
+         -- names the transaction and address it was checked against; the USD follows the venue's
+         -- price, applied to the checked amount. A changed pointer sends it back to the venue's.
+         zec_amount_zat = CASE WHEN ${CHAIN_STILL_HOLDS}
                                THEN crosschain_transfer.zec_amount_zat
                                ELSE EXCLUDED.zec_amount_zat END,
-         usd_value_at_swap = CASE WHEN crosschain_transfer.zec_amount_basis = 'chain'
-                                  THEN crosschain_transfer.usd_value_at_swap
+         usd_value_at_swap = CASE WHEN ${CHAIN_STILL_HOLDS}
+                                  THEN EXCLUDED.usd_value_at_swap
+                                       * crosschain_transfer.zec_amount_zat::double precision
+                                       / NULLIF(EXCLUDED.zec_amount_zat, 0)
                                   ELSE EXCLUDED.usd_value_at_swap END,
+         zec_amount_basis = CASE WHEN ${CHAIN_STILL_HOLDS} THEN 'chain' ELSE 'venue' END,
          counterpart_usd_at_swap = EXCLUDED.counterpart_usd_at_swap,
          venue_deposit_address = EXCLUDED.venue_deposit_address,
          -- A caller that knows no id (a test, an older parser) never erases one already stored.
