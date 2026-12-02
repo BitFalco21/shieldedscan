@@ -361,8 +361,13 @@ export class PostgresStorePort implements CrossChainStorePort {
          zcash_txid = EXCLUDED.zcash_txid,
          zcash_address = EXCLUDED.zcash_address,
          zcash_address_kind = EXCLUDED.zcash_address_kind,
-         zec_amount_zat = EXCLUDED.zec_amount_zat,
-         usd_value_at_swap = EXCLUDED.usd_value_at_swap,
+         -- An amount checked against the chain outranks the venue's report, and its USD with it.
+         zec_amount_zat = CASE WHEN crosschain_transfer.zec_amount_basis = 'chain'
+                               THEN crosschain_transfer.zec_amount_zat
+                               ELSE EXCLUDED.zec_amount_zat END,
+         usd_value_at_swap = CASE WHEN crosschain_transfer.zec_amount_basis = 'chain'
+                                  THEN crosschain_transfer.usd_value_at_swap
+                                  ELSE EXCLUDED.usd_value_at_swap END,
          counterpart_usd_at_swap = EXCLUDED.counterpart_usd_at_swap,
          venue_deposit_address = EXCLUDED.venue_deposit_address,
          -- A caller that knows no id (a test, an older parser) never erases one already stored.

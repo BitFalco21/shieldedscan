@@ -302,8 +302,8 @@ describeDb("the cross-chain token label repair", () => {
           counterpartChain: "ETH",
           counterpartAsset: "ETH",
         }),
-        // Disagrees with the venue on its amount: refused.
-        stored("near-intents-h4", { timestamp: T0 - 300, zecAmountZat: 1 }),
+        // Disagrees with the venue on its time: another crossing under the same id, refused.
+        stored("near-intents-h4", { timestamp: T0 - 299 }),
         // Unnamed and older than every page: the oldest placeholder, which bounds the walk.
         stored("near-intents-h9", { timestamp: T0 - 10_000 }),
       ]);
@@ -389,11 +389,60 @@ describeDb("the cross-chain token label repair", () => {
     });
 
     it("stops, writing nothing for the page, when most stored rows disagree with the venue", async () => {
-      await pool.query(`UPDATE crosschain_transfer SET zec_amount_zat = 7`);
+      await pool.query(`UPDATE crosschain_transfer SET timestamp = timestamp + 1`);
       const venue = fakeVenue(PAGES);
       const r = await repairIntentsDirection(deps(venue.fetchPage, true), "in");
       expect(r.stop).toBe("mismatch");
       expect((await row("near-intents-h1")).counterpart_asset_id).toBeNull();
+    });
+  });
+  describe("the leg pointers", () => {
+    it("fills a missing txid and deposit address, never replaces one, and ignores a revised amount", async () => {
+      await store.upsert([
+        // The venue now reports a revised amount: still the same crossing.
+        stored("near-intents-p1", { zecAmountZat: 100_700_000 }),
+        stored("near-intents-p2", {
+          timestamp: T0 - 100,
+          zcashTxid: "11".repeat(32),
+          venueDepositAddress: "dep-kept",
+        }),
+      ]);
+      const page = [
+        [
+          { ...venueRow("p1", SOL_USDC, T0), destinationChainTxHashes: ["AA".repeat(32)] },
+          venueRow("p2", SOL_USDC, T0 - 100),
+        ],
+      ];
+      const r = await repairIntentsDirection(
+        {
+          pool,
+          fetchPage: fakeVenue(page).fetchPage,
+          commit: true,
+          maxPages: 10,
+          allIds: true,
+          log: () => undefined,
+        },
+        "in",
+      );
+      expect(r.refused).toEqual([]);
+      expect(r.legsFilled).toBe(1);
+      const legs = async (id: string) =>
+        (
+          await pool.query(
+            `SELECT zcash_txid, venue_deposit_address, zec_amount_zat::bigint AS zat
+               FROM crosschain_transfer WHERE id = $1`,
+            [id],
+          )
+        ).rows[0];
+      expect(await legs("near-intents-p1")).toMatchObject({
+        zcash_txid: "aa".repeat(32),
+        venue_deposit_address: "dep-p1",
+        zat: 100_700_000,
+      });
+      expect(await legs("near-intents-p2")).toMatchObject({
+        zcash_txid: "11".repeat(32),
+        venue_deposit_address: "dep-kept",
+      });
     });
   });
 });
