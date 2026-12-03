@@ -15,6 +15,8 @@ import { formatBytes, formatCount, formatUtc, formatZatUsd, formatZec } from "@/
 import { TxFlow } from "./TxFlow";
 import { SwapLegLines } from "@/features/crosschain/SwapLegLines";
 import Link from "@/components/Link";
+import { UsdThenNow } from "@/components/UsdThenNow";
+import type { UsdNowPricing } from "@/lib/usd-then-now";
 
 export interface TxDetailPageProps {
   tx: Transaction;
@@ -26,6 +28,11 @@ export interface TxDetailPageProps {
    * then stand alone.
    */
   priceUsd: number | null;
+  /**
+   * Today's tracked price and the words for `priceUsd`'s basis, so a reader can flip each dollar
+   * figure to today's value. Absent, or with a null price: no toggle is offered.
+   */
+  usdNow?: UsdNowPricing;
   /**
    * The crossings this transaction is the Zcash leg of — usually none. Optional so a caller
    * that cannot know (a testnet build, where no venue bridges) simply passes nothing. `null`
@@ -41,12 +48,32 @@ export interface TxDetailPageProps {
  * pricing an amount asserts you know it. A missing price drops the dollar line silently — the ZEC
  * amount is the fact, the conversion a convenience.
  */
-function ZecWithUsd({ zat, priceUsd }: { zat: number; priceUsd: number | null }) {
+function ZecWithUsd({
+  zat,
+  priceUsd,
+  usdNow,
+  subject,
+}: {
+  zat: number;
+  priceUsd: number | null;
+  usdNow: UsdNowPricing | undefined;
+  subject: string;
+}) {
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-2">
       <span className="font-semibold text-ink-bright tabular-nums">{formatZec(zat)}</span>
       {priceUsd === null ? null : (
-        <span className="text-xs text-ink-faint tabular-nums">{formatZatUsd(zat, priceUsd)}</span>
+        <UsdThenNow
+          className="text-xs text-ink-faint tabular-nums"
+          then={formatZatUsd(zat, priceUsd)}
+          now={
+            usdNow === undefined || usdNow.priceUsd === null
+              ? null
+              : formatZatUsd(zat, usdNow.priceUsd)
+          }
+          thenBasis={usdNow?.thenBasis ?? ""}
+          subject={subject}
+        />
       )}
     </span>
   );
@@ -122,7 +149,7 @@ function feeHint(height: number | null): string {
 /** The one element carrying the raw hex; both buttons read it from the DOM by this id. */
 const RAW_HEX_ID = "raw-hex";
 
-export function TxDetailPage({ tx, tipHeight, priceUsd, crossings }: TxDetailPageProps) {
+export function TxDetailPage({ tx, tipHeight, priceUsd, usdNow, crossings }: TxDetailPageProps) {
   // In the order things happened: a swap into Zcash came before the transaction that paid it out,
   // so its lines lead; a swap out came after the deposit, so its lines follow. A batch is one
   // direction in practice; a mixed one follows the sentence.
@@ -138,6 +165,7 @@ export function TxDetailPage({ tx, tipHeight, priceUsd, crossings }: TxDetailPag
         crossings={crossings}
         placement={swapPlacement}
         zecUsd={priceUsd ?? undefined}
+        zecUsdNow={usdNow}
       />
     );
   // Derived at render time, never carried on the transaction: a stored count would go
@@ -169,7 +197,11 @@ export function TxDetailPage({ tx, tipHeight, priceUsd, crossings }: TxDetailPag
     {
       label: "PUBLIC VALUE",
       value:
-        value !== null ? <ZecWithUsd zat={value} priceUsd={priceUsd} /> : <AmountZec zat={null} />,
+        value !== null ? (
+          <ZecWithUsd zat={value} priceUsd={priceUsd} usdNow={usdNow} subject="public value" />
+        ) : (
+          <AmountZec zat={null} />
+        ),
       hint: "The total on transparent outputs — the part anyone can read. Anything inside a shielded pool is encrypted and is not counted here.",
     },
     {
@@ -183,7 +215,7 @@ export function TxDetailPage({ tx, tipHeight, priceUsd, crossings }: TxDetailPag
       value: tx.isCoinbase ? (
         <span className="text-ink-faint">none</span>
       ) : tx.feeZat !== null ? (
-        <ZecWithUsd zat={tx.feeZat} priceUsd={priceUsd} />
+        <ZecWithUsd zat={tx.feeZat} priceUsd={priceUsd} usdNow={usdNow} subject="fee" />
       ) : (
         <span className="text-ink-faint">unknown</span>
       ),
@@ -299,6 +331,7 @@ export function TxDetailPage({ tx, tipHeight, priceUsd, crossings }: TxDetailPag
           icon={privacyVariantFor(tx)}
           parts={action.parts}
           zecUsd={priceUsd ?? undefined}
+          zecUsdNow={usdNow}
           limit={action.limit}
           limitLabel={action.limitLabel}
           lead={swapPlacement === "before" ? swapLines : undefined}

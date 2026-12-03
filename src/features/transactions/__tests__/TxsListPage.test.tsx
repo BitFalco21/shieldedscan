@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { transactions } from "@/fixtures/transactions";
 import { TxsListPage, type TxsListPageProps } from "../TxsListPage";
@@ -70,5 +71,64 @@ describe("TxsListPage pool filter", () => {
     expect(poolFilter()).toBeNull();
     const kinds = screen.getByRole("navigation", { name: "Filter by privacy kind" });
     expect(kinds.querySelector('[aria-current="page"]')?.textContent).toBe("SHIELDED");
+  });
+});
+
+describe("TxsListPage fee column, then / now", () => {
+  const paid = transactions.filter((t) => !t.isCoinbase && t.feeZat !== null).slice(0, 2);
+  const day = new Date(paid[0]!.timestamp * 1000).toISOString().slice(0, 10);
+  // Ten days later, so the rows' own day is not today and its stored price applies.
+  const later = paid[0]!.timestamp + 10 * 86_400;
+  const priced = { ...props, txs: paid, now: later, dailyUsd: { [day]: 20_000 } };
+  const feeHeader = () => screen.getByRole("columnheader", { name: /FEE/ });
+  const valueCells = () =>
+    [...screen.getByRole("table").querySelectorAll("tbody tr")].map(
+      (row) => row.children[3]!.textContent,
+    );
+
+  it("defaults to each row's own day and flips the FEE column only", () => {
+    render(<TxsListPage {...priced} priceUsd={40_000} />);
+    const table = screen.getByRole("table");
+    const before = table.textContent ?? "";
+    const values = valueCells();
+    const chip = within(feeHeader()).getByRole("button");
+    expect(chip.getAttribute("aria-pressed")).toBe("false");
+    expect(chip.textContent).toBe("then");
+    const fee = paid[0]!.feeZat! / 100_000_000;
+    expect(table.textContent).toContain(`$${(fee * 20_000).toFixed(2)}`);
+
+    fireEvent.click(chip);
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    expect(table.textContent).not.toBe(before);
+    // Today's price is twice the day's, so each fee's dollar figure doubles.
+    expect(table.textContent).toContain(`$${(fee * 40_000).toFixed(2)}`);
+    expect(valueCells()).toEqual(values);
+    // Each flipped figure says what it is, so one row read alone cannot pass as the day's value.
+    const flipped = table.querySelectorAll('tbody span[title="today\'s value of this amount"]');
+    expect(flipped.length).toBe(paid.length);
+    for (const span of flipped) expect(span.className).toContain("text-green");
+  });
+
+  it("keeps the header's plain name; the chip carries its own", () => {
+    render(<TxsListPage {...priced} priceUsd={40_000} />);
+    const header = screen.getByRole("columnheader", { name: "FEE" });
+    expect(within(header).getByRole("button").getAttribute("aria-label")).toMatch(
+      /^fee column in dollars, now: /,
+    );
+  });
+
+  it("offers no chip when today's price equals the day's", () => {
+    render(<TxsListPage {...priced} priceUsd={20_000} />);
+    expect(within(feeHeader()).queryByRole("button")).toBeNull();
+  });
+
+  it("offers no chip without a live price", () => {
+    render(<TxsListPage {...priced} priceUsd={null} />);
+    expect(within(feeHeader()).queryByRole("button")).toBeNull();
+  });
+
+  it("renders no control in the server markup", () => {
+    const html = renderToStaticMarkup(<TxsListPage {...priced} priceUsd={40_000} />);
+    expect(html).not.toContain("aria-pressed");
   });
 });

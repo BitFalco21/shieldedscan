@@ -9,6 +9,8 @@ import { Badge } from "@/components/Badge";
 import { PoolBadge } from "@/components/PoolBadge";
 import { ProtocolLogo } from "@/components/ProtocolLogo";
 import { Redacted } from "@/components/Redacted";
+import { UsdThenNow } from "@/components/UsdThenNow";
+import type { UsdNowPricing } from "@/lib/usd-then-now";
 
 export interface ActionSentenceProps {
   parts: readonly ActionPart[];
@@ -18,6 +20,8 @@ export interface ActionSentenceProps {
    * sentence ends on. An encrypted amount is never priced.
    */
   zecUsd?: number;
+  /** Today's price and the words for `zecUsd`'s basis; absent, the figures cannot flip. */
+  zecUsdNow?: UsdNowPricing;
 }
 
 /**
@@ -28,17 +32,29 @@ export interface ActionSentenceProps {
  * CSS — copy-paste and a screen reader get the text, not the layout. Marks are decorative
  * (`aria-hidden`): the word beside each one already names it.
  */
-export function ActionSentence({ parts, zecUsd }: ActionSentenceProps) {
+export function ActionSentence({ parts, zecUsd, zecUsdNow }: ActionSentenceProps) {
   return (
     <p className="text-[15px] leading-8 text-ink">
       {parts.map((part, index) => (
         <Fragment key={index}>
           <Part part={part} />
           {part.kind === "zec" && part.zat !== null && zecUsd !== undefined ? (
-            <span className="text-xs whitespace-nowrap text-ink-dim">
-              {" ("}
-              <span>{formatZatUsd(part.zat, zecUsd)}</span>)
-            </span>
+            <>
+              {/* The space stays outside the unbreakable "(≈ $X)" group, so on a phone the
+                  amount and its dollar figure may part across lines. */}{" "}
+              <UsdThenNow
+                className="text-xs whitespace-nowrap text-ink-dim"
+                around={["(", ")"]}
+                subject="amount"
+                then={formatZatUsd(part.zat, zecUsd)}
+                now={
+                  zecUsdNow === undefined || zecUsdNow.priceUsd === null
+                    ? null
+                    : formatZatUsd(part.zat, zecUsdNow.priceUsd)
+                }
+                thenBasis={zecUsdNow?.thenBasis ?? ""}
+              />
+            </>
           ) : null}
         </Fragment>
       ))}

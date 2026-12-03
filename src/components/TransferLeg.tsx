@@ -3,7 +3,9 @@ import { Badge } from "@/components/Badge";
 import { ChainLogo } from "@/components/ChainLogo";
 import { CopyButton } from "@/components/CopyButton";
 import { chainName } from "@/lib/chains";
+import { UsdThenNow } from "@/components/UsdThenNow";
 import { formatUsdExact, shortHash } from "@/lib/format";
+import { SWAP_BASIS } from "@/lib/usd-then-now";
 
 /**
  * One end of a cross-chain transfer: the chain, what moved, and whose address it moved from
@@ -33,6 +35,12 @@ export interface TransferLegProps {
    */
   usdAtSwap?: number | null;
   /**
+   * This leg's ZEC at today's price, formatted like the swap figure, so a reader can flip to it.
+   * Only the Zcash leg passes one: this site tracks ZEC's price and no other asset's. Absent, the
+   * swap figure renders exactly as it always has, with no control.
+   */
+  usdNow?: string | null;
+  /**
    * The asset is a wrapped claim, not the asset itself. Labelled rather than hidden:
    * ZEC and wrapped ZEC are different claims, and a reader must not have to infer which
    * one a row means from the chain name.
@@ -42,6 +50,9 @@ export interface TransferLegProps {
   href?: string | null;
 }
 
+const SWAP_FIGURE_TITLE =
+  "The venue's published USD value of this leg at the time of the swap — not a live quote.";
+
 export function TransferLeg({
   chain,
   amount,
@@ -49,6 +60,7 @@ export function TransferLeg({
   address,
   role,
   usdAtSwap = null,
+  usdNow,
   href = null,
   synthetic = false,
 }: TransferLegProps) {
@@ -115,14 +127,24 @@ export function TransferLeg({
 
           `whitespace-nowrap` keeps the "≈" from wrapping away from its number on a phone.
         */}
-        {usdAtSwap !== null ? (
+        {usdAtSwap === null ? null : usdNow === undefined ? (
           <span
             className="text-[10px] whitespace-nowrap text-ink-faint tabular-nums"
-            title="The venue's published USD value of this leg at the time of the swap — not a live quote."
+            title={SWAP_FIGURE_TITLE}
           >
             ≈ {formatUsdExact(usdAtSwap)}
           </span>
-        ) : null}
+        ) : (
+          <UsdThenNow
+            className="text-[10px] whitespace-nowrap text-ink-faint tabular-nums"
+            thenTitle={SWAP_FIGURE_TITLE}
+            then={`≈ ${formatUsdExact(usdAtSwap)}`}
+            now={usdNow}
+            thenWord="at swap"
+            subject="Zcash leg"
+            thenBasis={SWAP_BASIS}
+          />
+        )}
       </div>
 
       {/*

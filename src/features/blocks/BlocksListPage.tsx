@@ -19,7 +19,6 @@ import { AddressLink } from "@/components/AddressLink";
 import { HashLink } from "@/components/HashLink";
 import { PrivacyShield, privacyCountLabel, type PrivacyVariant } from "@/components/PrivacyShield";
 import {
-  feeUsdAtDay,
   formatBytes,
   formatCount,
   formatUtc,
@@ -29,6 +28,8 @@ import {
 } from "@/lib/format";
 import Link from "@/components/Link";
 import { PageHeader } from "@/components/PageHeader";
+import { useUsdColumn } from "@/components/use-usd-column";
+import { usdPairAtDay } from "@/lib/usd-then-now";
 import { EmptyState } from "@/components/EmptyState";
 import { DataUnavailable } from "@/components/DataUnavailable";
 import { ShieldedMiner } from "./ShieldedMiner";
@@ -178,6 +179,11 @@ export function BlocksListPage({
     sortKeyOf: (b) => b.height,
   });
   const fresh = new Set(feed.blocks.freshIds);
+  // Each row's fee in dollars at its own day's price and at today's, for the column chip. `now`
+  // is null only when no row renders.
+  const feesUsd = (b: BlockSummary) =>
+    usdPairAtDay(blockFeesZat(b), b.timestamp, dailyUsd, priceUsd, now ?? 0);
+  const feeColumn = useUsdColumn(COLUMNS, "FEES", rows.map(feesUsd));
   return (
     <>
       <LiveAnnouncer parts={[{ count: feed.blocks.freshIds.length, noun: "block" }]} />
@@ -256,7 +262,7 @@ export function BlocksListPage({
         <EmptyBlocks />
       ) : (
         <Panel>
-          <DataTable caption="Blocks, newest first" columns={COLUMNS}>
+          <DataTable caption="Blocks, newest first" columns={feeColumn.columns}>
             {rows.map((b) => (
               <tr
                 key={b.hash}
@@ -293,16 +299,7 @@ export function BlocksListPage({
                   {blockFeesZat(b) !== null ? (
                     <>
                       <span className="text-ink">{formatZec(blockFeesZat(b)!)}</span>
-                      {(() => {
-                        const usd = feeUsdAtDay(
-                          blockFeesZat(b)!,
-                          b.timestamp,
-                          dailyUsd,
-                          priceUsd,
-                          now,
-                        );
-                        return usd ? <span className="ml-1 text-ink-faint">{usd}</span> : null;
-                      })()}
+                      {feeColumn.figure(feesUsd(b))}
                     </>
                   ) : (
                     <span className="text-ink-faint">unknown</span>

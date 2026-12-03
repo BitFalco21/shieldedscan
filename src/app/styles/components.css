@@ -1300,4 +1300,28 @@
       opacity: 0.3;
     }
   }
+
+  /* The room a then / now chip (`UsdBasisChip`) will take, held before hydration on a figure the
+     server marked with `data-usd-chip`. Only when scripting is enabled: a reader without
+     JavaScript never gets the chip, so they get no gap either. The box mirrors the chip's, with
+     its word as invisible content: border 1px, padding 4px, a 10px icon and a 4px gap on the
+     left, so the width matches in the same font. */
+  @media (scripting: enabled) {
+    [data-usd-chip] {
+      white-space: nowrap;
+    }
+    [data-usd-chip]::after {
+      content: attr(data-usd-chip);
+      visibility: hidden;
+      display: inline-block;
+      height: 18px;
+      margin-left: 0.375rem;
+      padding: 0 5px 0 19px;
+      font-size: 10px;
+      line-height: 18px;
+      letter-spacing: normal;
+      text-transform: none;
+      vertical-align: middle;
+    }
+  }
 }
