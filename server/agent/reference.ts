@@ -1,4 +1,11 @@
 import { DAY_MS } from "@/domain/time";
+import {
+  QUANTUM_EXPOSURES,
+  QUANTUM_ROADMAP,
+  type QuantumExposure,
+  type QuantumStep,
+} from "@/domain/quantum-roadmap";
+import { isAllowedHref } from "./guard";
 
 /**
  * Committed Zcash reference facts: the whole data source of `zcash_reference`.
@@ -102,6 +109,40 @@ const ECC = "Electric Coin Company";
 const ZIPS = "the Zcash Improvement Proposals site";
 const SPEC = "the Zcash protocol specification";
 const ZCASH_SITE = "the Zcash project site at z.cash";
+
+/**
+ * One step of the quantum plan as a committed fact, read from the same constant `/quantum`
+ * renders, so the page and Zeno cannot disagree. The link is the first source an answer may carry
+ * (`guard.ts`'s allowlist); a step whose sources are all on other hosts is named, not linked.
+ * Every step but the shipped one is a status read on a day, so it is in flight.
+ */
+function quantumStepEntry(step: QuantumStep): ReferenceEntry {
+  const href = step.sources.find((source) => isAllowedHref(source.href))?.href;
+  const status =
+    step.status === "live"
+      ? `Live on mainnet (stage: ${step.stage})`
+      : `As read on ${step.verifiedOn}, ${step.status === "proposed" ? "proposed" : "in research"} (stage: ${step.stage}), not scheduled`;
+  return {
+    id: step.id,
+    fact: `${step.title}. ${status}. ${step.what} Covers: ${step.covers}. Does not cover: ${step.not}. When: ${step.when}. Who: ${step.who}.`,
+    source: step.sources.map((source) => `${source.label} (${source.href})`).join("; "),
+    ...(href === undefined ? {} : { href }),
+    verifiedOn: step.verifiedOn,
+    ...(step.status === "live" ? {} : { inFlight: true as const }),
+  };
+}
+
+/** One of the page's "not protected yet" blocks as a committed fact. */
+function quantumExposureEntry(e: QuantumExposure): ReferenceEntry {
+  const href = e.sources.find((source) => isAllowedHref(source.href))?.href;
+  return {
+    id: e.id,
+    fact: `Not protected yet, in every pool including Ironwood — ${e.title}: ${e.text}`,
+    source: e.sources.map((source) => `${source.label} (${source.href})`).join("; "),
+    ...(href === undefined ? {} : { href }),
+    verifiedOn: e.verifiedOn,
+  };
+}
 
 /**
  * The buckets, each returning its whole entry set. `reference.test.ts` pins the names.
@@ -524,6 +565,18 @@ export const REFERENCE_TOPICS = {
         verifiedOn: "2026-08-27",
         inFlight: true,
       },
+    ],
+  },
+  /*
+   * Zcash's road to quantum security, read from `domain/quantum-roadmap.ts`, the constant `/quantum`
+   * renders. Its own bucket rather than part of `roadmap`: that note is about NU7, and a topic
+   * renders whole.
+   */
+  quantum: {
+    note: `Zcash's QUANTUM READINESS, as /quantum states it: what is built, what is still exposed, and each planned step with its sources. ZCASH IS NOT QUANTUM-SECURE TODAY. Ironwood notes (NU6.3) carry what a future RECOVERY PROTOCOL would need to check them; that protocol does not exist yet, so never say Ironwood funds are safe from or recoverable after a quantum attack — say they are built so a future recovery protocol can return them, if today's cryptography is switched off before quantum attacks are practical. Nothing past the Ironwood note format is scheduled: Bonsai, Tachyon's ML-KEM, ZIP 2007 and Epoch are research or proposals, and a team's target is not a date. Never turn a step into a promise. How much ZEC is in Ironwood, Orchard, Sapling and Sprout is a LIVE figure: chain_status 'supply', never from here.`,
+    entries: [
+      ...QUANTUM_ROADMAP.map(quantumStepEntry),
+      ...QUANTUM_EXPOSURES.map(quantumExposureEntry),
     ],
   },
 } as const satisfies Record<string, ReferenceTopic>;

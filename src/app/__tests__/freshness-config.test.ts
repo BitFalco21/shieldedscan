@@ -222,6 +222,17 @@ describe("freshness configuration", () => {
     expect(page?.source).toContain("getCachedDataSource()");
   });
 
+  it("keeps /quantum edge-cached — committed plan, figures printed at their block or as daily closes", () => {
+    const page = pages.find((p) => p.route === "/quantum");
+    expect(page, "no page.tsx for /quantum").toBeDefined();
+    expect(page?.source).not.toContain(FRESH);
+    expect(page?.source).toContain(DYNAMIC);
+    expect(page?.source).toContain("getCachedDataSource()");
+    expect(EDGE_CACHE_POLICIES.find((p) => p.source === "/quantum")).toMatchObject({
+      freshSeconds: 60,
+    });
+  });
+
   it("keeps /zips edge-cached — reference content, asOf printed on the page", () => {
     const page = pages.find((p) => p.route === "/zips");
     expect(page, "no page.tsx for /zips").toBeDefined();

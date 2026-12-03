@@ -123,7 +123,7 @@ const ALLOWED_LINK_HOSTS = new Set([
   "electriccoin.co",
 ]);
 
-function isAllowedHref(href: string): boolean {
+export function isAllowedHref(href: string): boolean {
   const trimmed = href.trim();
   /*
    * A relative href is same-origin and carries no exfiltration risk, except the protocol-relative

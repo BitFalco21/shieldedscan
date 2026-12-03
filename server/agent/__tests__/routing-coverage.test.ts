@@ -488,6 +488,8 @@ describe("a tool description names the quantities its payload carries", () => {
       // words a visitor would use (NU7, the vote, Tachyon), because this gate cannot see a routing
       // gap in a payload with no quantities.
       "zcash_reference:roadmap",
+      // Prose, read from `domain/quantum-roadmap.ts`; its words are pinned by reference.test.ts.
+      "zcash_reference:quantum",
       "site_guide:api-endpoint",
       "site_guide:pages",
       // 'coverage' is prose about quantities no payload carries, so there is nothing for this check

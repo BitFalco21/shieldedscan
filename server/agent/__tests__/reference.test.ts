@@ -36,7 +36,7 @@ const LINKABLE =
   /^(?:\/|https:\/\/(?:z\.cash|zips\.z\.cash|tachyon\.z\.cash|electriccoin\.co|github\.com\/zcash))/;
 
 describe("the committed reference corpus", () => {
-  it("carries its nine topics, none of them empty", () => {
+  it("carries its ten topics, none of them empty", () => {
     // Pinned rather than counted, so adding a bucket is a deliberate edit and a dropped one cannot
     // pass by shifting a number. `roadmap` is the one bucket whose entries can go stale — it holds
     // what is proposed, so its statuses carry the day they were read. Append-only, matching
@@ -51,6 +51,7 @@ describe("the committed reference corpus", () => {
       "economics",
       "governance",
       "roadmap",
+      "quantum",
     ]);
     for (const name of REFERENCE_TOPIC_NAMES) {
       expect(REFERENCE_TOPICS[name].entries.length, `${name} is empty`).toBeGreaterThan(0);
@@ -88,7 +89,14 @@ describe("the committed reference corpus", () => {
     const unlinked = entries()
       .filter((e) => e.href === undefined)
       .map((e) => e.id);
-    expect(unlinked).toEqual(["nu7-zebra-testnet-release", "nu7-coinholder-vote"]);
+    // Bonsai and Epoch: their only sources are bonsai.zakura.com, the community forum and
+    // shieldedlabs.net, none of which an answer may link. Named in the fact, as /quantum links them.
+    expect(unlinked).toEqual([
+      "nu7-zebra-testnet-release",
+      "nu7-coinholder-vote",
+      "bonsai-transparent-signatures",
+      "epoch-pq-shielded-pool",
+    ]);
   });
 
   /**
@@ -460,6 +468,11 @@ describe("the tool definition", () => {
       /vot(?:e|ing)/i,
       /ZIP 234/,
       /candidate/i,
+      // The `quantum` vocabulary.
+      /quantum/i,
+      /post-quantum/i,
+      /recover/i,
+      /ML-KEM/,
     ]) {
       expect(description, `description omits ${String(word)}`).toMatch(word);
     }
@@ -506,5 +519,31 @@ describe("POOL_ACTIVATION_DAYS", () => {
     // 2018-10-28 closed at $123.42 and 2018-10-29 at $116.81, so the wrong day gives a wrong price.
     const sapling = POOL_ACTIVATION_DAYS.find((p) => p.pool === "Sapling");
     expect(sapling!.day).toBe("2018-10-29");
+  });
+});
+
+describe("the 'quantum' topic", () => {
+  /*
+   * The page and Zeno read one constant, so a step edited in `domain/quantum-roadmap.ts` reaches
+   * both. Checked through the rendered payload, which is what the model reads.
+   */
+  it("carries every step and exposure /quantum renders, with its read day and status", async () => {
+    const { QUANTUM_EXPOSURES, QUANTUM_ROADMAP } = await import("@/domain/quantum-roadmap");
+    const { content } = renderReferenceTopic("quantum");
+    for (const step of QUANTUM_ROADMAP) {
+      for (const field of [step.title, step.what, step.covers, step.not, step.when, step.who]) {
+        expect(content, step.id).toContain(field);
+      }
+      expect(content).toContain(`(read ${step.verifiedOn})`);
+      for (const source of step.sources) expect(content).toContain(source.href);
+    }
+    for (const e of QUANTUM_EXPOSURES) expect(content).toContain(e.text);
+    // Only the shipped step is settled; every planned step is a status read on a day.
+    const topic: ReferenceTopic = REFERENCE_TOPICS.quantum;
+    expect(topic.entries.filter((e) => e.inFlight !== true).map((e) => e.id)).toEqual([
+      "ironwood-recoverable-notes",
+      ...QUANTUM_EXPOSURES.map((e) => e.id),
+    ]);
+    expect(topic.note).toMatch(/NOT QUANTUM-SECURE TODAY/);
   });
 });

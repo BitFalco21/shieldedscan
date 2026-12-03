@@ -1,0 +1,141 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import {
+  NU7,
+  QUANTUM_EXPOSURES,
+  QUANTUM_ROADMAP,
+  quantumSupply,
+  type IronwoodSharePoint,
+  type SupplyBreakdown,
+} from "@/domain";
+// A test may read the fixture modules directly; app code never does.
+import { getSupplyBreakdown } from "@/fixtures";
+import { formatCount } from "@/lib/format";
+import { QUANTUM_LEDE, QuantumPage } from "../QuantumPage";
+
+const ZEC = 100_000_000;
+const nu7 = NU7.activationHeight.mainnet!;
+
+/** Mainnet past NU7, so Sprout is frozen and left out of circulating supply. */
+const postNu7: SupplyBreakdown = {
+  height: nu7 + 95_824,
+  nsmZat: 402 * ZEC + 7,
+  pools: [
+    { pool: "transparent", balanceZat: 12_129_822 * ZEC + 66_000_000 },
+    { pool: "lockbox", balanceZat: 80_427 * ZEC },
+    { pool: "sprout", balanceZat: 12_224 * ZEC + 49_000_000 },
+    { pool: "sapling", balanceZat: 256_375 * ZEC + 60_000_000 },
+    { pool: "orchard", balanceZat: 312_540 * ZEC + 45_000_000 },
+    { pool: "ironwood", balanceZat: 4_284_686 * ZEC + 10_000_000 },
+  ],
+};
+
+const series: IronwoodSharePoint[] = [
+  { timestamp: Date.parse("2026-07-28T00:00:00Z") / 1000, pct: 3.12 },
+  { timestamp: Date.parse("2026-07-29T00:00:00Z") / 1000, pct: 7.2 },
+  { timestamp: Date.parse("2026-12-02T00:00:00Z") / 1000, pct: 88.28 },
+];
+
+const text = () => document.body.textContent ?? "";
+
+describe("QuantumPage", () => {
+  it("opens with the exact sentence, one h1, and every live figure at its block", () => {
+    render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(text()).toContain(
+      "Zcash is not yet quantum-secure. This page tracks what is already built for a quantum future, what is still exposed, and each planned step with its source.",
+    );
+    expect(QUANTUM_LEDE).toMatch(/^Zcash is not yet quantum-secure\./);
+    expect(text()).toContain(`Pool balances at block ${formatCount(postNu7.height)}`);
+    expect(text()).toContain(`The Ironwood pool, at block ${formatCount(postNu7.height)}.`);
+    expect(text()).toContain("daily closes since NU6.3 (28 Jul 2026)");
+  });
+
+  it("shows the hero's parts adding up to its total, and names what circulating leaves out", () => {
+    render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
+    expect(text()).toContain("4,284,686 ZEC");
+    expect(text()).toMatch(/25\.2% of circulating supply · 4,284,686 of 16,983,425 ZEC/);
+    const rows = Array.from(document.querySelectorAll("[data-part]"));
+    expect(rows.map((r) => r.getAttribute("data-part"))).toEqual([
+      "ironwood",
+      "orchard-sapling",
+      "transparent",
+    ]);
+    const whole = rows.map((r) =>
+      Number(r.querySelectorAll("dd")[0]!.textContent!.replace(/,/g, "")),
+    );
+    expect(whole.reduce((a, b) => a + b, 0)).toBe(16_983_425);
+    const pct = rows.map((r) => Number(r.querySelectorAll("dd")[1]!.textContent!.replace("%", "")));
+    expect(Math.round(pct.reduce((a, b) => a + b, 0) * 10)).toBe(1000);
+    expect(text()).toContain(
+      "Circulating supply leaves out the NU6 lockbox (80,427 ZEC), the NSM balance (402 ZEC) and Sprout (below).",
+    );
+  });
+
+  it("states the three cards with both terms, and Sprout as frozen, not burned", () => {
+    render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
+    expect(text()).toContain("Ironwood's share of spendable shielded value");
+    expect(text()).toContain("88.3%");
+    expect(text()).toContain("4,284,686 of 4,853,602 ZEC");
+    expect(text()).toContain("568,916 ZEC");
+    expect(text()).toContain("312,540 Orchard · 256,376 Sapling");
+    expect(text()).toContain("Frozen in Sprout");
+    expect(text()).toContain("12,224 ZEC");
+    expect(text()).toContain(`Unspendable since NU7, block ${formatCount(nu7)}. Not burned.`);
+    // The card the figure for which is not built yet does not ship, not even as a placeholder.
+    expect(text()).not.toMatch(/public key on chain|measuring/i);
+  });
+
+  it("renders every step with a badge, a five-stage track, its sources and the day checked", () => {
+    render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
+    expect(text()).toContain("nothing past the first row is scheduled");
+    const steps = document.querySelectorAll("li[data-step]");
+    expect(steps).toHaveLength(QUANTUM_ROADMAP.length);
+    steps.forEach((li, i) => {
+      const step = QUANTUM_ROADMAP[i]!;
+      expect(li.textContent).toContain(step.title);
+      expect(li.textContent).toContain(step.when);
+      expect(li.querySelectorAll("ol > li")).toHaveLength(5);
+      expect(li.querySelector('[aria-current="step"]')!.textContent).toBe(step.stage);
+      const links = li.querySelectorAll("a");
+      expect(links).toHaveLength(step.sources.length);
+      for (const a of links) {
+        expect(a.getAttribute("rel")).toBe("noreferrer");
+        expect(a.getAttribute("target")).toBe("_blank");
+      }
+      expect(li.querySelector("time")!.getAttribute("datetime")).toBe(step.verifiedOn);
+    });
+  });
+
+  it("renders the four not-protected blocks as the constant words them", () => {
+    render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
+    expect(text()).toContain("Not protected yet, in every pool including Ironwood");
+    for (const e of QUANTUM_EXPOSURES) {
+      expect(text()).toContain(e.title);
+      expect(text()).toContain(e.text);
+    }
+  });
+
+  it("states no figure when the reads fail, and keeps the plan and the exposures", () => {
+    render(<QuantumPage supply={null} shareSeries={null} />);
+    expect(text()).toContain("The pool balances could not be read just now");
+    expect(text()).toContain("The daily pool balances could not be read just now");
+    expect(screen.getAllByText("unavailable").length).toBeGreaterThanOrEqual(3);
+    expect(document.querySelectorAll(".redact")).toHaveLength(0);
+    expect(text()).not.toMatch(/\d{1,3}(,\d{3})+ ZEC/);
+    expect(document.querySelectorAll("li[data-step]")).toHaveLength(QUANTUM_ROADMAP.length);
+    expect(text()).toContain(QUANTUM_EXPOSURES[0]!.text);
+  });
+
+  it("keeps Sprout in the bar while it is still spendable, on a chain before NU7", () => {
+    const fixture = getSupplyBreakdown();
+    expect(fixture.height).toBeLessThan(nu7);
+    render(<QuantumPage supply={quantumSupply(fixture, "mainnet")} shareSeries={series} />);
+    const ids = Array.from(document.querySelectorAll("[data-part]")).map((r) =>
+      r.getAttribute("data-part"),
+    );
+    expect(ids).toContain("sprout");
+    expect(text()).toContain("In Sprout");
+    expect(text()).toMatch(/leaves out the NU6 lockbox \([\d,]+ ZEC\) and the NSM balance/);
+  });
+});

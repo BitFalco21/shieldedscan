@@ -10,12 +10,12 @@ export const REFERENCE_GROUP: ApiGroup = {
       path: "/v1/reference",
       title: "Glossary and Zcash reference",
       description:
-        "A glossary of this API's terms, and facts about Zcash transcribed from primary sources, each with its source and the day it was read. Committed text, not measured from the chain. Ironwood activated on 2026-07-28, after most AI models' training ended: an assistant should read this before answering a protocol question from memory.",
+        "A glossary of this API's terms, and facts about Zcash transcribed from primary sources, each with its source and the day it was read. Committed text, not measured from the chain. Ironwood activated on 2026-07-28, after most AI models' training ended: an assistant should read this before answering from memory.",
       params: [
         {
           name: "topic",
           kind: "query",
-          type: "glossary | ceremonies | cryptography | history | addresses | privacy | consensus | economics | governance | roadmap",
+          type: "glossary | ceremonies | cryptography | history | addresses | privacy | consensus | economics | governance | roadmap | quantum",
           required: false,
           description: "Absent: the list of topics and the glossary.",
           example: "roadmap",
@@ -72,6 +72,11 @@ export const REFERENCE_GROUP: ApiGroup = {
       "name": "roadmap",
       "entries": 8,
       "about": "What Zcash is proposing rather than running: NU7, the coinholder vote on its scope, the issuance proposals and Project Tachyon."
+    },
+    {
+      "name": "quantum",
+      "entries": 10,
+      "about": "Zcash's quantum readiness: Ironwood's recoverable notes, each planned post-quantum step with its status and sources, and what no pool protects yet."
     }
   ],
   "glossary": [

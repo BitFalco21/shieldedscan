@@ -138,6 +138,8 @@ const TOPIC_ABOUT: Readonly<Record<ReferenceTopicName, string>> = {
   governance: "How Zcash changes: the ZIP process and the organisations named in it.",
   roadmap:
     "What Zcash is proposing rather than running: NU7, the coinholder vote on its scope, the issuance proposals and Project Tachyon.",
+  quantum:
+    "Zcash's quantum readiness: Ironwood's recoverable notes, each planned post-quantum step with its status and sources, and what no pool protects yet.",
 };
 
 const IN_FLIGHT_RULE =
