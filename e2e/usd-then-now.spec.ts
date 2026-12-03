@@ -164,6 +164,57 @@ test.describe("then / now on a cross-chain transfer", () => {
   });
 });
 
+test.describe("then / now on /cross-chain", () => {
+  /** Every row's dollar figures, by column: SOURCE then DESTINATION. */
+  const figures = (page: Page) =>
+    page
+      .locator("table tbody tr")
+      .evaluateAll((rows) =>
+        rows.map((row) =>
+          [0, 1].map((i) => (row.children[i]?.textContent ?? "").match(/≈ \$[\d,.]+/g) ?? []),
+        ),
+      );
+
+  test("one chip flips each row's Zcash leg only, in either column", async ({ page }) => {
+    await page.goto("/cross-chain");
+    const chip = page.getByRole("button", { name: /^Zcash-side values in dollars/ });
+    await expect(chip).toHaveCount(1);
+    await expect(chip).toHaveText("at swap");
+    await expect(chip).toHaveAttribute("aria-pressed", "false");
+    // Above the table, not in it.
+    expect(await chip.evaluate((el) => el.closest("table"))).toBeNull();
+
+    // The chain's name is in each leg's text (visually hidden on a phone, never removed).
+    const zecColumn = await page
+      .locator("table tbody tr")
+      .evaluateAll((rows) =>
+        rows.map((row) => ((row.children[0]?.textContent ?? "").includes("Zcash") ? 0 : 1)),
+      );
+    const before = await figures(page);
+    await chip.click();
+    await expect(chip).toHaveText("now");
+    const after = await figures(page);
+    const flippedIn = new Set<number>();
+    for (const [i, row] of before.entries()) {
+      const z = zecColumn[i]!;
+      // The far leg keeps the venue's figure.
+      expect(after[i]![1 - z], `row ${i}`).toEqual(row[1 - z]);
+      if (row[z]!.length > 0 && after[i]![z]![0] !== row[z]![0]) flippedIn.add(z);
+    }
+    // Both directions are on the fixture page, so both columns carry a flipped Zcash leg.
+    expect([...flippedIn].sort()).toEqual([0, 1]);
+    const tinted = page.locator(`table tbody span[title="today's value of this amount"]`);
+    expect(await tinted.count()).toBeGreaterThan(0);
+    await assertNothingStored(page);
+
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: /^Zcash-side values in dollars/ }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(await figures(page)).toEqual(before);
+  });
+});
+
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
@@ -172,6 +223,15 @@ test.describe("without JavaScript", () => {
     const fees = await columnText(page, "FEE");
     expect(fees.some((cell) => cell.includes("$"))).toBe(true);
     await expect(page.getByRole("button", { name: CHIP })).toHaveCount(0);
+  });
+
+  test("/cross-chain shows the venues' figures, no control and no held row", async ({ page }) => {
+    await page.goto("/cross-chain");
+    await expect(page.getByRole("button", { name: /^Zcash-side values/ })).toHaveCount(0);
+    await expect(page.locator("table tbody")).toContainText("≈ $");
+    const held = page.locator('[data-usd-chip="at swap"]');
+    await expect(held).toHaveCount(1);
+    expect(await held.evaluate((el) => getComputedStyle(el.parentElement!).display)).toBe("none");
   });
 
   // The room a chip will take is held only where scripting runs; here there is no gap.
@@ -209,4 +269,30 @@ test.describe("before the chip lands", () => {
     const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls);
     expect(cls).toBeLessThan(0.05);
   });
+
+  // The list's chip gets a row of its own above the table, held from the server render.
+  for (const width of [390, 1440]) {
+    test(`/cross-chain does not shift when its chip appears, at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.addInitScript(() => {
+        const w = window as unknown as { __cls: number };
+        w.__cls = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries() as (PerformanceEntry & {
+            value: number;
+            hadRecentInput: boolean;
+          })[]) {
+            if (!entry.hadRecentInput) w.__cls += entry.value;
+          }
+        }).observe({ type: "layout-shift", buffered: true });
+      });
+      await page.goto("/cross-chain");
+      await expect(
+        page.getByRole("button", { name: /^Zcash-side values in dollars/ }),
+      ).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls);
+      expect(cls).toBeLessThan(0.05);
+    });
+  }
 });

@@ -8,6 +8,7 @@ import {
   parseProtocolFilter,
 } from "@/domain";
 import { nowSeconds } from "@/lib/clock";
+import { nullIfTransient } from "@/lib/transient-upstream";
 import { CrossChainListPage } from "@/features/crosschain/CrossChainListPage";
 import {
   type CrossChainFilterState,
@@ -60,18 +61,12 @@ export default async function Page({
   // else: `[]` renders no chain filters rather than an empty one, and the page still lists
   // transfers. Memoised in the adapter, so this is not a per-view round trip.
   const chainsPromise = data.getCrossChainChains().catch(() => []);
-  const {
-    items: transfers,
-    nextCursor,
-    prevCursor,
-  } = await data.listCrossChainTransfers(
-    {
-      before,
-      after,
-      limit: PAGE_SIZE,
-    },
-    query,
-  );
+  // Alongside the list: today's price lets each row's Zcash leg flip to today's value. A failed
+  // read withholds only that toggle, as on a transfer's own page.
+  const [{ items: transfers, nextCursor, prevCursor }, chain] = await Promise.all([
+    data.listCrossChainTransfers({ before, after, limit: PAGE_SIZE }, query),
+    nullIfTransient(() => data.getChainInfo()),
+  ]);
   // Wall clock, not the Zcash chain tip: a swap on another venue is an external event whose
   // age has nothing to do with Zcash block times.
   const now = nowSeconds();
@@ -84,6 +79,7 @@ export default async function Page({
       total={await totalPromise}
       volume={await volumePromise}
       chains={await chainsPromise}
+      priceUsd={chain?.priceUsd ?? null}
       now={now}
       filters={filters}
       {...cursorNavHrefs({ nextCursor, prevCursor }, (step) =>
