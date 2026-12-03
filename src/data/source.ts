@@ -78,6 +78,7 @@ import type {
   ExchangeFlowWindow,
   ExchangeId,
   ExchangeMovement,
+  ExchangeAddressHoldings,
   ExchangeReserveDay,
   VenueMonthPoint,
   MinerShareMonth,
@@ -345,6 +346,11 @@ export interface ExplorerDataSource {
   getSupplyDays(): Promise<SupplyDayPoint[]>;
   /** The labelled exchange addresses' balances per complete UTC day, summed by exchange. */
   getExchangeReserves(): Promise<ExchangeReserveDay[]>;
+  /**
+   * Every labelled exchange address: what it holds at the newest block and its change over the
+   * last 30 days. Null when the balances could not be read.
+   */
+  getExchangeAddressHoldings(): Promise<ExchangeAddressHoldings | null>;
   /**
    * ZEC into and out of each exchange's labelled addresses over the last `windowDays` whole days
    * (all of history when null): totals with where it came from or went, and a day or month series.

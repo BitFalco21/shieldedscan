@@ -1,9 +1,13 @@
 import {
   EXCHANGE_MEMBERS,
+  exchangeAddressHoldings,
   exchangeReserveDays,
   type AddressDayBalance,
+  type ExchangeAddressHoldings,
   type ExchangeReserveDay,
+  type TransparentAddress,
 } from "@/domain";
+import { utcDayFromSeconds } from "@/domain/time";
 import { TIP_HEIGHT, TIP_TIME } from "./ids";
 
 /**
@@ -58,4 +62,31 @@ export function reserveFixture(lastDay: number, days: number, tipHeight: number)
 export function getExchangeReserves(): ExchangeReserveDay[] {
   const f = reserveFixture(Math.floor(TIP_TIME / DAY) * DAY, 420, TIP_HEIGHT);
   return exchangeReserveDays(f.rows, EXCHANGE_MEMBERS, f.computedThrough);
+}
+
+/** Each labelled address's holding on the sample's last day and its change over 30 days. */
+export function getExchangeAddressHoldings(): ExchangeAddressHoldings {
+  const last = Math.floor(TIP_TIME / DAY) * DAY;
+  const f = reserveFixture(last, 420, TIP_HEIGHT);
+  const opening = last - 30 * DAY;
+  return {
+    fromDay: utcDayFromSeconds(opening),
+    toDay: utcDayFromSeconds(last),
+    rows: exchangeAddressHoldings(f.rows, EXCHANGE_MEMBERS, f.computedThrough, opening, last),
+  };
+}
+
+/**
+ * Every labelled exchange address as an address page can show it, from the sample's newest
+ * holdings: the exchange pages link each one to `/address/<addr>`, so they must resolve.
+ */
+export function exchangeMemberAddresses(): TransparentAddress[] {
+  return getExchangeAddressHoldings().rows.map((r) => ({
+    kind: "transparent" as const,
+    address: r.address,
+    balanceZat: r.zat ?? 0,
+    totalReceivedZat: r.zat ?? 0,
+    totalSentZat: 0,
+    txids: [],
+  }));
 }

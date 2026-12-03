@@ -2,6 +2,7 @@ import {
   EXCHANGES,
   EXCHANGE_FLOW_WINDOWS,
   EXCHANGE_NAMES,
+  type ExchangeAddressHoldings,
   type ExchangeFlowWindow,
   type ExchangeFlowWindowId,
   type ExchangeId,
@@ -20,6 +21,8 @@ export interface ExchangeFlowsPageProps {
   movements: ExchangeMovement[] | null;
   /** What each exchange holds now; null when the balances could not be read. */
   reserves: ExchangeReserveSummary | null;
+  /** Each labelled address's holding; null when it could not be read. */
+  holdings: ExchangeAddressHoldings | null;
   range: ExchangeFlowWindowId;
   /** One exchange, or null for all of them. */
   exchange: ExchangeId | null;
@@ -35,6 +38,7 @@ export function ExchangeFlowsPage({
   flows,
   movements,
   reserves,
+  holdings,
   range,
   exchange,
   href,
@@ -81,6 +85,7 @@ export function ExchangeFlowsPage({
           flows={flows}
           movements={movements}
           reserves={reserves}
+          holdings={holdings}
           exchange={exchange}
           href={href}
         />

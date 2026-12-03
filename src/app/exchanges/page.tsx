@@ -58,17 +58,19 @@ export default async function Page({
     if (!isTransientUpstream(error)) throw error;
   }
   const through = flows?.counted?.to ?? null;
-  const [movements, reserveDays] = await Promise.all([
+  const [movements, reserveDays, holdings] = await Promise.all([
     through === null
       ? Promise.resolve([])
       : nullIfTransient(() => data.getExchangeMovements(days, exchange, through)),
     nullIfTransient(() => data.getExchangeReserves()),
+    nullIfTransient(() => data.getExchangeAddressHoldings()),
   ]);
   return (
     <ExchangeFlowsPage
       flows={flows}
       movements={movements}
       reserves={reserveDays === null ? null : exchangeReserveSummary(reserveDays)}
+      holdings={holdings}
       range={range}
       exchange={exchange}
       href={href}

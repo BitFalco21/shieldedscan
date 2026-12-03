@@ -1,3 +1,4 @@
+import { utcDayFromSeconds } from "@/domain/time";
 import { COIN_AGE_BANDS, type CoinAgePoint, type CoinAgeSeries } from "@/domain/coin-age";
 import type {
   ActivityPoint,
@@ -38,6 +39,8 @@ import type {
   NetTopologyScope,
   BlocksDayPoint,
   SupplyDayPoint,
+  ExchangeAddressHoldings,
+  ExchangeId,
   ExchangeReserveDay,
   MinerShareMonth,
   NoteTreeDayPoint,
@@ -155,6 +158,8 @@ const REORG_DEPTH = 100;
 const CACHE_MINUTE = 60;
 const CACHE_FIVE_MINUTES = 300;
 const CACHE_QUARTER_HOUR = 900;
+/** The span each exchange address's change is read over, in days. */
+const HOLDINGS_CHANGE_DAYS = 30;
 const CACHE_HOUR = 3_600;
 
 /**
@@ -685,6 +690,62 @@ export function createChainApiSource(config: ChainApiConfig) {
         throw new Error("chain API returned an unrecognised exchange reserves shape");
       }
       return body as ExchangeReserveDay[];
+    },
+
+    async getExchangeAddressHoldings(): Promise<ExchangeAddressHoldings | null> {
+      // The public route is the one that states each address; the private series sums them by
+      // exchange. Its query is echoed, and a reply to another question is refused.
+      const today = Math.floor(Date.now() / 86_400_000) * 86_400;
+      const from = utcDayFromSeconds(today - HOLDINGS_CHANGE_DAYS * 86_400);
+      const to = utcDayFromSeconds(today + 86_400);
+      const params = new URLSearchParams({ interval: "day", from, to, addresses: "true" });
+      const body = await json<{
+        query?: { from?: unknown; to?: unknown; addresses?: unknown; exchange?: unknown };
+        data?: { change?: { from?: { day?: unknown }; to?: { day?: unknown } } | null };
+        addresses?: unknown;
+      }>(
+        await request(config, `/v1/labels/exchanges?${params}`, CACHE_QUARTER_HOUR),
+        "exchange address holdings",
+      );
+      const q = body.query;
+      if (q?.from !== from || q.to !== to || q.addresses !== true || q.exchange !== null) {
+        throw new Error("public API answered a different exchange holdings question");
+      }
+      const change = body.data?.change;
+      if (change === null || change === undefined) return null;
+      const amountOrNull = (a: unknown): number | null | undefined =>
+        a === null
+          ? null
+          : typeof (a as { zat?: unknown })?.zat === "number"
+            ? (a as { zat: number }).zat
+            : undefined;
+      if (
+        typeof change.from?.day !== "string" ||
+        typeof change.to?.day !== "string" ||
+        !Array.isArray(body.addresses)
+      ) {
+        throw new Error("public API returned an unrecognised exchange holdings shape");
+      }
+      const rows = body.addresses.map((r: unknown) => {
+        const x = r as {
+          address?: unknown;
+          exchange?: unknown;
+          balance?: unknown;
+          change?: unknown;
+        };
+        const zat = amountOrNull(x.balance);
+        const changeZat = amountOrNull(x.change);
+        if (
+          typeof x.address !== "string" ||
+          !(EXCHANGES as readonly unknown[]).includes(x.exchange) ||
+          zat === undefined ||
+          changeZat === undefined
+        ) {
+          throw new Error("public API returned an unrecognised exchange holdings row");
+        }
+        return { address: x.address, exchange: x.exchange as ExchangeId, zat, changeZat };
+      });
+      return { fromDay: change.from.day, toDay: change.to.day, rows };
     },
 
     async getReorgWeeks(): Promise<ReorgWeekSeries> {

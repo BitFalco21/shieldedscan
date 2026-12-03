@@ -71,6 +71,7 @@ import { mempoolEntries, mempoolStats, mempoolTransactions } from "./mempool";
 import { reorgEvents, reorgSummary } from "./reorgs";
 import { transactions, transactionsById } from "./transactions";
 import { TIP_HEIGHT, TIP_TIME } from "./ids";
+import { exchangeMemberAddresses } from "./exchange-reserves";
 import { richListAddresses } from "./rich-list";
 // Re-exported rather than wrapped: these already return the port's payload shapes, built
 // from the same domain functions the API uses.
@@ -191,10 +192,12 @@ export function listLatestTransactions(n: number): Transaction[] {
 }
 
 export function getAddress(addr: string): AddressInfo | undefined {
-  // The rich-list fixtures are a second source of transparent addresses, and every
-  // `/rich-list` row links to `/address/<addr>`, so they must resolve here.
+  // The rich-list and the exchange-address fixtures are further sources of transparent
+  // addresses, and their rows link to `/address/<addr>`, so they must resolve here.
   return (
-    addresses.find((a) => a.address === addr) ?? richListAddresses().find((a) => a.address === addr)
+    addresses.find((a) => a.address === addr) ??
+    richListAddresses().find((a) => a.address === addr) ??
+    exchangeMemberAddresses().find((a) => a.address === addr)
   );
 }
 

@@ -7,7 +7,7 @@ import * as fixtures from "@/fixtures";
 import * as chartSeries from "@/fixtures/chart-series";
 import { getBlockArrival } from "@/fixtures/block-arrival";
 import { getExchangeFlows, getExchangeMovements } from "@/fixtures/exchange-flows";
-import { getExchangeReserves } from "@/fixtures/exchange-reserves";
+import { getExchangeAddressHoldings, getExchangeReserves } from "@/fixtures/exchange-reserves";
 import type { ExplorerDataSource } from "./source";
 
 /** The fixture source: typed static data, resolved immediately. */
@@ -170,6 +170,9 @@ export const fixtureDataSource: ExplorerDataSource = {
   },
   async getExchangeReserves() {
     return getExchangeReserves();
+  },
+  async getExchangeAddressHoldings() {
+    return getExchangeAddressHoldings();
   },
   async getExchangeFlows(windowDays) {
     return getExchangeFlows(windowDays);

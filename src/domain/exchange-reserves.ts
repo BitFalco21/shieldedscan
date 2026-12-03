@@ -264,3 +264,71 @@ export function exchangeReserveSummary(
     }),
   };
 }
+
+/**
+ * An address's balance at the end of `day`: its newest row at or before it, 0 before its first
+ * use, and null when its rows are not computed through `day` (unknown, never 0). `rows` must be
+ * in day order.
+ */
+export function addressBalanceAt(
+  rows: readonly AddressDayBalance[],
+  through: number | null,
+  day: number,
+): number | null {
+  if (through === null || through < day) return null;
+  let balance = 0;
+  for (const r of rows) {
+    if (r.day > day) break;
+    balance = r.balanceZat;
+  }
+  return balance;
+}
+
+/** One labelled exchange address: what it holds at a close, and its change since an earlier one. */
+export interface ExchangeAddressHolding {
+  address: string;
+  exchange: ExchangeId;
+  /** Null when the address is not computed through the close: unknown, never 0. */
+  zat: number | null;
+  /** Null where either end is unknown. */
+  changeZat: number | null;
+}
+
+/** Every labelled exchange address's holding, between two closes. */
+export interface ExchangeAddressHoldings {
+  /** The UTC days the change runs between; the balance is read at `toDay`'s newest block. */
+  fromDay: string;
+  toDay: string;
+  rows: ExchangeAddressHolding[];
+}
+
+/**
+ * Each member's balance at `closing` and its change since `opening` (unix days), from per-address
+ * daily rows. The one definition the public API and the site's sample data use.
+ */
+export function exchangeAddressHoldings(
+  rows: readonly AddressDayBalance[],
+  members: readonly ExchangeMember[],
+  computedThrough: ReadonlyMap<string, number | null>,
+  opening: number,
+  closing: number,
+): ExchangeAddressHolding[] {
+  const rowsOf = new Map<string, AddressDayBalance[]>();
+  for (const r of [...rows].sort((a, b) => a.day - b.day)) {
+    const list = rowsOf.get(r.address);
+    if (list) list.push(r);
+    else rowsOf.set(r.address, [r]);
+  }
+  return members.map((m) => {
+    const through = computedThrough.get(m.address) ?? null;
+    const own = rowsOf.get(m.address) ?? [];
+    const b = addressBalanceAt(own, through, closing);
+    const a = addressBalanceAt(own, through, opening);
+    return {
+      address: m.address,
+      exchange: m.exchange,
+      zat: b,
+      changeZat: a === null || b === null ? null : b - a,
+    };
+  });
+}

@@ -1,6 +1,7 @@
 import {
   EXCHANGES,
   combineFlows,
+  type ExchangeAddressHoldings,
   type ExchangeFlowWindow,
   type ExchangeId,
   type ExchangeMovement,
@@ -12,6 +13,7 @@ import { StatCard } from "@/components/StatCard";
 import { StatGrid } from "@/components/StatGrid";
 import { Unmeasured } from "@/components/Unmeasured";
 import { formatCount, formatZecBalance, formatZecWhole } from "@/lib/format";
+import { ExchangeAddressesTable } from "./ExchangeAddressesTable";
 import { ExchangeFlowChart } from "./ExchangeFlowChart";
 import { ExchangeFlowTable } from "./ExchangeFlowTable";
 import { ExchangeMovementsTable } from "./ExchangeMovementsTable";
@@ -22,6 +24,8 @@ export interface ExchangeFlowsBodyProps {
   flows: ExchangeFlowWindow;
   movements: ExchangeMovement[] | null;
   reserves: ExchangeReserveSummary | null;
+  /** Each labelled address's holding; null when it could not be read. */
+  holdings: ExchangeAddressHoldings | null;
   exchange: ExchangeId | null;
   href: (q: { exchange?: ExchangeId | null }) => string;
 }
@@ -41,6 +45,7 @@ export function ExchangeFlowsBody({
   flows,
   movements,
   reserves,
+  holdings,
   exchange,
   href,
 }: ExchangeFlowsBodyProps) {
@@ -132,6 +137,7 @@ export function ExchangeFlowsBody({
           selected={exchange}
           hrefFor={(e) => href({ exchange: e })}
         />
+        <ExchangeAddressesTable holdings={holdings} exchange={exchange} />
         <ExchangeMovementsTable
           movements={movements}
           fullDates={flows.windowDays === null || flows.windowDays > 90}
