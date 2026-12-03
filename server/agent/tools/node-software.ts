@@ -112,7 +112,7 @@ function merged<T>(
 }
 
 /** Why a payload that is not the shape its route publishes is refused, never passed through. */
-const NOT_SHAPED = (what: string) =>
+export const NOT_SHAPED = (what: string) =>
   `the ${what} read did not answer in the shape this explorer publishes, so none of it is stated`;
 
 function isBlockMarks(value: unknown): value is BlockMarks {

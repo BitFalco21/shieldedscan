@@ -67,16 +67,16 @@ describe("chain_activity 'exchange-reserves'", () => {
   it("caps the address rows and counts the rest", () => {
     const zat = (z: number) => ({ zat: z, zec: "" });
     const out = withAddressRows({
-      addresses: Array.from({ length: 60 }, (_, i) => ({
+      addresses: Array.from({ length: 100 }, (_, i) => ({
         address: `t1x${i}`,
         exchange: "binance",
         balance: zat(i * 1e8),
         change: zat(0),
       })),
     }) as { addressRows: string[]; addressesOmitted: number };
-    expect(out.addressRows).toHaveLength(25);
-    expect(out.addressRows[0]).toMatch(/^t1x59 /);
-    expect(out.addressesOmitted).toBe(35);
+    expect(out.addressRows).toHaveLength(80);
+    expect(out.addressRows[0]).toMatch(/^t1x99 /);
+    expect(out.addressesOmitted).toBe(20);
   });
 
   it("refuses an exchange it does not know rather than answering for all of them", async () => {

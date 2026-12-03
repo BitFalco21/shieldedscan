@@ -1215,8 +1215,11 @@ export function withLastReservePoint(payload: unknown): unknown {
   };
 }
 
-/** Address rows an exchange-reserves answer carries; the rest are counted, never silently cut. */
-const MAX_ADDRESS_ROWS = 25;
+/**
+ * Address rows an exchange-reserves answer carries; the rest are counted, never silently cut. Above
+ * every labelled address (59 today), so a list the page shows is one Zeno can state whole.
+ */
+const MAX_ADDRESS_ROWS = 80;
 
 /**
  * An exchange-reserves read's per-address list as one line per address, largest balance first,

@@ -58,10 +58,10 @@ export function summarisePeers(peers: RpcPeerInfo[], now: number): NetPeers {
  */
 export const CLIENT_SHAPE = /^[A-Za-z][A-Za-z0-9_-]{0,23}$/;
 /**
- * A release as a release is written, its suffix (`-rc2`, `-modified`) at most 16 characters;
- * anything else, such as free text a peer chose, is dropped.
+ * A release as a release is written: a suffix is one word and an optional number (`-rc2`,
+ * `-modified`, `-beta.3`), so it cannot carry an address or a host name; anything else is dropped.
  */
-export const VERSION_SHAPE = /^\d{1,4}\.\d{1,4}\.\d{1,4}(-[A-Za-z0-9.]{1,16})?$/;
+export const VERSION_SHAPE = /^\d{1,4}\.\d{1,4}\.\d{1,4}(-[A-Za-z][A-Za-z0-9]{0,11}(\.\d{1,4})?)?$/;
 /** The name a peer's agent is counted under when it names itself in no shape we publish. */
 export const PEER_OTHER_CLIENT = "Other";
 

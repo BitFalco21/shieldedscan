@@ -228,6 +228,28 @@ describe("the per-software payloads", () => {
     expect(text.match(/unpublished version/g)).toHaveLength(1);
   });
 
+  it("keeps an address or a host name out of a version suffix, and keeps real suffixes", () => {
+    const out = enrichPeerSoftware({
+      basis: "ours",
+      count: 6,
+      reported: 6,
+      releases: [
+        { client: "Zebra", version: "7.1.0-203.0.113.7", count: 1 },
+        { client: "Zebra", version: "7.1.0-zecgift.io", count: 1 },
+        { client: "Zebra", version: "7.2.0-beta.3", count: 1 },
+        { client: "Zakura", version: "1.9.0-rc2", count: 1 },
+        { client: "Zakura", version: "1.9.0-modified", count: 1 },
+        { client: "Zebra", version: "7.0.0-rc.0", count: 1 },
+      ],
+      asOf: 0,
+    });
+    const text = JSON.stringify(out);
+    expect(text).not.toMatch(/203\.0\.113|zecgift/);
+    for (const v of ["7.2.0-beta.3", "1.9.0-rc2", "1.9.0-modified", "7.0.0-rc.0"]) {
+      expect(text).toContain(v);
+    }
+  });
+
   it("sums a client's unshaped versions into one profile row", () => {
     const profile = getNodeSoftwareProfile("Zebra");
     const out = enrichSoftwareProfile({

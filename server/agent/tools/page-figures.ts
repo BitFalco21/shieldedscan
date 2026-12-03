@@ -10,6 +10,7 @@ import {
 } from "@/domain";
 import { formatCount, formatSharePct, formatZecAmount } from "@/lib/format";
 import { asRecord } from "./json";
+import { NOT_SHAPED } from "./node-software";
 
 /**
  * Figures a page prints that `/v1` does not publish, read privately for `chain_status`: the
@@ -34,7 +35,7 @@ export function enrichFees24h(payload: unknown): unknown {
     typeof r.blocksCovered !== "number" ||
     typeof r.blocksTotal !== "number"
   ) {
-    return payload;
+    return { unavailable: NOT_SHAPED("24-hour fee total") };
   }
   const fees = { zat: r.zat, blocksCovered: r.blocksCovered, blocksTotal: r.blocksTotal };
   // No measured block, no figure: a sum over nothing is unmeasured, not a complete zero.
@@ -73,7 +74,7 @@ function rateText(orphans: number, blocks: number): string | null {
 
 /** The observed orphan rate per window, and its newest days. */
 export function enrichOrphanRate(payload: unknown): unknown {
-  if (!isOrphanRate(payload)) return payload;
+  if (!isOrphanRate(payload)) return { unavailable: NOT_SHAPED("orphan rate") };
   const days = payload.days.slice(-ORPHAN_RATE_RECENT_DAYS);
   return {
     observingSince: payload.observingSince,
@@ -100,7 +101,8 @@ export function enrichOrphanRate(payload: unknown): unknown {
 /** Reorgs per ISO week since observation began, newest last; a zero week is a watched week. */
 export function enrichReorgWeeks(payload: unknown): unknown {
   const r = asRecord(payload) as ReorgWeekSeries | null;
-  if (r === null || !Array.isArray(r.weeks)) return payload;
+  if (r === null || !Array.isArray(r.weeks))
+    return { unavailable: NOT_SHAPED("weekly reorg counts") };
   return {
     observingSince: r.observingSince,
     observingSinceUtc: iso(r.observingSince),
@@ -127,7 +129,7 @@ export function enrichCrawlMaturity(
   _valuation?: unknown,
   siblings: ReadonlyMap<string, unknown> = new Map(),
 ): unknown {
-  if (!isCrawlHistory(payload)) return payload;
+  if (!isCrawlHistory(payload)) return { unavailable: NOT_SHAPED("crawl history") };
   const nodes = asRecord(siblings.get("/v1/nodes"));
   const known = asRecord(nodes?.data)?.knownAddresses;
   const lastFinished = payload.crawls.at(-1)?.finishedAt ?? null;
