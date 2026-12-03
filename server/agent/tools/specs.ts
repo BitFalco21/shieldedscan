@@ -1,5 +1,9 @@
-import type { ChainWindowMeasure } from "@/domain";
-import { TX_COUNTS_PATH } from "../../analytics-routes";
+import { NODE_SOFTWARE, type ChainWindowMeasure } from "@/domain";
+import { FEES_24H_PATH, TX_COUNTS_PATH } from "../../analytics-routes";
+import { BLOCK_MARKS_PATH } from "../../block-marks";
+import { NETMAP_PATHS } from "../../netmap-routes";
+import { NETWORK_PEERS_PATH, NETWORK_PEER_SOFTWARE_PATH } from "../../network-peers-routes";
+import { ORPHAN_RATE_PATH, REORG_WEEKS_PATH } from "../../reorg-routes";
 import { WRAPPED_ZEC_POOLS_PATH } from "../../defillama-routes";
 import { MARKET_ASSETS_PATH } from "../../market-routes";
 import { ZIP_INDEX_PATH } from "../../zips-routes";
@@ -16,20 +20,62 @@ import {
   withoutGeographyCells,
 } from "./enrich";
 import {
+  enrichBlockMarks,
+  enrichNodeReleases,
+  enrichPeerSoftware,
+  enrichSoftwareProfile,
+  verifyBlockMarks,
+  verifyNodeReleases,
+  verifyPeerSoftware,
+  verifySoftwareProfile,
+} from "./node-software";
+import {
   CROSSCHAIN_FLOWS_NOTE,
+  FEES_24H_NOTE,
   MARKET_NOTE,
   MINING_TERMS_NOTE,
   NODES_NOTE,
   NODE_HISTORY_NOTE,
+  NODE_SOFTWARE_NOTE,
+  ORPHAN_RATE_NOTE,
   PRICE_HISTORY_NOTE,
   RECORDS_NOTE,
 } from "./notes";
+import {
+  enrichCrawlMaturity,
+  enrichFees24h,
+  enrichOrphanRate,
+  enrichReorgWeeks,
+} from "./page-figures";
 import type { AggregateSpec, InsightSpec } from "./types";
 
 /**
  * What each tool reads: the paths, the closed argument sets and limits, and the aggregate specs
  * (note, enrichment, echo check) that travel with each read.
  */
+
+/** The clients with a page of their own, as the software route names them. */
+export const NODE_SOFTWARE_CLIENTS: readonly string[] = NODE_SOFTWARE.map((s) => s.client);
+
+/** One client's profile, by the route's own constant. */
+export const nodeSoftwarePath = (client: string): string =>
+  `${NETMAP_PATHS.software}?client=${encodeURIComponent(client)}`;
+
+/** Every read the 'node-software' facet makes; the block marks first, the countdown's tip. */
+export const NODE_SOFTWARE_PATHS: readonly string[] = [
+  BLOCK_MARKS_PATH,
+  ...NODE_SOFTWARE_CLIENTS.map(nodeSoftwarePath),
+  NETMAP_PATHS.releases,
+  NETWORK_PEER_SOFTWARE_PATH,
+  NETWORK_PEERS_PATH,
+];
+
+/** One `chain_status` facet: its surface and paths, and any private read riding along. */
+export interface ChainStatusFacet {
+  surface: "v1" | "chain";
+  paths: readonly string[];
+  chainPaths?: readonly string[];
+}
 
 /**
  * What `chain_status` can answer, as one or more paths per facet.
@@ -43,6 +89,10 @@ import type { AggregateSpec, InsightSpec } from "./types";
  * curl, and its nulls arrive labelled. The private exceptions are aggregates with no shielded null
  * to mislabel — e.g. `market`, CoinGecko's figures, which `/v1` deliberately does not republish
  * (`market-routes.ts` says why). The surface therefore travels per facet.
+ *
+ * `chainPaths` are private reads that ride along on a public facet, for a figure a page prints and
+ * `/v1` does not publish: the orphan rate and weekly counts beside the reorg log, and the crawl
+ * record's index maturity beside the node counts.
  */
 // Exported so tests derive paths from the real constant rather than restating them: a renamed
 // facet must break them.
@@ -52,7 +102,13 @@ export const CHAIN_STATUS_FACETS = {
   status: { surface: "v1", paths: ["/v1/status"] },
   halving: { surface: "v1", paths: ["/v1/network/halving"] },
   fees: { surface: "v1", paths: ["/v1/network/fees"] },
-  reorgs: { surface: "v1", paths: ["/v1/reorgs/summary", "/v1/reorgs?limit=5"] },
+  // Its own facet, so a schedule answer neither reads nor cites a measured total it did not use.
+  "fees-24h": { surface: "chain", paths: [FEES_24H_PATH] },
+  reorgs: {
+    surface: "v1",
+    paths: ["/v1/reorgs/summary", "/v1/reorgs?limit=5"],
+    chainPaths: [ORPHAN_RATE_PATH, REORG_WEEKS_PATH],
+  },
   // Imported from the route module, unlike the `/v1` paths: a private route may be renamed and the
   // agent must follow it, whereas a published `/v1` path must not follow an internal rename.
   market: { surface: "chain", paths: [MARKET_ASSETS_PATH] },
@@ -62,9 +118,20 @@ export const CHAIN_STATUS_FACETS = {
   nodes: {
     surface: "v1",
     paths: ["/v1/nodes", "/v1/nodes/geography", "/v1/nodes/concentration"],
+    // How settled the crawl's index is (days watched, share of known addresses new each day): every
+    // tab prints it beside the counts.
+    chainPaths: [NETMAP_PATHS.crawls],
   },
   // Its own facet, so a question about today's network does not pay for ninety days of history.
   "node-history": { surface: "v1", paths: ["/v1/nodes/history"] },
+  /*
+   * What the per-software pages (/network/software/zakura, /zebra, /zcashd) and the NU7 tab print:
+   * the last week's blocks by coinbase mark per pool, each client's nodes and releases, Zakura's stop
+   * heights against the tip, NU7 readiness and our own node's peers. Private: `/v1/nodes` withholds
+   * per-release tip lag and the marks. One facet over every read, because the countdown needs the
+   * block tip beside Zakura's releases.
+   */
+  "node-software": { surface: "chain", paths: NODE_SOFTWARE_PATHS },
   /*
    * All-time counts by privacy kind, and the two directions inside `mixed` — the totals the /txs
    * filter chips show. Private, like `market`, and safe for the same reason: a count has no shielded
@@ -72,7 +139,7 @@ export const CHAIN_STATUS_FACETS = {
    * `chain_activity`, whose totals cover the kinds but not the directions.
    */
   "tx-counts": { surface: "chain", paths: [TX_COUNTS_PATH] },
-} as const satisfies Record<string, { surface: "v1" | "chain"; paths: readonly string[] }>;
+} as const satisfies Record<string, ChainStatusFacet>;
 
 /** The facet carrying the six pool balances — the one payload that gains a USD valuation. */
 export const SUPPLY_PATH: string = CHAIN_STATUS_FACETS.supply.paths[0];
@@ -529,6 +596,42 @@ export const FACET_AGGREGATES: Readonly<Record<string, AggregateSpec>> = {
   "/v1/nodes/geography": { note: NODES_NOTE, enrich: withoutGeographyCells },
   "/v1/nodes/concentration": { note: NODES_NOTE },
   "/v1/nodes/history": { note: NODE_HISTORY_NOTE, enrich: recentNodeHistory },
+  [FEES_24H_PATH]: { note: FEES_24H_NOTE, enrich: enrichFees24h },
+  [NETMAP_PATHS.crawls]: { note: NODES_NOTE, enrich: enrichCrawlMaturity },
+  [ORPHAN_RATE_PATH]: { note: ORPHAN_RATE_NOTE, enrich: enrichOrphanRate },
+  // A week list with no rows is a node that has not started observing, which the note covers.
+  [REORG_WEEKS_PATH]: { note: ORPHAN_RATE_NOTE, enrich: enrichReorgWeeks, emptyIsAnAnswer: true },
+  // One note for the whole facet, printed once above its first payload.
+  [BLOCK_MARKS_PATH]: {
+    note: NODE_SOFTWARE_NOTE,
+    enrich: enrichBlockMarks,
+    verify: verifyBlockMarks,
+  },
+  ...Object.fromEntries(
+    NODE_SOFTWARE_CLIENTS.map((client): [string, AggregateSpec] => [
+      nodeSoftwarePath(client),
+      {
+        note: NODE_SOFTWARE_NOTE,
+        enrich: enrichSoftwareProfile,
+        verify: verifySoftwareProfile(client),
+        // A client nobody runs any more is an empty profile: a count of zero, not an outage.
+        emptyIsAnAnswer: true,
+      },
+    ]),
+  ),
+  [NETMAP_PATHS.releases]: {
+    note: NODE_SOFTWARE_NOTE,
+    enrich: enrichNodeReleases,
+    verify: verifyNodeReleases,
+  },
+  // No peer reporting a user agent is a count, not an outage; the route 503s when the node is unread.
+  [NETWORK_PEER_SOFTWARE_PATH]: {
+    note: NODE_SOFTWARE_NOTE,
+    enrich: enrichPeerSoftware,
+    verify: verifyPeerSoftware,
+    emptyIsAnAnswer: true,
+  },
+  [NETWORK_PEERS_PATH]: { note: NODE_SOFTWARE_NOTE, upstream: "our own node's peer table" },
   [MARKET_PATH]: {
     note: MARKET_NOTE,
     enrich: enrichMarket,

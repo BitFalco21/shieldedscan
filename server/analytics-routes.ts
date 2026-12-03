@@ -935,6 +935,9 @@ function toMonthPoint(r: MonthRow): ChainMonthPoint {
  */
 export const TX_COUNTS_PATH = "/chain/analytics/tx-counts";
 
+/** Fees over the trailing day, with the block coverage behind the total. */
+export const FEES_24H_PATH = "/chain/analytics/fees24h";
+
 /**
  * Analytics queries are the heaviest the site issues, and they share a pool with trivial ones, so a
  * single slow query must not take unrelated pages down by holding every connection.
@@ -1078,7 +1081,7 @@ export function analyticsRoutes(
    * always describe the same set. `COALESCE` on the sum turns "no measurable block" into 0 paired
    * with `blocksCovered = 0`, which the domain reads as unmeasured rather than free.
    */
-  app.get("/chain/analytics/fees24h", async (c) =>
+  app.get(FEES_24H_PATH, async (c) =>
     c.json(
       await fees24h.get(async () => {
         const { rows } = await pool.query<{

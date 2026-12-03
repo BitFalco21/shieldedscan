@@ -2826,7 +2826,10 @@ describe("chain_status — the live protocol facets", () => {
 
   it("reads the ZIP-317 schedule, and keeps convention apart from measurement", async () => {
     const result = await call(["fees"]);
+    // The schedule alone: the measured total is its own facet, so a schedule answer neither reads
+    // nor cites a figure it did not use.
     expect(result.endpoints).toEqual(["GET /v1/network/fees"]);
+    expect(result.content).not.toMatch(/FEES PAID IN THE LAST 24 HOURS/);
     expect(result.content).toMatch(/protocol CONVENTION rather than a measurement/);
     // Both wrong readings are named: not an estimate for a pending send, and not what the network
     // is observed to pay.
@@ -2834,12 +2837,26 @@ describe("chain_status — the live protocol facets", () => {
     expect(result.content).toMatch(/transaction-costs/);
   });
 
+  it("reads the fees paid in the last 24 hours as its own facet, with the blocks it covers", async () => {
+    const result = await call(["fees-24h"]);
+    expect(result.endpoints).toEqual(["GET /chain/analytics/fees24h"]);
+    expect(result.content).toMatch(/FEES PAID IN THE LAST 24 HOURS/);
+    expect(result.content).toMatch(/"feesText": "(at least )?[\d,.]+ ZEC/);
+    expect(sourceLinkFor(result.endpoints[0]!)?.href).toBe("/analytics");
+  });
+
   it("reads the reorg log as summary AND events in one facet", async () => {
     // Two paths, one enum value. The summary carries the scope and counts but no `detectedAt`, so
     // "when was the last reorg" needs the event list too — and every enum value costs tokens in the
     // fixed prompt on every turn.
     const result = await call(["reorgs"]);
-    expect(result.endpoints).toEqual(["GET /v1/reorgs/summary", "GET /v1/reorgs?limit=5"]);
+    // The orphan rate and the weekly counts /reorgs prints ride along privately on the same facet.
+    expect(result.endpoints).toEqual([
+      "GET /v1/reorgs/summary",
+      "GET /v1/reorgs?limit=5",
+      "GET /chain/reorgs/orphan-rate",
+      "GET /chain/reorgs/weekly",
+    ]);
   });
 
   it("frames the reorg log as one node's floor, never a network census", async () => {

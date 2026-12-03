@@ -26,7 +26,7 @@ import { exportRefusalResult, isExportRefusal } from "./export-refusal";
 import { buildExport, type ExportCaches } from "./export-tool";
 import { toolDefinitions } from "./definitions";
 import { entityBlock, spotPriceUsdFrom } from "./entities";
-import { asRecord, parseJson } from "./json";
+import { asRecord, NOT_JSON, parseJson } from "./json";
 import { TOOL_NAMES } from "./names";
 import { CALCULATE_NOTE } from "./notes";
 import { dataBlock, insightJson, unreadableAggregate } from "./payload";
@@ -357,6 +357,13 @@ export class AgentTools {
     }
     const priceUsd = spotPriceUsdFrom(fetched);
     const valuation: Valuation = { priceUsd, rate: money.rate, currency: money.currency };
+    // Every answered payload of this call by path, for an enrichment that needs a second read.
+    const siblings = new Map<string, unknown>();
+    for (const { call, status, body } of fetched) {
+      if (status < 200 || status >= 300) continue;
+      const parsed = parseJson(body);
+      if (parsed !== NOT_JSON) siblings.set(call.path, parsed);
+    }
 
     const blocks: string[] = [];
     /*
@@ -391,7 +398,11 @@ export class AgentTools {
         );
         continue;
       }
-      const data = dataBlock(call.path, retrievedAt, insightJson(parsed, spec, valuation));
+      const data = dataBlock(
+        call.path,
+        retrievedAt,
+        insightJson(parsed, spec, valuation, siblings),
+      );
       // The note leads its first payload and is omitted on repeats. It stays attached to a path rather
       // than floating above the run, so a call mixing two notes still shows which caveat belongs to which
       // data.

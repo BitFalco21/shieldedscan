@@ -503,6 +503,7 @@ export function deriveReleases(snap: NetmapSnapshot): NetReleases {
     behindTipBlocks: behindTipBlocks(snap.recentBlocks.at(-1)?.height ?? 0),
     groups,
     history,
+    tipHeight: snap.recentBlocks.at(-1)?.height ?? null,
     asOf: snap.at,
   };
 }

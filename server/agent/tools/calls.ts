@@ -12,6 +12,7 @@ import {
   API_DESCRIPTOR,
   API_DESCRIPTOR_PATH,
   CHAIN_STATUS_FACETS,
+  type ChainStatusFacet,
   DEFAULT_RECENT_ROWS,
   FACET_AGGREGATES,
   INSIGHT_TOPICS,
@@ -119,8 +120,11 @@ export function callsFor(
         if (typeof facet !== "string" || !(facet in CHAIN_STATUS_FACETS)) {
           return `unknown facet: ${String(facet)}`;
         }
-        const spec = CHAIN_STATUS_FACETS[facet as keyof typeof CHAIN_STATUS_FACETS];
+        const spec: ChainStatusFacet =
+          CHAIN_STATUS_FACETS[facet as keyof typeof CHAIN_STATUS_FACETS];
         for (const path of spec.paths) push(spec.surface, path);
+        // A page's figure `/v1` does not publish, read privately beside the facet it belongs to.
+        for (const path of spec.chainPaths ?? []) push("chain", path);
       }
       // `/v1/supply` publishes the pool balances and no price, and a balance's valuation must be computed
       // here, not by the model. So the price facet rides along with a supply request that lacks one,

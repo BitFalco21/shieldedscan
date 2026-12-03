@@ -1216,6 +1216,67 @@ export function withLastReservePoint(payload: unknown): unknown {
 }
 
 /**
+ * Address rows an exchange-reserves answer carries; the rest are counted, never silently cut. Above
+ * every labelled address (59 today), so a list the page shows is one Zeno can state whole.
+ */
+const MAX_ADDRESS_ROWS = 80;
+
+/**
+ * An exchange-reserves read's per-address list as one line per address, largest balance first,
+ * an unmeasured balance last and counted. The route's rows are in label order with reasons keyed
+ * by index, so sorting them in place would leave each reason on another address: the reason
+ * becomes the line's own words instead, and the index-keyed reasons go.
+ */
+export function withAddressRows(payload: unknown): unknown {
+  const body = asRecord(payload);
+  if (body === null || !Array.isArray(body.addresses)) return payload;
+  const zatOf = (v: unknown): number | null => {
+    const zat = asRecord(v)?.zat;
+    return typeof zat === "number" ? zat : null;
+  };
+  const rows = body.addresses.map((a) => {
+    const r = asRecord(a);
+    return {
+      address: typeof r?.address === "string" ? r.address : "?",
+      exchange: typeof r?.exchange === "string" ? r.exchange : "?",
+      balance: zatOf(r?.balance),
+      change: zatOf(r?.change),
+    };
+  });
+  rows.sort((a, b) =>
+    a.balance === null
+      ? b.balance === null
+        ? 0
+        : 1
+      : b.balance === null
+        ? -1
+        : b.balance - a.balance,
+  );
+  const signed = (zat: number) => `${zat > 0 ? "+" : ""}${formatZecAmount(zat)} ZEC`;
+  const kept = rows.slice(0, MAX_ADDRESS_ROWS);
+  const { addresses: _addresses, ...rest } = body;
+  void _addresses;
+  const unknowns = asRecord(body.unknowns);
+  return {
+    ...rest,
+    addressRows: kept.map(
+      (r) =>
+        `${r.address} (${r.exchange}): ${r.balance === null ? "balance unmeasured" : `${formatZecAmount(r.balance)} ZEC`}, ${r.change === null ? "change unmeasured" : `${signed(r.change)} over the window`}`,
+    ),
+    addressesListed: rows.length,
+    addressesUnmeasured: rows.filter((r) => r.balance === null).length,
+    addressesOmitted: rows.length - kept.length,
+    ...(unknowns === null
+      ? {}
+      : {
+          unknowns: Object.fromEntries(
+            Object.entries(unknowns).filter(([key]) => !key.startsWith("addresses.")),
+          ),
+        }),
+  };
+}
+
+/**
  * An ungrouped exchange-flows read: the window's totals alone. The per-period points are what a
  * grouped read asks for; their `unknowns` keys go with them, so no reason names a missing point.
  */

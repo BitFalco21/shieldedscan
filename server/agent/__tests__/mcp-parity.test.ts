@@ -273,6 +273,47 @@ const PRIVATE_READS: Readonly<Record<string, PrivateRead>> = {
   "/chain/market/assets": {
     unpublished: "CoinGecko's market figures for other assets, which are not ours to republish",
   },
+  "/chain/analytics/fees24h": {
+    twin: "activity",
+    lacks:
+      "a rolling 24-hour fee total with its block coverage; /v1/analytics/activity counts whole UTC days",
+  },
+  "/chain/reorgs/orphan-rate": {
+    twin: "reorgs-summary",
+    lacks:
+      "the observed orphan rate per window and per day, before and since NU7; the summary counts rollbacks only",
+  },
+  "/chain/reorgs/weekly": {
+    twin: "reorgs-list",
+    lacks:
+      "reorgs per ISO week with each week's deepest, zero weeks included; the list pages events",
+  },
+  "/chain/network/block-marks": {
+    unpublished:
+      "a reading of the coinbase marks by reviewed pool, which this site frames on the per-software pages rather than publishing as a census of node software",
+  },
+  "/chain/network/software": {
+    twin: "nodes-summary",
+    lacks:
+      "one client's releases with their tip lag, its weekly release mix and its own hosting and countries",
+  },
+  "/chain/network/releases": {
+    twin: "nodes-history",
+    lacks: "each release's protocol version and tip lag, which NU7 readiness is judged from",
+  },
+  "/chain/network/crawls": {
+    twin: "nodes-summary",
+    lacks:
+      "the crawl record's span and count, which the index's maturity (days watched, share new per day) is judged from",
+  },
+  "/chain/network/peers": {
+    unpublished:
+      "our own node's peer table, one node's view rather than a figure about the network",
+  },
+  "/chain/network/peers/software": {
+    unpublished:
+      "the software our own node's peers reported to it, one node's view rather than a figure about the network",
+  },
   "/chain/defillama/zec-pools": {
     unpublished:
       "DefiLlama's figures for wrapped-ZEC pools on other chains, read from someone else's free tier",

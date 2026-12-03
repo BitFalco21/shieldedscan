@@ -109,6 +109,7 @@ const CALLS: { tool: ToolName; args: Record<string, unknown> }[] = [
   { tool: "chain_status", args: { include: ["status"] } },
   { tool: "chain_status", args: { include: ["halving"] } },
   { tool: "chain_status", args: { include: ["fees"] } },
+  { tool: "chain_status", args: { include: ["fees-24h"] } },
   { tool: "chain_status", args: { include: ["reorgs"] } },
   { tool: "chain_status", args: { include: ["market"] } },
   { tool: "chain_status", args: { include: ["tx-counts"] } },
@@ -149,6 +150,7 @@ const CALLS: { tool: ToolName; args: Record<string, unknown> }[] = [
   { tool: "chain_status", args: { include: ["mining"] } },
   { tool: "chain_status", args: { include: ["nodes"] } },
   { tool: "chain_status", args: { include: ["node-history"] } },
+  { tool: "chain_status", args: { include: ["node-software"] } },
   { tool: "chain_activity", args: { mode: "pools", from: "2026-07-01", to: "2026-08-01" } },
   {
     tool: "chain_activity",
