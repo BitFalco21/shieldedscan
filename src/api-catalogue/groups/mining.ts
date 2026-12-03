@@ -562,7 +562,7 @@ export const MINING_GROUP: ApiGroup = {
   "coverage": {
     "status": "complete",
     "notes": [
-      "The period starting 2026-11-01 holds today and is still running."
+      "The period starting 2026-12-01 holds today and is still running."
     ]
   },
   "source": {
@@ -573,7 +573,7 @@ export const MINING_GROUP: ApiGroup = {
   "data": {
     "interval": "month",
     "fromDay": "2016-10-28",
-    "toDay": "2026-11-09",
+    "toDay": "2026-12-03",
     "groups": [
       {
         "id": "viabtc",
@@ -628,6 +628,11 @@ export const MINING_GROUP: ApiGroup = {
       {
         "id": "zec-mining-pool",
         "name": "ZEC Mining Pool",
+        "kind": "mining-pool"
+      },
+      {
+        "id": "sluicey",
+        "name": "Sluicey",
         "kind": "mining-pool"
       },
       {
@@ -821,20 +826,39 @@ export const MINING_GROUP: ApiGroup = {
           },
           {
             "group": "zec-mining-pool",
-            "blocks": 19,
+            "blocks": 57,
             "share": {
-              "pct": 0.06,
-              "numerator": 19,
+              "pct": 0.17,
+              "numerator": 57,
               "denominator": 34405
             },
             "reward": {
-              "zat": 2383126539,
-              "zec": "23.83126539"
+              "zat": 7144896308,
+              "zec": "71.44896308"
             },
             "fees": {
-              "zat": 8126539,
-              "zec": "0.08126539"
-            }
+              "zat": 19896308,
+              "zec": "0.19896308"
+            },
+            "shieldedBlocks": 38
+          },
+          {
+            "group": "sluicey",
+            "blocks": 1525,
+            "share": {
+              "pct": 4.43,
+              "numerator": 1525,
+              "denominator": 34405
+            },
+            "reward": {
+              "zat": 191111678505,
+              "zec": "1911.11678505"
+            },
+            "fees": {
+              "zat": 486678505,
+              "zec": "4.86678505"
+            },
+            "shieldedBlocks": 1525
           },
           {
             "group": "unattributed",
@@ -852,23 +876,6 @@ export const MINING_GROUP: ApiGroup = {
               "zat": 256461857,
               "zec": "2.56461857"
             }
-          },
-          {
-            "group": "shielded",
-            "blocks": 1563,
-            "share": {
-              "pct": 4.54,
-              "numerator": 1563,
-              "denominator": 34405
-            },
-            "reward": {
-              "zat": 195873448274,
-              "zec": "1958.73448274"
-            },
-            "fees": {
-              "zat": 498448274,
-              "zec": "4.98448274"
-            }
           }
         ],
         "majority": {
@@ -876,7 +883,7 @@ export const MINING_GROUP: ApiGroup = {
           "poolsBlocks": 18018,
           "top1Blocks": 12650,
           "top3Blocks": 22876,
-          "reviewedBlocks": 32090
+          "reviewedBlocks": 33653
         }
       },
       {
@@ -939,19 +946,19 @@ export const MINING_GROUP: ApiGroup = {
           },
           {
             "group": "luxor",
-            "blocks": 4555,
+            "blocks": 4745,
             "share": {
-              "pct": 12.81,
-              "numerator": 4555,
+              "pct": 13.35,
+              "numerator": 4745,
               "denominator": 35551
             },
             "reward": {
-              "zat": 570296654436,
-              "zec": "5702.96654436"
+              "zat": 594085151816,
+              "zec": "5940.85151816"
             },
             "fees": {
-              "zat": 921654436,
-              "zec": "9.21654436"
+              "zat": 960151816,
+              "zec": "9.60151816"
             }
           },
           {
@@ -1057,37 +1064,73 @@ export const MINING_GROUP: ApiGroup = {
             }
           },
           {
-            "group": "unattributed",
-            "blocks": 878,
+            "group": "zec-mining-pool",
+            "blocks": 191,
             "share": {
-              "pct": 2.47,
-              "numerator": 878,
+              "pct": 0.54,
+              "numerator": 191,
               "denominator": 35551
             },
             "reward": {
-              "zat": 109853356182,
-              "zec": "1098.53356182"
+              "zat": 23909961569,
+              "zec": "239.09961569"
             },
             "fees": {
-              "zat": 160048024,
-              "zec": "1.60048024"
+              "zat": 34961569,
+              "zec": "0.34961569"
+            },
+            "shieldedBlocks": 191
+          },
+          {
+            "group": "sluicey",
+            "blocks": 1500,
+            "share": {
+              "pct": 4.22,
+              "numerator": 1500,
+              "denominator": 35551
+            },
+            "reward": {
+              "zat": 187739721562,
+              "zec": "1877.39721562"
+            },
+            "fees": {
+              "zat": 239721562,
+              "zec": "2.39721562"
+            },
+            "shieldedBlocks": 1500
+          },
+          {
+            "group": "unattributed",
+            "blocks": 688,
+            "share": {
+              "pct": 1.94,
+              "numerator": 688,
+              "denominator": 35551
+            },
+            "reward": {
+              "zat": 86064858802,
+              "zec": "860.64858802"
+            },
+            "fees": {
+              "zat": 121550644,
+              "zec": "1.21550644"
             }
           },
           {
             "group": "shielded",
-            "blocks": 1692,
+            "blocks": 1,
             "share": {
-              "pct": 4.76,
-              "numerator": 1692,
+              "pct": 0,
+              "numerator": 1,
               "denominator": 35551
             },
             "reward": {
-              "zat": 211774823781,
-              "zec": "2117.74823781"
+              "zat": 125140650,
+              "zec": "1.25140650"
             },
             "fees": {
-              "zat": 274823781,
-              "zec": "2.74823781"
+              "zat": 140650,
+              "zec": "0.00140650"
             }
           }
         ],
@@ -1096,233 +1139,269 @@ export const MINING_GROUP: ApiGroup = {
           "poolsBlocks": 23238,
           "top1Blocks": 11826,
           "top3Blocks": 23238,
-          "reviewedBlocks": 32981
+          "reviewedBlocks": 34862
         }
       },
       {
         "period": "2026-11-01",
-        "partial": true,
-        "blocks": 17937,
+        "partial": false,
+        "blocks": 91697,
         "firstHeight": 3537547,
-        "lastHeight": 3555483,
+        "lastHeight": 3629243,
         "groups": [
           {
             "group": "viabtc",
-            "blocks": 5878,
+            "blocks": 28909,
             "share": {
-              "pct": 32.77,
-              "numerator": 5878,
-              "denominator": 17937
+              "pct": 31.53,
+              "numerator": 28909,
+              "denominator": 91697
             },
             "reward": {
-              "zat": 405902735130,
-              "zec": "4059.02735130"
+              "zat": 1365770722777,
+              "zec": "13657.70722777"
             },
             "fees": {
-              "zat": 319396530,
-              "zec": "3.19396530"
+              "zat": 562353469,
+              "zec": "5.62353469"
             }
           },
           {
             "group": "foundry",
-            "blocks": 3030,
+            "blocks": 18654,
             "share": {
-              "pct": 16.89,
-              "numerator": 3030,
-              "denominator": 17937
+              "pct": 20.34,
+              "numerator": 18654,
+              "denominator": 91697
             },
             "reward": {
-              "zat": 206523823187,
-              "zec": "2065.23823187"
+              "zat": 857962871897,
+              "zec": "8579.62871897"
             },
             "fees": {
-              "zat": 190487095,
-              "zec": "1.90487095"
+              "zat": 629514973,
+              "zec": "6.29514973"
             }
           },
           {
             "group": "f2pool",
-            "blocks": 2650,
+            "blocks": 13650,
             "share": {
-              "pct": 14.77,
-              "numerator": 2650,
-              "denominator": 17937
+              "pct": 14.89,
+              "numerator": 13650,
+              "denominator": 91697
             },
             "reward": {
-              "zat": 186046810707,
-              "zec": "1860.46810707"
+              "zat": 644644063030,
+              "zec": "6446.44063030"
             },
             "fees": {
-              "zat": 213475047,
-              "zec": "2.13475047"
+              "zat": 477379370,
+              "zec": "4.77379370"
             }
           },
           {
             "group": "luxor",
-            "blocks": 2537,
+            "blocks": 11959,
             "share": {
-              "pct": 14.14,
-              "numerator": 2537,
-              "denominator": 17937
+              "pct": 13.04,
+              "numerator": 11959,
+              "denominator": 91697
             },
             "reward": {
-              "zat": 174485872148,
-              "zec": "1744.85872148"
+              "zat": 568653431446,
+              "zec": "5686.53431446"
             },
             "fees": {
-              "zat": 194203196,
-              "zec": "1.94203196"
+              "zat": 528416618,
+              "zec": "5.28416618"
             }
           },
           {
             "group": "2miners",
-            "blocks": 993,
+            "blocks": 4511,
             "share": {
-              "pct": 5.54,
-              "numerator": 993,
-              "denominator": 17937
+              "pct": 4.92,
+              "numerator": 4511,
+              "denominator": 91697
             },
             "reward": {
-              "zat": 67360208058,
-              "zec": "673.60208058"
+              "zat": 214093266025,
+              "zec": "2140.93266025"
             },
             "fees": {
-              "zat": 68540482,
-              "zec": "0.68540482"
+              "zat": 218260425,
+              "zec": "2.18260425"
             }
           },
           {
             "group": "antpool",
-            "blocks": 1015,
+            "blocks": 5136,
             "share": {
-              "pct": 5.66,
-              "numerator": 1015,
-              "denominator": 17937
+              "pct": 5.6,
+              "numerator": 5136,
+              "denominator": 91697
             },
             "reward": {
-              "zat": 70353737388,
-              "zec": "703.53737388"
+              "zat": 242169626230,
+              "zec": "2421.69626230"
             },
             "fees": {
-              "zat": 62069816,
-              "zec": "0.62069816"
+              "zat": 169619830,
+              "zec": "1.69619830"
             }
           },
           {
             "group": "kupool",
-            "blocks": 268,
+            "blocks": 1161,
             "share": {
-              "pct": 1.49,
-              "numerator": 268,
-              "denominator": 17937
+              "pct": 1.27,
+              "numerator": 1161,
+              "denominator": 91697
             },
             "reward": {
-              "zat": 17771698132,
-              "zec": "177.71698132"
+              "zat": 55011654626,
+              "zec": "550.11654626"
             },
             "fees": {
-              "zat": 21697880,
-              "zec": "0.21697880"
+              "zat": 53319850,
+              "zec": "0.53319850"
             }
           },
           {
             "group": "kryptex",
-            "blocks": 151,
+            "blocks": 802,
             "share": {
-              "pct": 0.84,
-              "numerator": 151,
-              "denominator": 17937
+              "pct": 0.87,
+              "numerator": 802,
+              "denominator": 91697
             },
             "reward": {
-              "zat": 10469710503,
-              "zec": "104.69710503"
+              "zat": 37640736329,
+              "zec": "376.40736329"
             },
             "fees": {
-              "zat": 11377035,
-              "zec": "0.11377035"
+              "zat": 57401993,
+              "zec": "0.57401993"
             }
           },
           {
             "group": "nicehash",
-            "blocks": 12,
+            "blocks": 163,
             "share": {
-              "pct": 0.07,
-              "numerator": 12,
-              "denominator": 17937
+              "pct": 0.18,
+              "numerator": 163,
+              "denominator": 91697
             },
             "reward": {
-              "zat": 1456664028,
-              "zec": "14.56664028"
+              "zat": 7564201391,
+              "zec": "75.64201391"
             },
             "fees": {
-              "zat": 1715482,
-              "zec": "0.01715482"
+              "zat": 6478860,
+              "zec": "0.06478860"
             }
           },
           {
             "group": "mining-dutch",
-            "blocks": 62,
+            "blocks": 199,
             "share": {
-              "pct": 0.35,
-              "numerator": 62,
-              "denominator": 17937
+              "pct": 0.22,
+              "numerator": 199,
+              "denominator": 91697
             },
             "reward": {
-              "zat": 4419686238,
-              "zec": "44.19686238"
+              "zat": 10130625530,
+              "zec": "101.30625530"
             },
             "fees": {
-              "zat": 3019518,
-              "zec": "0.03019518"
+              "zat": 5625294,
+              "zec": "0.05625294"
             }
           },
           {
-            "group": "unattributed",
-            "blocks": 399,
+            "group": "zec-mining-pool",
+            "blocks": 1394,
             "share": {
-              "pct": 2.22,
-              "numerator": 399,
-              "denominator": 17937
+              "pct": 1.52,
+              "numerator": 1394,
+              "denominator": 91697
             },
             "reward": {
-              "zat": 26310465153,
-              "zec": "263.10465153"
+              "zat": 63804558900,
+              "zec": "638.04558900"
             },
             "fees": {
-              "zat": 21840469,
-              "zec": "0.21840469"
+              "zat": 54557132,
+              "zec": "0.54557132"
+            },
+            "shieldedBlocks": 1394
+          },
+          {
+            "group": "sluicey",
+            "blocks": 3882,
+            "share": {
+              "pct": 4.23,
+              "numerator": 3882,
+              "denominator": 91697
+            },
+            "reward": {
+              "zat": 182479176221,
+              "zec": "1824.79176221"
+            },
+            "fees": {
+              "zat": 145838041,
+              "zec": "1.45838041"
+            },
+            "shieldedBlocks": 3882
+          },
+          {
+            "group": "unattributed",
+            "blocks": 1270,
+            "share": {
+              "pct": 1.38,
+              "numerator": 1270,
+              "denominator": 91697
+            },
+            "reward": {
+              "zat": 61181235705,
+              "zec": "611.81235705"
+            },
+            "fees": {
+              "zat": 31599458,
+              "zec": "0.31599458"
             }
           },
           {
             "group": "shielded",
-            "blocks": 942,
+            "blocks": 7,
             "share": {
-              "pct": 5.25,
-              "numerator": 942,
-              "denominator": 17937
+              "pct": 0.01,
+              "numerator": 7,
+              "denominator": 91697
             },
             "reward": {
-              "zat": 65561017834,
-              "zec": "655.61017834"
+              "zat": 291801224,
+              "zec": "2.91801224"
             },
             "fees": {
-              "zat": 61016998,
-              "zec": "0.61016998"
+              "zat": 134548,
+              "zec": "0.00134548"
             }
           }
         ],
         "majority": {
-          "pools": 3,
-          "poolsBlocks": 11558,
-          "top1Blocks": 5878,
-          "top3Blocks": 11558,
-          "reviewedBlocks": 16596
+          "pools": 2,
+          "poolsBlocks": 47563,
+          "top1Blocks": 28909,
+          "top3Blocks": 61213,
+          "reviewedBlocks": 90420
         }
       }
     ]
   },
   "unknowns": {},
-  "asOf": 1794238453
+  "asOf": 1796327970
 }`,
       notes: [
         "The example response is abridged to its last three months and the groups that mined in them.",
