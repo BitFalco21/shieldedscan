@@ -397,9 +397,12 @@ export function sourceLinkFor(endpoint: string): SourceLink | null {
     return { label: "blocks by node software", href: "/network/software/zakura" };
   }
   if (base === NETMAP_PATHS.releases) return { label: "NU7 readiness", href: "/network/upgrade" };
+  // Each software page prints our node's peers by software beside its own figures.
   if (base === NETWORK_PEERS_PATH || base === NETWORK_PEER_SOFTWARE_PATH) {
-    return { label: "network", href: "/network" };
+    return { label: "our node's peers by software", href: "/network/software/zakura" };
   }
+  // Every /network tab prints the crawl index's maturity beside the counts.
+  if (base === NETMAP_PATHS.crawls) return { label: "network", href: "/network" };
   if (base === ORPHAN_RATE_PATH || base === REORG_WEEKS_PATH) {
     return { label: "reorgs", href: "/reorgs" };
   }

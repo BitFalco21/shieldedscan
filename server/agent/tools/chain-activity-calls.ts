@@ -551,10 +551,10 @@ export function chainActivityCalls(
       if (days.from !== null) query.set("from", days.from);
       if (days.to !== null) query.set("to", days.to);
       query.set("interval", interval);
-      if (exchange !== null) {
-        query.set("exchange", exchange);
-        query.set("addresses", "true");
-      }
+      if (exchange !== null) query.set("exchange", exchange);
+      // Every address when the read covers every exchange in one answer: 59 rows today, so
+      // "which exchange wallet holds the most" is one call, not one per exchange.
+      if (exchange !== null || groupBy === "none") query.set("addresses", "true");
       return [
         {
           path: `${V1_EXCHANGE_RESERVES_PATH}?${query.toString()}`,

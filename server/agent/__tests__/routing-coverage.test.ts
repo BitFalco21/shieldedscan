@@ -109,6 +109,7 @@ const CALLS: { tool: ToolName; args: Record<string, unknown> }[] = [
   { tool: "chain_status", args: { include: ["status"] } },
   { tool: "chain_status", args: { include: ["halving"] } },
   { tool: "chain_status", args: { include: ["fees"] } },
+  { tool: "chain_status", args: { include: ["fees-24h"] } },
   { tool: "chain_status", args: { include: ["reorgs"] } },
   { tool: "chain_status", args: { include: ["market"] } },
   { tool: "chain_status", args: { include: ["tx-counts"] } },

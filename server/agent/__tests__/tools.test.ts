@@ -2826,14 +2826,23 @@ describe("chain_status — the live protocol facets", () => {
 
   it("reads the ZIP-317 schedule, and keeps convention apart from measurement", async () => {
     const result = await call(["fees"]);
-    // The measured rolling 24-hour total rides along, under a note of its own.
-    expect(result.endpoints).toEqual(["GET /v1/network/fees", "GET /chain/analytics/fees24h"]);
-    expect(result.content).toMatch(/FEES PAID IN THE LAST 24 HOURS/);
+    // The schedule alone: the measured total is its own facet, so a schedule answer neither reads
+    // nor cites a figure it did not use.
+    expect(result.endpoints).toEqual(["GET /v1/network/fees"]);
+    expect(result.content).not.toMatch(/FEES PAID IN THE LAST 24 HOURS/);
     expect(result.content).toMatch(/protocol CONVENTION rather than a measurement/);
     // Both wrong readings are named: not an estimate for a pending send, and not what the network
     // is observed to pay.
     expect(result.content).toMatch(/not a fee estimate for a pending send/);
     expect(result.content).toMatch(/transaction-costs/);
+  });
+
+  it("reads the fees paid in the last 24 hours as its own facet, with the blocks it covers", async () => {
+    const result = await call(["fees-24h"]);
+    expect(result.endpoints).toEqual(["GET /chain/analytics/fees24h"]);
+    expect(result.content).toMatch(/FEES PAID IN THE LAST 24 HOURS/);
+    expect(result.content).toMatch(/"feesText": "(at least )?[\d,.]+ ZEC/);
+    expect(sourceLinkFor(result.endpoints[0]!)?.href).toBe("/analytics");
   });
 
   it("reads the reorg log as summary AND events in one facet", async () => {

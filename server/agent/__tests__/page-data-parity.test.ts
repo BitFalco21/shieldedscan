@@ -1,8 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { AgentTools, TOOL_NAMES, type ToolName } from "../tools";
-import { FIXTURE_NOW_MS, makeChain, makeV1, TXID } from "../testing/fixture-world";
+import { AgentTools, TOOL_NAMES, type ToolName, type ToolResult } from "../tools";
+import { CHART_SOURCES, seriesSource } from "../tools/chart-sources";
+import type { PlotSeriesSpec } from "@/domain";
+import { ADDRESS_INFO, FIXTURE_NOW_MS, makeChain, makeV1, TXID } from "../testing/fixture-world";
 
 /**
  * Every route a page reads, Zeno can reach — or the table says why not.
@@ -20,10 +22,18 @@ import { FIXTURE_NOW_MS, makeChain, makeV1, TXID } from "../testing/fixture-worl
  * Reaching the same DATA is the claim, not reading the same route: a private series the page draws
  * whole is often answered from its windowed `/v1` twin or a private aggregate over the same index.
  */
-type PageRead = { tool: ToolName; args: Record<string, unknown> } | { excluded: string };
+type PageRead =
+  { tool: ToolName; args: Record<string, unknown>; same?: true } | { excluded: string };
 
-const ADDRESS = "t1KrG29yWzoi7Bs2pvsgXozZYPvGG4D3sGi";
+/** An address the fixture world holds, so the lookup answers rather than 404s. */
+const ADDRESS = ADDRESS_INFO.address;
 const status = (...include: string[]): PageRead => ({ tool: "chain_status", args: { include } });
+/** A facet that reads the page's own route, which the gate then checks it did. */
+const statusSame = (include: string): PageRead => ({
+  tool: "chain_status",
+  args: { include: [include] },
+  same: true,
+});
 const activity = (mode: string, more: Record<string, unknown> = {}): PageRead => ({
   tool: "chain_activity",
   args: { mode, lastDays: 30, ...more },
@@ -51,12 +61,18 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
   "/chain/analytics/days": activity("window", { groupBy: "day" }),
   "/chain/analytics/exchange-reserves": activity("exchange-reserves"),
   "/chain/analytics/fee-kinds": insight("transaction-costs"),
-  "/chain/analytics/fee-kinds-days": insight("transaction-costs"),
+  // The trailing year of daily medians per kind, as a chart; the insight topic carries the months.
+  "/chain/analytics/fee-kinds-days": {
+    tool: "make_chart",
+    args: { series: [{ family: "fees", stat: "median", kind: "transparent" }], range: "1y" },
+    same: true,
+  },
   "/chain/analytics/fee-totals": activity("window", { groupBy: "month" }),
-  "/chain/analytics/fees24h": status("fees"),
+  "/chain/analytics/fees24h": statusSame("fees-24h"),
   "/chain/analytics/ironwood": insight("ironwood-inflow"),
   "/chain/analytics/miner-shares": activity("miners"),
-  "/chain/analytics/months": series("monthly"),
+  // Every month since launch, one read: the window over all of history, by month.
+  "/chain/analytics/months": { tool: "chain_activity", args: { mode: "window", groupBy: "month" } },
   "/chain/analytics/network-daily": activity("window", { groupBy: "day" }),
   "/chain/analytics/note-trees": activity("pools"),
   "/chain/analytics/pool-migrations": activity("window", { groupBy: "day" }),
@@ -76,7 +92,7 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
   },
   "/chain/blocks/latest": activity("recent-blocks"),
   "/chain/info": status("chain"),
-  "/chain/market/assets": status("market"),
+  "/chain/market/assets": statusSame("market"),
   "/chain/mempool": {
     excluded:
       "the pending transactions one by one, for browsing /mempool; explorer_analytics 'mempool' carries their count, size and fees, and lookup_transaction reads any one",
@@ -92,11 +108,9 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
     args: { mode: "mining-pools", groupBy: "month" },
   },
   "/chain/mining/terms": status("mining"),
-  "/chain/network/block-marks": status("node-software"),
-  "/chain/network/crawls": {
-    excluded:
-      "the crawler's own run log (when each crawl ran and how many nodes it reached), a fact about our tool; the network counts it feeds are in chain_status 'nodes'",
-  },
+  "/chain/network/block-marks": statusSame("node-software"),
+  // Every tab prints the index's maturity (days watched, share new per day) from this record.
+  "/chain/network/crawls": statusSame("nodes"),
   "/chain/network/halving": status("halving"),
   // The counts and the hosting concentration; the latency and uptime histograms are withheld from
   // every public surface on purpose, since they mostly measure our own crawler.
@@ -107,10 +121,10 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
     excluded:
       "per-node rows for browsing /network/nodes; every question about the network is a count chain_status 'nodes' carries",
   },
-  "/chain/network/peers": status("node-software"),
-  "/chain/network/peers/software": status("node-software"),
-  "/chain/network/releases": status("node-software"),
-  "/chain/network/software": status("node-software"),
+  "/chain/network/peers": statusSame("node-software"),
+  "/chain/network/peers/software": statusSame("node-software"),
+  "/chain/network/releases": statusSame("node-software"),
+  "/chain/network/software": statusSame("node-software"),
   "/chain/network/summary": status("nodes"),
   "/chain/network/topology": {
     excluded:
@@ -122,19 +136,23 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
   "/chain/pulse/ribbons": { excluded: PULSE },
   "/chain/pulse/window": { excluded: PULSE },
   "/chain/reorgs": status("reorgs"),
-  "/chain/reorgs/orphan-rate": status("reorgs"),
+  "/chain/reorgs/orphan-rate": statusSame("reorgs"),
   "/chain/reorgs/summary": status("reorgs"),
-  "/chain/reorgs/weekly": status("reorgs"),
+  "/chain/reorgs/weekly": statusSame("reorgs"),
   "/chain/rich-list": insight("holder-distribution"),
   "/chain/rich-list/summary": insight("holder-distribution"),
   "/chain/social/post/:param/:param": {
     excluded:
       "a stored X post rendered as a share card; its figures are a snapshot of chain_status 'chain' and 'supply' taken when it was posted",
   },
-  // /stats prints a venue's last trade where Zeno quotes the site's tracked price, on purpose: two
-  // quantities, each from one source. The shielded share is the supply facet's.
-  "/chain/stats": status("chain", "supply"),
-  "/chain/stats/series": { tool: "zec_price_history", args: { days: 30 } },
+  "/chain/stats": {
+    excluded:
+      "one venue's last trade and its change since the UTC open, for /stats; Zeno quotes the site's tracked price (chain_status 'chain') instead, a different quantity from one source, and the shielded share /stats prints is chain_status 'supply'",
+  },
+  "/chain/stats/series": {
+    excluded:
+      "that venue's intraday candles behind /stats's 24h and 7d charts; Zeno reads the stored daily closes (zec_price_history), so a price within the day is the one figure it cannot state",
+  },
   "/chain/supply": status("supply"),
   "/chain/transactions": activity("recent-transactions"),
   "/chain/transactions/:param": { tool: "lookup_transaction", args: { txid: TXID } },
@@ -164,6 +182,8 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
   "/crosschain/volume-series": insight("crosschain-volume"),
   "/v1/analytics/coin-age/spent": activity("old-coins-spent"),
   "/v1/crosschain/transfers/top": crosschain("transfers", { sort: "largest" }),
+  // Each exchange's labelled addresses and what they hold, as /exchanges lists them.
+  "/v1/labels/exchanges": { ...activity("exchange-reserves"), same: true },
   "/v1/labels/exchanges/flows": activity("exchange-flows"),
   "/v1/labels/exchanges/movements": activity("exchange-flows"),
   "/v1/prices/daily": { tool: "zec_price_history", args: { days: 30 } },
@@ -206,13 +226,13 @@ describe("every route a page reads is reachable by Zeno, or says why not", () =>
   const tools = new AgentTools(makeV1(), makeChain(), () => FIXTURE_NOW_MS);
   const schemas = new Map(tools.defs().map((d) => [d.function.name, d.function.parameters]));
   const routes = adapterRoutes();
-  const results = new Map<string, string>();
+  const results = new Map<string, ToolResult>();
 
   beforeAll(async () => {
     for (const [route, read] of Object.entries(PAGE_READS)) {
       if ("excluded" in read) continue;
       const result = await tools.dispatch(read.tool, JSON.stringify(read.args));
-      results.set(route, result.content);
+      results.set(route, result);
     }
     // ~70 in-process dispatches: seconds alone, longer under a full parallel run.
   }, 60_000);
@@ -259,9 +279,46 @@ describe("every route a page reads is reachable by Zeno, or says why not", () =>
 
   it("dispatches every mapped call without an argument error", () => {
     const refused = [...results.entries()]
-      .filter(([, content]) => /^(invalid arguments|unknown tool)/.test(content))
-      .map(([route, content]) => `${route}: ${content.slice(0, 160)}`);
+      .filter(([, r]) => /^(invalid arguments|unknown tool)/.test(r.content))
+      .map(([route, r]) => `${route}: ${r.content.slice(0, 160)}`);
     expect(refused).toEqual([]);
+  });
+
+  it("answers every mapped call with data, never an outage or an error", () => {
+    // A mapping that only dispatches would pass over a read that 404s or 500s in every world: the
+    // claim is that Zeno can state the figure, so each call must answer, and answer whole.
+    const failed: string[] = [];
+    for (const [route, r] of results) {
+      // A drawn chart cites its own page rather than a route, so the chart itself is the answer.
+      if (r.endpoints.length === 0 && r.chart === undefined) {
+        failed.push(`${route}: no read answered`);
+      }
+      if (r.content.includes("<unavailable source="))
+        failed.push(`${route}: a read was unavailable`);
+      if (/"error":\s*\{|not_found/.test(r.content)) failed.push(`${route}: an error envelope`);
+    }
+    expect(failed).toEqual([]);
+  });
+
+  it("reads the page's own route where the table says it does", () => {
+    const pattern = (route: string) =>
+      new RegExp(`^GET ${route.replace(/:param/g, "[^/?]+")}(\\?.*)?$`);
+    // A chart reads its sources without listing them, so its route comes from the source table.
+    const read = (route: string, call: PageRead): string[] => {
+      if ("excluded" in call) return [];
+      if (call.tool !== "make_chart") return results.get(route)?.endpoints ?? [];
+      return (call.args.series as PlotSeriesSpec[]).flatMap((spec) => {
+        const src = seriesSource(spec);
+        return [src.daily?.source, src.monthly?.source]
+          .filter((n): n is keyof typeof CHART_SOURCES => n !== undefined && n in CHART_SOURCES)
+          .map((n) => `GET ${CHART_SOURCES[n].path}`);
+      });
+    };
+    const missed = Object.entries(PAGE_READS)
+      .filter(([, call]) => !("excluded" in call) && call.same === true)
+      .filter(([route, call]) => !read(route, call).some((e) => pattern(route).test(e)))
+      .map(([route, call]) => `${route}: ${read(route, call).join(", ")}`);
+    expect(missed).toEqual([]);
   });
 
   it("keeps exclusions few and explained", () => {
@@ -269,7 +326,8 @@ describe("every route a page reads is reachable by Zeno, or says why not", () =>
       (r): r is { excluded: string } => "excluded" in r,
     );
     // Raising this is a decision: a page figure Zeno cannot state.
-    expect(excluded.length).toBeLessThanOrEqual(11);
+    // 13 since the /stats venue price and its intraday candles were counted honestly as unreached.
+    expect(excluded.length).toBeLessThanOrEqual(13);
     for (const r of excluded) expect(r.excluded.length).toBeGreaterThan(40);
   });
 });

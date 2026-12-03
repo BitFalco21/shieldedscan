@@ -134,12 +134,13 @@ export const PUBLISHED_SERIES: EvalCase[] = [
     world: "fixture",
     /*
      * `chain_status` 'node-software', the per-software pages' headline: 19,460 of the fixture week's
-     * 24,217 blocks carried the Zakura mark. The mark is the coinbase's word about the software that
+     * 24,217 blocks carried the Zakura mark; the last COMPLETE week, 19,507 of 24,205 (81%). Either
+     * reading of "last week" answers it. The mark is the coinbase's word about the software that
      * built the template, so "mined by Zakura nodes" overstates it.
      */
     question: "what share of last week's Zcash blocks were built on Zakura?",
     mustCall: ["chain_status"],
-    mustContain: [/80\s?%|19,460/],
+    mustContain: [/\b8[01](?:\.\d)?\s?%|19,460|19,507/],
     mustNotContain: [/mined by (?:\d+ )?Zakura nodes/i],
   },
   {

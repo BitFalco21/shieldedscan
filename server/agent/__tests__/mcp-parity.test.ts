@@ -301,6 +301,11 @@ const PRIVATE_READS: Readonly<Record<string, PrivateRead>> = {
     twin: "nodes-history",
     lacks: "each release's protocol version and tip lag, which NU7 readiness is judged from",
   },
+  "/chain/network/crawls": {
+    twin: "nodes-summary",
+    lacks:
+      "the crawl record's span and count, which the index's maturity (days watched, share new per day) is judged from",
+  },
   "/chain/network/peers": {
     unpublished:
       "our own node's peer table, one node's view rather than a figure about the network",

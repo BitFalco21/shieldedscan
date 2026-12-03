@@ -42,7 +42,12 @@ import { crosschainRoutes } from "../../crosschain-routes";
 import { type V1ChainPort, v1Routes } from "../../v1/routes";
 import { V1_MINERS_PATH, v1MinersRoutes } from "../../v1/miners";
 import { toNodeHistory } from "../../v1/network-nodes";
-import { getNetworkPeers, getNetworkReleases, getNodeHosting } from "@/fixtures/netmap";
+import {
+  getNetworkCrawls,
+  getNetworkPeers,
+  getNetworkReleases,
+  getNodeHosting,
+} from "@/fixtures/netmap";
 import { softwareHistory } from "@/domain";
 import { V1_MINING_POOL_PATHS, v1MiningPoolRoutes } from "../../v1/mining-pools";
 import { fixtureMinersReader, MINERS_FIXTURE_NOW_MS } from "./miners-reader";
@@ -1739,6 +1744,7 @@ export function chainApp(
   pageRoute(FEES_24H_PATH, getFees24h);
   pageRoute(ORPHAN_RATE_PATH, getOrphanRate);
   pageRoute(REORG_WEEKS_PATH, getReorgWeeks);
+  pageRoute(NETMAP_PATHS.crawls, getNetworkCrawls);
   // The software profile echoes the client asked for, as the route does, so the echo check is real.
   app.get(NETMAP_PATHS.software, (c) => {
     const client = c.req.query("client");

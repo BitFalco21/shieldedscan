@@ -1,4 +1,4 @@
-import type { ChainWindowMeasure } from "@/domain";
+import { NODE_SOFTWARE, type ChainWindowMeasure } from "@/domain";
 import { FEES_24H_PATH, TX_COUNTS_PATH } from "../../analytics-routes";
 import { BLOCK_MARKS_PATH } from "../../block-marks";
 import { NETMAP_PATHS } from "../../netmap-routes";
@@ -24,7 +24,8 @@ import {
   enrichNodeReleases,
   enrichPeerSoftware,
   enrichSoftwareProfile,
-  verifySoftwareClient,
+  verifyNodeReleases,
+  verifySoftwareProfile,
 } from "./node-software";
 import {
   CROSSCHAIN_FLOWS_NOTE,
@@ -38,7 +39,12 @@ import {
   PRICE_HISTORY_NOTE,
   RECORDS_NOTE,
 } from "./notes";
-import { enrichFees24h, enrichOrphanRate, enrichReorgWeeks } from "./page-figures";
+import {
+  enrichCrawlMaturity,
+  enrichFees24h,
+  enrichOrphanRate,
+  enrichReorgWeeks,
+} from "./page-figures";
 import type { AggregateSpec, InsightSpec } from "./types";
 
 /**
@@ -46,25 +52,8 @@ import type { AggregateSpec, InsightSpec } from "./types";
  * (note, enrichment, echo check) that travel with each read.
  */
 
-/**
- * What `chain_status` can answer, as one or more paths per facet.
- *
- * A facet maps to a list rather than a single path, which lets `reorgs` be one facet over two
- * endpoints: the summary carries the scope and counts but no `detectedAt`, so "when was the last
- * reorg" needs the event list beside it. Every enum value is a token in the fixed prompt on every
- * turn, so one facet beats two.
- *
- * Most facets dispatch at `/v1`: a public endpoint makes an answer checkable by any reader with
- * curl, and its nulls arrive labelled. The private exceptions are aggregates with no shielded null
- * to mislabel — e.g. `market`, CoinGecko's figures, which `/v1` deliberately does not republish
- * (`market-routes.ts` says why). The surface therefore travels per facet.
- *
- * `chainPaths` are private reads that ride along on a public facet, for a figure a page prints and
- * `/v1` does not publish: the rolling 24-hour fee total beside the fee schedule, the orphan rate and
- * weekly counts beside the reorg log.
- */
 /** The clients with a page of their own, as the software route names them. */
-export const NODE_SOFTWARE_CLIENTS = ["Zakura", "Zebra", "zcashd"] as const;
+export const NODE_SOFTWARE_CLIENTS: readonly string[] = NODE_SOFTWARE.map((s) => s.client);
 
 /** One client's profile, by the route's own constant. */
 export const nodeSoftwarePath = (client: string): string =>
@@ -86,6 +75,23 @@ export interface ChainStatusFacet {
   chainPaths?: readonly string[];
 }
 
+/**
+ * What `chain_status` can answer, as one or more paths per facet.
+ *
+ * A facet maps to a list rather than a single path, which lets `reorgs` be one facet over two
+ * endpoints: the summary carries the scope and counts but no `detectedAt`, so "when was the last
+ * reorg" needs the event list beside it. Every enum value is a token in the fixed prompt on every
+ * turn, so one facet beats two.
+ *
+ * Most facets dispatch at `/v1`: a public endpoint makes an answer checkable by any reader with
+ * curl, and its nulls arrive labelled. The private exceptions are aggregates with no shielded null
+ * to mislabel — e.g. `market`, CoinGecko's figures, which `/v1` deliberately does not republish
+ * (`market-routes.ts` says why). The surface therefore travels per facet.
+ *
+ * `chainPaths` are private reads that ride along on a public facet, for a figure a page prints and
+ * `/v1` does not publish: the orphan rate and weekly counts beside the reorg log, and the crawl
+ * record's index maturity beside the node counts.
+ */
 // Exported so tests derive paths from the real constant rather than restating them: a renamed
 // facet must break them.
 export const CHAIN_STATUS_FACETS = {
@@ -93,7 +99,9 @@ export const CHAIN_STATUS_FACETS = {
   supply: { surface: "v1", paths: ["/v1/supply"] },
   status: { surface: "v1", paths: ["/v1/status"] },
   halving: { surface: "v1", paths: ["/v1/network/halving"] },
-  fees: { surface: "v1", paths: ["/v1/network/fees"], chainPaths: [FEES_24H_PATH] },
+  fees: { surface: "v1", paths: ["/v1/network/fees"] },
+  // Its own facet, so a schedule answer neither reads nor cites a measured total it did not use.
+  "fees-24h": { surface: "chain", paths: [FEES_24H_PATH] },
   reorgs: {
     surface: "v1",
     paths: ["/v1/reorgs/summary", "/v1/reorgs?limit=5"],
@@ -108,6 +116,9 @@ export const CHAIN_STATUS_FACETS = {
   nodes: {
     surface: "v1",
     paths: ["/v1/nodes", "/v1/nodes/geography", "/v1/nodes/concentration"],
+    // How settled the crawl's index is (days watched, share of known addresses new each day): every
+    // tab prints it beside the counts.
+    chainPaths: [NETMAP_PATHS.crawls],
   },
   // Its own facet, so a question about today's network does not pay for ninety days of history.
   "node-history": { surface: "v1", paths: ["/v1/nodes/history"] },
@@ -584,6 +595,7 @@ export const FACET_AGGREGATES: Readonly<Record<string, AggregateSpec>> = {
   "/v1/nodes/concentration": { note: NODES_NOTE },
   "/v1/nodes/history": { note: NODE_HISTORY_NOTE, enrich: recentNodeHistory },
   [FEES_24H_PATH]: { note: FEES_24H_NOTE, enrich: enrichFees24h },
+  [NETMAP_PATHS.crawls]: { note: NODES_NOTE, enrich: enrichCrawlMaturity },
   [ORPHAN_RATE_PATH]: { note: ORPHAN_RATE_NOTE, enrich: enrichOrphanRate },
   // A week list with no rows is a node that has not started observing, which the note covers.
   [REORG_WEEKS_PATH]: { note: ORPHAN_RATE_NOTE, enrich: enrichReorgWeeks, emptyIsAnAnswer: true },
@@ -595,13 +607,17 @@ export const FACET_AGGREGATES: Readonly<Record<string, AggregateSpec>> = {
       {
         note: NODE_SOFTWARE_NOTE,
         enrich: enrichSoftwareProfile,
-        verify: verifySoftwareClient(client),
+        verify: verifySoftwareProfile(client),
         // A client nobody runs any more is an empty profile: a count of zero, not an outage.
         emptyIsAnAnswer: true,
       },
     ]),
   ),
-  [NETMAP_PATHS.releases]: { note: NODE_SOFTWARE_NOTE, enrich: enrichNodeReleases },
+  [NETMAP_PATHS.releases]: {
+    note: NODE_SOFTWARE_NOTE,
+    enrich: enrichNodeReleases,
+    verify: verifyNodeReleases,
+  },
   // No peer reporting a user agent is a count, not an outage; the route 503s when the node is unread.
   [NETWORK_PEER_SOFTWARE_PATH]: {
     note: NODE_SOFTWARE_NOTE,
