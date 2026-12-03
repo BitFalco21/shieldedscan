@@ -94,6 +94,9 @@ describe("CrossChainListPage then / now", () => {
     expect(chip.textContent).toBe("at swap");
     expect(chip.className).toContain("select-none");
     expect(chip.closest("table")).toBeNull();
+    // A visible subject, so it does not read as the VALUE AT SWAP filter's state.
+    expect(chip.parentElement!.textContent).toBe("ZEC SIDEat swap");
+    expect(screen.getByRole("table").textContent).not.toMatch(/ now/);
     expect(screen.getByRole("table").textContent).not.toContain(NOW);
   });
 
@@ -124,8 +127,11 @@ describe("CrossChainListPage then / now", () => {
     const flipped = screen.getByRole("table").querySelectorAll(`span[title="${NOW_BASIS}"]`);
     expect(flipped).toHaveLength(2);
     for (const span of flipped) {
-      expect(span.textContent).toBe(`≈ ${NOW}`);
+      // The word is in the text, so a copied or screenshotted row says which figure it is.
+      expect(span.textContent).toBe(`≈ ${NOW} now`);
       expect(span.className).toContain("text-green");
+      expect(span.className).toContain("whitespace-nowrap");
+      expect(span.innerHTML).not.toContain("select-none");
     }
 
     fireEvent.click(screen.getByRole("button", CHIP));
@@ -157,6 +163,8 @@ describe("CrossChainListPage then / now", () => {
     const html = renderToStaticMarkup(<CrossChainListPage {...props} />);
     expect(html).not.toContain("aria-pressed");
     expect(html).toContain('data-usd-chip="at swap"');
+    // The label is held with the chip's room, so it does not arrive late either.
+    expect(html).toContain("ZEC SIDE");
     // Dropped for a reader without JavaScript, who never gets the chip.
     expect(html).toContain("[@media(scripting:none)]:hidden");
     expect(html).not.toContain(NOW);

@@ -41,9 +41,10 @@ export interface TransferLegProps {
    */
   usdNow?: string | null;
   /**
-   * Set while a list-wide toggle shows this Zcash leg at today's value: the figure drawn instead
-   * of the swap figure, in the accent and titled as today's, so a screenshot of one row cannot
-   * pass it off as the venue's. The list's chip is the control; this leg carries none.
+   * Set while a list-wide toggle shows this Zcash leg at today's value: drawn instead of the swap
+   * figure, in the accent, followed by the word "now" as copyable text, so a copied or
+   * screenshotted row cannot pass it off as the venue's. The list's chip is the control; this leg
+   * carries none.
    */
   usdFlipped?: string;
   /**
@@ -135,8 +136,11 @@ export function TransferLeg({
           `whitespace-nowrap` keeps the "≈" from wrapping away from its number on a phone.
         */}
         {usdAtSwap === null ? null : usdFlipped !== undefined ? (
+          // The word travels with the figure: a tint and a title are lost to a copy, a phone and
+          // most screen readers. One unbreakable unit, and selectable so a copy keeps it.
           <span className="text-[10px] whitespace-nowrap text-green tabular-nums" title={NOW_BASIS}>
-            {usdFlipped}
+            {usdFlipped}{" "}
+            <span className="rounded-sm border border-green px-1 leading-none">now</span>
           </span>
         ) : usdNow === undefined ? (
           <span

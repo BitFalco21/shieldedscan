@@ -205,6 +205,8 @@ test.describe("then / now on /cross-chain", () => {
     expect([...flippedIn].sort()).toEqual([0, 1]);
     const tinted = page.locator(`table tbody span[title="today's value of this amount"]`);
     expect(await tinted.count()).toBeGreaterThan(0);
+    // The word is in the text: a copied row says which figure it is.
+    for (const text of await tinted.allInnerTexts()) expect(text).toMatch(/^≈ \$[\d,.]+ now$/);
     await assertNothingStored(page);
 
     await page.reload();
@@ -231,7 +233,7 @@ test.describe("without JavaScript", () => {
     await expect(page.locator("table tbody")).toContainText("≈ $");
     const held = page.locator('[data-usd-chip="at swap"]');
     await expect(held).toHaveCount(1);
-    expect(await held.evaluate((el) => getComputedStyle(el.parentElement!).display)).toBe("none");
+    expect(await held.evaluate((el) => getComputedStyle(el.closest("div")!).display)).toBe("none");
   });
 
   // The room a chip will take is held only where scripting runs; here there is no gap.

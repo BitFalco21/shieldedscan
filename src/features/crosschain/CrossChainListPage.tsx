@@ -267,10 +267,11 @@ export function CrossChainListPage({
   const fresh = new Set(feed.transfers.freshIds);
   // One chip for every row's Zcash leg, in SOURCE or DESTINATION as the row's direction puts it.
   // A column-header chip would flip only some rows. Live rows read the same toggle.
-  const zcashUsd = (t: CrossChainTransfer) => zcashUsdPair(t, priceUsd);
-  const swapUsd = useUsdToggle(rows.map(zcashUsd));
-  const flippedFor = (t: CrossChainTransfer) => {
-    const [then, nowFigure] = zcashUsd(t);
+  // Built once per render, aligned with `rows`: the page re-renders every second for its ages.
+  const zcashUsd = rows.map((t) => zcashUsdPair(t, priceUsd));
+  const swapUsd = useUsdToggle(zcashUsd);
+  const flippedAt = (index: number) => {
+    const [then, nowFigure] = zcashUsd[index]!;
     const shown = usdShown(then, nowFigure, swapUsd.showNow);
     return shown !== null && shown !== then ? shown : undefined;
   };
@@ -364,11 +365,13 @@ export function CrossChainListPage({
           JavaScript, who never gets the chip. */}
       {indicator !== null || swapUsd.changes ? (
         <div
-          className={`mt-2 flex items-center justify-end gap-3 ${indicator === null ? "[@media(scripting:none)]:hidden" : ""}`}
+          // `mb-2` keeps the chip off the panel's border.
+          className={`mt-2 mb-2 flex items-center justify-end gap-3 ${indicator === null ? "[@media(scripting:none)]:hidden" : ""}`}
         >
           {indicator}
           <UsdToggleChip
             toggle={swapUsd}
+            label="ZEC SIDE"
             subject="Zcash-side values"
             thenWord="at swap"
             thenBasis={LIST_SWAP_BASIS}
@@ -384,9 +387,9 @@ export function CrossChainListPage({
             caption="Cross-chain transfers, newest first"
             columns={columnsFor(filters, chains)}
           >
-            {rows.map((t) => {
+            {rows.map((t, index) => {
               const { source, destination } = legsOf(t);
-              const flipped = flippedFor(t);
+              const flipped = flippedAt(index);
               return (
                 <tr
                   key={t.id}
