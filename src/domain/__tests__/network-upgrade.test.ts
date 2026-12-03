@@ -40,8 +40,16 @@ describe("NU7 constants", () => {
 
   it("list only releases whose own notes schedule NU7 on mainnet", () => {
     expect(NU7_RELEASES.filter((r) => r.network === "mainnet").map((r) => r.client)).toEqual([
+      "Zebra",
       "Zakura",
     ]);
+  });
+
+  it("count Zebra 7.0.0 on mainnet, never the testnet-only pre-release before it", () => {
+    expect(releaseCarriesUpgrade("Zebra", "7.0.0", "mainnet", NU7_RELEASES)).toBe(true);
+    expect(releaseCarriesUpgrade("Zebra", "7.2.0", "mainnet", NU7_RELEASES)).toBe(true);
+    expect(releaseCarriesUpgrade("Zebra", "7.0.0-rc.0", "mainnet", NU7_RELEASES)).toBe(false);
+    expect(releaseCarriesUpgrade("Zebra", "7.0.0-rc.0", "testnet", NU7_RELEASES)).toBe(true);
   });
 });
 

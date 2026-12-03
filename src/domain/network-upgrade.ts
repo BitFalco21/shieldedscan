@@ -71,7 +71,8 @@ export interface UpgradeRelease {
 /**
  * Releases that can activate NU7. Zebra 7.0.0-rc.0 activates it on Testnet only, and says so; it
  * is listed because the rule is per network, and a testnet-only release must not count on
- * mainnet. Add a mainnet entry only from the release's own notes, never from an announcement.
+ * mainnet. Zebra 7.0.0's notes set the Mainnet height. Add a mainnet entry only from the
+ * release's own notes, never from an announcement.
  */
 export const NU7_RELEASES: readonly UpgradeRelease[] = [
   {
@@ -80,6 +81,13 @@ export const NU7_RELEASES: readonly UpgradeRelease[] = [
     network: "testnet",
     source: "https://github.com/ZcashFoundation/zebra/releases/tag/v7.0.0-rc.0",
     verifiedOn: "2026-10-03",
+  },
+  {
+    client: "Zebra",
+    firstVersion: "7.0.0",
+    network: "mainnet",
+    source: "https://github.com/ZcashFoundation/zebra/releases/tag/v7.0.0",
+    verifiedOn: "2026-12-03",
   },
   {
     client: "Zakura",
