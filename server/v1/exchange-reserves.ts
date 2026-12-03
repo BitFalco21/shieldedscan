@@ -5,6 +5,7 @@ import {
   EXCHANGE_MEMBERS,
   EXCHANGE_NAMES,
   exchangeAddressCounts,
+  exchangeAddressHoldings,
   exchangeReserveDays,
   exchangeReserveTotal,
   type AddressDayBalance,
@@ -55,21 +56,6 @@ export interface ExchangeReservesQuery {
 function monthOf(ts: number): number {
   const d = new Date(ts * 1000);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000;
-}
-
-/** An address's balance at the end of `day`: its newest row at or before it, 0 before first use. */
-function addressAt(
-  rows: readonly AddressDayBalance[],
-  through: number | null,
-  day: number,
-): number | null {
-  if (through === null || through < day) return null;
-  let balance = 0;
-  for (const r of rows) {
-    if (r.day > day) break;
-    balance = r.balanceZat;
-  }
-  return balance;
 }
 
 export function buildExchangeReserves(
@@ -144,28 +130,23 @@ export function buildExchangeReserves(
   // full per-address series is the open dataset's `address_balance_daily`.
   let addresses: unknown[] | undefined;
   if (q.addresses) {
-    const rowsOf = new Map<string, AddressDayBalance[]>();
-    for (const r of [...input.rows].sort((a, b) => a.day - b.day)) {
-      const list = rowsOf.get(r.address);
-      if (list) list.push(r);
-      else rowsOf.set(r.address, [r]);
-    }
-    addresses = input.members
-      .filter((m) => shown.includes(m.exchange))
-      .map((m, i) => {
-        const through = input.computedThrough.get(m.address) ?? null;
-        const own = rowsOf.get(m.address) ?? [];
-        const b = closing === null ? null : addressAt(own, through, closing.timestamp);
-        const a = opening === null ? null : addressAt(own, through, opening.timestamp);
-        if (b === null) unknowns[`addresses.${i}.balance`] = "unmeasured";
-        if (a === null || b === null) unknowns[`addresses.${i}.change`] = "unmeasured";
-        return {
-          address: m.address,
-          exchange: m.exchange,
-          balance: b === null ? null : amount(b),
-          change: a === null || b === null ? null : amount(b - a),
-        };
-      });
+    const holdings = exchangeAddressHoldings(
+      input.rows,
+      input.members.filter((m) => shown.includes(m.exchange)),
+      input.computedThrough,
+      opening?.timestamp ?? null,
+      closing?.timestamp ?? null,
+    );
+    addresses = holdings.map((h, i) => {
+      if (h.zat === null) unknowns[`addresses.${i}.balance`] = "unmeasured";
+      if (h.changeZat === null) unknowns[`addresses.${i}.change`] = "unmeasured";
+      return {
+        address: h.address,
+        exchange: h.exchange,
+        balance: h.zat === null ? null : amount(h.zat),
+        change: h.changeZat === null ? null : amount(h.changeZat),
+      };
+    });
   }
 
   const notes: string[] = [];

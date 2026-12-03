@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { combineFlows, EXCHANGES, type ExchangeFlowWindow } from "@/domain";
 import { getExchangeFlows, getExchangeMovements } from "@/fixtures/exchange-flows";
+import { getExchangeAddressHoldings } from "@/fixtures/exchange-reserves";
 import { formatZecWhole } from "@/lib/format";
 import { ExchangeFlowsPage } from "../ExchangeFlowsPage";
 import { EXCHANGE_FLOW_TIPS } from "../flow-copy";
@@ -13,7 +14,7 @@ function page(flows: ExchangeFlowWindow = getExchangeFlows(30), exchange: "gemin
     <ExchangeFlowsPage
       flows={flows}
       movements={getExchangeMovements(30, exchange, flows.counted!.to)}
-      reserves={null}
+      holdings={getExchangeAddressHoldings()}
       range="30d"
       exchange={exchange}
       href={href}
@@ -47,7 +48,7 @@ describe("ExchangeFlowsPage", () => {
       <ExchangeFlowsPage
         flows={null}
         movements={null}
-        reserves={null}
+        holdings={null}
         range="30d"
         exchange={null}
         href={href}

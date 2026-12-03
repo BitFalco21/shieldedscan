@@ -4,36 +4,25 @@ import {
   EXCHANGE_NAMES,
   type ExchangeFlowTotal,
   type ExchangeId,
-  type ExchangeReserveSummary,
+  type ExchangeAddressHoldings,
+  exchangeHoldingTotals,
 } from "@/domain";
 import { EcosystemLogo } from "@/components/EcosystemLogo";
 import { FlushEnd } from "@/components/FlushEnd";
 import { InfoTip } from "@/components/InfoTip";
 import { Panel } from "@/components/Panel";
 import { Unmeasured } from "@/components/Unmeasured";
-import { formatCount, formatZecWhole } from "@/lib/format";
-import { EXCHANGE_FLOW_TIPS, phoneZec } from "./flow-copy";
+import { EXCHANGE_FLOW_TIPS } from "./flow-copy";
+import { ZecFigure as Figure } from "./ZecFigure";
 
 export interface ExchangeFlowTableProps {
   totals: Record<ExchangeId, ExchangeFlowTotal | null>;
-  /** What each exchange holds now; null when the balances could not be read. */
-  reserves: ExchangeReserveSummary | null;
+  /** What each labelled address holds now; null when the balances could not be read. */
+  holdings: ExchangeAddressHoldings | null;
   /** The exchange the page is narrowed to; the others are drawn faint. */
   selected: ExchangeId | null;
   /** The page narrowed to one exchange, keeping the window. */
   hrefFor: (exchange: ExchangeId) => string;
-}
-
-/** Whole coins from `sm`, compact on a phone; the exact amount in the title. */
-function Figure({ zat, signed = false }: { zat: number; signed?: boolean }) {
-  const sign = signed && zat !== 0 ? (zat > 0 ? "+" : "−") : "";
-  const abs = Math.abs(zat);
-  return (
-    <span title={`${formatCount(zat)} zatoshi`}>
-      <span className="sm:hidden">{`${sign}${phoneZec(abs)}`}</span>
-      <span className="hidden sm:inline">{`${sign}${formatZecWhole(abs)}`}</span>
-    </span>
-  );
 }
 
 const TH = "border-b border-edge-faint pb-2 font-normal whitespace-nowrap";
@@ -42,8 +31,9 @@ const TH = "border-b border-edge-faint pb-2 font-normal whitespace-nowrap";
  * Each exchange's flows over the window. Net is in − out − the fees of its own-wallet moves, which
  * is exactly the change in its labelled addresses' balance over the same days.
  */
-export function ExchangeFlowTable({ totals, reserves, selected, hrefFor }: ExchangeFlowTableProps) {
-  const held = new Map(reserves?.rows.map((r) => [r.exchange, r.zat]) ?? []);
+export function ExchangeFlowTable({ totals, holdings, selected, hrefFor }: ExchangeFlowTableProps) {
+  // The same read and the same rule as the address table below, so the two never disagree.
+  const held = holdings === null ? null : exchangeHoldingTotals(holdings.rows);
   const rows = EXCHANGES.map((e) => ({ e, t: totals[e] })).sort(
     (a, b) => (b.t ? b.t.in.zat + b.t.out.zat : -1) - (a.t ? a.t.in.zat + a.t.out.zat : -1),
   );
@@ -75,7 +65,7 @@ export function ExchangeFlowTable({ totals, reserves, selected, hrefFor }: Excha
             {rows.map(({ e, t }) => {
               const net = t === null ? null : t.in.zat - t.out.zat - t.internalFeeZat;
               const tip = EXCHANGE_FLOW_TIPS[e];
-              const h = held.get(e) ?? null;
+              const h = held === null ? null : held[e];
               return (
                 <tr
                   key={e}

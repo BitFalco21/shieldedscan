@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import {
   exchangeFlowWindowDays,
-  exchangeReserveSummary,
   parseExchangeFlowWindow,
   parseExchangeParam,
   type ExchangeFlowWindowId,
@@ -14,7 +13,7 @@ import { isTestnet } from "@/lib/network";
 import { isTransientUpstream, nullIfTransient } from "@/lib/transient-upstream";
 
 // Never served from Next's fetch Data Cache: on a dynamic render a stale entry is returned and
-// refreshed behind the response. The adapter holds its own one-minute memo instead.
+// refreshed behind the response. The flows adapter holds its own one-minute memo instead.
 export const fetchCache = "force-no-store";
 
 export const metadata: Metadata = {
@@ -58,17 +57,17 @@ export default async function Page({
     if (!isTransientUpstream(error)) throw error;
   }
   const through = flows?.counted?.to ?? null;
-  const [movements, reserveDays] = await Promise.all([
+  const [movements, holdings] = await Promise.all([
     through === null
       ? Promise.resolve([])
       : nullIfTransient(() => data.getExchangeMovements(days, exchange, through)),
-    nullIfTransient(() => data.getExchangeReserves()),
+    nullIfTransient(() => data.getExchangeAddressHoldings()),
   ]);
   return (
     <ExchangeFlowsPage
       flows={flows}
       movements={movements}
-      reserves={reserveDays === null ? null : exchangeReserveSummary(reserveDays)}
+      holdings={holdings}
       range={range}
       exchange={exchange}
       href={href}

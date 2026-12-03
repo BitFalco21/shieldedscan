@@ -2,6 +2,8 @@ import {
   EXCHANGES,
   exchangeFlowInterval,
   exchangeFlowWindowStart,
+  type ExchangeAddressHolding,
+  type ExchangeAddressHoldings,
   type ExchangeFlowPart,
   type ExchangeFlowPeriod,
   type ExchangeFlowPeriodFigures,
@@ -224,6 +226,71 @@ export function parseExchangeMovements(
 /** How many movements the page lists. */
 export const MOVEMENTS_SHOWN = 10;
 
+/** The span each exchange address's change is read over, in whole days before today. */
+export const HOLDINGS_CHANGE_DAYS = 30;
+
+/** The holdings question, in the route's own words, for a reader at `nowSec`. */
+export function holdingsQuery(nowSec: number): { from: string; to: string } {
+  const today = Math.floor(nowSec / 86_400) * 86_400;
+  // `to` is exclusive: tomorrow, so the last point is today's newest block.
+  return {
+    from: utcDayFromSeconds(today - HOLDINGS_CHANGE_DAYS * 86_400),
+    to: utcDayFromSeconds(today + 86_400),
+  };
+}
+
+function amountOrNull(v: unknown, what: string): number | null {
+  return v === null ? null : zatOf(v, what);
+}
+
+/**
+ * `/v1/labels/exchanges?addresses=true`, checked against the question asked: an answer to another
+ * one (no addresses, one exchange, another window) is refused. A row for an exchange this build
+ * does not know yet is left out, never the table (the API ships first); a malformed row throws.
+ * Null when the window has no change to state.
+ */
+export function parseExchangeAddressHoldings(
+  body: unknown,
+  asked: { from: string; to: string },
+): ExchangeAddressHoldings | null {
+  if (!isRecord(body) || !isRecord(body.query)) {
+    throw new Error("exchange holdings: an unrecognised shape");
+  }
+  const q = body.query;
+  if (q.from !== asked.from || q.to !== asked.to || q.addresses !== true || q.exchange !== null) {
+    throw new Error("exchange holdings: the API answered a different question");
+  }
+  const data = isRecord(body.data) ? body.data : null;
+  const change = data?.change ?? null;
+  if (change === null) return null;
+  if (
+    !isRecord(change) ||
+    !isRecord(change.from) ||
+    !isRecord(change.to) ||
+    typeof change.from.day !== "string" ||
+    typeof change.to.day !== "string" ||
+    !Array.isArray(body.addresses)
+  ) {
+    throw new Error("exchange holdings: an unrecognised shape");
+  }
+  const rows: ExchangeAddressHolding[] = [];
+  for (const r of body.addresses) {
+    if (!isRecord(r) || typeof r.address !== "string" || typeof r.exchange !== "string") {
+      throw new Error("exchange holdings: an unrecognised row");
+    }
+    const zat = amountOrNull(r.balance, "a balance");
+    const changeZat = amountOrNull(r.change, "a change");
+    if (!(EXCHANGES as readonly string[]).includes(r.exchange)) continue;
+    rows.push({ address: r.address, exchange: r.exchange as ExchangeId, zat, changeZat });
+  }
+  return {
+    fromDay: change.from.day,
+    toDay: change.to.day,
+    toHeight: intOf(change.to.height, "the closing height"),
+    rows,
+  };
+}
+
 /**
  * One minute per warm instance and per query: the route is `force-no-store`, so without it every
  * view would read the keyless /v1 surface twice. A failure is never stored.
@@ -267,6 +334,17 @@ export function createExchangeFlowsSource(config: ApiRequestConfig) {
           await read(config, `/v1/labels/exchanges/flows?${q}`, "exchange flows"),
           asked,
           windowDays,
+        ),
+      );
+    },
+
+    getExchangeAddressHoldings(): Promise<ExchangeAddressHoldings | null> {
+      const asked = holdingsQuery(Math.floor(Date.now() / 1000));
+      const q = new URLSearchParams({ ...asked, interval: "day", addresses: "true" });
+      return remembered(`holdings:${q}`, async () =>
+        parseExchangeAddressHoldings(
+          await read(config, `/v1/labels/exchanges?${q}`, "exchange holdings"),
+          asked,
         ),
       );
     },

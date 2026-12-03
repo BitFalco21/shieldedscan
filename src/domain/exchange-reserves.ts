@@ -264,3 +264,93 @@ export function exchangeReserveSummary(
     }),
   };
 }
+
+/**
+ * An address's balance at the end of `day`: its newest row at or before it, 0 before its first
+ * use, and null when its rows are not computed through `day` (unknown, never 0). `rows` must be
+ * in day order.
+ */
+export function addressBalanceAt(
+  rows: readonly AddressDayBalance[],
+  through: number | null,
+  day: number,
+): number | null {
+  if (through === null || through < day) return null;
+  let balance = 0;
+  for (const r of rows) {
+    if (r.day > day) break;
+    balance = r.balanceZat;
+  }
+  return balance;
+}
+
+/** One labelled exchange address: what it holds at a close, and its change since an earlier one. */
+export interface ExchangeAddressHolding {
+  address: string;
+  exchange: ExchangeId;
+  /** Null when the address is not computed through the close: unknown, never 0. */
+  zat: number | null;
+  /** Null where either end is unknown. */
+  changeZat: number | null;
+}
+
+/** Every labelled exchange address's holding, between two closes. */
+export interface ExchangeAddressHoldings {
+  /** The change runs from the close of `fromDay` to `toDay`'s newest block, `toHeight`. */
+  fromDay: string;
+  toDay: string;
+  toHeight: number;
+  rows: ExchangeAddressHolding[];
+}
+
+/**
+ * Each member's balance at `closing` and its change since `opening` (unix days), from per-address
+ * daily rows; a missing close makes the figures that need it unknown. The one definition the
+ * public API and the site's sample data use.
+ */
+export function exchangeAddressHoldings(
+  rows: readonly AddressDayBalance[],
+  members: readonly ExchangeMember[],
+  computedThrough: ReadonlyMap<string, number | null>,
+  opening: number | null,
+  closing: number | null,
+): ExchangeAddressHolding[] {
+  const rowsOf = new Map<string, AddressDayBalance[]>();
+  for (const r of [...rows].sort((a, b) => a.day - b.day)) {
+    const list = rowsOf.get(r.address);
+    if (list) list.push(r);
+    else rowsOf.set(r.address, [r]);
+  }
+  return members.map((m) => {
+    const through = computedThrough.get(m.address) ?? null;
+    const own = rowsOf.get(m.address) ?? [];
+    const b = closing === null ? null : addressBalanceAt(own, through, closing);
+    const a = opening === null ? null : addressBalanceAt(own, through, opening);
+    return {
+      address: m.address,
+      exchange: m.exchange,
+      zat: b,
+      changeZat: a === null || b === null ? null : b - a,
+    };
+  });
+}
+
+/**
+ * Each exchange's holding from its addresses' rows: the sum where every address of it is known,
+ * null where any is not (a sum missing an address is not a total). The one rule both exchange
+ * tables use.
+ */
+export function exchangeHoldingTotals(
+  rows: readonly ExchangeAddressHolding[],
+): Record<ExchangeId, number | null> {
+  const out = Object.fromEntries(EXCHANGES.map((e) => [e, 0])) as Record<ExchangeId, number | null>;
+  const seen = new Set<ExchangeId>();
+  for (const r of rows) {
+    seen.add(r.exchange);
+    const t = out[r.exchange];
+    out[r.exchange] = t === null || r.zat === null ? null : t + r.zat;
+  }
+  // An exchange with no address in the answer is not known to hold nothing.
+  for (const e of EXCHANGES) if (!seen.has(e)) out[e] = null;
+  return out;
+}

@@ -1,10 +1,10 @@
 import {
   EXCHANGES,
   combineFlows,
+  type ExchangeAddressHoldings,
   type ExchangeFlowWindow,
   type ExchangeId,
   type ExchangeMovement,
-  type ExchangeReserveSummary,
 } from "@/domain";
 import { utcDayFromSeconds } from "@/domain/time";
 import { Panel } from "@/components/Panel";
@@ -12,6 +12,7 @@ import { StatCard } from "@/components/StatCard";
 import { StatGrid } from "@/components/StatGrid";
 import { Unmeasured } from "@/components/Unmeasured";
 import { formatCount, formatZecBalance, formatZecWhole } from "@/lib/format";
+import { ExchangeAddressesTable } from "./ExchangeAddressesTable";
 import { ExchangeFlowChart } from "./ExchangeFlowChart";
 import { ExchangeFlowTable } from "./ExchangeFlowTable";
 import { ExchangeMovementsTable } from "./ExchangeMovementsTable";
@@ -21,7 +22,8 @@ import { FlowBreakdownPanel } from "./FlowBreakdownPanel";
 export interface ExchangeFlowsBodyProps {
   flows: ExchangeFlowWindow;
   movements: ExchangeMovement[] | null;
-  reserves: ExchangeReserveSummary | null;
+  /** Each labelled address's holding at the newest block; null when it could not be read. */
+  holdings: ExchangeAddressHoldings | null;
   exchange: ExchangeId | null;
   href: (q: { exchange?: ExchangeId | null }) => string;
 }
@@ -40,7 +42,7 @@ function signedZec(zat: number): string {
 export function ExchangeFlowsBody({
   flows,
   movements,
-  reserves,
+  holdings,
   exchange,
   href,
 }: ExchangeFlowsBodyProps) {
@@ -128,10 +130,11 @@ export function ExchangeFlowsBody({
       <div className="mt-6 grid gap-6 *:min-w-0">
         <ExchangeFlowTable
           totals={flows.totals}
-          reserves={reserves}
+          holdings={holdings}
           selected={exchange}
           hrefFor={(e) => href({ exchange: e })}
         />
+        <ExchangeAddressesTable holdings={holdings} exchange={exchange} />
         <ExchangeMovementsTable
           movements={movements}
           fullDates={flows.windowDays === null || flows.windowDays > 90}

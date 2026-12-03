@@ -125,6 +125,7 @@ function buildUntagged(tipRevalidateSeconds?: number): ExplorerDataSource {
     getBlocksDaily: () => chain.getBlocksDaily(),
     getSupplyDays: () => chain.getSupplyDays(),
     getExchangeReserves: () => chain.getExchangeReserves(),
+    getExchangeAddressHoldings: () => flows.getExchangeAddressHoldings(),
     getExchangeFlows: (windowDays) => flows.getExchangeFlows(windowDays),
     getOldCoinsSpent: (windowDays) => oldCoins.getOldCoinsSpent(windowDays),
     getExchangeMovements: (windowDays, exchange, through) =>
