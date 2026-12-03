@@ -72,7 +72,7 @@ export const SITE_PAGES: Readonly<Record<string, PageEntry>> = {
     what: "Who mined Zcash over the last 7, 30, 90 or 365 days, or all of history, by reviewed mining pool: blocks, share, ZEC paid and its USD value at each day's close, each pool's payout addresses, and monthly pool shares.",
   },
   "/exchanges": {
-    what: "ZEC moving into and out of the exchange addresses this explorer labels — Binance, Coinbase, Gemini, Kraken, OKX, KuCoin, Bitget and Gate — over the last 7, 30 or 90 days, a year or all of history: totals, where it came from or went, a daily or monthly chart, each exchange's figures and the largest movements. Labelled transparent addresses only; Gemini's shielded side is not seen.",
+    what: "ZEC moving into and out of the exchange addresses this explorer labels — Binance, Coinbase, Gemini, Kraken, OKX, KuCoin, Bitget and Gate — over the last 7, 30 or 90 days, a year or all of history: totals, where it came from or went, a daily or monthly chart, each exchange's figures, every labelled address with what it holds at the newest block and its 30-day change, and the largest movements. Labelled transparent addresses only; Gemini's shielded side is not seen.",
   },
   "/revived-supply": {
     what: "Transparent ZEC spent at least a year after it was created — revived supply — over the last 7, 30 or 90 days, a year or all of history: how much, by how old it was (1–2, 2–3, 3–5, 5+ years), per day or month, and how much transparent ZEC has sat unspent for a year or more.",

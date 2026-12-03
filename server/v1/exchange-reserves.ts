@@ -134,19 +134,17 @@ export function buildExchangeReserves(
       input.rows,
       input.members.filter((m) => shown.includes(m.exchange)),
       input.computedThrough,
-      opening === null ? Number.NEGATIVE_INFINITY : opening.timestamp,
-      closing === null ? Number.NEGATIVE_INFINITY : closing.timestamp,
+      opening?.timestamp ?? null,
+      closing?.timestamp ?? null,
     );
     addresses = holdings.map((h, i) => {
-      const b = closing === null ? null : h.zat;
-      const change = opening === null || closing === null ? null : h.changeZat;
-      if (b === null) unknowns[`addresses.${i}.balance`] = "unmeasured";
-      if (change === null) unknowns[`addresses.${i}.change`] = "unmeasured";
+      if (h.zat === null) unknowns[`addresses.${i}.balance`] = "unmeasured";
+      if (h.changeZat === null) unknowns[`addresses.${i}.change`] = "unmeasured";
       return {
         address: h.address,
         exchange: h.exchange,
-        balance: b === null ? null : amount(b),
-        change: change === null ? null : amount(change),
+        balance: h.zat === null ? null : amount(h.zat),
+        change: h.changeZat === null ? null : amount(h.changeZat),
       };
     });
   }

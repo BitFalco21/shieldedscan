@@ -5,7 +5,6 @@ import {
   type ExchangeFlowWindow,
   type ExchangeId,
   type ExchangeMovement,
-  type ExchangeReserveSummary,
 } from "@/domain";
 import { utcDayFromSeconds } from "@/domain/time";
 import { Panel } from "@/components/Panel";
@@ -23,8 +22,7 @@ import { FlowBreakdownPanel } from "./FlowBreakdownPanel";
 export interface ExchangeFlowsBodyProps {
   flows: ExchangeFlowWindow;
   movements: ExchangeMovement[] | null;
-  reserves: ExchangeReserveSummary | null;
-  /** Each labelled address's holding; null when it could not be read. */
+  /** Each labelled address's holding at the newest block; null when it could not be read. */
   holdings: ExchangeAddressHoldings | null;
   exchange: ExchangeId | null;
   href: (q: { exchange?: ExchangeId | null }) => string;
@@ -44,7 +42,6 @@ function signedZec(zat: number): string {
 export function ExchangeFlowsBody({
   flows,
   movements,
-  reserves,
   holdings,
   exchange,
   href,
@@ -133,7 +130,7 @@ export function ExchangeFlowsBody({
       <div className="mt-6 grid gap-6 *:min-w-0">
         <ExchangeFlowTable
           totals={flows.totals}
-          reserves={reserves}
+          holdings={holdings}
           selected={exchange}
           hrefFor={(e) => href({ exchange: e })}
         />

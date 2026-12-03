@@ -1,9 +1,18 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { EXCHANGE_MEMBERS, EXCHANGE_NAMES, type ExchangeAddressHoldings } from "@/domain";
+import {
+  EXCHANGES,
+  EXCHANGE_MEMBERS,
+  EXCHANGE_NAMES,
+  exchangeHoldingTotals,
+  type ExchangeAddressHoldings,
+} from "@/domain";
+import { getExchangeFlows } from "@/fixtures/exchange-flows";
 import { getExchangeAddressHoldings } from "@/fixtures/exchange-reserves";
 import { formatZecWhole } from "@/lib/format";
 import { ExchangeAddressesTable, walletKind } from "../ExchangeAddressesTable";
+import { ExchangeFlowTable } from "../ExchangeFlowTable";
+import { ZecFigure } from "../ZecFigure";
 
 const holdings = getExchangeAddressHoldings();
 
@@ -69,5 +78,37 @@ describe("ExchangeAddressesTable", () => {
     for (const m of EXCHANGE_MEMBERS) {
       expect(walletKind(m.address, m.exchange)).not.toBe(EXCHANGE_NAMES[m.exchange]);
     }
+  });
+});
+
+describe("the two exchange tables", () => {
+  it("state the same holding per exchange, from one read", () => {
+    const flows = getExchangeFlows(30);
+    const { container } = render(
+      <>
+        <ExchangeFlowTable
+          totals={flows.totals}
+          holdings={holdings}
+          selected={null}
+          hrefFor={() => "/exchanges"}
+        />
+        <ExchangeAddressesTable holdings={holdings} exchange={null} />
+      </>,
+    );
+    const totals = exchangeHoldingTotals(holdings.rows);
+    for (const e of EXCHANGES) {
+      const z = totals[e];
+      if (z === null) continue;
+      const group = container.querySelector(`tbody[data-exchange="${e}"] tr`)!;
+      expect(group.textContent).toContain(formatZecWhole(z));
+    }
+  });
+});
+
+describe("ZecFigure", () => {
+  it("gives a change under one ZEC its real precision, never a rounded zero", () => {
+    const { container } = render(<ZecFigure zat={-110_000} signed />);
+    expect(container.textContent).toContain("−0.0011");
+    expect(container.textContent).not.toMatch(/−0 /);
   });
 });

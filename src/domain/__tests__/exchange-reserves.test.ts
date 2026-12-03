@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ADDRESS_LABELS, type AddressLabel } from "../address-label";
 import {
+  addressBalanceAt,
+  exchangeHoldingTotals,
+  exchangeAddressHoldings,
   EXCHANGE_MEMBERS,
   LABEL_EXCHANGE,
   closingBalances,
@@ -254,5 +257,57 @@ describe("exchangeReserveTotal", () => {
   it("is null when any exchange in the sum is not computed through the day", () => {
     expect(exchangeReserveTotal(day)).toBeNull();
     expect(exchangeReserveTotal({ zat: { ...day.zat, kraken: 4 } })).toBe(10);
+  });
+});
+
+describe("addressBalanceAt and exchangeAddressHoldings", () => {
+  const D = 86_400;
+  const rows = [
+    { address: "a", day: 10 * D, balanceZat: 500, closeHeight: 10 },
+    { address: "a", day: 12 * D, balanceZat: 800, closeHeight: 12 },
+  ];
+
+  it("reads the newest row at or before the day, 0 before first use, unknown past the computed day", () => {
+    expect(addressBalanceAt(rows, 20 * D, 9 * D)).toBe(0);
+    expect(addressBalanceAt(rows, 20 * D, 11 * D)).toBe(500);
+    expect(addressBalanceAt(rows, 20 * D, 12 * D)).toBe(800);
+    expect(addressBalanceAt(rows, 11 * D, 12 * D)).toBeNull();
+    expect(addressBalanceAt(rows, null, 9 * D)).toBeNull();
+  });
+
+  it("states a change only when both ends are known, and nothing without a close", () => {
+    const members = [
+      { address: "a", exchange: "kraken" as const },
+      { address: "b", exchange: "kraken" as const },
+    ];
+    const through = new Map<string, number | null>([
+      ["a", 20 * D],
+      ["b", null],
+    ]);
+    expect(exchangeAddressHoldings(rows, members, through, 11 * D, 12 * D)).toEqual([
+      { address: "a", exchange: "kraken", zat: 800, changeZat: 300 },
+      { address: "b", exchange: "kraken", zat: null, changeZat: null },
+    ]);
+    expect(exchangeAddressHoldings(rows, members, through, null, 12 * D)[0]).toEqual({
+      address: "a",
+      exchange: "kraken",
+      zat: 800,
+      changeZat: null,
+    });
+    expect(exchangeAddressHoldings(rows, members, through, 11 * D, null)[0]?.zat).toBeNull();
+  });
+});
+
+describe("exchangeHoldingTotals", () => {
+  it("sums an exchange only when every address of it is known, and never calls an absent one zero", () => {
+    const t = exchangeHoldingTotals([
+      { address: "a", exchange: "kraken", zat: 5, changeZat: 1 },
+      { address: "b", exchange: "kraken", zat: 7, changeZat: null },
+      { address: "c", exchange: "gemini", zat: 3, changeZat: 0 },
+      { address: "d", exchange: "gemini", zat: null, changeZat: null },
+    ]);
+    expect(t.kraken).toBe(12);
+    expect(t.gemini).toBeNull();
+    expect(t.binance).toBeNull();
   });
 });

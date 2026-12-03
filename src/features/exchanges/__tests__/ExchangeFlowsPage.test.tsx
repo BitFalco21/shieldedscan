@@ -14,7 +14,6 @@ function page(flows: ExchangeFlowWindow = getExchangeFlows(30), exchange: "gemin
     <ExchangeFlowsPage
       flows={flows}
       movements={getExchangeMovements(30, exchange, flows.counted!.to)}
-      reserves={null}
       holdings={getExchangeAddressHoldings()}
       range="30d"
       exchange={exchange}
@@ -49,7 +48,6 @@ describe("ExchangeFlowsPage", () => {
       <ExchangeFlowsPage
         flows={null}
         movements={null}
-        reserves={null}
         holdings={null}
         range="30d"
         exchange={null}

@@ -2,6 +2,7 @@ import {
   EXCHANGES,
   EXCHANGE_NAMES,
   addressLabel,
+  exchangeHoldingTotals,
   type ExchangeAddressHolding,
   type ExchangeAddressHoldings,
   type ExchangeId,
@@ -11,26 +12,14 @@ import { FlushEnd } from "@/components/FlushEnd";
 import { HashLink } from "@/components/HashLink";
 import { Panel } from "@/components/Panel";
 import { Unmeasured } from "@/components/Unmeasured";
-import { formatCount, formatZecWhole } from "@/lib/format";
-import { phoneZec } from "./flow-copy";
+import { formatCount } from "@/lib/format";
+import { ZecFigure as Figure } from "./ZecFigure";
 
 export interface ExchangeAddressesTableProps {
   /** Null when the balances could not be read. */
   holdings: ExchangeAddressHoldings | null;
   /** One exchange, or null for all of them. */
   exchange: ExchangeId | null;
-}
-
-/** Whole coins from `sm`, compact on a phone; the exact amount in the title. */
-function Figure({ zat, signed = false }: { zat: number; signed?: boolean }) {
-  const sign = signed && zat !== 0 ? (zat > 0 ? "+" : "−") : "";
-  const abs = Math.abs(zat);
-  return (
-    <span title={`${formatCount(zat)} zatoshi`}>
-      <span className="sm:hidden">{`${sign}${phoneZec(abs)}`}</span>
-      <span className="hidden sm:inline">{`${sign}${formatZecWhole(abs)}`}</span>
-    </span>
-  );
 }
 
 /** The wallet's kind from its label, without the exchange's name every row of the group shares. */
@@ -66,14 +55,13 @@ export function ExchangeAddressesTable({ holdings, exchange }: ExchangeAddresses
     );
   }
   const shown = exchange === null ? EXCHANGES : [exchange];
+  const totals = exchangeHoldingTotals(holdings.rows);
   const groups = shown
-    .map((e) => {
-      const rows = holdings.rows.filter((r) => r.exchange === e).sort(byHolding);
-      const total = rows.every((r) => r.zat !== null)
-        ? rows.reduce((s, r) => s + (r.zat ?? 0), 0)
-        : null;
-      return { e, rows, total };
-    })
+    .map((e) => ({
+      e,
+      rows: holdings.rows.filter((r) => r.exchange === e).sort(byHolding),
+      total: totals[e],
+    }))
     .filter((g) => g.rows.length > 0)
     .sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
   const count = groups.reduce((n, g) => n + g.rows.length, 0);
@@ -81,7 +69,7 @@ export function ExchangeAddressesTable({ holdings, exchange }: ExchangeAddresses
   return (
     <Panel title="ADDRESSES">
       <p className="mb-3 text-xs text-ink-faint">
-        {`${formatCount(count)} labelled ${count === 1 ? "address" : "addresses"}, held at the newest block; change since ${holdings.fromDay}.`}
+        {`${formatCount(count)} labelled ${count === 1 ? "address" : "addresses"}, held at block ${formatCount(holdings.toHeight)}; change since the close of ${holdings.fromDay}.`}
       </p>
       <div>
         <table className="data-table w-full min-w-[17rem] text-sm max-sm:text-xs">

@@ -7,7 +7,6 @@ import {
   type ExchangeFlowWindowId,
   type ExchangeId,
   type ExchangeMovement,
-  type ExchangeReserveSummary,
 } from "@/domain";
 import { DataUnavailable } from "@/components/DataUnavailable";
 import { EcosystemLogo } from "@/components/EcosystemLogo";
@@ -19,8 +18,6 @@ export interface ExchangeFlowsPageProps {
   /** Null when the flows could not be read: the page keeps its controls and says so. */
   flows: ExchangeFlowWindow | null;
   movements: ExchangeMovement[] | null;
-  /** What each exchange holds now; null when the balances could not be read. */
-  reserves: ExchangeReserveSummary | null;
   /** Each labelled address's holding; null when it could not be read. */
   holdings: ExchangeAddressHoldings | null;
   range: ExchangeFlowWindowId;
@@ -37,7 +34,6 @@ export interface ExchangeFlowsPageProps {
 export function ExchangeFlowsPage({
   flows,
   movements,
-  reserves,
   holdings,
   range,
   exchange,
@@ -84,7 +80,6 @@ export function ExchangeFlowsPage({
         <ExchangeFlowsBody
           flows={flows}
           movements={movements}
-          reserves={reserves}
           holdings={holdings}
           exchange={exchange}
           href={href}

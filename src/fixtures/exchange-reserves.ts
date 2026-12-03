@@ -72,6 +72,7 @@ export function getExchangeAddressHoldings(): ExchangeAddressHoldings {
   return {
     fromDay: utcDayFromSeconds(opening),
     toDay: utcDayFromSeconds(last),
+    toHeight: TIP_HEIGHT,
     rows: exchangeAddressHoldings(f.rows, EXCHANGE_MEMBERS, f.computedThrough, opening, last),
   };
 }
