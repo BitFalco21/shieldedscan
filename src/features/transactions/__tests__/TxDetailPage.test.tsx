@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { CrossChainTransfer, Transaction } from "@/domain";
 import { TxDetailPage } from "../TxDetailPage";
@@ -401,5 +401,58 @@ describe("TxDetailPage swap leg", () => {
   it("draws no swap line for a transaction that crossed nothing", () => {
     renderPage(fullyShielded);
     expect(screen.queryByText(/Swap (into|out of) Zcash/)).toBeNull();
+  });
+});
+
+describe("then / now on a transaction's dollar figures", () => {
+  const basis = "ZEC price on 12 Jul 2026";
+  // A fee large enough that $20 and $40 print differently; a typical fee is "<$0.01" at both.
+  const paying = { ...transparent, feeZat: 1_000_000 };
+
+  it("gives each priced figure its own chip, the sentence's included", () => {
+    render(
+      <TxDetailPage
+        tx={paying}
+        tipHeight={2_481_040}
+        priceUsd={20}
+        nowPriceUsd={40}
+        priceBasis={basis}
+      />,
+    );
+    const chips = screen.getAllByRole("button", { name: /instead of then/ });
+    // The sentence's amount, PUBLIC VALUE and FEE.
+    expect(chips).toHaveLength(3);
+    for (const chip of chips) {
+      expect(chip.getAttribute("aria-pressed")).toBe("false");
+      expect(chip.getAttribute("title")).toBe(basis);
+    }
+    // 4.19911 ZEC: $83.98 at $20 and $168 at $40. Flipping PUBLIC VALUE leaves the others.
+    fireEvent.click(chips[1]!);
+    expect(document.body.textContent).toContain("≈ $168");
+    expect(document.body.textContent).toContain("(≈ $83.98)");
+    expect(screen.getAllByRole("button", { pressed: true })).toHaveLength(1);
+  });
+
+  it("offers no chip when the day is today's price, or today's price is unknown", () => {
+    const { unmount } = render(
+      <TxDetailPage tx={paying} tipHeight={2_481_040} priceUsd={20} nowPriceUsd={20} />,
+    );
+    expect(screen.queryByRole("button", { name: /instead of then/ })).toBeNull();
+    unmount();
+    render(<TxDetailPage tx={paying} tipHeight={2_481_040} priceUsd={20} />);
+    expect(screen.queryByRole("button", { name: /instead of then/ })).toBeNull();
+  });
+
+  it("never prices a shielded amount, in either state", () => {
+    render(
+      <TxDetailPage
+        tx={{ ...fullyShielded, feeZat: 1_000_000 }}
+        tipHeight={2_481_040}
+        priceUsd={20}
+        nowPriceUsd={40}
+      />,
+    );
+    // Only the fee is public; it alone is priced and alone carries a chip.
+    expect(screen.getAllByRole("button", { name: /instead of then/ })).toHaveLength(1);
   });
 });

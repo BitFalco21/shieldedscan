@@ -430,11 +430,14 @@ export function getFeeDistribution(): FeeDistribution {
 }
 
 /** Counted from the fixture transactions, so the line and the table cannot disagree. */
-/** Flat at the fixture chain price, over the fixture chain's own dates. */
+/**
+ * Flat over the fixture chain's own dates, and deliberately not the fixture chain's live price
+ * ($38.42): a past day priced exactly at today's price would hide every then / now toggle.
+ */
 export function getDailyPriceMap(): Record<string, number> {
   const out: Record<string, number> = {};
   for (const t of transactions) {
-    out[new Date(t.timestamp * 1000).toISOString().slice(0, 10)] = 38.42;
+    out[new Date(t.timestamp * 1000).toISOString().slice(0, 10)] = 19.21;
   }
   // The two past halving days, with their real closes. `/halving`'s price column shows that
   // ZEC was lower at the second halving than the first; without these it would be empty in

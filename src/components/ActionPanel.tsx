@@ -3,6 +3,7 @@ import type { ActionPart } from "@/domain";
 import { ActionSentence } from "@/components/ActionSentence";
 import { SwapIcon } from "@/components/SwapIcon";
 import { PrivacyShield, type PrivacyVariant } from "@/components/PrivacyShield";
+import type { UsdNowPricing } from "@/lib/usd-then-now";
 
 export interface ActionPanelProps {
   /** The shield grammar for an on-chain transaction; `swap` for a crossing between chains. */
@@ -10,6 +11,8 @@ export interface ActionPanelProps {
   parts: readonly ActionPart[];
   /** ZEC's dollar price for the action's day: every public ZEC amount is valued beside itself. */
   zecUsd?: number;
+  /** Today's price and the words for `zecUsd`'s basis, so each dollar figure can flip to now. */
+  zecUsdNow?: UsdNowPricing;
   /**
    * What the chain does not record about this action, said rather than left to inference.
    * Omitted where that caveat belongs elsewhere: a cross-chain transfer's far-side note sits in
@@ -42,6 +45,7 @@ export function ActionPanel({
   icon,
   parts,
   zecUsd,
+  zecUsdNow,
   limit,
   limitLabel = "NOT ON CHAIN",
   lead,
@@ -62,7 +66,7 @@ export function ActionPanel({
           )}
         </span>
         <div className="min-w-0">
-          <ActionSentence parts={parts} zecUsd={zecUsd} />
+          <ActionSentence parts={parts} zecUsd={zecUsd} zecUsdNow={zecUsdNow} />
         </div>
       </div>
       {/* Inline, not flex: a flex row discards the whitespace-only text node, and the label

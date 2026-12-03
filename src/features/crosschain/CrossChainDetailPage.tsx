@@ -1,5 +1,6 @@
 import type { CrossChainTransfer } from "@/domain";
 import {
+  ZATS_PER_ZEC,
   classifyZcashAddress,
   protocolLabel,
   zcashAddressKindLabel,
@@ -103,10 +104,24 @@ function LegPanel({
 export interface CrossChainDetailPageProps {
   transfer: CrossChainTransfer;
   zcashTxHref: string | null;
+  /**
+   * Today's tracked ZEC price, so the Zcash leg's swap figure can flip to today's value of the
+   * same ZEC. Absent or null: the leg shows the venue's figure alone, with no toggle.
+   */
+  nowPriceUsd?: number | null;
 }
 
-export function CrossChainDetailPage({ transfer, zcashTxHref }: CrossChainDetailPageProps) {
+export function CrossChainDetailPage({
+  transfer,
+  zcashTxHref,
+  nowPriceUsd = null,
+}: CrossChainDetailPageProps) {
   const { source, destination } = legsOf(transfer);
+  // Formatted as the swap figure is, so the two compare as a reader sees them.
+  const zcashUsdNow =
+    nowPriceUsd === null
+      ? null
+      : `≈ ${formatUsdExact((transfer.zecAmountZat / ZATS_PER_ZEC) * nowPriceUsd)}`;
   const venueUrl = venueTransferUrl(transfer);
   const kind = classifyZcashAddress(transfer.zcashAddress);
   const inbound = transfer.direction === "in";
@@ -141,7 +156,7 @@ export function CrossChainDetailPage({ transfer, zcashTxHref }: CrossChainDetail
         <div className="flex flex-col items-stretch gap-4 lg:flex-row lg:items-center">
           <div className="flex-1">
             <LegLabel label="SOURCE" note={inbound ? action.farSideNote : null} />
-            <TransferLeg {...source} role="from" />
+            <TransferLeg {...source} role="from" usdNow={inbound ? undefined : zcashUsdNow} />
           </div>
 
           <div className="flex shrink-0 flex-col items-center gap-1 px-2">
@@ -174,7 +189,7 @@ export function CrossChainDetailPage({ transfer, zcashTxHref }: CrossChainDetail
 
           <div className="flex-1">
             <LegLabel label="DESTINATION" note={inbound ? null : action.farSideNote} />
-            <TransferLeg {...destination} role="to" />
+            <TransferLeg {...destination} role="to" usdNow={inbound ? zcashUsdNow : undefined} />
           </div>
         </div>
 

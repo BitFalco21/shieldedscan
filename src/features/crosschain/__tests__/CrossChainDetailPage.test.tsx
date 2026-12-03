@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { crossChainTransfers } from "@/fixtures/crosschain";
 import { CrossChainDetailPage } from "../CrossChainDetailPage";
@@ -33,5 +33,42 @@ describe("the transfer page's far-side note", () => {
     expect(screen.getByRole("tooltip").textContent).toMatch(/only the Zcash leg is checked here/);
     expect(tip.closest(".relative")!.textContent).toContain("SOURCE");
     expect(screen.queryByRole("button", { name: "What is destination chain?" })).toBeNull();
+  });
+});
+
+describe("the Zcash leg's then / now chip", () => {
+  const priced = (t: typeof inbound) =>
+    t.usdValueAtSwap !== null && t.counterpartUsdAtSwap !== null;
+  const both = (dir: "in" | "out") =>
+    crossChainTransfers.find((t) => t.direction === dir && priced(t))!;
+
+  it.each(["in", "out"] as const)(
+    "sits on the Zcash leg only, %s, and flips its figure to today's value",
+    (dir) => {
+      const transfer = both(dir);
+      const { container } = render(
+        <CrossChainDetailPage transfer={transfer} zcashTxHref={null} nowPriceUsd={1_000} />,
+      );
+      const chips = screen.getAllByRole("button", { name: /instead of at swap/ });
+      expect(chips).toHaveLength(1);
+      const chip = chips[0]!;
+      expect(chip.textContent).toBe("at swap");
+      // The leg holding the chip is the Zcash one, whichever side it is on.
+      const leg = chip.closest(".flex-1")!;
+      expect(leg.textContent).toContain("ZEC");
+      expect(leg.textContent).toContain(dir === "in" ? "DESTINATION" : "SOURCE");
+      const zec = transfer.zecAmountZat / 100_000_000;
+      const today = (zec * 1_000).toLocaleString("en-US", { style: "currency", currency: "USD" });
+      fireEvent.click(chip);
+      expect(chip.getAttribute("aria-pressed")).toBe("true");
+      expect(leg.textContent).toContain(today);
+      // VALUE AT SWAP is labelled as the swap's figure and stays it.
+      expect(container.textContent).toMatch(/VALUE AT SWAP/);
+    },
+  );
+
+  it("offers nothing without today's price", () => {
+    render(<CrossChainDetailPage transfer={both("in")} zcashTxHref={null} nowPriceUsd={null} />);
+    expect(screen.queryByRole("button", { name: /instead of at swap/ })).toBeNull();
   });
 });

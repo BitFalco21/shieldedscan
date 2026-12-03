@@ -7,6 +7,7 @@ import { SubjectUnavailable } from "@/components/SubjectUnavailable";
 import { TxDetailPage } from "@/features/transactions/TxDetailPage";
 import { nowSeconds } from "@/lib/clock";
 import { shortHash, usdAtDay } from "@/lib/format";
+import { priceBasisLabel } from "@/lib/usd-then-now";
 import { isTestnet } from "@/lib/network";
 import { nullIfTransient } from "@/lib/transient-upstream";
 
@@ -53,6 +54,8 @@ export default async function Page({ params }: { params: Promise<{ txid: string 
       tx={tx}
       tipHeight={chain?.height ?? null}
       priceUsd={usdAtDay(at, dailyUsd ?? {}, chain?.priceUsd ?? null, now)}
+      nowPriceUsd={chain?.priceUsd ?? null}
+      priceBasis={priceBasisLabel(at, now)}
       crossings={crossings}
     />
   );
