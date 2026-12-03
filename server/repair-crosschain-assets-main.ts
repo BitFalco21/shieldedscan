@@ -33,6 +33,12 @@ import { hostPacer } from "./job-pacer";
  *   REPAIR_COMMIT=1           write
  */
 
+/** The page size a failing page is asked for again in, and for how many pages after it. */
+const SMALL_PAGE = 20;
+const SMALL_PAGE_RUN = 100;
+let smallPagesLeft = 0;
+const askedCursors = new Set<string>();
+
 requirePostgres();
 
 const commit = process.env.REPAIR_COMMIT === "1";
@@ -92,10 +98,38 @@ try {
           maxPages,
           allIds: process.env.REPAIR_ALL_IDS === "1",
           log,
-          fetchPage: (d, cursor) =>
-            withRetry({ log }, `[${d}] page`, () =>
-              limiter.run(() => fetchIntentsPage(jwt, d, cursor, INTENTS_BACKFILL_PAGE)),
-            ),
+          // A stretch of history dense with swaps that stayed inside the venue makes its
+          // 100-row query fail every time (measured at 2026-06-03 inbound: 500 at 100, 200 at
+          // 20), so a page that keeps failing is asked for again in a smaller size.
+          fetchPage: async (d, cursor) => {
+            const page = (size: number) =>
+              withRetry({ log }, `[${d}] page of ${size}`, () =>
+                limiter.run(() => fetchIntentsPage(jwt, d, cursor, size)),
+              );
+            // A deposit address can recur, and a cursor on one could send the walk in a circle.
+            const key = `${d}:${cursor?.lastDepositAddress ?? ""}:${cursor?.lastDepositMemo ?? ""}`;
+            if (cursor !== null && askedCursors.has(key)) {
+              throw new Error(`[${d}] the venue returned a cursor already read; stopping`);
+            }
+            askedCursors.add(key);
+            // The dense stretch spans many pages: stay small for a while once one has failed.
+            if (smallPagesLeft > 0) {
+              smallPagesLeft -= 1;
+              return page(SMALL_PAGE);
+            }
+            try {
+              return await page(INTENTS_BACKFILL_PAGE);
+            } catch (error) {
+              log(`[${d}] page of ${INTENTS_BACKFILL_PAGE} kept failing; asking for ${SMALL_PAGE}`);
+              smallPagesLeft = SMALL_PAGE_RUN;
+              return page(SMALL_PAGE).catch((small: unknown) => {
+                throw new Error(
+                  `page of ${SMALL_PAGE} failed too: ${small instanceof Error ? small.message : String(small)}`,
+                  { cause: error },
+                );
+              });
+            }
+          },
         },
         direction,
       );
