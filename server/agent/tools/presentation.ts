@@ -1,6 +1,11 @@
 import { V1_COIN_AGE_SPENT_PATH } from "../../v1/coin-age-spent";
 import { printableOnly } from "@/lib/printable";
-import { classifySearchQuery, parseSeriesSpec, plottableSeries } from "@/domain";
+import { classifySearchQuery, NODE_SOFTWARE, parseSeriesSpec, plottableSeries } from "@/domain";
+import { FEES_24H_PATH } from "../../analytics-routes";
+import { BLOCK_MARKS_PATH } from "../../block-marks";
+import { NETMAP_PATHS } from "../../netmap-routes";
+import { NETWORK_PEERS_PATH, NETWORK_PEER_SOFTWARE_PATH } from "../../network-peers-routes";
+import { ORPHAN_RATE_PATH, REORG_WEEKS_PATH } from "../../reorg-routes";
 import { entityHrefIsRoutable } from "@/lib/entity-page";
 import { V1_MINERS_PATH } from "../../v1/miners";
 import {
@@ -379,6 +384,26 @@ export function sourceLinkFor(endpoint: string): SourceLink | null {
     const id = base.slice(V1_MINING_POOLS_PATH.length + 1);
     return { label: "mining pool", href: `/miners/${encodeURIComponent(id)}` };
   }
+  // The per-software pages, the NU7 tab, /reorgs and the fee card publish the figures these private
+  // reads carry; each cites its page, never the route.
+  if (base === NETMAP_PATHS.software) {
+    const client = new URLSearchParams(path.split("?")[1] ?? "").get("client");
+    const software = NODE_SOFTWARE.find((s) => s.client === client);
+    return software
+      ? { label: `${software.client} nodes`, href: `/network/software/${software.slug}` }
+      : null;
+  }
+  if (base === BLOCK_MARKS_PATH) {
+    return { label: "blocks by node software", href: "/network/software/zakura" };
+  }
+  if (base === NETMAP_PATHS.releases) return { label: "NU7 readiness", href: "/network/upgrade" };
+  if (base === NETWORK_PEERS_PATH || base === NETWORK_PEER_SOFTWARE_PATH) {
+    return { label: "network", href: "/network" };
+  }
+  if (base === ORPHAN_RATE_PATH || base === REORG_WEEKS_PATH) {
+    return { label: "reorgs", href: "/reorgs" };
+  }
+  if (base === FEES_24H_PATH) return { label: "network activity", href: "/analytics" };
   if (base === V1_COIN_AGE_SPENT_PATH) {
     return { label: "old coins spent", href: "/api-docs#analytics-coin-age-spent" };
   }

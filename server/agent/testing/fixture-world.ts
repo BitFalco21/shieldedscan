@@ -27,7 +27,14 @@ import { WRAPPED_ZEC_POOLS_PATH } from "../../defillama-routes";
 import { ZIP_INDEX_PATH } from "../../zips-routes";
 import { getZipIndex } from "@/fixtures/zips";
 import { MARKET_ASSETS_PATH } from "../../market-routes";
-import { TX_COUNTS_PATH } from "../../analytics-routes";
+import { FEES_24H_PATH, TX_COUNTS_PATH } from "../../analytics-routes";
+import { BLOCK_MARKS_PATH } from "../../block-marks";
+import { NETMAP_PATHS } from "../../netmap-routes";
+import { NETWORK_PEERS_PATH, NETWORK_PEER_SOFTWARE_PATH } from "../../network-peers-routes";
+import { ORPHAN_RATE_PATH, REORG_WEEKS_PATH } from "../../reorg-routes";
+import { getBlockMarks, getNodeSoftwareProfile, getPeerSoftware } from "@/fixtures/node-software";
+import { getOrphanRate, getReorgWeeks } from "@/fixtures/chart-series";
+import { getFees24h } from "@/fixtures";
 import { MemoryStorePort } from "../../crosschain-store";
 import type { AnalyticsData } from "../../v1/windowed/data";
 import { WINDOWED_ANALYTICS_PATHS, windowedAnalyticsRoutes } from "../../v1/windowed/routes";
@@ -35,7 +42,7 @@ import { crosschainRoutes } from "../../crosschain-routes";
 import { type V1ChainPort, v1Routes } from "../../v1/routes";
 import { V1_MINERS_PATH, v1MinersRoutes } from "../../v1/miners";
 import { toNodeHistory } from "../../v1/network-nodes";
-import { getNetworkReleases, getNodeHosting } from "@/fixtures/netmap";
+import { getNetworkPeers, getNetworkReleases, getNodeHosting } from "@/fixtures/netmap";
 import { softwareHistory } from "@/domain";
 import { V1_MINING_POOL_PATHS, v1MiningPoolRoutes } from "../../v1/mining-pools";
 import { fixtureMinersReader, MINERS_FIXTURE_NOW_MS } from "./miners-reader";
@@ -1715,6 +1722,30 @@ export function chainApp(
   // breaks these tests. A 503 stands in for the cold market tracker and for testnet, where it never
   // starts.
   app.get(TX_COUNTS_PATH, (c) => c.json(payloads[TX_COUNTS_KEY] as never));
+  /*
+   * The figures the per-software pages, /network/upgrade, /reorgs and the 24-hour fee card read,
+   * from the same fixtures those pages render, mounted from the routes' own constants. An override
+   * keyed by path replaces one; `null` stands in for the route's 503.
+   */
+  const pageRoute = (path: string, fallback: () => unknown) =>
+    app.get(path, (c) => {
+      const body = path in payloads ? payloads[path] : fallback();
+      return body === null ? c.json({ error: "unavailable" }, 503) : c.json(body as never);
+    });
+  pageRoute(BLOCK_MARKS_PATH, getBlockMarks);
+  pageRoute(NETMAP_PATHS.releases, getNetworkReleases);
+  pageRoute(NETWORK_PEER_SOFTWARE_PATH, getPeerSoftware);
+  pageRoute(NETWORK_PEERS_PATH, getNetworkPeers);
+  pageRoute(FEES_24H_PATH, getFees24h);
+  pageRoute(ORPHAN_RATE_PATH, getOrphanRate);
+  pageRoute(REORG_WEEKS_PATH, getReorgWeeks);
+  // The software profile echoes the client asked for, as the route does, so the echo check is real.
+  app.get(NETMAP_PATHS.software, (c) => {
+    const client = c.req.query("client");
+    if (client === undefined) return c.json({ error: "client is required" }, 400);
+    const key = `${NETMAP_PATHS.software}?client=${encodeURIComponent(client)}`;
+    return c.json((key in payloads ? payloads[key] : getNodeSoftwareProfile(client)) as never);
+  });
   app.get(MARKET_ASSETS_PATH, (c) => {
     const snapshot = payloads[MARKET_SNAPSHOT_KEY];
     if (snapshot === null) return c.json({ error: "market data unavailable" }, 503);

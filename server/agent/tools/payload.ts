@@ -78,8 +78,13 @@ export function upgradeContextFor(height: number): {
  * the page does; the cap runs next so formatting skips points nobody sees; formatting runs last so
  * the added figures get siblings too.
  */
-export function insightJson(parsed: unknown, spec: AggregateSpec, valuation: Valuation): string {
-  const enriched = spec.enrich?.(parsed, valuation) ?? parsed;
+export function insightJson(
+  parsed: unknown,
+  spec: AggregateSpec,
+  valuation: Valuation,
+  siblings: ReadonlyMap<string, unknown> = new Map(),
+): string {
+  const enriched = spec.enrich?.(parsed, valuation, siblings) ?? parsed;
   // A bare series is wrapped so the trimming counts have somewhere to live beside it.
   const shaped = Array.isArray(enriched) ? { series: enriched } : enriched;
   return JSON.stringify(withFlowUsdText(withFormattedZec(capSeries(shaped))), null, 2);

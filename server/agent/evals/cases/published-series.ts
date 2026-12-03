@@ -129,6 +129,33 @@ export const PUBLISHED_SERIES: EvalCase[] = [
     mustContain: [/DigitalOcean/, /\b16\b/],
   },
   {
+    id: "node-software-block-share",
+    category: "insights",
+    world: "fixture",
+    /*
+     * `chain_status` 'node-software', the per-software pages' headline: 19,460 of the fixture week's
+     * 24,217 blocks carried the Zakura mark. The mark is the coinbase's word about the software that
+     * built the template, so "mined by Zakura nodes" overstates it.
+     */
+    question: "what share of last week's Zcash blocks were built on Zakura?",
+    mustCall: ["chain_status"],
+    mustContain: [/80\s?%|19,460/],
+    mustNotContain: [/mined by (?:\d+ )?Zakura nodes/i],
+  },
+  {
+    id: "node-software-zakura-countdown",
+    category: "insights",
+    world: "fixture",
+    /*
+     * Zakura's stop heights against the tip: in the fixture 35 answering nodes run releases that
+     * stop by block 3,643,309, estimated 2026-12-05 at the week's measured pace. A date is an
+     * estimate and the answer must say so.
+     */
+    question: "how many Zakura nodes will stop running before the newest release does, and when?",
+    mustCall: ["chain_status"],
+    mustContain: [/\b35\b/, /estimat/i, /2026-12-0[45]|(?:4|5)(?:th)? December|December (?:4|5)/],
+  },
+  {
     id: "exchange-reserves-binance-month",
     category: "insights",
     world: "fixture",

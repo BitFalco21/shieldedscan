@@ -74,8 +74,16 @@ export interface AggregateSpec {
    * over in dollars. The model does no arithmetic, so a zatoshi-only payload leaves the dollar
    * question unanswerable — and the model will then deny the figure is public, or hand the reader a
    * price to multiply, which is the same fabrication one step removed.
+   *
+   * `siblings` holds every other payload the same tool call read, parsed and keyed by path (2xx
+   * only), for a figure that needs two reads: Zakura's countdown places each release's stop height
+   * against the tip the block-marks read carries.
    */
-  readonly enrich?: (payload: unknown, valuation: Valuation) => unknown;
+  readonly enrich?: (
+    payload: unknown,
+    valuation: Valuation,
+    siblings: ReadonlyMap<string, unknown>,
+  ) => unknown;
   /**
    * Named in the "this read failed" message. Defaulted because it only matters where the upstream is
    * not us: calling a DeFiLlama outage "an outage on our side" would be false. It names the read
