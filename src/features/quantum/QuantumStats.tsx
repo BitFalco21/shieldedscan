@@ -3,7 +3,7 @@ import { StatCard } from "@/components/StatCard";
 import { StatGrid } from "@/components/StatGrid";
 import { Unmeasured } from "@/components/Unmeasured";
 import { formatCount, formatSharePct, formatZecWhole } from "@/lib/format";
-import { formatWholeZec } from "./quantum-format";
+import { SHARE_TITLE, formatWholeZec } from "./quantum-format";
 
 export interface QuantumStatsProps {
   supply: QuantumSupply | null;
@@ -25,7 +25,7 @@ export function QuantumStats({ supply }: QuantumStatsProps) {
   return (
     <StatGrid columns={3} className="mt-4">
       <StatCard
-        label="Ironwood's share of spendable shielded value"
+        label={SHARE_TITLE}
         value={
           supply?.ironwoodShareOfIosPct == null ? (
             <Unmeasured />

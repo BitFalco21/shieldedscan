@@ -4,7 +4,7 @@ import type { IronwoodSharePoint } from "@/domain";
 import { MultiLineChart } from "@/components/MultiLineChart";
 import { formatSharePct, formatShareTick } from "@/lib/format";
 import { useElementWidth } from "@/lib/use-element-width";
-import { formatDayShort } from "./quantum-format";
+import { SHARE_TITLE, formatDayShort } from "./quantum-format";
 
 export interface IronwoodShareChartProps {
   points: readonly IronwoodSharePoint[];
@@ -21,8 +21,8 @@ export function IronwoodShareChart({ points }: IronwoodShareChartProps) {
   const last = points.at(-1);
   const ariaLabel =
     first && last && first.pct !== null && last.pct !== null
-      ? `Ironwood's share of spendable shielded value, from ${formatSharePct(first.pct)} at the close of ${formatDayShort(first.timestamp)} to ${formatSharePct(last.pct)} at the close of ${formatDayShort(last.timestamp)}`
-      : "Ironwood's share of spendable shielded value at each day's close";
+      ? `${SHARE_TITLE}, from ${formatSharePct(first.pct)} at the close of ${formatDayShort(first.timestamp)} to ${formatSharePct(last.pct)} at the close of ${formatDayShort(last.timestamp)}`
+      : `${SHARE_TITLE}, at each day's close`;
   return (
     <div ref={ref}>
       <MultiLineChart

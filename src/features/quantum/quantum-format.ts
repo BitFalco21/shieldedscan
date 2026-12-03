@@ -26,3 +26,9 @@ export function formatDayShort(timestamp: number): string {
     year: "numeric",
   });
 }
+
+/**
+ * The chart's and the first card's title. Sprout is out of both: it was spendable before NU7, so
+ * "spendable shielded value" would be wrong for the chart's earlier closes.
+ */
+export const SHARE_TITLE = "Ironwood's share of shielded value, Sprout excluded";

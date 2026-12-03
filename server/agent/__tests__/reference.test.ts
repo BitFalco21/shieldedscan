@@ -545,5 +545,9 @@ describe("the 'quantum' topic", () => {
       ...QUANTUM_EXPOSURES.map((e) => e.id),
     ]);
     expect(topic.note).toMatch(/NOT QUANTUM-SECURE TODAY/);
+    // The hero's limit travels with the claim it limits.
+    const live = topic.entries.find((e) => e.id === "ironwood-recoverable-notes")!;
+    expect(live.fact).toMatch(/upper bound/);
+    expect(live.fact).toMatch(/spend proof does not itself check/);
   });
 });

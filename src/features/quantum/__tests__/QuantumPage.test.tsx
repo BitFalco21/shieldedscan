@@ -4,12 +4,14 @@ import {
   NU7,
   QUANTUM_EXPOSURES,
   QUANTUM_ROADMAP,
+  ironwoodShareSeries,
   quantumSupply,
   type IronwoodSharePoint,
   type SupplyBreakdown,
 } from "@/domain";
 // A test may read the fixture modules directly; app code never does.
 import { getSupplyBreakdown } from "@/fixtures";
+import { getSupplyDays } from "@/fixtures/chart-series";
 import { formatCount } from "@/lib/format";
 import { QUANTUM_LEDE, QuantumPage } from "../QuantumPage";
 
@@ -48,6 +50,10 @@ describe("QuantumPage", () => {
     expect(QUANTUM_LEDE).toMatch(/^Zcash is not yet quantum-secure\./);
     expect(text()).toContain(`Pool balances at block ${formatCount(postNu7.height)}`);
     expect(text()).toContain(`The Ironwood pool, at block ${formatCount(postNu7.height)}.`);
+    // One sentence carries the limit: the figure is an upper bound.
+    expect(text()).toContain(
+      "That protocol does not exist yet, and the Ironwood spend proof does not check that each note was built this way, so this is an upper bound.",
+    );
     expect(text()).toContain("daily closes since NU6.3 (28 Jul 2026)");
   });
 
@@ -74,7 +80,9 @@ describe("QuantumPage", () => {
 
   it("states the three cards with both terms, and Sprout as frozen, not burned", () => {
     render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
-    expect(text()).toContain("Ironwood's share of spendable shielded value");
+    expect(text()).toContain("Ironwood's share of shielded value, Sprout excluded");
+    // Sprout was spendable before NU7, so neither the card nor the chart claims "spendable".
+    expect(text()).not.toMatch(/spendable shielded value/);
     expect(text()).toContain("88.3%");
     expect(text()).toContain("4,284,686 of 4,853,602 ZEC");
     expect(text()).toContain("568,916 ZEC");
@@ -137,5 +145,22 @@ describe("QuantumPage", () => {
     expect(ids).toContain("sprout");
     expect(text()).toContain("In Sprout");
     expect(text()).toMatch(/leaves out the NU6 lockbox \([\d,]+ ZEC\) and the NSM balance/);
+  });
+});
+
+describe("the fixture's daily closes", () => {
+  /*
+   * The fixture chain has to reach past NU6.3, or the chart renders in no preview build and no
+   * e2e run. It ends where the cards stand, so the chart and the card agree.
+   */
+  it("reach past NU6.3, rise, and end on the supply breakdown's share", () => {
+    const series = ironwoodShareSeries(getSupplyDays(), Date.now() / 1000);
+    expect(series.length).toBeGreaterThan(30);
+    expect(series[0]!.timestamp).toBe(Date.parse("2026-07-28T00:00:00Z") / 1000);
+    const pcts = series.map((p) => p.pct!);
+    expect(pcts.every((p, i) => i === 0 || p >= pcts[i - 1]!)).toBe(true);
+    expect(pcts[0]).toBeLessThan(pcts.at(-1)!);
+    const card = quantumSupply(getSupplyBreakdown(), "mainnet")!.ironwoodShareOfIosPct!;
+    expect(pcts.at(-1)).toBeCloseTo(card, 6);
   });
 });

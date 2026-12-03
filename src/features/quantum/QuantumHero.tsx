@@ -59,7 +59,7 @@ export function QuantumHero({ supply }: QuantumHeroProps) {
             </span>
           </p>
           <p className="mt-2.5 max-w-md text-xs leading-relaxed text-ink-faint">
-            {`The Ironwood pool, at block ${formatCount(supply.height)}. Built so a future recovery protocol can return these funds, if today's cryptography is switched off before quantum attacks are practical. That protocol does not exist yet.`}
+            {`The Ironwood pool, at block ${formatCount(supply.height)}. Built so a future recovery protocol can return these funds, if today's cryptography is switched off before quantum attacks are practical. That protocol does not exist yet, and the Ironwood spend proof does not check that each note was built this way, so this is an upper bound.`}
           </p>
         </div>
         <div className="min-w-0">

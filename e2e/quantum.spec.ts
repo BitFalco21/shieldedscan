@@ -38,6 +38,30 @@ test.describe("/quantum", () => {
     await expect(page.getByText(/^daily closes since NU6\.3 \(28 Jul 2026\)$/)).toBeVisible();
   });
 
+  test("the share chart draws its daily closes", async ({ page }) => {
+    await page.goto("/quantum");
+    const panel = page.locator("section.panel", {
+      has: page.getByRole("heading", {
+        name: "Ironwood's share of shielded value, Sprout excluded",
+      }),
+    });
+    await expect(panel).toHaveCount(1);
+    await expect(panel.getByText(/Not enough daily closes/)).toHaveCount(0);
+    const chart = panel.locator('svg[role="img"]').first();
+    await expect(chart).toBeVisible();
+    await expect(chart).toHaveAttribute(
+      "aria-label",
+      /from [\d.]+% at the close of 28 Jul 2026 to/,
+    );
+    // A drawn line: at least one path with real geometry, not an empty frame.
+    const longest = await chart.evaluate((svg) =>
+      Math.max(
+        ...Array.from(svg.querySelectorAll("path")).map((p) => p.getAttribute("d")?.length ?? 0),
+      ),
+    );
+    expect(longest).toBeGreaterThan(100);
+  });
+
   test("every source opens in a new tab with no referrer", async ({ page }) => {
     await page.goto("/quantum");
     const steps = page.locator("li[data-step]");
@@ -56,6 +80,22 @@ test.describe("/quantum", () => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/quantum");
       await page.evaluate(() => document.fonts.ready);
+      // The chart draws at a default frame until it has measured its own width after hydration;
+      // measure the page once that settles, the way a reader sees it.
+      await page.waitForFunction(
+        () =>
+          new Promise<boolean>((resolve) => {
+            const size = () => {
+              const svg = Array.from(document.querySelectorAll('svg[role="img"]')).find((el) =>
+                el.getAttribute("aria-label")?.startsWith("Ironwood's share of shielded value"),
+              );
+              const r = svg?.getBoundingClientRect();
+              return r ? `${r.width}x${r.height}` : "";
+            };
+            const before = size();
+            setTimeout(() => resolve(before !== "" && size() === before), 400);
+          }),
+      );
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
@@ -79,6 +119,32 @@ test.describe("/quantum", () => {
         return out;
       });
       expect(escaped).toEqual([]);
+      // The chart is drawn at this width, inside its panel, and is not squashed flat.
+      const chart = await page.evaluate(() => {
+        const svg = Array.from(
+          document.querySelectorAll('main section.panel svg[role="img"]'),
+        ).find((el) =>
+          el.getAttribute("aria-label")?.startsWith("Ironwood's share of shielded value"),
+        );
+        if (!svg) return null;
+        const box = svg.getBoundingClientRect();
+        const panel = svg.closest("section.panel")!.getBoundingClientRect();
+        return {
+          width: box.width,
+          height: box.height,
+          panelLeft: panel.left,
+          panelRight: panel.right,
+          left: box.left,
+          right: box.right,
+        };
+      });
+      expect(chart).not.toBeNull();
+      expect(chart!.left).toBeGreaterThanOrEqual(chart!.panelLeft);
+      expect(chart!.right).toBeLessThanOrEqual(chart!.panelRight);
+      expect(chart!.height).toBeGreaterThan(100);
+      console.log(
+        `quantum chart at ${width}px: ${Math.round(chart!.width)}×${Math.round(chart!.height)} in a panel ${Math.round(chart!.panelRight - chart!.panelLeft)} wide`,
+      );
     });
   }
 });

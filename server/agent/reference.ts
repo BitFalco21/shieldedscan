@@ -124,7 +124,7 @@ function quantumStepEntry(step: QuantumStep): ReferenceEntry {
       : `As read on ${step.verifiedOn}, ${step.status === "proposed" ? "proposed" : "in research"} (stage: ${step.stage}), not scheduled`;
   return {
     id: step.id,
-    fact: `${step.title}. ${status}. ${step.what} Covers: ${step.covers}. Does not cover: ${step.not}. When: ${step.when}. Who: ${step.who}.`,
+    fact: `${step.title}. ${status}. ${step.what}${step.caveat === undefined ? "" : ` ${step.caveat}`} Covers: ${step.covers}. Does not cover: ${step.not}. When: ${step.when}. Who: ${step.who}.`,
     source: step.sources.map((source) => `${source.label} (${source.href})`).join("; "),
     ...(href === undefined ? {} : { href }),
     verifiedOn: step.verifiedOn,
@@ -573,7 +573,7 @@ export const REFERENCE_TOPICS = {
    * renders whole.
    */
   quantum: {
-    note: `Zcash's QUANTUM READINESS, as /quantum states it: what is built, what is still exposed, and each planned step with its sources. ZCASH IS NOT QUANTUM-SECURE TODAY. Ironwood notes (NU6.3) carry what a future RECOVERY PROTOCOL would need to check them; that protocol does not exist yet, so never say Ironwood funds are safe from or recoverable after a quantum attack — say they are built so a future recovery protocol can return them, if today's cryptography is switched off before quantum attacks are practical. Nothing past the Ironwood note format is scheduled: Bonsai, Tachyon's ML-KEM, ZIP 2007 and Epoch are research or proposals, and a team's target is not a date. Never turn a step into a promise. How much ZEC is in Ironwood, Orchard, Sapling and Sprout is a LIVE figure: chain_status 'supply', never from here.`,
+    note: `Zcash's QUANTUM READINESS, as /quantum states it: what is built, what is still exposed, and each planned step with its sources. ZCASH IS NOT QUANTUM-SECURE TODAY. Ironwood notes (NU6.3) carry what a future RECOVERY PROTOCOL would need to check them; that protocol does not exist yet, so never say Ironwood funds are safe from or recoverable after a quantum attack — say they are built so a future recovery protocol can return them, if today's cryptography is switched off before quantum attacks are practical. Nothing past the Ironwood note format is scheduled: Bonsai, Tachyon's ML-KEM, ZIP 2007 and Epoch are research or proposals, and a team's target is not a date. Never turn a step into a promise. Ironwood's balance is an UPPER BOUND on what a recovery could return: the spend proof does not check that each note was built in the recoverable way. How much ZEC is in Ironwood, Orchard, Sapling and Sprout is a LIVE figure: chain_status 'supply', never from here.`,
     entries: [
       ...QUANTUM_ROADMAP.map(quantumStepEntry),
       ...QUANTUM_EXPOSURES.map(quantumExposureEntry),

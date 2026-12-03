@@ -13,7 +13,7 @@ import { IronwoodShareChart } from "./IronwoodShareChart";
 import { QuantumHero } from "./QuantumHero";
 import { QuantumStats } from "./QuantumStats";
 import { RoadmapStep } from "./RoadmapStep";
-import { formatDayShort } from "./quantum-format";
+import { SHARE_TITLE, formatDayShort } from "./quantum-format";
 
 export interface QuantumPageProps {
   /** Null when the supply read failed: the figures say so, the plan and the exposures still render. */
@@ -54,7 +54,7 @@ export function QuantumPage({ supply, shareSeries }: QuantumPageProps) {
 
       <Panel
         className="mt-4"
-        title="Ironwood's share of spendable shielded value, daily"
+        title={SHARE_TITLE}
         action={<span className="text-xs text-ink-faint">{SINCE_NU63}</span>}
       >
         {shareSeries === null ? (

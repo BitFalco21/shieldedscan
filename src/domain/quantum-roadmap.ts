@@ -31,6 +31,11 @@ export interface QuantumStep {
   not: string;
   when: string;
   who: string;
+  /**
+   * A limit on the step's claim that the page states elsewhere (the hero) and Zeno states with the
+   * step. Absent when there is none.
+   */
+  caveat?: string;
   /** The first is the primary source; every one was opened on `verifiedOn`. */
   sources: readonly [QuantumSource, ...QuantumSource[]];
   /** The UTC day the sources were read. */
@@ -49,6 +54,7 @@ export const QUANTUM_SOURCE_HOSTS: readonly string[] = [
   "https://bonsai.zakura.com/",
   "https://forum.zcashcommunity.com/",
   "https://shieldedlabs.net/",
+  "https://zcash.github.io/ironwood/",
 ];
 
 const CHECKED = "2026-12-03";
@@ -70,9 +76,15 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     not: "Sprout, Sapling, Orchard, transparent",
     when: "NU6.3 · block 3,428,143 · 28 Jul 2026",
     who: "Daira-Emma Hopwood, Jack Grigg",
+    caveat:
+      "The Ironwood spend proof does not itself check that a note's commitment randomness was derived this way; a future recovery statement would, so a note built otherwise might not be recoverable and the ZEC held in Ironwood is an upper bound on what recovery could return.",
     sources: [
       ZIP_2005,
       { label: "ZIP 258 · NU6.3 deployment", href: "https://zips.z.cash/zip-0258" },
+      {
+        label: "Ironwood book · quantum recoverability",
+        href: "https://zcash.github.io/ironwood/concepts/quantum-recoverability.html",
+      },
     ],
     verifiedOn: CHECKED,
   },
