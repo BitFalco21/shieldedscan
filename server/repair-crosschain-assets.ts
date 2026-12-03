@@ -400,7 +400,7 @@ export async function repairIntentsDirection(
       }
     }
     deps.log(
-      `[${direction}] page ${totalPages}: ${page.transfers.length} crossings, ` +
+      `[${direction}] page ${totalPages}: ${page.rawCount} rows, ${page.transfers.length} crossings, ` +
         `${updates.length} to update, ${mismatched} refused`,
     );
 
