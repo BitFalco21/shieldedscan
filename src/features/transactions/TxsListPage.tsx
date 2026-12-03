@@ -30,7 +30,7 @@ import { DIRECTION_COLUMN, TxDirectionCell } from "@/components/TxDirectionCell"
 import { KindPill } from "@/components/KindPill";
 import { formatCount, formatUtc, formatZatUsd, formatZec, timeAgo } from "@/lib/format";
 import { PageHeader } from "@/components/PageHeader";
-import { useUsdColumn } from "@/lib/use-usd-column";
+import { useUsdColumn } from "@/components/use-usd-column";
 import { usdPairAtDay } from "@/lib/usd-then-now";
 import { EmptyState } from "@/components/EmptyState";
 import { ActiveFilterList } from "@/components/ActiveFilterList";

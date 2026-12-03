@@ -28,7 +28,7 @@ import {
 } from "@/lib/format";
 import Link from "@/components/Link";
 import { PageHeader } from "@/components/PageHeader";
-import { useUsdColumn } from "@/lib/use-usd-column";
+import { useUsdColumn } from "@/components/use-usd-column";
 import { usdPairAtDay } from "@/lib/usd-then-now";
 import { EmptyState } from "@/components/EmptyState";
 import { DataUnavailable } from "@/components/DataUnavailable";
