@@ -19,7 +19,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const transfer = await data.getCrossChainTransfer(id);
   if (!transfer) notFound();
   // Alongside the transaction lookup: today's price lets the Zcash leg's swap figure flip to
-  // today's value. A failed read only withholds that toggle.
+  // today's value. A failed read only withholds that toggle. It is read as /tx reads its tip,
+  // through the data source's own caching with no route-level override, deliberately: a "now"
+  // a few seconds old is still today's value.
   const [zcashTx, chain] = await Promise.all([
     transfer.zcashTxid === null ? null : data.getTransaction(transfer.zcashTxid),
     nullIfTransient(() => data.getChainInfo()),

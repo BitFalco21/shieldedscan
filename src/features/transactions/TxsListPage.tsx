@@ -28,18 +28,10 @@ import { Panel } from "@/components/Panel";
 import { HashLink } from "@/components/HashLink";
 import { DIRECTION_COLUMN, TxDirectionCell } from "@/components/TxDirectionCell";
 import { KindPill } from "@/components/KindPill";
-import {
-  feeUsdAtDay,
-  formatCount,
-  formatUtc,
-  formatZatUsd,
-  formatZec,
-  timeAgo,
-} from "@/lib/format";
+import { formatCount, formatUtc, formatZatUsd, formatZec, timeAgo } from "@/lib/format";
 import { PageHeader } from "@/components/PageHeader";
-import { UsdColumnChip } from "@/components/UsdColumnChip";
-import { useUsdColumn, type UsdPair } from "@/lib/use-usd-column";
-import { usdShown } from "@/lib/usd-then-now";
+import { useUsdColumn } from "@/lib/use-usd-column";
+import { usdPairAtDay } from "@/lib/usd-then-now";
 import { EmptyState } from "@/components/EmptyState";
 import { ActiveFilterList } from "@/components/ActiveFilterList";
 import { txsHref } from "./txsHref";
@@ -210,26 +202,11 @@ export function TxsListPage({
     sortKeyOf: (t) => t.timestamp,
   });
   const fresh = new Set(feed.transactions.freshIds);
-  // Each row's fee in dollars, at its own day's price and at today's. Formatted alike, so the
-  // column chip appears only when flipping would change a figure a reader can see.
-  const feeUsd = (tx: Transaction): UsdPair =>
-    tx.isCoinbase || tx.feeZat === null || now === null
-      ? [null, null]
-      : [
-          feeUsdAtDay(tx.feeZat, tx.timestamp, dailyUsd, priceUsd, now),
-          priceUsd === null ? null : formatZatUsd(tx.feeZat, priceUsd),
-        ];
-  const feeColumn = useUsdColumn(rows.map(feeUsd));
-  const columns = feeColumn.chipShown
-    ? COLUMNS.map((column) =>
-        column.label === "FEE"
-          ? {
-              ...column,
-              control: <UsdColumnChip now={feeColumn.showNow} onToggle={feeColumn.toggle} />,
-            }
-          : column,
-      )
-    : COLUMNS;
+  // Each row's fee in dollars at its own day's price and at today's, for the column chip. `now`
+  // is null only when no row renders.
+  const feeUsd = (tx: Transaction) =>
+    usdPairAtDay(tx.isCoinbase ? null : tx.feeZat, tx.timestamp, dailyUsd, priceUsd, now ?? 0);
+  const feeColumn = useUsdColumn(COLUMNS, "FEE", rows.map(feeUsd));
   return (
     <>
       <LiveAnnouncer parts={[{ count: feed.transactions.freshIds.length, noun: "transaction" }]} />
@@ -326,7 +303,7 @@ export function TxsListPage({
         </div>
       ) : (
         <Panel className="mt-3">
-          <DataTable caption="Transactions, newest first" columns={columns}>
+          <DataTable caption="Transactions, newest first" columns={feeColumn.columns}>
             {rows.map((tx) => (
               <tr
                 key={tx.txid}
@@ -367,10 +344,7 @@ export function TxsListPage({
                   ) : tx.feeZat !== null ? (
                     <>
                       <span className="text-ink">{formatZec(tx.feeZat)}</span>
-                      {(() => {
-                        const usd = usdShown(...feeUsd(tx), feeColumn.showNow);
-                        return usd ? <span className="ml-1 text-ink-faint">{usd}</span> : null;
-                      })()}
+                      {feeColumn.figure(feeUsd(tx))}
                     </>
                   ) : (
                     <span className="text-ink-faint">unknown</span>

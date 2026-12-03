@@ -354,8 +354,15 @@ export function usdAtDay(
   currentUsd: number | null,
   nowSeconds: number,
 ): number | null {
-  const day = utcDayFromSeconds(timestamp);
-  return dailyUsd[day] ?? (day === utcDayFromSeconds(nowSeconds) ? currentUsd : null);
+  return (
+    dailyUsd[utcDayFromSeconds(timestamp)] ??
+    (isUtcToday(timestamp, nowSeconds) ? currentUsd : null)
+  );
+}
+
+/** Whether `timestamp` falls on the same UTC day as `nowSeconds`: the day with no close yet. */
+export function isUtcToday(timestamp: number, nowSeconds: number): boolean {
+  return utcDayFromSeconds(timestamp) === utcDayFromSeconds(nowSeconds);
 }
 
 /** A fee's dollar value at its own date: `usdAtDay`, formatted. */

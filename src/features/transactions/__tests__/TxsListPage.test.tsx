@@ -103,6 +103,18 @@ describe("TxsListPage fee column, then / now", () => {
     // Today's price is twice the day's, so each fee's dollar figure doubles.
     expect(table.textContent).toContain(`$${(fee * 40_000).toFixed(2)}`);
     expect(valueCells()).toEqual(values);
+    // Each flipped figure says what it is, so one row read alone cannot pass as the day's value.
+    const flipped = table.querySelectorAll('tbody span[title="today\'s value of this amount"]');
+    expect(flipped.length).toBe(paid.length);
+    for (const span of flipped) expect(span.className).toContain("text-green");
+  });
+
+  it("keeps the header's plain name; the chip carries its own", () => {
+    render(<TxsListPage {...priced} priceUsd={40_000} />);
+    const header = screen.getByRole("columnheader", { name: "FEE" });
+    expect(within(header).getByRole("button").getAttribute("aria-label")).toMatch(
+      /^fee column in dollars, now: /,
+    );
   });
 
   it("offers no chip when today's price equals the day's", () => {

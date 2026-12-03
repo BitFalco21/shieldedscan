@@ -133,7 +133,10 @@ test.describe("a USD figure only ever sits beside a public ZEC amount", () => {
     // the two, the fixture chain exercises both, and no cell prices what it cannot read.
     await page.goto("/txs");
     await expect(page.locator("table")).toBeVisible();
-    const headers = await page.locator("table th").allInnerTexts();
+    // The label without the then / now chip a priced column gains once the page hydrates.
+    const headers = (await page.locator("table th").allInnerTexts()).map((text) =>
+      text.replace(/\s+(then|now)$/, "").trim(),
+    );
     expect(headers).toContain("FEE");
     const valueIndex = headers.indexOf("VALUE");
     expect(valueIndex, "the VALUE column is missing").toBeGreaterThan(-1);

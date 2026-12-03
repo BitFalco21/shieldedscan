@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { blockSummaryOf, type BlockMiner, type BlockSummary } from "@/domain";
 import { BlocksListPage, blocksPageLabel } from "../BlocksListPage";
@@ -129,5 +129,48 @@ describe("blocksPageLabel", () => {
     expect(blocksPageLabel([], 3_428_195, 25)).toBeNull();
     // A cached page fresher than the cached tip must not derive page 0.
     expect(blocksPageLabel([blockAt(3_428_200)], 3_428_195, 25)).toBeNull();
+  });
+});
+
+describe("BlocksListPage fees column, then / now", () => {
+  // 0.1 ZEC of fees, priced at $20 on its own day and $40 today.
+  const day = new Date(block.timestamp * 1000).toISOString().slice(0, 10);
+  const later = block.timestamp + 10 * 86_400;
+  function renderPriced(priceUsd: number) {
+    render(
+      <BlocksListPage
+        tipHeight={2_481_032}
+        dailyUsd={{ [day]: 20 }}
+        priceUsd={priceUsd}
+        fees24h={null}
+        txCount24h={null}
+        pageSize={25}
+        blocks={[{ ...block, txCount: 2, totalFeeZat: 10_000_000 }]}
+        now={later}
+        newerHref={null}
+        olderHref={null}
+        newestHref={"/blocks"}
+        oldestHref={null}
+      />,
+    );
+  }
+
+  it("puts the chip in the FEES header and flips that column", () => {
+    renderPriced(40);
+    const header = screen.getByRole("columnheader", { name: "FEES" });
+    const chip = within(header).getByRole("button");
+    expect(chip.getAttribute("aria-label")).toMatch(/^fees column in dollars/);
+    expect(screen.getByText("≈ $2.00")).toBeTruthy();
+    fireEvent.click(chip);
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("≈ $4.00").getAttribute("title")).toBe("today's value of this amount");
+    expect(screen.queryByText("≈ $2.00")).toBeNull();
+  });
+
+  it("offers no chip when today's price is the day's", () => {
+    renderPriced(20);
+    expect(
+      within(screen.getByRole("columnheader", { name: /FEES/ })).queryByRole("button"),
+    ).toBeNull();
   });
 });

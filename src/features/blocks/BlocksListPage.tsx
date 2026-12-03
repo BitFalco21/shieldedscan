@@ -19,7 +19,6 @@ import { AddressLink } from "@/components/AddressLink";
 import { HashLink } from "@/components/HashLink";
 import { PrivacyShield, privacyCountLabel, type PrivacyVariant } from "@/components/PrivacyShield";
 import {
-  feeUsdAtDay,
   formatBytes,
   formatCount,
   formatUtc,
@@ -29,9 +28,8 @@ import {
 } from "@/lib/format";
 import Link from "@/components/Link";
 import { PageHeader } from "@/components/PageHeader";
-import { UsdColumnChip } from "@/components/UsdColumnChip";
-import { useUsdColumn, type UsdPair } from "@/lib/use-usd-column";
-import { usdShown } from "@/lib/usd-then-now";
+import { useUsdColumn } from "@/lib/use-usd-column";
+import { usdPairAtDay } from "@/lib/usd-then-now";
 import { EmptyState } from "@/components/EmptyState";
 import { DataUnavailable } from "@/components/DataUnavailable";
 import { ShieldedMiner } from "./ShieldedMiner";
@@ -181,28 +179,11 @@ export function BlocksListPage({
     sortKeyOf: (b) => b.height,
   });
   const fresh = new Set(feed.blocks.freshIds);
-  // Each row's fees in dollars, at its own day's price and at today's. Formatted alike, so the
-  // column chip appears only when flipping would change a figure a reader can see.
-  const feesUsd = (b: BlockSummary): UsdPair => {
-    const zat = blockFeesZat(b);
-    return zat === null || now === null
-      ? [null, null]
-      : [
-          feeUsdAtDay(zat, b.timestamp, dailyUsd, priceUsd, now),
-          priceUsd === null ? null : formatZatUsd(zat, priceUsd),
-        ];
-  };
-  const feeColumn = useUsdColumn(rows.map(feesUsd));
-  const columns = feeColumn.chipShown
-    ? COLUMNS.map((column) =>
-        column.label === "FEES"
-          ? {
-              ...column,
-              control: <UsdColumnChip now={feeColumn.showNow} onToggle={feeColumn.toggle} />,
-            }
-          : column,
-      )
-    : COLUMNS;
+  // Each row's fee in dollars at its own day's price and at today's, for the column chip. `now`
+  // is null only when no row renders.
+  const feesUsd = (b: BlockSummary) =>
+    usdPairAtDay(blockFeesZat(b), b.timestamp, dailyUsd, priceUsd, now ?? 0);
+  const feeColumn = useUsdColumn(COLUMNS, "FEES", rows.map(feesUsd));
   return (
     <>
       <LiveAnnouncer parts={[{ count: feed.blocks.freshIds.length, noun: "block" }]} />
@@ -281,7 +262,7 @@ export function BlocksListPage({
         <EmptyBlocks />
       ) : (
         <Panel>
-          <DataTable caption="Blocks, newest first" columns={columns}>
+          <DataTable caption="Blocks, newest first" columns={feeColumn.columns}>
             {rows.map((b) => (
               <tr
                 key={b.hash}
@@ -318,10 +299,7 @@ export function BlocksListPage({
                   {blockFeesZat(b) !== null ? (
                     <>
                       <span className="text-ink">{formatZec(blockFeesZat(b)!)}</span>
-                      {(() => {
-                        const usd = usdShown(...feesUsd(b), feeColumn.showNow);
-                        return usd ? <span className="ml-1 text-ink-faint">{usd}</span> : null;
-                      })()}
+                      {feeColumn.figure(feesUsd(b))}
                     </>
                   ) : (
                     <span className="text-ink-faint">unknown</span>

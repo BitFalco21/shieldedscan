@@ -39,17 +39,22 @@ export function ActionSentence({ parts, zecUsd, zecUsdNow }: ActionSentenceProps
         <Fragment key={index}>
           <Part part={part} />
           {part.kind === "zec" && part.zat !== null && zecUsd !== undefined ? (
-            <UsdThenNow
-              className="text-xs whitespace-nowrap text-ink-dim"
-              around={[" (", ")"]}
-              then={formatZatUsd(part.zat, zecUsd)}
-              now={
-                zecUsdNow === undefined || zecUsdNow.priceUsd === null
-                  ? null
-                  : formatZatUsd(part.zat, zecUsdNow.priceUsd)
-              }
-              thenBasis={zecUsdNow?.thenBasis ?? ""}
-            />
+            <>
+              {/* The space stays outside the unbreakable "(≈ $X)" group, so on a phone the
+                  amount and its dollar figure may part across lines. */}{" "}
+              <UsdThenNow
+                className="text-xs whitespace-nowrap text-ink-dim"
+                around={["(", ")"]}
+                subject="amount"
+                then={formatZatUsd(part.zat, zecUsd)}
+                now={
+                  zecUsdNow === undefined || zecUsdNow.priceUsd === null
+                    ? null
+                    : formatZatUsd(part.zat, zecUsdNow.priceUsd)
+                }
+                thenBasis={zecUsdNow?.thenBasis ?? ""}
+              />
+            </>
           ) : null}
         </Fragment>
       ))}

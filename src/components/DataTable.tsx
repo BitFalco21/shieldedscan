@@ -16,6 +16,11 @@ export interface TableColumn {
    */
   control?: ReactNode;
   /**
+   * The header's accessible name, when its control would otherwise join it: a toggle's own long
+   * label would be read out again for every cell of the column.
+   */
+  name?: string;
+  /**
    * Extra classes for this column's header cell — in practice `hidden sm:table-cell`, to
    * drop a column on a phone. The matching `<td>` must carry the same classes: a table has
    * no way to hide a column from one place, and a header hidden without its cells shifts
@@ -104,6 +109,7 @@ export function DataTable({
                 // Index key: `label` is a node, and column order is fixed for the table's life.
                 key={index}
                 scope="col"
+                aria-label={column.name}
                 className={`border-b border-edge-faint pb-2 font-normal ${column.align === "right" ? "text-right" : ""} ${column.className ?? ""}`}
               >
                 {column.control === undefined ? (

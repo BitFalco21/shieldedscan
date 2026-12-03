@@ -10,30 +10,53 @@ afterEach(() => {
 });
 
 describe("UsdThenNow", () => {
-  it("renders exactly the old figure on the server, with no control", () => {
+  it("renders the old figure on the server, with no control and only a marker for its room", () => {
     const html = renderToStaticMarkup(
-      <UsdThenNow className="text-xs" then="≈ $1.23" now="≈ $9.87" thenBasis={BASIS} />,
+      <UsdThenNow
+        className="text-xs"
+        then="≈ $1.23"
+        now="≈ $9.87"
+        thenBasis={BASIS}
+        subject="fee"
+      />,
+    );
+    // The marker reserves room only where scripting runs (components.css); its text is the same.
+    expect(html).toBe('<span class="text-xs" data-usd-chip="then">≈ $1.23</span>');
+    expect(html).not.toContain("<button");
+  });
+
+  it("marks nothing where no chip will come", () => {
+    const html = renderToStaticMarkup(
+      <UsdThenNow
+        className="text-xs"
+        then="≈ $1.23"
+        now="≈ $1.23"
+        thenBasis={BASIS}
+        subject="fee"
+      />,
     );
     expect(html).toBe('<span class="text-xs">≈ $1.23</span>');
-    expect(html).not.toContain("<button");
   });
 
   it("keeps prose punctuation in the same markup the sentence always had", () => {
     const html = renderToStaticMarkup(
       <UsdThenNow
         className="text-xs"
-        around={[" (", ")"]}
+        around={["(", ")"]}
         then="≈ $1.23"
         now="≈ $9.87"
         thenBasis={BASIS}
+        subject="fee"
       />,
     );
-    expect(html).toBe('<span class="text-xs"> (<span>≈ $1.23</span>)</span>');
+    expect(html).toBe('<span class="text-xs" data-usd-chip="then">(<span>≈ $1.23</span>)</span>');
   });
 
   it("shows then by default and flips to now and back", () => {
-    render(<UsdThenNow then="≈ $1.23" now="≈ $9.87" thenBasis={BASIS} />);
+    render(<UsdThenNow then="≈ $1.23" now="≈ $9.87" thenBasis={BASIS} subject="fee" />);
     const chip = screen.getByRole("button");
+    // Hydrated: the room marker gives way to the chip itself.
+    expect(chip.parentElement!.hasAttribute("data-usd-chip")).toBe(false);
     expect(chip.getAttribute("aria-pressed")).toBe("false");
     expect(chip.textContent).toBe("then");
     expect(chip.getAttribute("title")).toBe(BASIS);
@@ -58,6 +81,7 @@ describe("UsdThenNow", () => {
         now="≈ $7.00"
         thenWord="at swap"
         thenBasis="the venue's figure at the swap"
+        subject="Zcash leg"
       />,
     );
     expect(screen.getByRole("button").textContent).toBe("at swap");
@@ -66,8 +90,8 @@ describe("UsdThenNow", () => {
   it("flips one value without touching another", () => {
     render(
       <>
-        <UsdThenNow then="≈ $1.00" now="≈ $2.00" thenBasis={BASIS} />
-        <UsdThenNow then="≈ $3.00" now="≈ $4.00" thenBasis={BASIS} />
+        <UsdThenNow then="≈ $1.00" now="≈ $2.00" thenBasis={BASIS} subject="fee" />
+        <UsdThenNow then="≈ $3.00" now="≈ $4.00" thenBasis={BASIS} subject="fee" />
       </>,
     );
     fireEvent.click(screen.getAllByRole("button")[0]!);
@@ -76,9 +100,11 @@ describe("UsdThenNow", () => {
   });
 
   it("offers no chip when flipping would change nothing or there is no price today", () => {
-    const { rerender } = render(<UsdThenNow then="≈ $1.23" now="≈ $1.23" thenBasis={BASIS} />);
+    const { rerender } = render(
+      <UsdThenNow then="≈ $1.23" now="≈ $1.23" thenBasis={BASIS} subject="fee" />,
+    );
     expect(screen.queryByRole("button")).toBeNull();
-    rerender(<UsdThenNow then="≈ $1.23" now={null} thenBasis={BASIS} />);
+    rerender(<UsdThenNow then="≈ $1.23" now={null} thenBasis={BASIS} subject="fee" />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText("≈ $1.23")).toBeTruthy();
   });
@@ -87,7 +113,7 @@ describe("UsdThenNow", () => {
     const local = vi.spyOn(Storage.prototype, "setItem");
     const cookie = vi.spyOn(document, "cookie", "set");
     const before = window.location.href;
-    render(<UsdThenNow then="≈ $1.23" now="≈ $9.87" thenBasis={BASIS} />);
+    render(<UsdThenNow then="≈ $1.23" now="≈ $9.87" thenBasis={BASIS} subject="fee" />);
     fireEvent.click(screen.getByRole("button"));
     expect(local).not.toHaveBeenCalled();
     expect(cookie).not.toHaveBeenCalled();

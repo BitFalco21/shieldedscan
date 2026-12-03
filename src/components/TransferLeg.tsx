@@ -141,6 +141,7 @@ export function TransferLeg({
             then={`≈ ${formatUsdExact(usdAtSwap)}`}
             now={usdNow}
             thenWord="at swap"
+            subject="Zcash leg"
             thenBasis={SWAP_BASIS}
           />
         )}

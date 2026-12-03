@@ -1,4 +1,5 @@
 import { utcDayFromSeconds } from "@/domain/time";
+import { feeUsdAtDay, formatZatUsd, isUtcToday } from "@/lib/format";
 
 /**
  * The rules behind the "then / now" dollar toggle, kept in one place for the per-value chip and
@@ -20,6 +21,9 @@ export const COLUMN_THEN_BASIS = "ZEC price on each row's day";
 /** The "then" basis of a cross-chain leg: the venue's own dollar figure, not our price. */
 export const SWAP_BASIS = "the venue's figure at the swap";
 
+/** One figure's two forms, formatted alike: `[then, now]`, either null when absent. */
+export type UsdPair = readonly [then: string | null, now: string | null];
+
 /**
  * Whether flipping a figure would change it. False when either side is missing (no stored price
  * for that day, or no live price) and when both print the same, as a figure from today does.
@@ -29,33 +33,55 @@ export function usdFlipChanges(then: string | null, now: string | null): boolean
 }
 
 /**
- * The figure a cell shows. "Now" replaces only a figure that exists: a row with no "then" stays
- * empty rather than gaining a dollar amount the page never showed.
+ * The figure to show. "Now" replaces only a figure that exists and would change: a row with no
+ * "then" stays empty rather than gaining a dollar amount the page never showed.
  */
 export function usdShown(then: string | null, now: string | null, showNow: boolean): string | null {
   return showNow && usdFlipChanges(then, now) ? now : then;
+}
+
+/**
+ * A list row's amount in dollars at its own day's price and at today's, for a column chip. Null
+ * `zat` (a coinbase's fee, a fee that could not be derived) has neither.
+ */
+export function usdPairAtDay(
+  zat: number | null,
+  timestamp: number,
+  dailyUsd: Record<string, number>,
+  priceUsd: number | null,
+  nowSeconds: number,
+): UsdPair {
+  if (zat === null) return [null, null];
+  return [
+    feeUsdAtDay(zat, timestamp, dailyUsd, priceUsd, nowSeconds),
+    priceUsd === null ? null : formatZatUsd(zat, priceUsd),
+  ];
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
  * The basis of a figure priced at its own day: "ZEC price on 3 Mar 2025", or "today's ZEC price"
- * when the day is today, since today's price is the live one rather than a day's stored figure.
- * Months are spelled from a fixed list: the locale's short forms vary ("Sep" or "Sept").
+ * on the day `usdAtDay` falls back to the live price. Months are spelled from a fixed list: the
+ * locale's short forms vary ("Sep" or "Sept").
  */
-export function priceBasisLabel(timestamp: number, nowSeconds: number | null): string {
-  const day = utcDayFromSeconds(timestamp);
-  if (nowSeconds !== null && day === utcDayFromSeconds(nowSeconds)) return "today's ZEC price";
-  const [year, month, date] = day.split("-");
+export function priceBasisLabel(timestamp: number, nowSeconds: number): string {
+  if (isUtcToday(timestamp, nowSeconds)) return "today's ZEC price";
+  const [year, month, date] = utcDayFromSeconds(timestamp).split("-");
   return `ZEC price on ${Number(date)} ${MONTHS[Number(month) - 1]} ${year}`;
 }
 
 /**
- * The button's spoken name. It names both bases and both visible words, so it stays true whether
- * the button is pressed (showing "now") or not, and a voice user can say either word.
+ * The button's spoken name: which figure it flips, then both bases with both visible words, so it
+ * stays true pressed (showing "now") or not and a voice user can say either word.
  */
-export function usdChipLabel(thenWord: string, thenBasis: string, nowBasis: string): string {
-  return `now: ${nowBasis}, instead of ${thenWord}: ${thenBasis}`;
+export function usdChipLabel(
+  subject: string,
+  thenWord: string,
+  thenBasis: string,
+  nowBasis: string,
+): string {
+  return `${subject} in dollars, now: ${nowBasis}, instead of ${thenWord}: ${thenBasis}`;
 }
 
 /**

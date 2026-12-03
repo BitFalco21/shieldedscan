@@ -83,6 +83,8 @@ test.describe("then / now on /tx", () => {
     const chips = page.getByRole("button", { name: CHIP });
     await expect(chips.first()).toBeVisible();
     const count = await chips.count();
+    // At least two, or "the others stay" below would pass over nothing.
+    expect(count).toBeGreaterThanOrEqual(2);
     const before = await page.locator("main").innerText();
 
     await chips.first().click();
@@ -98,6 +100,70 @@ test.describe("then / now on /tx", () => {
   });
 });
 
+test.describe("then / now stays inside the page on a phone", () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  // A migration: its sentence prices the amount mid-line, where an unbreakable run of amount,
+  // figure and chip once pushed the page sideways.
+  test("/tx/ea0a65f6… keeps every chip inside its panel", async ({ page }) => {
+    await page.goto(`/tx/ea0a65f6${"0".repeat(56)}`);
+    const chips = page.getByRole("button", { name: CHIP });
+    await expect(chips.first()).toBeVisible();
+    const outside = await chips.evaluateAll((buttons) =>
+      buttons.flatMap((button) => {
+        const box = button.getBoundingClientRect();
+        const panel = button.closest(".panel")!.getBoundingClientRect();
+        return box.left < panel.left || box.right > panel.right
+          ? [
+              `${button.getAttribute("aria-label")}: ${box.left}-${box.right} in ${panel.left}-${panel.right}`,
+            ]
+          : [];
+      }),
+    );
+    expect(outside).toEqual([]);
+    const scroll = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(scroll).toBe(0);
+  });
+});
+
+test.describe("then / now on /blocks", () => {
+  test("the FEES header carries the chip", async ({ page }) => {
+    await page.goto("/blocks");
+    const chip = page.getByRole("columnheader", { name: "FEES" }).getByRole("button");
+    await expect(chip).toHaveText("then");
+    await chip.click();
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+test.describe("then / now on a cross-chain transfer", () => {
+  test("only the Zcash leg's swap figure flips", async ({ page }) => {
+    await page.goto("/cross-chain");
+    const href = await page
+      .locator('table tbody a[href^="/cross-chain/"]')
+      .first()
+      .getAttribute("href");
+    expect(href).toBeTruthy();
+    await page.goto(href!);
+    const chips = page.getByRole("button", { name: /instead of at swap/ });
+    await expect(chips).toHaveCount(1);
+    const chip = chips.first();
+    await expect(chip).toHaveText("at swap");
+    await expect(chip).toHaveAttribute("aria-label", /^Zcash leg in dollars/);
+    const leg = page.locator("main div.flex-1").filter({ has: chip });
+    await expect(leg).toContainText("ZEC");
+    const before = await leg.innerText();
+    await chip.click();
+    await expect(chip).toHaveText("now");
+    expect(await leg.innerText()).not.toEqual(before);
+    // The figure labelled as the swap's own stays the swap's.
+    await expect(page.getByText("VALUE AT SWAP")).toBeVisible();
+    await assertNothingStored(page);
+  });
+});
+
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
@@ -106,5 +172,41 @@ test.describe("without JavaScript", () => {
     const fees = await columnText(page, "FEE");
     expect(fees.some((cell) => cell.includes("$"))).toBe(true);
     await expect(page.getByRole("button", { name: CHIP })).toHaveCount(0);
+  });
+
+  // The room a chip will take is held only where scripting runs; here there is no gap.
+  test("/tx holds no room for a chip that will never come", async ({ page }) => {
+    await page.goto(`/tx/e09a44f7c21b88e0d3a6${"0".repeat(44)}`);
+    const marked = page.locator("[data-usd-chip]");
+    expect(await marked.count()).toBeGreaterThan(0);
+    const reserved = await marked.evaluateAll((spans) =>
+      spans.map((span) => getComputedStyle(span, "::after").content),
+    );
+    for (const content of reserved) expect(content).toBe("none");
+    await expect(page.getByRole("button", { name: CHIP })).toHaveCount(0);
+  });
+});
+
+test.describe("before the chip lands", () => {
+  // Measured, not assumed: the room held before hydration is the chip's, so nothing moves.
+  test("/tx does not shift when its chips appear", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.addInitScript(() => {
+      const w = window as unknown as { __cls: number };
+      w.__cls = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries() as (PerformanceEntry & {
+          value: number;
+          hadRecentInput: boolean;
+        })[]) {
+          if (!entry.hadRecentInput) w.__cls += entry.value;
+        }
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    await page.goto(`/tx/e09a44f7c21b88e0d3a6${"0".repeat(44)}`);
+    await expect(page.getByRole("button", { name: CHIP }).first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls);
+    expect(cls).toBeLessThan(0.05);
   });
 });

@@ -415,13 +415,16 @@ describe("then / now on a transaction's dollar figures", () => {
         tx={paying}
         tipHeight={2_481_040}
         priceUsd={20}
-        nowPriceUsd={40}
-        priceBasis={basis}
+        usdNow={{ priceUsd: 40, thenBasis: basis }}
       />,
     );
     const chips = screen.getAllByRole("button", { name: /instead of then/ });
-    // The sentence's amount, PUBLIC VALUE and FEE.
-    expect(chips).toHaveLength(3);
+    // The sentence's amount, PUBLIC VALUE and FEE, each named for the figure it flips.
+    expect(chips.map((chip) => chip.getAttribute("aria-label")!.split(" in dollars")[0])).toEqual([
+      "amount",
+      "public value",
+      "fee",
+    ]);
     for (const chip of chips) {
       expect(chip.getAttribute("aria-pressed")).toBe("false");
       expect(chip.getAttribute("title")).toBe(basis);
@@ -435,7 +438,12 @@ describe("then / now on a transaction's dollar figures", () => {
 
   it("offers no chip when the day is today's price, or today's price is unknown", () => {
     const { unmount } = render(
-      <TxDetailPage tx={paying} tipHeight={2_481_040} priceUsd={20} nowPriceUsd={20} />,
+      <TxDetailPage
+        tx={paying}
+        tipHeight={2_481_040}
+        priceUsd={20}
+        usdNow={{ priceUsd: 20, thenBasis: basis }}
+      />,
     );
     expect(screen.queryByRole("button", { name: /instead of then/ })).toBeNull();
     unmount();
@@ -449,7 +457,7 @@ describe("then / now on a transaction's dollar figures", () => {
         tx={{ ...fullyShielded, feeZat: 1_000_000 }}
         tipHeight={2_481_040}
         priceUsd={20}
-        nowPriceUsd={40}
+        usdNow={{ priceUsd: 40, thenBasis: basis }}
       />,
     );
     // Only the fee is public; it alone is priced and alone carries a chip.

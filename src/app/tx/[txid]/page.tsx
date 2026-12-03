@@ -54,8 +54,7 @@ export default async function Page({ params }: { params: Promise<{ txid: string 
       tx={tx}
       tipHeight={chain?.height ?? null}
       priceUsd={usdAtDay(at, dailyUsd ?? {}, chain?.priceUsd ?? null, now)}
-      nowPriceUsd={chain?.priceUsd ?? null}
-      priceBasis={priceBasisLabel(at, now)}
+      usdNow={{ priceUsd: chain?.priceUsd ?? null, thenBasis: priceBasisLabel(at, now) }}
       crossings={crossings}
     />
   );

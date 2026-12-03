@@ -4,6 +4,8 @@ export interface UsdBasisChipProps {
   /** True while the figure it controls shows today's value. */
   now: boolean;
   onToggle: () => void;
+  /** Which figure it flips, for its spoken name: "fee", "public value", "fee column". */
+  subject: string;
   /** The word for the original figure: "then", or "at swap" for a venue's figure. */
   thenWord: string;
   /** What the original figure is priced at, e.g. "ZEC price on 3 Mar 2025". */
@@ -16,14 +18,16 @@ export interface UsdBasisChipProps {
 
 /**
  * The small toggle after a dollar figure. Its visible word says which figure is showing; its
- * title says what that figure is priced at, and its spoken name names both. In the "now" state
- * it takes the accent, so a figure that is no longer the page's default stands out.
+ * title says what that figure is priced at, and its spoken name names the figure and both bases.
+ * In the "now" state it takes the accent, so a figure that is no longer the page's default stands
+ * out. Not selectable, so copying a figure never picks up the chip's word.
  *
  * Rendered only by `UsdThenNow` and `UsdColumnChip`, which decide when it may appear.
  */
 export function UsdBasisChip({
   now,
   onToggle,
+  subject,
   thenWord,
   thenBasis,
   nowBasis,
@@ -33,11 +37,11 @@ export function UsdBasisChip({
     <button
       type="button"
       aria-pressed={now}
-      aria-label={usdChipLabel(thenWord, thenBasis, nowBasis)}
+      aria-label={usdChipLabel(subject, thenWord, thenBasis, nowBasis)}
       title={now ? nowBasis : thenBasis}
       onClick={onToggle}
       className={[
-        "inline-flex h-[18px] shrink-0 cursor-pointer items-center gap-1 rounded-sm border px-1 align-middle font-mono text-[10px] leading-none tracking-normal whitespace-nowrap normal-case",
+        "inline-flex h-[18px] shrink-0 cursor-pointer items-center gap-1 rounded-sm border px-1 align-middle font-mono text-[10px] leading-none tracking-normal whitespace-nowrap normal-case select-none",
         now ? "border-green text-green" : "border-edge text-ink-dim hover:text-ink",
         className,
       ]
