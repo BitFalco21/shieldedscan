@@ -154,8 +154,8 @@ const toolNames = (t: AgentTools) => t.defs().map((d) => d.function.name);
 const V59 = {
   prompt: "d50ab9e1e87c75eaf97c17d83d32d524588c4a2f2771a61b440f83fc206f9787",
   promptWithoutCharts: "eb9158310f8b8ff10123a5a371939b19ed228c94361d78613edbbaa215197f6b",
-  defs: "32cb119127d884c873b6c3fe2b9ad01d491399774e2394de3e4cbff32d795a18",
-  defsWithoutCharts: "f1ed05175c79c95c8fb4f4ff186bbdd1d128869a0aa00afd05d0e0f157709289",
+  defs: "4ae18685afecd2593f57debc5464e21e0022a35eb05ac00496e3623ddcbfab35",
+  defsWithoutCharts: "6f832d1e73e616c5517f5c48453c6c728076097e82ba9fb4cadb69d4d1bb682c",
 };
 
 describe("the off switch", () => {

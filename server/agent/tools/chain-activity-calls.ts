@@ -34,6 +34,7 @@ import {
   withPoolCountReason,
   withRanking,
   withThroughput,
+  withAddressRows,
   withLastReservePoint,
   withoutFlowPoints,
 } from "./enrich";
@@ -537,7 +538,8 @@ export function chainActivityCalls(
     }
     case "exchange-reserves": {
       // The public `/v1/labels/exchanges`. Ungrouped reads months and keeps the newest one beside
-      // the window's change; one exchange adds its addresses, at most a few dozen rows.
+      // the window's change. Addresses only when asked for: every exchange's is ~60 rows, which a
+      // plain "how much do exchanges hold" would carry for nothing.
       const days = windowDays(args, nowMs);
       if (typeof days === "string") return days;
       const groupBy = str("groupBy") ?? "none";
@@ -552,9 +554,8 @@ export function chainActivityCalls(
       if (days.to !== null) query.set("to", days.to);
       query.set("interval", interval);
       if (exchange !== null) query.set("exchange", exchange);
-      // Every address when the read covers every exchange in one answer: 59 rows today, so
-      // "which exchange wallet holds the most" is one call, not one per exchange.
-      if (exchange !== null || groupBy === "none") query.set("addresses", "true");
+      const withAddresses = args.flag("withAddresses");
+      if (withAddresses) query.set("addresses", "true");
       return [
         {
           path: `${V1_EXCHANGE_RESERVES_PATH}?${query.toString()}`,
@@ -562,7 +563,8 @@ export function chainActivityCalls(
           aggregate: {
             note: EXCHANGE_RESERVES_NOTE,
             emptyIsAnAnswer: true,
-            ...(groupBy === "none" ? { enrich: withLastReservePoint } : {}),
+            enrich: (payload: unknown) =>
+              withAddressRows(groupBy === "none" ? withLastReservePoint(payload) : payload),
             verify: (payload) => verifyExchangeReservesEcho(payload, days, interval, exchange),
           },
         },

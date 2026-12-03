@@ -82,7 +82,9 @@ export function enrichOrphanRate(payload: unknown): unknown {
     upgrade: payload.upgrade,
     windows: payload.windows.map((w) => ({
       window: w.key,
-      rateText: rateText(w.orphans, w.blocks),
+      rateText:
+        rateText(w.orphans, w.blocks) ??
+        "no rate: this node stored no canonical block in the window",
       firstBlockAt: w.firstBlockAt,
       lastBlockAt: w.lastBlockAt,
     })),
@@ -139,6 +141,7 @@ export function enrichCrawlMaturity(
     };
   }
   const m = indexMaturity(payload, known, now);
+  const unjudged = m.newPerDayShare === null && m.daysWatched >= m.dayGoal;
   return {
     crawls: payload.total,
     firstCrawlAt: payload.firstStartedAt,
@@ -149,7 +152,15 @@ export function enrichCrawlMaturity(
         m.newPerDayShare === null
           ? null
           : `${formatCount(m.newPerDayShare.numerator)} new addresses a day of ${formatCount(m.newPerDayShare.denominator)} known (${formatSharePct(m.newPerDayShare.pct, m.newPerDayShare.pct < 10 ? 1 : 0)})`,
-      settled: m.settled,
+      // Too few days watched is a measured "not yet"; past them, no share means no verdict, since
+      // "not settled" would claim a climb nobody measured.
+      settled: unjudged ? null : m.settled,
+      ...(unjudged
+        ? {
+            settledUnknown:
+              "no day's new-address share could be measured, so whether the index has settled is not known",
+          }
+        : {}),
       rule: `settled once watched ${m.dayGoal} days and adding under ${Math.round(NET_MATURITY_MAX_NEW_SHARE * 100)}% of known addresses a day`,
     },
   };

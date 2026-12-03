@@ -92,6 +92,29 @@ function capped<T>(rows: readonly T[], line: (row: T) => string, max = MAX_ROWS)
   return { rows: rows.slice(0, max).map(line), omitted: Math.max(0, rows.length - max) };
 }
 
+/**
+ * Rows that read the same once their names are shaped, summed into one, largest first: two
+ * hostile versions both shown as "unpublished version" would otherwise be two rows of one name.
+ */
+function merged<T>(
+  rows: readonly T[],
+  key: (row: T) => string,
+  add: (a: T, b: T) => T,
+  size: (row: T) => number,
+): T[] {
+  const byKey = new Map<string, T>();
+  for (const r of rows) {
+    const k = key(r);
+    const seen = byKey.get(k);
+    byKey.set(k, seen === undefined ? r : add(seen, r));
+  }
+  return [...byKey.values()].sort((a, b) => size(b) - size(a));
+}
+
+/** Why a payload that is not the shape its route publishes is refused, never passed through. */
+const NOT_SHAPED = (what: string) =>
+  `the ${what} read did not answer in the shape this explorer publishes, so none of it is stated`;
+
 function isBlockMarks(value: unknown): value is BlockMarks {
   const r = asRecord(value);
   return (
@@ -118,9 +141,13 @@ function isProfile(value: unknown): value is NodeSoftwareProfile {
   );
 }
 
+/** A block-marks read that is not its route's shape is an outage, never a payload to quote. */
+export const verifyBlockMarks = (payload: unknown): string | null =>
+  isBlockMarks(payload) ? null : NOT_SHAPED("block marks");
+
 /** Who built the last week's blocks, by coinbase mark, per pool and week by week. */
 export function enrichBlockMarks(payload: unknown): unknown {
-  if (!isBlockMarks(payload)) return payload;
+  if (!isBlockMarks(payload)) return { unavailable: NOT_SHAPED("block marks") };
   return {
     windowDays: payload.windowDays,
     fromHeight: payload.fromHeight,
@@ -185,7 +212,7 @@ function zakuraCountdown(profile: NodeSoftwareProfile, siblings: ReadonlyMap<str
       latestKnownStop:
         c.latest === null
           ? null
-          : `${versionName(c.latest.version)}, the newest release with a known stop, stops at block ${formatCount(c.latest.stopHeight)}`,
+          : `${versionName(c.latest.version)}, the newest plain release nodes run with a known stop, stops at block ${formatCount(c.latest.stopHeight)}`,
       pastStopHeight: bucket(c.stopped),
       stopBeforeLatestKnownStop: bucket(c.sooner),
       stopAtLatestKnownStop: bucket(c.atLatest),
@@ -236,16 +263,31 @@ export function enrichSoftwareProfile(
   _valuation?: unknown,
   siblings: ReadonlyMap<string, unknown> = new Map(),
 ): unknown {
-  if (!isProfile(payload)) return payload;
+  // `verifySoftwareProfile` refuses this shape before any enrich runs; kept for direct callers.
+  if (!isProfile(payload)) return { unavailable: NOT_SHAPED("software") };
   const p = payload;
   const zakura = p.client === "Zakura";
-  const newest = newestRelease(p.releases.map((r) => r.version));
+  // Only a version in a release's shape can be the newest: free text a node sent is not a release.
+  const newest = newestRelease(
+    p.releases.map((r) => r.version).filter((v) => v !== null && VERSION_SHAPE.test(v)),
+  );
   const onNewest = newest === null ? 0 : (p.releases.find((r) => r.version === newest)?.nodes ?? 0);
   const recordingSince = p.history[0]?.day ?? null;
-  const releases = capped(
+  const shaped = merged(
     p.releases,
+    (r) => versionName(r.version),
+    (a, b) => ({
+      ...a,
+      nodes: a.nodes + b.nodes,
+      behindTip: a.behindTip + b.behindTip,
+      tipUnknown: a.tipUnknown + b.tipUnknown,
+    }),
+    (r) => r.nodes,
+  );
+  const releases = capped(
+    shaped,
     (r) =>
-      `${versionName(r.version)}: ${nodes(r.nodes)} · ${formatCount(r.behindTip)} behind tip${r.tipUnknown > 0 ? ` · ${formatCount(r.tipUnknown)} unknown` : ""}${zakura ? ` · ${stopOf(r.version)}` : ""}`,
+      `${versionName(r.version)}: ${nodes(r.nodes)} · ${formatCount(r.behindTip)} behind tip${r.tipUnknown > 0 ? ` · ${formatCount(r.tipUnknown)} unknown` : ""}${zakura ? ` · ${versionName(r.version) === "unpublished version" ? "no stop height (not a release's version)" : stopOf(r.version)}` : ""}`,
   );
   const networks = capped(
     p.hosting.networks,
@@ -300,6 +342,7 @@ export function enrichSoftwareProfile(
  */
 export function verifySoftwareProfile(asked: string) {
   return (payload: unknown): string | null => {
+    if (!isProfile(payload)) return NOT_SHAPED("software");
     const r = asRecord(payload);
     const client = r?.client;
     if (client !== asked) {
@@ -317,9 +360,10 @@ function isReleases(value: unknown): value is NetReleases {
   return r !== null && Array.isArray(r.groups) && Array.isArray(r.history);
 }
 
-/** The readiness read must hold an answering node, for the reason a profile must. */
+/** The readiness read must be its route's shape and hold an answering node, as a profile must. */
 export function verifyNodeReleases(payload: unknown): string | null {
-  return isReleases(payload) && payload.answering === 0 ? CRAWL_EMPTY : null;
+  if (!isReleases(payload)) return NOT_SHAPED("NU7 readiness");
+  return payload.answering === 0 ? CRAWL_EMPTY : null;
 }
 
 const of = (s: NetShare) => shareText(s.numerator, s.denominator);
@@ -349,33 +393,78 @@ function weeklyByDate(history: readonly ReadinessDay[]) {
  * and by release, and the same verdict once a week since recording began. Computed here from the
  * committed release table, never sent by the API, so the answer and the page share one rule.
  *
- * Whether NU7 has activated is stated outright, from the block read's tip: after activation the
- * question is not whether nodes are "ready" for an upgrade already live, and the release table
- * only lists releases whose notes this explorer read, each with the day it was read.
+ * Whether NU7 has activated is stated outright, from the tip the readiness read measured its lags
+ * against (or the block read's, from an API older than that field): after activation the question
+ * is not whether nodes are "ready" for an upgrade already live. With no tip at all the verdict
+ * fields are withheld, so a count of "not ready" nodes can never stand in for an upgrade that may
+ * already have happened. The release table only lists releases whose notes this explorer read,
+ * each with the day it was read.
  */
 export function enrichNodeReleases(
   payload: unknown,
   _valuation?: unknown,
   siblings: ReadonlyMap<string, unknown> = new Map(),
 ): unknown {
-  if (!isReleases(payload)) return payload;
+  if (!isReleases(payload)) return { unavailable: NOT_SHAPED("NU7 readiness") };
   const s = summarizeUpgradeReadiness(payload.groups, NU7, "mainnet", NU7_RELEASES);
   const weekly = weeklyByDate(readinessHistory(payload.history, NU7, "mainnet", NU7_RELEASES));
   const height = NU7.activationHeight.mainnet;
   const marks = siblings.get(BLOCK_MARKS_PATH);
-  const tip = isBlockMarks(marks) ? marks.tipHeight : null;
+  const tip =
+    typeof payload.tipHeight === "number"
+      ? payload.tipHeight
+      : isBlockMarks(marks)
+        ? marks.tipHeight
+        : null;
   const activated = height === null || tip === null ? null : tip >= height;
-  const releases = capped(
-    [...s.releases].sort((a, b) => b.nodes - a.nodes),
+  const releaseRows = merged(
+    s.releases,
     (r) =>
-      `${clientName(r.client)} ${versionName(r.version)} (protocol ${r.protocolVersion ?? "undeclared"}): ${nodes(r.nodes)}, ${r.state === "declares" ? "declares only" : r.state}, ${formatCount(r.behindTip)} behind tip`,
+      `${clientName(r.client)} ${versionName(r.version)} ${r.protocolVersion ?? "undeclared"} ${r.state}`,
+    (a, b) => ({
+      ...a,
+      nodes: a.nodes + b.nodes,
+      behindTip: a.behindTip + b.behindTip,
+      tipUnknown: a.tipUnknown + b.tipUnknown,
+    }),
+    (r) => r.nodes,
+  );
+  const releases = capped(
+    releaseRows,
+    (r) =>
+      `${clientName(r.client)} ${versionName(r.version)} (protocol ${r.protocolVersion ?? "undeclared"}): ${nodes(r.nodes)}${activated === null ? "" : `, ${r.state === "declares" ? "declares only" : r.state}`}, ${formatCount(r.behindTip)} behind tip${r.tipUnknown > 0 ? ` · ${formatCount(r.tipUnknown)} unknown` : ""}`,
     MAX_ROWS * 2,
   );
-  const clients = capped(
+  const clientRows = merged(
     s.clients,
-    (c) =>
-      `${clientName(c.client)}: ${nodes(c.nodes)} · ready ${c.ready} · declares only ${c.declares} · older ${c.older} · undeclared ${c.undeclared}`,
+    (c) => clientName(c.client),
+    (a, b) => ({
+      ...a,
+      nodes: a.nodes + b.nodes,
+      ready: a.ready + b.ready,
+      declares: a.declares + b.declares,
+      older: a.older + b.older,
+      undeclared: a.undeclared + b.undeclared,
+    }),
+    (c) => c.nodes,
   );
+  const clients = capped(clientRows, (c) =>
+    activated === null
+      ? `${clientName(c.client)}: ${nodes(c.nodes)}`
+      : `${clientName(c.client)}: ${nodes(c.nodes)} · ready ${c.ready} · declares only ${c.declares} · older ${c.older} · undeclared ${c.undeclared}`,
+  );
+  const verdict =
+    activated === null
+      ? {
+          readinessWithheld:
+            "no tip could be read, so whether NU7 has already activated is not known; the ready, declares-only, older and undeclared counts are withheld rather than read as nodes that could still miss it",
+        }
+      : {
+          ready: of(s.ready),
+          declaresOnly: of(s.declares),
+          older: of(s.older),
+          undeclared: of(s.undeclared),
+        };
   return {
     basis: payload.basis,
     upgrade: NU7.name,
@@ -384,10 +473,10 @@ export function enrichNodeReleases(
     activatedOnMainnet: activated,
     activation:
       activated === null
-        ? "whether NU7 has activated could not be read: the block tip is unavailable"
+        ? `NU7's mainnet activation height is block ${formatCount(height ?? 0)}; whether the chain has passed it could not be read here, because no tip was readable.`
         : activated
-          ? `NU7 is ACTIVE on mainnet: it activated at block ${formatCount(height!)} and our tip is ${formatCount(tip!)}. Nodes following the chain are already on NU7 rules; "ready" only says which releases this explorer's table confirms carry the height.`
-          : `NU7 has not activated yet: it activates at block ${formatCount(height!)}, ${formatCount(height! - tip!)} blocks after our tip of ${formatCount(tip!)}.`,
+          ? `NU7's mainnet activation height is block ${formatCount(height!)}, and the chain passed it: our tip is ${formatCount(tip!)}. NU7 is ACTIVE. The readiness counts describe which software versions nodes run, not whether NU7 can still be missed; nodes following the chain are on NU7 rules.`
+          : `NU7's mainnet activation height is block ${formatCount(height!)}, ${formatCount(height! - tip!)} blocks after our tip of ${formatCount(tip!)}: it has not activated yet.`,
     minProtocolVersion: NU7.minProtocolVersion.mainnet,
     releasesThatCarryTheHeight: NU7_RELEASES.filter((r) => r.network === "mainnet")
       .map(
@@ -396,10 +485,7 @@ export function enrichNodeReleases(
       .join("; "),
     windowSeconds: payload.windowSeconds,
     answering: s.answering,
-    ready: of(s.ready),
-    declaresOnly: of(s.declares),
-    older: of(s.older),
-    undeclared: of(s.undeclared),
+    ...verdict,
     behindTipBlocks: payload.behindTipBlocks,
     behindTip: shareText(s.behindTip.numerator, s.tipKnown),
     clients: clients.rows,
@@ -407,11 +493,14 @@ export function enrichNodeReleases(
     releases: releases.rows,
     releasesOmitted: releases.omitted,
     recordingSince: payload.history[0]?.day ?? null,
-    weekly: weekly.kept.map(
-      (d) =>
-        `${d.day}: ready ${d.ready} · declares only ${d.declares} · older ${d.older} · undeclared ${d.undeclared}, of ${d.answering} answering; ${d.behindTip} of ${d.tipKnown} with a known lag behind tip`,
-    ),
-    weeklyOmitted: weekly.omitted,
+    weekly:
+      activated === null
+        ? []
+        : weekly.kept.map(
+            (d) =>
+              `${d.day}: ready ${d.ready} · declares only ${d.declares} · older ${d.older} · undeclared ${d.undeclared}, of ${d.answering} answering; ${d.behindTip} of ${d.tipKnown} with a known lag behind tip`,
+          ),
+    weeklyOmitted: activated === null ? 0 : weekly.omitted,
     asOf: payload.asOf,
   };
 }
@@ -421,9 +510,13 @@ function isPeerSoftware(value: unknown): value is NetPeerSoftware {
   return r !== null && typeof r.count === "number" && Array.isArray(r.releases);
 }
 
+/** A peer-software read that is not its route's shape is refused, never passed through. */
+export const verifyPeerSoftware = (payload: unknown): string | null =>
+  isPeerSoftware(payload) ? null : NOT_SHAPED("peer software");
+
 /** Our node's peers by the software they reported: per client with its share, and per release. */
 export function enrichPeerSoftware(payload: unknown): unknown {
-  if (!isPeerSoftware(payload)) return payload;
+  if (!isPeerSoftware(payload)) return { unavailable: NOT_SHAPED("peer software") };
   const byClient = new Map<string, number>();
   for (const r of payload.releases) {
     const c = clientName(r.client);
@@ -434,7 +527,12 @@ export function enrichPeerSoftware(payload: unknown): unknown {
     ([c, n]) => `${c} ${shareText(n, payload.reported)}`,
   );
   const rows = capped(
-    payload.releases,
+    merged(
+      payload.releases,
+      (r) => `${clientName(r.client)} ${versionName(r.version)}`,
+      (a, b) => ({ ...a, count: a.count + b.count }),
+      (r) => r.count,
+    ),
     (r) => `${clientName(r.client)} ${versionName(r.version)} ${r.count}`,
     MAX_ROWS * 2,
   );

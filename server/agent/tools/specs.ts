@@ -24,7 +24,9 @@ import {
   enrichNodeReleases,
   enrichPeerSoftware,
   enrichSoftwareProfile,
+  verifyBlockMarks,
   verifyNodeReleases,
+  verifyPeerSoftware,
   verifySoftwareProfile,
 } from "./node-software";
 import {
@@ -600,7 +602,11 @@ export const FACET_AGGREGATES: Readonly<Record<string, AggregateSpec>> = {
   // A week list with no rows is a node that has not started observing, which the note covers.
   [REORG_WEEKS_PATH]: { note: ORPHAN_RATE_NOTE, enrich: enrichReorgWeeks, emptyIsAnAnswer: true },
   // One note for the whole facet, printed once above its first payload.
-  [BLOCK_MARKS_PATH]: { note: NODE_SOFTWARE_NOTE, enrich: enrichBlockMarks },
+  [BLOCK_MARKS_PATH]: {
+    note: NODE_SOFTWARE_NOTE,
+    enrich: enrichBlockMarks,
+    verify: verifyBlockMarks,
+  },
   ...Object.fromEntries(
     NODE_SOFTWARE_CLIENTS.map((client): [string, AggregateSpec] => [
       nodeSoftwarePath(client),
@@ -622,6 +628,7 @@ export const FACET_AGGREGATES: Readonly<Record<string, AggregateSpec>> = {
   [NETWORK_PEER_SOFTWARE_PATH]: {
     note: NODE_SOFTWARE_NOTE,
     enrich: enrichPeerSoftware,
+    verify: verifyPeerSoftware,
     emptyIsAnAnswer: true,
   },
   [NETWORK_PEERS_PATH]: { note: NODE_SOFTWARE_NOTE, upstream: "our own node's peer table" },

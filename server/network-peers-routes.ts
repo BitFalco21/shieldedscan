@@ -50,14 +50,18 @@ export function summarisePeers(peers: RpcPeerInfo[], now: number): NetPeers {
 }
 
 /**
- * What a peer's software may be called on the wire: letters first, then letters, digits, spaces,
- * `_` and `-`. No dot and no colon, so a peer naming itself `/1.2.3.4:x/` or `/a.onion:1/` cannot
- * put an address on a page (the adapter's address guard would refuse the whole payload) and a
- * name cannot carry a link.
+ * What a peer's software may be called on the wire: one word of at most 24 characters, letters
+ * first, then letters, digits, `_` and `-`. No dot and no colon, so a peer naming itself
+ * `/1.2.3.4:x/` or `/a.onion:1/` cannot put an address on a page (the adapter's address guard
+ * would refuse the whole payload) and a name cannot carry a link; no space, so it cannot carry a
+ * sentence to a reader or to the agent that quotes it.
  */
-export const CLIENT_SHAPE = /^[A-Za-z][A-Za-z0-9 _-]{0,31}$/;
-/** A release as a release is written; anything else, such as free text a peer chose, is dropped. */
-export const VERSION_SHAPE = /^\d+\.\d+\.\d+(-[A-Za-z0-9.]+)?$/;
+export const CLIENT_SHAPE = /^[A-Za-z][A-Za-z0-9_-]{0,23}$/;
+/**
+ * A release as a release is written, its suffix (`-rc2`, `-modified`) at most 16 characters;
+ * anything else, such as free text a peer chose, is dropped.
+ */
+export const VERSION_SHAPE = /^\d{1,4}\.\d{1,4}\.\d{1,4}(-[A-Za-z0-9.]{1,16})?$/;
 /** The name a peer's agent is counted under when it names itself in no shape we publish. */
 export const PEER_OTHER_CLIENT = "Other";
 

@@ -314,6 +314,11 @@ export interface NetReleases {
   groups: NetReleaseGroup[];
   /** Oldest first. Starts the day the crawler began recording, never earlier. */
   history: NetReleaseDay[];
+  /**
+   * Our newest stored height, the tip the lags are measured against; null when no block is
+   * stored. Absent from an API older than the field.
+   */
+  tipHeight?: number | null;
   asOf: number;
 }
 

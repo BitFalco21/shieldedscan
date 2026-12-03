@@ -183,7 +183,7 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
   "/v1/analytics/coin-age/spent": activity("old-coins-spent"),
   "/v1/crosschain/transfers/top": crosschain("transfers", { sort: "largest" }),
   // Each exchange's labelled addresses and what they hold, as /exchanges lists them.
-  "/v1/labels/exchanges": { ...activity("exchange-reserves"), same: true },
+  "/v1/labels/exchanges": { ...activity("exchange-reserves", { withAddresses: true }), same: true },
   "/v1/labels/exchanges/flows": activity("exchange-flows"),
   "/v1/labels/exchanges/movements": activity("exchange-flows"),
   "/v1/prices/daily": { tool: "zec_price_history", args: { days: 30 } },
@@ -326,8 +326,8 @@ describe("every route a page reads is reachable by Zeno, or says why not", () =>
       (r): r is { excluded: string } => "excluded" in r,
     );
     // Raising this is a decision: a page figure Zeno cannot state.
-    // 13 since the /stats venue price and its intraday candles were counted honestly as unreached.
-    expect(excluded.length).toBeLessThanOrEqual(13);
+    // Exactly today's count: adding one is a decision, and removing one lowers this with it.
+    expect(excluded.length).toBe(12);
     for (const r of excluded) expect(r.excluded.length).toBeGreaterThan(40);
   });
 });
