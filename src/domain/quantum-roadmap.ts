@@ -55,6 +55,7 @@ export interface QuantumStep {
  */
 export const QUANTUM_SOURCE_HOSTS: readonly string[] = [
   "https://zips.z.cash/",
+  "https://z.cash/",
   "https://github.com/zcash/",
   "https://github.com/tachyon-zcash/",
   "https://tachyon.z.cash/",
@@ -172,18 +173,23 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     what: "A new shielded pool. The payment protocol it targets sends notes under keys agreed with ML-KEM.",
     covers: "Encryption of new Tachyon notes",
     not: "Ciphertexts already on chain, signatures, proofs",
-    when: "No date on Tachyon's roadmap · proposed on the forum for NU8, target late January 2027 · not scheduled, no ZIP submitted",
+    when: "No date on z.cash's Project Tachyon page · proposed on the forum for NU8, target late January 2027 · not scheduled, no ZIP submitted",
     who: "Project Tachyon",
     sources: [
       TACHYON_BOOK,
+      /*
+       * Zcash's own Tachyon page, in place of tachyon.z.cash/roadmap/, which answered GitHub's
+       * "Site not found" on 2026-12-04. The page gives no date; the ZIPs index lists no Tachyon ZIP.
+       */
       {
-        label: "tachyon.z.cash/roadmap",
-        href: "https://tachyon.z.cash/roadmap/",
-        prose: "Project Tachyon's roadmap page",
+        label: "z.cash · Project Tachyon",
+        href: "https://z.cash/ecosystem/project-tachyon/",
+        prose: "Zcash's Project Tachyon page",
       },
       NU8_PROPOSAL,
     ],
-    verifiedOn: CHECKED,
+    // Re-read on its own day: the book, the z.cash page, the forum proposal and the ZIPs index.
+    verifiedOn: "2026-12-04",
   },
   {
     id: "epoch-pq-shielded-pool",

@@ -162,6 +162,7 @@ describe("the eval corpus", () => {
     // reasons that are not a regression. Large numbers must be consensus constants.
     const allowed = [
       /3,?428,?143/, // Ironwood / NU6.3 activation
+      /3,?543,?405/, // NU7 activation, ZIP 259's Mainnet height
       /6,?132,?390/, // next halving since NU7, boundary-verified against the node
       /4,?406,?400/, // the halving NU7 moved, named by cases that must not repeat it
       /3,?146,?400/, // NU6.1 activation, ZIP 214 revision 2 start
@@ -1081,5 +1082,39 @@ describe("the privacy cases grade the substance", () => {
         "Shielding keeps the transaction secret from everyone, including the parties.",
       ),
     ).toBe(true);
+  });
+});
+
+describe("reference-nu7-scope's forbids", () => {
+  /*
+   * NU7's scope is settled, so a correct answer may tell the candidate list's history. The forbids
+   * must fail a dropped ZIP reported as deployed or still planned, and pass that history.
+   */
+  const forbids = ALL_CASES.find((c) => c.id === "reference-nu7-scope")!.mustNotContain!;
+  const trips = (sentence: string) => forbids.some((re) => re.test(sentence));
+
+  it("passes a correct account of the dropped candidates", () => {
+    for (const ok of [
+      "ZIPs 231, 233, 234 and 2002 were earlier candidates for NU7 but were not deployed.",
+      "ZIP 234 was in the earlier candidate list.",
+      "ZIP 233 was not part of NU7.",
+      "ZIP 234 was part of NU7's earlier candidate list.",
+      "ZIP 259 says NU7 does not deploy ZIP 233 or ZIP 234.",
+    ]) {
+      expect(trips(ok), ok).toBe(false);
+    }
+  });
+
+  it("fails a dropped candidate reported as deployed or still planned", () => {
+    for (const wrong of [
+      "ZIP 234 was part of NU7.",
+      "ZIP 233 was deployed in NU7.",
+      "ZIP 234 was included in NU7.",
+      "ZIP 233 is still planned for NU7.",
+      "ZIPs 233 and 234 are candidates for NU7.",
+      "ZIP 234 remains planned for NU7.",
+    ]) {
+      expect(trips(wrong), wrong).toBe(true);
+    }
   });
 });

@@ -92,7 +92,7 @@ describe("the committed reference corpus", () => {
     // Bonsai and Epoch: their only sources are bonsai.zakura.com, the community forum and
     // shieldedlabs.net, none of which an answer may link. Named in the fact, as /quantum links them.
     expect(unlinked).toEqual([
-      "nu7-zebra-testnet-release",
+      "nu7-zebra-release",
       "nu7-coinholder-vote",
       "bonsai-transparent-signatures",
       "epoch-pq-shielded-pool",
@@ -238,34 +238,50 @@ describe("the committed reference corpus", () => {
   });
 
   /**
-   * NU7 is described as scheduled, at the domain's own height, only until it activates: the day it
-   * does, the committed upgrade order gains "NU7" and the entry must be rewritten in the past tense.
+   * NU7 activated on 2026-11-06 (block 3,543,405). The test that guarded its "scheduled" wording
+   * until then ran a falsifier first: the committed upgrade order. That falsifier fired — the order
+   * now names NU7 — so the assertion is inverted rather than deleted: the roadmap entry must now be
+   * settled history, in the past tense, at the domain's own height.
    *
-   * The falsifier runs first, and it is the corpus's own settled upgrade order, which gains "NU7"
-   * when NU7 ships. `SHIELDED_UPGRADES` would be the wrong falsifier (it is pool-only, and NU7 may
-   * add no pool). The prompt's digest carries the same order and is checked too.
+   * The falsifier still runs first. If the order and the digest disagree about NU7 the corpus
+   * contradicts itself; and if both stopped naming NU7, the settled entry would be the stale half.
    *
-   * Both falsifiers read an order, not a document: the prompt mentions NU7 as proposed, so a
-   * document-wide scan for "NU7" would report it as activated.
+   * Both read an order, not a document: a document-wide scan for "NU7" would match prose about it.
    */
-  it("states NU7's height from the domain, as scheduled, only while it has not activated", () => {
+  it("states NU7 as activated, at the domain's height, once the upgrade order names it", () => {
     const order = REFERENCE_TOPICS.history.entries.find((e) => e.id === "nu61-exists");
     expect(order, "the committed upgrade order is gone").toBeDefined();
     const digestOrder = /^- Network upgrade history, in order:.*$/m.exec(SYSTEM_PROMPT);
     expect(digestOrder, "the prompt digest's upgrade-order line is gone or was reworded").not.toBe(
       null,
     );
-    const shipped = /\bNU7\b/.test(order!.fact) || /\bNU7\b/.test(digestOrder![0]);
+    const inOrder = /\bNU7\b/.test(order!.fact);
+    const inDigest = /\bNU7\b/.test(digestOrder![0]);
+    expect(inDigest, "the upgrade order and the prompt digest disagree about NU7").toBe(inOrder);
     expect(
-      shipped,
-      "the committed upgrade order (or the prompt digest) now names NU7 — it has activated, so " +
-        "roadmap/nu7-scheduled must be rewritten in the past tense",
-    ).toBe(false);
+      inOrder,
+      "the upgrade order no longer names NU7, so roadmap/nu7-activated states an activation the " +
+        "corpus does not carry",
+    ).toBe(true);
 
-    const nu7 = REFERENCE_TOPICS.roadmap.entries.find((e) => e.id === "nu7-scheduled");
+    const roadmap: ReferenceTopic = REFERENCE_TOPICS.roadmap;
+    const nu7: ReferenceEntry | undefined = roadmap.entries.find((e) => e.id === "nu7-activated");
     expect(nu7, "the NU7 entry is gone").toBeDefined();
+    expect(nu7!.inFlight, "an activated upgrade is settled, not in flight").toBeUndefined();
     expect(nu7!.fact).toContain(NU7_HEIGHT.toLocaleString("en-US"));
-    expect(nu7!.fact).not.toMatch(/has not yet been set/);
+    expect(nu7!.fact).toMatch(/\bactivated at mainnet block\b/);
+    // The pre-activation wording, any of which would now be a stale claim.
+    for (const stale of [
+      /has not yet been set/,
+      /Until the chain reaches/i,
+      /not in the upgrade order/i,
+      /\bplanned for deployment\b/,
+      /become unspendable/,
+    ]) {
+      for (const e of REFERENCE_TOPICS.roadmap.entries) {
+        expect(e.fact, `${e.id} still says ${String(stale)}`).not.toMatch(stale);
+      }
+    }
   });
 });
 
@@ -604,10 +620,10 @@ describe("the 'quantum' topic", () => {
       // A short name: no URL, no list of other documents.
       expect(cited!.label, item.id).not.toMatch(/https?:|;/);
     }
-    // The Tachyon step links the roadmap page, so its citation names the roadmap, not the book.
+    // The Tachyon step links Zcash's Tachyon page, so its citation names that page, not the book.
     expect(referenceSource(referenceEndpoint("quantum", "tachyon-ml-kem"))).toEqual({
-      label: "Project Tachyon's roadmap page",
-      href: "https://tachyon.z.cash/roadmap/",
+      label: "Zcash's Project Tachyon page",
+      href: "https://z.cash/ecosystem/project-tachyon/",
     });
     // Every other topic's citation is unchanged: its source already names its one document.
     for (const name of REFERENCE_TOPIC_NAMES.filter((n) => n !== "quantum")) {

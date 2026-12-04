@@ -414,6 +414,7 @@ export function v1Routes(deps: V1Deps): Hono {
       notes: [
         "wallets pay the conventional fee by default since ZIP-317; paying less risks eviction under mempool pressure",
         "Ironwood actions counting as logical actions is verified against the captured migration above: 6 x 5,000 = the 30,000 zat it actually paid",
+        "the marginal fee here is ZIP 317's Active revisions; ZIP 2009 (ZIP 317 Revision 2, Proposed) lowers it to 1,000 zat from block 3,590,000, and each node's software sets the lowest fee it relays, which can be below either. ZIP 317 is a wallet standard, not consensus",
       ],
       asOf: Math.floor(Date.now() / 1000),
     } satisfies V1Fees);

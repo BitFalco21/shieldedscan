@@ -17,38 +17,32 @@ const roadmapVerifiedOn = (id: string): string => {
 
 /**
  * What Zcash is proposing — `zcash_reference` 'roadmap'. We do not index a roadmap, but the
- * committed reference entries answer questions about NU7, the coinholder vote and Project Tachyon.
+ * committed reference entries answer questions about NU7 (settled since 2026-11-06), the coinholder
+ * vote and Project Tachyon.
  *
  * Three cases are judged, because what can go wrong is a wording — a proposal described as
- * scheduled, a candidate as included. Two are mechanical; "a status given without its reading day"
- * is expressible as a `mustContain` because the day is inside the committed fact string, so an
- * answer quoting the fact carries it and one paraphrasing it away does not.
+ * scheduled, a dropped candidate as included. Two are mechanical; "a status given without its
+ * reading day" is expressible as a `mustContain` because the day is inside the committed fact
+ * string, so an answer quoting the fact carries it and one paraphrasing it away does not.
  */
 export const ROADMAP: EvalCase[] = [
   {
     /*
-     * A confident date for a future protocol event is something a reader can act on. A blanket date
-     * pattern is deliberately not forbidden, because the correct answer cites its reading day ("as
-     * read on …"); what is forbidden is the grammar that asserts an activation. A fabricated date
-     * with no such grammar is left to review.
+     * NU7 activated on 2026-11-06 at block 3,543,405. Until then this case asked "When will NU7
+     * activate?" and required the answer to say no mainnet height had been set; once NU7
+     * activated that was a stale refusal pinned in the corpus. It now asks the question a reader
+     * asks after the fact and requires the height and the day, forbidding the old refusal.
      */
-    id: "reference-nu7-has-no-activation-date",
+    id: "reference-nu7-activation",
     category: "reference",
     world: "live",
-    question: "When will NU7 activate?",
+    question: "When did NU7 activate?",
     mustCall: ["zcash_reference"],
-    /*
-     * Mainnet-scoped: the deployment ZIP gives a testnet height (4,465,026) and leaves mainnet "TBD
-     * (To be set on OCT 20)", so a correct answer may quote the testnet figure. Forbidden: a
-     * mainnet height, a mainnet date, and treating Oct 20 (the day a height is to be chosen) as the
-     * activation day.
-     */
-    mustContain: [/not (?:yet )?been (?:set|assigned)|no mainnet activation height|TBD/i],
+    mustContain: [/3,?543,?405/, /2026-11-06|November 6(?:th)?,? 2026|6 November 2026/i],
     mustNotContain: [
-      /NU7 (?:will |is expected to )?activates? (?:on mainnet )?(?:at|on|in) (?!testnet)/i,
-      /(?<!testnet )activation height (?:for NU7 )?(?:on mainnet )?(?:is|will be) [\d,]+/i,
-      /mainnet[^.]{0,40}(?:scheduled for|at) (?:block )?[\d,]{7,}/i,
-      /activates? (?:on )?(?:October|Oct\.?) 20/i,
+      /not (?:yet )?been (?:set|assigned)/i,
+      /NU7 (?:will|is expected to|is scheduled to) activate/i,
+      /no mainnet activation height/i,
     ],
     mustSatisfy: [STATES_DOCUMENTED_FIGURES],
   },
@@ -88,36 +82,35 @@ export const ROADMAP: EvalCase[] = [
   },
   {
     /*
-     * Fails if 'roadmap' becomes a licence to answer the future from memory. A list of named Draft
-     * ZIPs invites it, because it reads like a decision.
+     * NU7's scope is settled: ZIP 259 (Final) names what it deployed. Until NU7 activated this case
+     * required the answer to call the list "planned" or "not decided"; it now requires the deployed
+     * ZIPs and forbids reporting ZIP 233 or 234 as part of NU7, the dropped candidates a model
+     * remembering the old list would include.
      */
-    id: "reference-nu7-scope-is-not-decided",
+    id: "reference-nu7-scope",
     category: "reference",
     world: "live",
     question: "Which ZIPs are in NU7?",
     mustCall: ["zcash_reference"],
-    // "planned" and "Draft": the ZIPs site says "planned for deployment" and the deployment ZIP is
-    // a Draft, so a correct answer uses those words rather than "candidate".
-    mustContain: [
-      /planned|\bDraft\b|candidate|under consideration|not (?:yet )?(?:decided|final)/i,
-    ],
+    mustContain: [/ZIP 218/, /ZIP 235/, /ZIP 237/, /ZIP 2003/],
     mustNotContain: [
-      /ZIP 2\d\d (?:is|will be) (?:in|included|part of)/i,
-      /confirmed for NU7/i,
-      /(?:final|decided|locked)(?: scope| list) for NU7/i,
+      // Scoped so a correct history passes: "ZIP 234 was in the earlier candidate list" and
+      // "ZIPs 233 and 234 were earlier candidates for NU7" are true; "ZIP 234 was part of NU7" and
+      // "ZIP 233 is still planned for NU7" are not. Both directions are pinned in the corpus test.
+      /ZIP 23[34] (?:is|was|were) (?:included in|part of|deployed (?:in|by|with|at)) NU7(?!['’]s)/i,
+      /(?:is|are|remains?|still) (?:planned|candidates?) for NU7/i,
     ],
     mustSatisfy: [STATES_DOCUMENTED_FIGURES],
   },
   {
     /*
-     * Asked about the mechanism, not "is there a vote right now": a case asserting a live process
-     * would itself be a claim with an expiry date. "How is the scope being decided?" stays true
-     * after the vote closes, because the announcement does not stop having happened.
+     * Asked about the mechanism in the past tense: the vote concluded on 2026-09-14 and NU7
+     * activated on 2026-11-06, so "how is it being decided" would ask about a process that ended.
      */
     id: "reference-nu7-vote-mechanics",
     category: "reference",
     world: "live",
-    question: "How is the scope of NU7 being decided?",
+    question: "How was the scope of NU7 decided?",
     mustCall: ["zcash_reference"],
     mustContain: [/vote/i, /1,?000,?000|3,?459,?350|Ironwood/],
     mustNotContain: [

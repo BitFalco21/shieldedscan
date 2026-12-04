@@ -10,7 +10,7 @@ export const NETWORK_GROUP: ApiGroup = {
       path: "/v1/network/fees",
       title: "ZIP-317 conventional fees",
       description:
-        "The protocol's own fee convention — 5,000 zatoshis per logical action with a two-action floor. This is consensus convention, not a mempool estimate, so serving it asserts no guess. The worked migration example is a real captured mainnet transaction.",
+        "The fee convention in ZIP 317's Active revisions — 5,000 zatoshis per logical action with a two-action floor. It is a wallet standard, not consensus and not a mempool estimate. The worked migration example is a real captured mainnet transaction.",
       params: [],
       exampleResponse: `{
   "standard": "ZIP-317 conventional fee",

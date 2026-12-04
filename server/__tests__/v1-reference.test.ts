@@ -12,7 +12,7 @@ import { GLOSSARY, REFERENCE_TOPIC_LIST, v1ReferenceRoutes } from "../v1/referen
  */
 
 // After every in-flight reading, so each age is a real, positive count of days.
-const NOW = Date.UTC(2026, 9, 30, 12);
+const NOW = Date.UTC(2026, 11, 10, 12);
 const app = () => v1ReferenceRoutes(() => NOW);
 const get = async (q = "") => {
   const res = await app().request(`/v1/reference${q}`);
@@ -51,8 +51,8 @@ describe("/v1/reference", () => {
     }
     const tachyon = body.entries.find((e: { id: string }) => e.id === "tachyon-ml-kem");
     expect(tachyon).toMatchObject({
-      source: "Project Tachyon's roadmap page",
-      href: "https://tachyon.z.cash/roadmap/",
+      source: "Zcash's Project Tachyon page",
+      href: "https://z.cash/ecosystem/project-tachyon/",
     });
     // Every other topic keeps its source exactly as committed.
     const { body: ceremonies } = await get("?topic=ceremonies");

@@ -12,8 +12,8 @@ import {
  * Two facts decide it, and only together:
  * - The declared protocol version. The deployment ZIP sets a minimum a compatible node must
  *   announce. Necessary, never sufficient: a node can announce the protocol version of an
- *   upgrade whose mainnet height its release does not carry (Zakura v1.5.0 declares NU7's
- *   170190 while NU7 is unscheduled on mainnet).
+ *   upgrade whose mainnet height its release does not carry (Zakura v1.5.0 declared NU7's
+ *   170190 while NU7 was unscheduled on mainnet).
  * - The release. A committed table of releases whose own notes set the activation height on
  *   the network in question, each with its source and the day it was read. Empty until a
  *   release ships one, and the page says why it is empty.
@@ -33,14 +33,18 @@ export interface NetworkUpgrade {
   minProtocolVersion: Record<UpgradeNetwork, number>;
   /** Null until the deployment ZIP assigns it. */
   activationHeight: Record<UpgradeNetwork, number | null>;
-  /** What the ZIP said about an unassigned height, verbatim enough to quote. */
-  heightPending: string;
+  /**
+   * What the ZIP said about an unassigned mainnet height, verbatim enough to quote. Shown only
+   * while that height is null, so an upgrade whose height is set carries none.
+   */
+  heightPending?: string;
   source: { title: string; href: string; verifiedOn: string };
 }
 
 /**
- * NU7, from ZIP 259 (Draft). The mainnet height is the one zcash/zips#1405 assigns (open on
- * 2026-10-21) and Zakura 1.7.0 carries in its consensus constants; re-read when the PR merges.
+ * NU7, from ZIP 259, Final when read on 2026-12-04: its constants are the branch id, both minimum
+ * protocol versions and both activation heights below. NU7 activated on mainnet at that height on
+ * 2026-11-06.
  */
 export const NU7: NetworkUpgrade = {
   id: "nu7",
@@ -49,11 +53,10 @@ export const NU7: NetworkUpgrade = {
   branchId: "0x77190AD9",
   minProtocolVersion: { mainnet: 170_190, testnet: 170_180 },
   activationHeight: { mainnet: 3_543_405, testnet: 4_465_026 },
-  heightPending: "to be set on October 20",
   source: {
     title: "ZIP 259: Deployment of the NU7 Network Upgrade",
     href: "https://zips.z.cash/zip-0259",
-    verifiedOn: "2026-10-21",
+    verifiedOn: "2026-12-04",
   },
 };
 

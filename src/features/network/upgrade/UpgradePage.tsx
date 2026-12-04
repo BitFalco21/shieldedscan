@@ -60,7 +60,7 @@ export function UpgradePage({
         </p>
         <p className="mt-2 text-sm text-ink-dim">
           {height === null
-            ? `None can yet: the mainnet activation height is ${upgrade.heightPending}, and no release can carry it before then.`
+            ? `None can yet: the mainnet activation height is ${upgrade.heightPending ?? "not yet set"}, and no release can carry it before then.`
             : carrying.length === 0
               ? `The mainnet activation height is ${formatCount(height)}. No release we have read carries it yet.`
               : `The mainnet activation height is ${formatCount(height)}.`}
@@ -84,7 +84,7 @@ export function UpgradePage({
           <Tile
             label="activation height"
             value={height === null ? "not set" : formatCount(height)}
-            sub={height === null ? upgrade.heightPending : "mainnet"}
+            sub={height === null ? (upgrade.heightPending ?? "not yet set") : "mainnet"}
           />
         </div>
       </Panel>
@@ -111,7 +111,7 @@ export function UpgradePage({
         {carrying.length === 0
           ? " — none does yet."
           : `: ${carrying.map((r) => `${r.client} ${r.firstVersion}+`).join(", ")}.`}{" "}
-        {`The protocol version alone is not readiness: Zakura 1.5.0 and 1.6.0 already declare ${minProtocol} while their notes leave ${upgrade.name} unscheduled on mainnet. Both are what a node says about itself. “Behind” is the one measurement: the height a node declared, against the height our own node had when it answered. `}
+        {`The protocol version alone is not readiness: Zakura 1.5.0 and 1.6.0 declared ${minProtocol} while their notes left ${upgrade.name} unscheduled on mainnet. Both are what a node says about itself. “Behind” is the one measurement: the height a node declared, against the height our own node had when it answered. `}
         Rules from{" "}
         <a
           href={upgrade.source.href}
