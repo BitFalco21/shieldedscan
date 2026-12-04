@@ -24,6 +24,9 @@ import {
   type NetTopology,
   type NetTopologyScope,
   type NodeHosting,
+  type NodeCountries,
+  COUNTRY_MIN_NODES,
+  foldCountries,
   type ClientRelease,
   type ClientReleaseDay,
   type NodeSoftwareProfile,
@@ -592,6 +595,23 @@ export function deriveHosting(snap: NetmapSnapshot): NodeHosting {
     basis: "floor",
     windowSeconds: REACHABLE_WINDOW_SEC,
     minNodes: HOSTING_MIN_NODES,
+    recordingSince: days[0]?.day ?? null,
+    days,
+    asOf: snap.at,
+  };
+}
+
+/**
+ * Which countries GeoIP places the answering nodes in, day by day, from the crawler's record. A
+ * country under `COUNTRY_MIN_NODES` that day is folded into `other` before anything leaves the
+ * API; the unplaced are counted, never guessed. No address is involved: the record holds counts.
+ */
+export function deriveCountries(snap: NetmapSnapshot): NodeCountries {
+  const days = foldCountries(snap.countryDays);
+  return {
+    basis: "floor",
+    windowSeconds: REACHABLE_WINDOW_SEC,
+    minNodes: COUNTRY_MIN_NODES,
     recordingSince: days[0]?.day ?? null,
     days,
     asOf: snap.at,

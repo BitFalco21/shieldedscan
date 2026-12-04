@@ -14,17 +14,31 @@ describe("chain_status 'node-history'", () => {
     expect(content).toMatch(/NEVER named/);
     expect(content).toContain('"release": "1.4"');
     expect(content).toContain('"networkOperator": "DigitalOcean, LLC"');
+    // The country record: per-day counts a "how many nodes in Germany" question reads.
+    expect(content).toContain('"country": "Germany"');
+    expect(content).toMatch(/"unplaced": \d+/);
+    expect(content).toMatch(/fewer than `minNodes` that day \(perhaps none\)/);
   });
 
-  it("keeps the first recorded day and the newest thirty", () => {
+  it("keeps the first recorded day and the newest thirty, fourteen for countries", () => {
     const days = Array.from({ length: 50 }, (_, i) => ({ day: `d${i}` }));
     const trimmed = recentNodeHistory({
-      data: { software: { days }, hosting: { days: days.slice(0, 5) } },
-    }) as { data: { software: { days: { day: string }[] }; hosting: { days: unknown[] } } };
+      data: { software: { days }, hosting: { days: days.slice(0, 5) }, countries: { days } },
+    }) as {
+      data: {
+        software: { days: { day: string }[] };
+        hosting: { days: unknown[] };
+        countries: { days: { day: string }[] };
+      };
+    };
     expect(trimmed.data.software.days.map((d) => d.day)).toEqual([
       "d0",
       ...days.slice(-30).map((d) => d.day),
     ]);
     expect(trimmed.data.hosting.days).toHaveLength(5);
+    expect(trimmed.data.countries.days.map((d) => d.day)).toEqual([
+      "d0",
+      ...days.slice(-14).map((d) => d.day),
+    ]);
   });
 });

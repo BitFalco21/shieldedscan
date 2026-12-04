@@ -38,6 +38,7 @@ function snapshotOf(ghosts: GhostNodeRow[]): NetmapSnapshot {
     recentBlocks: [],
     releaseDays: [],
     hostingDays: [],
+    countryDays: [],
   };
 }
 

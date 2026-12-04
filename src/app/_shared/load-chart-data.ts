@@ -1,6 +1,6 @@
 import type { ExplorerDataSource } from "@/data/source";
 import { nowSeconds } from "@/lib/clock";
-import { nullIfTransient } from "@/lib/transient-upstream";
+import { nullIfTransient, nullIfTransientOrUnmounted } from "@/lib/transient-upstream";
 import { chartData, type ChartData } from "@/features/charts/chart-data";
 import type { ChartSlug } from "@/features/charts/catalog";
 
@@ -32,6 +32,7 @@ const NEEDS: Record<ChartSlug, (keyof ChartData)[]> = {
   "block-arrival-age": ["blockArrival"],
   "node-releases": ["releases"],
   "node-hosting": ["hosting"],
+  "node-countries": ["countries"],
   "transparent-coin-age": ["coinAge"],
   "inflow-by-chain": ["chainInflow"],
   "outflow-by-chain": ["chainOutflow"],
@@ -91,6 +92,7 @@ export async function loadChartData(
     orphanRate,
     blockArrival,
     hosting,
+    countries,
     coinAge,
     chainInflow,
     chainOutflow,
@@ -127,6 +129,8 @@ export async function loadChartData(
     wanted.has("orphanRate") ? guard(() => data.getOrphanRate()) : null,
     wanted.has("blockArrival") ? guard(() => data.getBlockArrival()) : null,
     wanted.has("hosting") ? guard(() => data.getNodeHosting()) : null,
+    // A newer route: an API that does not mount it yet costs this chart, never the page.
+    wanted.has("countries") ? nullIfTransientOrUnmounted(() => data.getNodeCountries()) : null,
     wanted.has("coinAge") ? guard(() => data.getCoinAge()) : null,
     wanted.has("chainInflow") ? guard(() => data.getChainInflow()) : null,
     wanted.has("chainOutflow") ? guard(() => data.getChainOutflow()) : null,
@@ -164,6 +168,7 @@ export async function loadChartData(
     orphanRate,
     blockArrival,
     hosting,
+    countries,
     coinAge,
     chainInflow,
     chainOutflow,

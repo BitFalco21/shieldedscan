@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  COUNTRY_MIN_NODES,
   HOSTING_MIN_NODES,
   NODE_OTHER_KEY,
+  NODE_UNPLACED_KEY,
+  countryBands,
+  foldCountries,
   foldHosting,
   hostingBands,
   releaseLine,
@@ -91,6 +95,77 @@ describe("foldHosting and its bands", () => {
       [9, 8],
       [5, 1],
       [4, 0],
+    ]);
+    bands.days.forEach((_, j) => {
+      expect(bands.nodes.reduce((s, n) => s + n[j]!, 0)).toBe(bands.answering[j]);
+    });
+  });
+});
+
+describe("foldCountries and its bands", () => {
+  const rows = [
+    { day: "2026-12-05", country: "United States", nodes: 70 },
+    { day: "2026-12-05", country: "Germany", nodes: 30 },
+    { day: "2026-12-05", country: "France", nodes: COUNTRY_MIN_NODES - 1 },
+    { day: "2026-12-05", country: "Qatar", nodes: 1 },
+    { day: "2026-12-05", country: null, nodes: 3 },
+    { day: "2026-12-04", country: "Germany", nodes: 32 },
+    { day: "2026-12-04", country: "United States", nodes: 72 },
+    { day: "2026-12-04", country: "France", nodes: COUNTRY_MIN_NODES },
+  ];
+
+  it("folds each day on its own: a country under the minimum that day is in other", () => {
+    const days = foldCountries(rows);
+    expect(days.map((d) => d.day)).toEqual(["2026-12-04", "2026-12-05"]);
+    expect(days[0]!.countries.map((c) => c.country)).toEqual([
+      "United States",
+      "Germany",
+      "France",
+    ]);
+    // France falls to two nodes: folded that day, never published as a two-node row.
+    expect(days[1]).toEqual({
+      day: "2026-12-05",
+      answering: 106,
+      countries: [
+        { country: "United States", nodes: 70 },
+        { country: "Germany", nodes: 30 },
+      ],
+      other: 3,
+      otherCountries: 2,
+      unplaced: 3,
+    });
+    for (const d of days) {
+      expect(d.countries.reduce((s, c) => s + c.nodes, 0) + d.other + d.unplaced).toBe(d.answering);
+      for (const c of d.countries) expect(c.nodes).toBeGreaterThanOrEqual(COUNTRY_MIN_NODES);
+    }
+  });
+
+  it("never changes a recorded day when a later day is recorded", () => {
+    const first = foldCountries(rows.filter((r) => r.day === "2026-12-04"));
+    expect(foldCountries(rows)[0]).toEqual(first[0]);
+  });
+
+  it("breaks a tie by code-unit order, the same on every runtime", () => {
+    const tie = [
+      { day: "2026-12-05", country: "Qatar", nodes: 4 },
+      { day: "2026-12-05", country: "Norway", nodes: 4 },
+      { day: "2026-12-05", country: "norway", nodes: 4 },
+    ];
+    expect(foldCountries(tie)[0]!.countries.map((c) => c.country)).toEqual([
+      "Norway",
+      "Qatar",
+      "norway",
+    ]);
+  });
+
+  it("draws the named countries, then the rest, then the unplaced, summing every day", () => {
+    const bands = countryBands(foldCountries(rows), 1);
+    expect(bands.labels).toEqual(["United States", "other countries", "unplaced"]);
+    expect(bands.keys.slice(-2)).toEqual([NODE_OTHER_KEY, NODE_UNPLACED_KEY]);
+    expect(bands.nodes).toEqual([
+      [72, 70],
+      [35, 33],
+      [0, 3],
     ]);
     bands.days.forEach((_, j) => {
       expect(bands.nodes.reduce((s, n) => s + n[j]!, 0)).toBe(bands.answering[j]);

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { parseAsnFilter, parseNetClientFilter, type NetTopologyScope } from "@/domain";
 import {
+  deriveCountries,
   deriveCrawls,
   deriveHealth,
   deriveHosting,
@@ -41,6 +42,7 @@ export const NETMAP_PATHS = {
   crawls: "/chain/network/crawls",
   releases: "/chain/network/releases",
   hosting: "/chain/network/hosting",
+  countries: "/chain/network/countries",
   software: "/chain/network/software",
 } as const;
 
@@ -86,6 +88,7 @@ export function netmapRoutes(connection?: string, reader?: NetmapReader): Hono {
   serve(NETMAP_PATHS.crawls, (snap) => deriveCrawls(snap));
   serve(NETMAP_PATHS.releases, (snap) => deriveReleases(snap));
   serve(NETMAP_PATHS.hosting, (snap) => deriveHosting(snap));
+  serve(NETMAP_PATHS.countries, (snap) => deriveCountries(snap));
   // One client at a time. The client set is open, so a well-formed name nobody runs is an empty
   // profile; a missing or malformed one is a 400, never every client's nodes under no name.
   app.get(NETMAP_PATHS.software, async (c) => {

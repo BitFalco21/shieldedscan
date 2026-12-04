@@ -83,6 +83,7 @@ export {
   getNetworkPeers,
   getNetworkReleases,
   getNodeHosting,
+  getNodeCountries,
   getNetworkSummary,
   getNetworkTopology,
   listNetworkNodes,

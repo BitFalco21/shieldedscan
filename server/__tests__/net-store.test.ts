@@ -55,7 +55,8 @@ describeDb("NetStore", () => {
     await pool.query(
       `DELETE FROM net_probe; DELETE FROM net_link; DELETE FROM net_crawl;
        DELETE FROM net_node; DELETE FROM net_geo_block; DELETE FROM net_geo_location;
-       DELETE FROM net_asn_block; DELETE FROM net_release_day; DELETE FROM net_asn_day;`,
+       DELETE FROM net_asn_block; DELETE FROM net_release_day; DELETE FROM net_asn_day;
+       DELETE FROM net_country_day;`,
     );
   });
 
@@ -353,5 +354,48 @@ describeDb("NetStore", () => {
     ]);
     await pool.query(`UPDATE net_node SET last_reachable = 1 WHERE host = '8.8.4.4'`);
     expect(await store.recordHostingDay(day + 600)).toBe(1);
+  });
+  it("records a day's countries, counts the unplaced, stores no address, and replaces the day", async () => {
+    const day = 1_790_000_000; // 2026-09-21 UTC
+    await store.recordSeen(day, [
+      node("1.1.1.1"),
+      node("1.1.1.2"),
+      node("8.8.4.4"),
+      node("9.9.9.9"),
+    ]);
+    const crawl = await store.beginCrawl(day);
+    for (const host of ["1.1.1.1", "1.1.1.2", "8.8.4.4"]) {
+      await store.recordProbe(crawl, node(host), day, { ok: true, pingMs: 5, version: version() });
+    }
+    // Answered long ago, outside the 24-hour window: not part of the day.
+    await store.recordProbe(crawl, node("9.9.9.9"), day - 2 * 86_400, {
+      ok: true,
+      pingMs: 5,
+      version: version(),
+    });
+    await pool.query(`UPDATE net_node SET country = 'Germany' WHERE host LIKE '1.1.1.%'`);
+    await pool.query(`UPDATE net_node SET country = 'France' WHERE host = '9.9.9.9'`);
+    await pool.query(`INSERT INTO net_country_day VALUES ('2026-09-20', 'Finland', 4)`);
+    expect(await store.recordCountryDay(day)).toBe(2);
+    const first = await pool.query(
+      `SELECT to_char(day, 'YYYY-MM-DD') AS day, country, nodes
+         FROM net_country_day ORDER BY day, country`,
+    );
+    // The un-enriched node has no country: '' (unplaced), counted and never guessed.
+    expect(first.rows).toEqual([
+      { day: "2026-09-20", country: "Finland", nodes: 4 },
+      { day: "2026-09-21", country: "", nodes: 1 },
+      { day: "2026-09-21", country: "Germany", nodes: 2 },
+    ]);
+    const columns = await pool.query<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.columns WHERE table_name = 'net_country_day'`,
+    );
+    expect(columns.rows.map((r) => r.column_name).sort()).toEqual(["country", "day", "nodes"]);
+    await pool.query(`UPDATE net_node SET last_reachable = 1 WHERE host = '8.8.4.4'`);
+    expect(await store.recordCountryDay(day + 600)).toBe(1);
+    const second = await pool.query(
+      `SELECT country, nodes FROM net_country_day WHERE day = '2026-09-21'`,
+    );
+    expect(second.rows).toEqual([{ country: "Germany", nodes: 2 }]);
   });
 });

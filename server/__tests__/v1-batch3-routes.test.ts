@@ -85,6 +85,7 @@ function snapshot(): NetmapSnapshot {
     recentBlocks: [],
     releaseDays: [],
     hostingDays: [],
+    countryDays: [],
   } as NetmapSnapshot;
 }
 
@@ -105,6 +106,50 @@ describe("/v1/nodes*", () => {
       expect(res.status, path).toBe(200);
       const text = await res.text();
       for (const host of HOSTS) expect(text, `${path} leaked ${host}`).not.toContain(host);
+    }
+  });
+
+  it("history folds each day's countries on its own, so a published day never changes", async () => {
+    const day1 = [
+      { day: "2026-11-01", country: "Brazil", nodes: 3 },
+      { day: "2026-11-01", country: "Ukraine", nodes: 3 },
+      { day: "2026-11-01", country: "Qatar", nodes: 1 },
+    ];
+    const day2 = [
+      { day: "2026-11-02", country: "Brazil", nodes: 2 },
+      { day: "2026-11-02", country: "Ukraine", nodes: 9 },
+    ];
+    const history = async (countryDays: typeof day1) => {
+      const app = v1NodesRoutes({
+        read: async () => ({ ...snapshot(), countryDays }),
+        close: async () => {},
+      });
+      const body = (await (await app.request("/v1/nodes/history")).json()) as {
+        data: {
+          countries: {
+            days: {
+              answering: number;
+              countries: { country: string; nodes: number }[];
+              other: { nodes: number; countries: number };
+              unplaced: number;
+            }[];
+          };
+        };
+      };
+      return body.data.countries.days;
+    };
+    const before = await history(day1);
+    const after = await history([...day1, ...day2]);
+    // The first day reads the same before and after the second is recorded.
+    expect(after[0]).toEqual(before[0]);
+    expect(before[0]!.countries.map((c) => c.country)).toEqual(["Brazil", "Ukraine"]);
+    // Brazil falls to two: in that day's other, never named.
+    expect(after[1]!.countries).toEqual([{ country: "Ukraine", nodes: 9 }]);
+    expect(after[1]!.other).toEqual({ nodes: 2, countries: 1 });
+    for (const d of after) {
+      expect(d.countries.reduce((s, c) => s + c.nodes, 0) + d.other.nodes + d.unplaced).toBe(
+        d.answering,
+      );
     }
   });
 
@@ -134,6 +179,11 @@ describe("/v1/nodes*", () => {
           { day: "2026-11-01", asn: 24940, org: "Hetzner Online GmbH", nodes: 3 },
           { day: "2026-11-01", asn: 16276, org: "OVH SAS", nodes: 2 },
         ],
+        countryDays: [
+          { day: "2026-11-01", country: "Germany", nodes: 4 },
+          { day: "2026-11-01", country: "Norway", nodes: 2 },
+          { day: "2026-11-01", country: null, nodes: 1 },
+        ],
       }),
       close: async () => {},
     });
@@ -146,6 +196,7 @@ describe("/v1/nodes*", () => {
           days: { releases: { release: string; nodes: number }[] }[];
         };
         hosting: { minNodes: number; days: { networkOperators: unknown[]; other: unknown }[] };
+        countries: { recordingSince: string; minNodes: number; days: unknown[] };
       };
     };
     expect(body.data.software.daysRecorded).toBe(1);
@@ -158,6 +209,21 @@ describe("/v1/nodes*", () => {
     ]);
     expect(body.data.hosting.days[0]!.other).toEqual({ nodes: 2, networkOperators: 1 });
     expect(JSON.stringify(body)).not.toContain("OVH");
+    // A country under three that day is counted in other and never named; the unplaced node is
+    // counted, never dropped and never given a country.
+    expect(body.data.countries.recordingSince).toBe("2026-11-01");
+    expect(body.data.countries.minNodes).toBe(3);
+    expect(body.data.countries).not.toHaveProperty("named");
+    expect(body.data.countries.days).toEqual([
+      {
+        day: "2026-11-01",
+        answering: 7,
+        countries: [{ country: "Germany", nodes: 4 }],
+        other: { nodes: 2, countries: 1 },
+        unplaced: 1,
+      },
+    ]);
+    expect(JSON.stringify(body)).not.toContain("Norway");
     expect((await app.request("/v1/nodes/history?window=30d")).status).toBe(400);
   });
 

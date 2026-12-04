@@ -1,6 +1,10 @@
 import {
+  COUNTRY_MIN_NODES,
   HOSTING_MIN_NODES,
+  foldCountries,
   foldHosting,
+  type CountryRecordRow,
+  type NodeCountries,
   type HostingRecordRow,
   type NodeHosting,
   NET_LATENCY_BUCKETS,
@@ -679,6 +683,40 @@ export function getNodeHosting(): NodeHosting {
     basis: "floor",
     windowSeconds: REACHABLE_WINDOW_SEC,
     minNodes: HOSTING_MIN_NODES,
+    recordingSince: days[0]?.day ?? null,
+    days,
+    asOf: TIP_TIME,
+  };
+}
+
+/**
+ * Fourteen days of the country record from the same hubs, folded by the domain's own rule, so
+ * most countries hold under three nodes and are folded every day. Every other day the first hub
+ * moves into the first two-node country, which then holds three: named, then folded, then named.
+ * Before the newest day every seventh hub had no country yet (unplaced). The newest day is the
+ * hubs as they stand, so it agrees with the map tab's countries.
+ */
+export function getNodeCountries(): NodeCountries {
+  const today = new Date(TIP_TIME * 1000);
+  const base = new Map<string, number>();
+  for (const h of HUBS) if (h.country !== null) base.set(h.country, (base.get(h.country) ?? 0) + 1);
+  const drifter = [...base.entries()].find(([c, n]) => n === 2 && c !== HUBS[0]?.country)?.[0];
+  const rows: CountryRecordRow[] = [];
+  for (let back = 13; back >= 0; back -= 1) {
+    const day = new Date(today.getTime() - back * 86_400_000).toISOString().slice(0, 10);
+    const counts = new Map<string | null, number>();
+    HUBS.forEach((h, i) => {
+      let country = (back > 0 && i % 7 === 6) || h.country === null ? null : h.country;
+      if (back % 2 === 1 && i === 0 && drifter !== undefined) country = drifter;
+      counts.set(country, (counts.get(country) ?? 0) + 1);
+    });
+    for (const [country, nodes] of counts) rows.push({ day, country, nodes });
+  }
+  const days = foldCountries(rows);
+  return {
+    basis: "floor",
+    windowSeconds: REACHABLE_WINDOW_SEC,
+    minNodes: COUNTRY_MIN_NODES,
     recordingSince: days[0]?.day ?? null,
     days,
     asOf: TIP_TIME,

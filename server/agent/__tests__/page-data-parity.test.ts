@@ -115,6 +115,7 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
   // The counts and the hosting concentration; the latency and uptime histograms are withheld from
   // every public surface on purpose, since they mostly measure our own crawler.
   "/chain/network/health": status("nodes"),
+  "/chain/network/countries": status("node-history"),
   "/chain/network/hosting": status("node-history"),
   "/chain/network/map": status("nodes"),
   "/chain/network/nodes": {

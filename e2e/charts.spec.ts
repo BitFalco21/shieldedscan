@@ -36,6 +36,7 @@ const CHART_ROUTES = [
   // Node history: stacked shares whose bands are ranked in the window (also on /network's tabs).
   "/charts/node-releases",
   "/charts/node-hosting",
+  "/charts/node-countries",
   "/charts/inflow-by-chain",
   "/charts/outflow-by-chain",
   "/charts/volume-by-venue",

@@ -1165,25 +1165,36 @@ export function compactBlockArrival(payload: unknown): unknown {
 
 /** How many of the newest days the 'node-history' facet hands the model, beside the first. */
 const NODE_HISTORY_RECENT_DAYS = 30;
+/**
+ * The country record's newest days: shorter, because a day lists every country holding three or
+ * more nodes, ~1.4 KB of the model's payload against a hosting day's few networks. Thirty days
+ * were ~43 KB on every node-history read.
+ */
+const COUNTRY_HISTORY_RECENT_DAYS = 14;
 
 /**
  * The node history, sized for the model: each record's first recorded day (so "since recording
- * began" stays answerable) and its newest thirty, with the basis and coverage notes the note
+ * began" stays answerable) and its newest days, with the basis and coverage notes the note
  * already carries.
  */
 export function recentNodeHistory(payload: unknown): unknown {
   if (typeof payload !== "object" || payload === null) return payload;
   const p = payload as { data?: Record<string, unknown> };
   if (typeof p.data !== "object" || p.data === null) return payload;
-  const trim = (record: unknown) => {
+  const trim = (record: unknown, recent = NODE_HISTORY_RECENT_DAYS) => {
     if (typeof record !== "object" || record === null) return record;
     const r = record as { days?: unknown[] };
-    if (!Array.isArray(r.days) || r.days.length <= NODE_HISTORY_RECENT_DAYS + 1) return record;
-    return { ...r, days: [r.days[0], ...r.days.slice(-NODE_HISTORY_RECENT_DAYS)] };
+    if (!Array.isArray(r.days) || r.days.length <= recent + 1) return record;
+    return { ...r, days: [r.days[0], ...r.days.slice(-recent)] };
   };
   return {
     ...p,
-    data: { ...p.data, software: trim(p.data.software), hosting: trim(p.data.hosting) },
+    data: {
+      ...p.data,
+      software: trim(p.data.software),
+      hosting: trim(p.data.hosting),
+      countries: trim(p.data.countries, COUNTRY_HISTORY_RECENT_DAYS),
+    },
   };
 }
 
