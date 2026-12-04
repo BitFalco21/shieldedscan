@@ -3,6 +3,7 @@ import {
   QUANTUM_EXPOSURES,
   QUANTUM_ROADMAP,
   type QuantumExposure,
+  type QuantumSource,
   type QuantumStep,
 } from "@/domain/quantum-roadmap";
 import { isAllowedHref } from "./guard";
@@ -125,11 +126,25 @@ function quantumStepEntry(step: QuantumStep): ReferenceEntry {
   return {
     id: step.id,
     fact: `${step.title}. ${status}. ${step.what}${step.caveat === undefined ? "" : ` ${step.caveat}`} Covers: ${step.covers}. Does not cover: ${step.not}. When: ${step.when}. Who: ${step.who}.`,
-    source: step.sources.map((source) => `${source.label} (${source.href})`).join("; "),
+    source: zenoSources(step.sources),
     ...(href === undefined ? {} : { href }),
     verifiedOn: step.verifiedOn,
     ...(step.status === "live" ? {} : { inFlight: true as const }),
   };
+}
+
+/**
+ * The sources as Zeno names them: a source on a host an answer may link carries its URL; any other
+ * is named in prose only, since the answer sanitiser would print its URL or bare host as
+ * "[link removed]".
+ */
+function zenoSources(sources: readonly QuantumSource[]): string {
+  return sources
+    .map((source) => {
+      const name = source.prose ?? source.label;
+      return isAllowedHref(source.href) ? `${name} (${source.href})` : name;
+    })
+    .join("; ");
 }
 
 /** One of the page's "not protected yet" blocks as a committed fact. */
@@ -137,10 +152,12 @@ function quantumExposureEntry(e: QuantumExposure): ReferenceEntry {
   const href = e.sources.find((source) => isAllowedHref(source.href))?.href;
   return {
     id: e.id,
-    fact: `Not protected yet, in every pool including Ironwood — ${e.title}: ${e.text}`,
-    source: e.sources.map((source) => `${source.label} (${source.href})`).join("; "),
+    fact: `As read on ${e.verifiedOn}, not protected yet — ${e.title}: ${e.text}`,
+    source: zenoSources(e.sources),
     ...(href === undefined ? {} : { href }),
     verifiedOn: e.verifiedOn,
+    // Each block carries a forward-looking clause (what is researched or proposed), read on a day.
+    inFlight: true,
   };
 }
 
@@ -573,7 +590,7 @@ export const REFERENCE_TOPICS = {
    * renders whole.
    */
   quantum: {
-    note: `Zcash's QUANTUM READINESS, as /quantum states it: what is built, what is still exposed, and each planned step with its sources. ZCASH IS NOT QUANTUM-SECURE TODAY. Ironwood notes (NU6.3) carry what a future RECOVERY PROTOCOL would need to check them; that protocol does not exist yet, so never say Ironwood funds are safe from or recoverable after a quantum attack — say they are built so a future recovery protocol can return them, if today's cryptography is switched off before quantum attacks are practical. Nothing past the Ironwood note format is scheduled: Bonsai, Tachyon's ML-KEM, ZIP 2007 and Epoch are research or proposals, and a team's target is not a date. Never turn a step into a promise. Ironwood's balance is an UPPER BOUND on what a recovery could return: the spend proof does not check that each note was built in the recoverable way. How much ZEC is in Ironwood, Orchard, Sapling and Sprout is a LIVE figure: chain_status 'supply', never from here.`,
+    note: `Zcash's QUANTUM READINESS, as /quantum states it: what is built, what is still exposed, and the main planned steps, each with its sources. ZCASH IS NOT QUANTUM-SECURE TODAY. Ironwood notes (NU6.3) carry what a future RECOVERY PROTOCOL would need to check them; that protocol does not exist yet, so never say Ironwood funds are safe from or recoverable after a quantum attack — say they are built so a future recovery protocol can return them, if today's cryptography is switched off before quantum attacks are practical. Nothing past the Ironwood note format is scheduled: Bonsai, Tachyon's ML-KEM, ZIP 2007 and Epoch are research or proposals, and a team's target is not a date. Never turn a step into a promise. Ironwood's balance is an UPPER BOUND on what a recovery could return: wallets build and check notes in the recoverable format, but the spend proof does not, so a note made by other software might not be recoverable. How much ZEC is in Ironwood, Orchard, Sapling and Sprout is a LIVE figure: chain_status 'supply', never from here.`,
     entries: [
       ...QUANTUM_ROADMAP.map(quantumStepEntry),
       ...QUANTUM_EXPOSURES.map(quantumExposureEntry),

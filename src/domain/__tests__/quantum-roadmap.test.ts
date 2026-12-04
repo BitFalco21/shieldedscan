@@ -16,7 +16,7 @@ describe("the quantum roadmap", () => {
       "live",
       "research",
       "research",
-      "proposed",
+      "research",
       "proposed",
       "research",
     ]);

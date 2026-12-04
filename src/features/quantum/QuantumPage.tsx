@@ -28,10 +28,10 @@ const SINCE_NU63 = `daily closes since NU6.3 (${formatDayShort(
 )})`;
 
 export const QUANTUM_LEDE =
-  "Zcash is not yet quantum-secure. This page tracks what is already built for a quantum future, what is still exposed, and each planned step with its source.";
+  "Zcash is not yet quantum-secure. This page tracks what is already built for a quantum future, what is still exposed, and the main planned steps, each with its source.";
 
 /**
- * `/quantum` — what is built for a quantum future, what is still exposed, and each planned step.
+ * `/quantum` — what is built for a quantum future, what is still exposed, and the main planned steps.
  *
  * The live figures come from one supply read and print the block it was taken at; the chart is
  * daily closes. The plan and the exposures are committed text from `domain/quantum-roadmap.ts`,
@@ -86,7 +86,7 @@ export function QuantumPage({ supply, shareSeries }: QuantumPageProps) {
         </ol>
       </Panel>
 
-      <Panel className="mt-4 mb-10" title="Not protected yet, in every pool including Ironwood">
+      <Panel className="mt-4 mb-10" title="Not protected yet">
         <div className="grid gap-5 md:grid-cols-2">
           {QUANTUM_EXPOSURES.map((e) => (
             <div key={e.id}>

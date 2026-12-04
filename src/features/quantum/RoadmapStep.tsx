@@ -28,6 +28,9 @@ export function RoadmapStep({ step }: RoadmapStepProps) {
           <h3 className="text-[15px] text-ink-bright">{step.title}</h3>
         </div>
         <p className="mt-2.5 text-sm leading-relaxed text-ink-dim">{step.what}</p>
+        {step.caveat === undefined ? null : (
+          <p className="mt-2 text-xs leading-relaxed text-ink-faint">{step.caveat}</p>
+        )}
         <StageTrack stage={step.stage} />
       </div>
       <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 gap-y-1.5 text-xs">

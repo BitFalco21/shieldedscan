@@ -18,6 +18,11 @@ export interface QuantumSource {
   /** How the page names it. */
   label: string;
   href: string;
+  /**
+   * How Zeno names it, where `label` would not survive an answer: a bare host such as
+   * "bonsai.zakura.com" is removed by the answer sanitiser. Absent where the label reads as prose.
+   */
+  prose?: string;
 }
 
 export interface QuantumStep {
@@ -55,6 +60,7 @@ export const QUANTUM_SOURCE_HOSTS: readonly string[] = [
   "https://forum.zcashcommunity.com/",
   "https://shieldedlabs.net/",
   "https://zcash.github.io/ironwood/",
+  "https://github.com/valargroup/",
 ];
 
 const CHECKED = "2026-12-03";
@@ -63,6 +69,12 @@ const ZIP_2005: QuantumSource = { label: "ZIP 2005 · Final", href: "https://zip
 const NU8_PROPOSAL: QuantumSource = {
   label: "forum NU8 proposal",
   href: "https://forum.zcashcommunity.com/t/vision-for-january-2027/59124",
+  prose: "the NU8 proposal on the Zcash Community Forum",
+};
+const TACHYON_BOOK: QuantumSource = {
+  label: "Tachyon book",
+  href: "https://github.com/tachyon-zcash/tachyon/blob/main/book/src/revisit.md",
+  prose: "the Tachyon book's deep-dive chapter",
 };
 
 export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
@@ -77,13 +89,14 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     when: "NU6.3 · block 3,428,143 · 28 Jul 2026",
     who: "Daira-Emma Hopwood, Jack Grigg",
     caveat:
-      "The Ironwood spend proof does not itself check that a note's commitment randomness was derived this way; a future recovery statement would, so a note built otherwise might not be recoverable and the ZEC held in Ironwood is an upper bound on what recovery could return.",
+      "ZIP 2005 makes this format the rule for every Ironwood note, and a receiving wallet checks it on decryption. The spend proof does not itself enforce the derivation of a note's commitment randomness; a future recovery statement would. A note built otherwise would fail that check, so the ZEC held in Ironwood is an upper bound on what recovery could return.",
     sources: [
       ZIP_2005,
       { label: "ZIP 258 · NU6.3 deployment", href: "https://zips.z.cash/zip-0258" },
       {
         label: "Ironwood book · quantum recoverability",
         href: "https://zcash.github.io/ironwood/concepts/quantum-recoverability.html",
+        prose: "the Ironwood book's chapter on quantum recoverability",
       },
     ],
     verifiedOn: CHECKED,
@@ -97,7 +110,7 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     covers: "Ironwood notes",
     not: "Every other pool",
     when: "No date · “to be introduced, potentially, in a future upgrade”",
-    who: "Not assigned",
+    who: "Outlined in ZIP 2005 · no builder named",
     sources: [{ label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" }],
     verifiedOn: CHECKED,
   },
@@ -106,21 +119,33 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     status: "research",
     stage: "research",
     title: "Post-quantum signatures for transparent spends (Bonsai)",
-    what: "Hash-based signatures, a SPHINCS+ variant, 7,812 bytes each. Its authors: no security proof or outside review yet.",
-    covers: "Transparent spends",
-    not: "Funds at addresses whose key is already public",
-    when: "Proposed for NU8, team target late January 2027 · not scheduled, no ZIP",
+    what: "Hash-based signatures, a SPHINCS+ variant, 7,812 bytes each as read. Its authors: no security proof or outside review yet.",
+    covers: "Transparent funds moved to new post-quantum outputs",
+    not: "Funds left at today's addresses",
+    when: "No date · its authors proposed post-quantum transparent opcodes for NU8, target late January 2027 · not scheduled, no ZIP",
     who: "Valar Group",
-    sources: [{ label: "bonsai.zakura.com", href: "https://bonsai.zakura.com/" }, NU8_PROPOSAL],
+    sources: [
+      {
+        label: "bonsai.zakura.com",
+        href: "https://bonsai.zakura.com/",
+        prose: "the Bonsai proposal site by Valar Group",
+      },
+      {
+        label: "Bonsai repository",
+        href: "https://github.com/valargroup/bonsai",
+        prose: "the Bonsai repository's README by Valar Group",
+      },
+      NU8_PROPOSAL,
+    ],
     verifiedOn: CHECKED,
   },
   {
     id: "transparent-recovery",
-    status: "proposed",
-    stage: "proposed",
+    status: "research",
+    stage: "research",
     title: "Recovery for transparent funds",
     what: "Would let funds at t1 and t3 addresses whose keys were never revealed be recovered. Weaker than Ironwood’s.",
-    covers: "t1 and t3 addresses with unrevealed keys",
+    covers: "t1 and, in principle, t3 addresses",
     not: "Revealed keys, P2PK, bare multisig",
     when: "ZIP number reserved · no draft",
     who: "Daira-Emma Hopwood",
@@ -132,14 +157,18 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     status: "proposed",
     stage: "proposed",
     title: "Tachyon pool with post-quantum key encapsulation",
-    what: "A new shielded pool whose notes are encrypted with ML-KEM.",
+    what: "A new shielded pool. The payment protocol it targets sends notes under keys agreed with ML-KEM.",
     covers: "Encryption of new Tachyon notes",
     not: "Ciphertexts already on chain, signatures, proofs",
-    when: "Proposed for NU8, late January 2027 · not scheduled",
+    when: "No date on Tachyon's roadmap · proposed on the forum for NU8, target late January 2027 · not scheduled, no ZIP",
     who: "Project Tachyon",
     sources: [
-      { label: "Tachyon book", href: "https://github.com/tachyon-zcash/tachyon" },
-      { label: "tachyon.z.cash/roadmap", href: "https://tachyon.z.cash/roadmap/" },
+      TACHYON_BOOK,
+      {
+        label: "tachyon.z.cash/roadmap",
+        href: "https://tachyon.z.cash/roadmap/",
+        prose: "Project Tachyon's roadmap page",
+      },
       NU8_PROPOSAL,
     ],
     verifiedOn: CHECKED,
@@ -152,7 +181,7 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     what: "A shielded protocol with post-quantum proofs. Next: choose between a hash-based STARK and a lattice-based SNARK.",
     covers: "Shielded spends and proofs",
     not: "Transparent",
-    when: "Choice by end of January · implementation targeted end of 2027, as a basis for a possible upgrade",
+    when: "Choice planned by end of January 2027 · implementation targeted end of 2027, as a basis for a possible upgrade",
     who: "Shielded Labs",
     sources: [
       {
@@ -168,7 +197,7 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
   },
 ];
 
-/** What no pool protects yet, Ironwood included. One block each on the page. */
+/** What no pool protects yet. One block each on the page. */
 export interface QuantumExposure {
   id: string;
   title: string;
@@ -182,24 +211,28 @@ export const QUANTUM_EXPOSURES: readonly QuantumExposure[] = [
   {
     id: "exposed-spends-proofs",
     title: "Spends, proofs and commitments",
-    text: "RedDSA signatures, Halo 2 and Groth16 proofs and note commitments rest on elliptic curves. A quantum attacker could forge spends or create coins. Being researched: a post-quantum shielded pool.",
+    text: "RedDSA signatures, Halo 2 and Groth16 proofs, and Sapling, Orchard and Ironwood note commitments rest on elliptic curves. A quantum attacker could forge spends or create coins, Ironwood included. Being researched: a post-quantum shielded pool.",
     sources: [{ label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" }],
     verifiedOn: CHECKED,
   },
   {
     id: "exposed-note-encryption",
     title: "Note encryption",
-    text: "Anyone who knows one of your addresses could decrypt the payments to it, past and future, from the public chain. Addresses you keep private stay private. Planned for new notes only: post-quantum key encapsulation (ML-KEM) in Tachyon.",
+    text: "A quantum attacker who learns one of your shielded addresses could recover its viewing key and read every payment that account has received or will receive, from the public chain. Ironwood included. Only an account whose addresses no attacker learns stays private. Proposed for new notes only: ML-KEM in Tachyon, and a draft ZIP for hybrid encryption in Ironwood and Sapling.",
     sources: [
       { label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" },
-      { label: "Tachyon book", href: "https://github.com/tachyon-zcash/tachyon" },
+      TACHYON_BOOK,
+      {
+        label: "zips#1499 · Full Post-Quantum Privacy (draft)",
+        href: "https://github.com/zcash/zips/pull/1499",
+      },
     ],
     verifiedOn: CHECKED,
   },
   {
     id: "exposed-spent-transparent",
     title: "Transparent addresses that have spent",
-    text: "Spending published the public key. Funds left at such an address have no protection planned: move them. Unspent-from addresses are less exposed, not safe.",
+    text: "Spending published the public key. Funds left at such an address have no protection planned: ZIP 2005 says wallets should move funds into Ironwood. Unspent-from addresses are less exposed, not safe.",
     sources: [
       { label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" },
       { label: "zips#1302", href: "https://github.com/zcash/zips/issues/1302" },

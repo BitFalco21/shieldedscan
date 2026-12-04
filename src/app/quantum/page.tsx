@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 
 const TITLE = "Zcash quantum readiness";
 const DESCRIPTION =
-  "What Zcash has built for a quantum future, what is still exposed, and each planned step with its source — with the ZEC held in quantum-recoverable Ironwood notes, live.";
+  "What Zcash has built for a quantum future, what is still exposed, and the main planned steps, each with its source — with the ZEC held in quantum-recoverable Ironwood notes, live.";
 
 export const metadata: Metadata = {
   title: TITLE,

@@ -45,14 +45,14 @@ describe("QuantumPage", () => {
     render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(text()).toContain(
-      "Zcash is not yet quantum-secure. This page tracks what is already built for a quantum future, what is still exposed, and each planned step with its source.",
+      "Zcash is not yet quantum-secure. This page tracks what is already built for a quantum future, what is still exposed, and the main planned steps, each with its source.",
     );
     expect(QUANTUM_LEDE).toMatch(/^Zcash is not yet quantum-secure\./);
     expect(text()).toContain(`Pool balances at block ${formatCount(postNu7.height)}`);
     expect(text()).toContain(`The Ironwood pool, at block ${formatCount(postNu7.height)}.`);
     // One sentence carries the limit: the figure is an upper bound.
     expect(text()).toContain(
-      "That protocol does not exist yet, and the Ironwood spend proof does not check that each note was built this way, so this is an upper bound.",
+      "That protocol is not built yet. An upper bound: wallets build and check notes this way, but the spend proof does not, so a note made by other software might not be recoverable.",
     );
     expect(text()).toContain("daily closes since NU6.3 (28 Jul 2026)");
   });
@@ -89,7 +89,9 @@ describe("QuantumPage", () => {
     expect(text()).toContain("312,540 Orchard · 256,376 Sapling");
     expect(text()).toContain("Frozen in Sprout");
     expect(text()).toContain("12,224 ZEC");
-    expect(text()).toContain(`Unspendable since NU7, block ${formatCount(nu7)}. Not burned.`);
+    expect(text()).toContain(
+      `Unspendable since NU7, block\u00a0${formatCount(nu7)}. Not burned, and may never be re-enabled.`,
+    );
     // The card the figure for which is not built yet does not ship, not even as a placeholder.
     expect(text()).not.toMatch(/public key on chain|measuring/i);
   });
@@ -117,7 +119,8 @@ describe("QuantumPage", () => {
 
   it("renders the four not-protected blocks as the constant words them", () => {
     render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
-    expect(text()).toContain("Not protected yet, in every pool including Ironwood");
+    expect(text()).toContain("Not protected yet");
+    expect(text()).not.toContain("in every pool including Ironwood");
     for (const e of QUANTUM_EXPOSURES) {
       expect(text()).toContain(e.title);
       expect(text()).toContain(e.text);

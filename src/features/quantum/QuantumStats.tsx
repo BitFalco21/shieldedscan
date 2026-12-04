@@ -11,7 +11,8 @@ export interface QuantumStatsProps {
 
 /** NU7's mainnet height, from the deployment constant rather than restated. */
 const NU7_AT = NU7.activationHeight.mainnet;
-const NU7_BLOCK = NU7_AT === null ? "NU7" : `NU7, block ${formatCount(NU7_AT)}`;
+// A non-breaking space keeps "block" with its number when the line wraps on a phone.
+const NU7_BLOCK = NU7_AT === null ? "NU7" : `NU7, block\u00a0${formatCount(NU7_AT)}`;
 
 /**
  * Three figures from the same supply read as the hero: Ironwood's share of the shielded value that
@@ -54,7 +55,7 @@ export function QuantumStats({ supply }: QuantumStatsProps) {
         sub={
           supply?.sproutSpendable
             ? `Unspendable from ${NU7_BLOCK}.`
-            : `Unspendable since ${NU7_BLOCK}. Not burned.`
+            : `Unspendable since ${NU7_BLOCK}. Not burned, and may never be re-enabled.`
         }
       />
     </StatGrid>

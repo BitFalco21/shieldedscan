@@ -529,25 +529,37 @@ describe("the 'quantum' topic", () => {
    */
   it("carries every step and exposure /quantum renders, with its read day and status", async () => {
     const { QUANTUM_EXPOSURES, QUANTUM_ROADMAP } = await import("@/domain/quantum-roadmap");
+    const { isAllowedHref } = await import("../guard");
     const { content } = renderReferenceTopic("quantum");
     for (const step of QUANTUM_ROADMAP) {
       for (const field of [step.title, step.what, step.covers, step.not, step.when, step.who]) {
         expect(content, step.id).toContain(field);
       }
       expect(content).toContain(`(read ${step.verifiedOn})`);
-      for (const source of step.sources) expect(content).toContain(source.href);
+      for (const source of step.sources) {
+        expect(content).toContain(
+          isAllowedHref(source.href) ? source.href : (source.prose ?? source.label),
+        );
+      }
     }
     for (const e of QUANTUM_EXPOSURES) expect(content).toContain(e.text);
     // Only the shipped step is settled; every planned step is a status read on a day.
     const topic: ReferenceTopic = REFERENCE_TOPICS.quantum;
     expect(topic.entries.filter((e) => e.inFlight !== true).map((e) => e.id)).toEqual([
       "ironwood-recoverable-notes",
-      ...QUANTUM_EXPOSURES.map((e) => e.id),
     ]);
     expect(topic.note).toMatch(/NOT QUANTUM-SECURE TODAY/);
     // The hero's limit travels with the claim it limits.
     const live = topic.entries.find((e) => e.id === "ironwood-recoverable-notes")!;
     expect(live.fact).toMatch(/upper bound/);
-    expect(live.fact).toMatch(/spend proof does not itself check/);
+    expect(live.fact).toMatch(/spend proof does not itself enforce the derivation/);
+    // A source an answer may not link is named in prose, never as a bare host the sanitiser strips.
+    const { sanitizeAnswer } = await import("../guard");
+    for (const e of topic.entries) {
+      expect(sanitizeAnswer(e.source), e.id).toBe(e.source);
+      expect(e.source, e.id).not.toMatch(
+        /bonsai\.zakura\.com|shieldedlabs\.net|valargroup|forum\./,
+      );
+    }
   });
 });

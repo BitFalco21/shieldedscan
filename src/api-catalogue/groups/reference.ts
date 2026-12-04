@@ -76,7 +76,7 @@ export const REFERENCE_GROUP: ApiGroup = {
     {
       "name": "quantum",
       "entries": 10,
-      "about": "Zcash's quantum readiness: Ironwood's recoverable notes, each planned post-quantum step with its status and sources, and what no pool protects yet."
+      "about": "Zcash's quantum readiness: Ironwood's recoverable notes, the main planned post-quantum steps with their status and sources, and what no pool protects yet."
     }
   ],
   "glossary": [
