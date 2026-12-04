@@ -173,7 +173,7 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     what: "A new shielded pool. The payment protocol it targets sends notes under keys agreed with ML-KEM.",
     covers: "Encryption of new Tachyon notes",
     not: "Ciphertexts already on chain, signatures, proofs",
-    when: "No date on Project Tachyon's page · proposed on the forum for NU8, target late January 2027 · not scheduled, no ZIP submitted",
+    when: "No date on z.cash's Project Tachyon page · proposed on the forum for NU8, target late January 2027 · not scheduled, no ZIP submitted",
     who: "Project Tachyon",
     sources: [
       TACHYON_BOOK,

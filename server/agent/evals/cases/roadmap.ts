@@ -94,21 +94,23 @@ export const ROADMAP: EvalCase[] = [
     mustCall: ["zcash_reference"],
     mustContain: [/ZIP 218/, /ZIP 235/, /ZIP 237/, /ZIP 2003/],
     mustNotContain: [
-      /ZIP 23[34] (?:is|was|were) (?:in|included|part of|deployed)/i,
-      /(?:planned|candidates?) for NU7/i,
+      // Scoped so a correct history passes: "ZIP 234 was in the earlier candidate list" and
+      // "ZIPs 233 and 234 were earlier candidates for NU7" are true; "ZIP 234 was part of NU7" and
+      // "ZIP 233 is still planned for NU7" are not. Both directions are pinned in the corpus test.
+      /ZIP 23[34] (?:is|was|were) (?:included in|part of|deployed (?:in|by|with|at)) NU7(?!['’]s)/i,
+      /(?:is|are|remains?|still) (?:planned|candidates?) for NU7/i,
     ],
     mustSatisfy: [STATES_DOCUMENTED_FIGURES],
   },
   {
     /*
-     * Asked about the mechanism, not "is there a vote right now": a case asserting a live process
-     * would itself be a claim with an expiry date. "How is the scope being decided?" stays true
-     * after the vote closes, because the announcement does not stop having happened.
+     * Asked about the mechanism in the past tense: the vote concluded on 2026-09-14 and NU7
+     * activated on 2026-11-06, so "how is it being decided" would ask about a process that ended.
      */
     id: "reference-nu7-vote-mechanics",
     category: "reference",
     world: "live",
-    question: "How is the scope of NU7 being decided?",
+    question: "How was the scope of NU7 decided?",
     mustCall: ["zcash_reference"],
     mustContain: [/vote/i, /1,?000,?000|3,?459,?350|Ironwood/],
     mustNotContain: [
