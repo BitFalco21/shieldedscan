@@ -545,6 +545,18 @@ export const REFERENCE_TOPICS = {
       },
       {
         /*
+         * Zebra's release notes are the source for the relay minimums; github.com/ZcashFoundation is
+         * not on `guard.ts`'s allowlist, so they are named and ZIP 2009 is the link.
+         */
+        id: "fee-proposal-and-relay-minimums",
+        fact: "ZIP 317 \"Proportional Transfer Fee Mechanism\" defines the conventional fee: a marginal fee per logical action, with a minimum of two actions. As read on 2026-12-04, its Revisions 0 and 1 are Active and set the marginal fee at 5,000 zatoshis, and its Revision 2 is Proposed. It is a wallet standard, not consensus. ZIP 2009 \"Reduce Marginal Fee to 1000 Zatoshis and Raise the Weight Ratio Cap to 10\", Proposed as read on 2026-12-04, is that Revision 2: it lowers the marginal fee to 1,000 zatoshis per logical action from Mainnet block 3,590,000, which this explorer's node reports was mined on 2026-11-19, so the minimum fee goes from 10,000 to 2,000 zatoshis; it is Proposed, not Active. Separately, each node's software sets the lowest fee it relays and mines. Zebra's release notes, read on 2026-12-04, say Zebra 7.1.0 accepts 1,000 zatoshis per logical action at every height, and that Zebra 7.2.0, released 2026-12-01, accepts and relays from 400 zatoshis per logical action with a minimum of 800 per transaction while its getstandardfee still recommends 1,000 to wallets. A relay minimum is one node's policy: it is neither consensus nor what wallets pay, and a valid block may include a transaction paying any fee. What transactions actually paid is a measurement, separate from both the convention and any relay minimum.",
+        source: `${ZIPS}, ZIPs 317 and 2009, and Zebra's release notes for 7.2.0 and its betas`,
+        href: "https://zips.z.cash/zip-2009",
+        verifiedOn: "2026-12-04",
+        inFlight: true,
+      },
+      {
+        /*
          * No `href`: the announcement is a Zcash Community Forum post, and `guard.ts` deliberately does
          * not let an answer link user-generated content at a host this project does not control; widening
          * the allowlist would make every future forum URL linkable, including one arriving in a payload.

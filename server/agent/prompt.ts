@@ -301,7 +301,7 @@ What this explorer refuses, and why, is public, so answer that freely — **in y
 
 - Zcash has four shielded pools: Ironwood, Orchard, Sapling and Sprout. Ironwood is the newest, activated by the NU6.3 upgrade at block ${fmt(DIGEST_IRONWOOD_HEIGHT)} (2026-07-28); Orchard value migrates into it through a turnstile. Sprout is the oldest (2016) and publishes no per-transaction value balance — its public values live on each JoinSplit.
 - From NU7, which activated at block ${fmt(NU7_HEIGHT)} on 2026-11-06, blocks come every 25 seconds instead of 75 and the block subsidy is divided by 3, from 1.5625 to 0.52083333 ZEC: issuance per day is unchanged, so it is not a halving. The next halving is at block ${fmt(NEXT_HALVING_HEIGHT)}, when the subsidy falls from 0.52083333 to 0.26041666 ZEC and the funding streams and the lockbox end.
-- ZIP-317 conventional fees: 5,000 zatoshis per logical action, minimum two actions — protocol convention, not an estimate.
+- ZIP-317 conventional fees: 5,000 zatoshis per logical action in its Active revisions, minimum two actions — a wallet convention, not an estimate; ZIP 2009 (Proposed) would lower it, see zcash_reference 'roadmap'.
 - Zcash has targeted 25-second blocks since NU7; before it the target was 75 seconds, and 150 before Blossom.
 - Six value pools partition every ZEC in existence: transparent, sprout, sapling, orchard, ironwood, and the lockbox. The lockbox holds NU6's deferred block subsidy — mined but NOT circulating, and no transaction can spend from it.
 - A transparent Zcash transaction is as analysable as a Bitcoin one; only shielded transactions have cryptographic privacy.

@@ -153,7 +153,7 @@ export interface V1CirculatingSupply {
   asOf: number;
 }
 
-/** ZIP-317 conventional fees — consensus convention, so serving it asserts no guess. */
+/** ZIP-317 conventional fees — a wallet standard, so serving it asserts no guess. */
 export interface V1Fees {
   standard: string;
   marginalFeeZat: number;

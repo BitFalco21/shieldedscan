@@ -23,7 +23,7 @@ export const HALVING_NOTE = `\`events\` lists every subsidy change so far and th
  * Said of the ZIP-317 payload. It is protocol convention, a stronger claim than an estimate and a
  * weaker one than a prediction, and both mistakes are easy to make.
  */
-export const NETWORK_FEES_NOTE = `This is ZIP-317, protocol CONVENTION rather than a measurement or an estimate: it is what a conforming wallet pays by default, and the formula is exact. It is NOT a prediction of what any particular transaction will cost, not a fee estimate for a pending send, and not what the network is observed to be paying — chain_status 'fees-24h' is what was paid in the last day, and explorer_insights 'transaction-costs' has the measured distributions with their sample sizes. Quote the worked examples rather than applying the formula yourself.`;
+export const NETWORK_FEES_NOTE = `This is ZIP-317, protocol CONVENTION rather than a measurement or an estimate: it is what a conforming wallet pays by default, and the formula is exact. It is NOT a prediction of what any particular transaction will cost, not a fee estimate for a pending send, and not what the network is observed to be paying — chain_status 'fees-24h' is what was paid in the last day, and explorer_insights 'transaction-costs' has the measured distributions with their sample sizes. Quote the worked examples rather than applying the formula yourself. The figures are ZIP 317's Active revisions; ZIP 2009 (its Revision 2, Proposed) lowers the marginal fee to 1,000 zatoshis from block 3,590,000, and a node's relay minimum can sit below it — zcash_reference 'roadmap' has both, with their reading dates.`;
 
 /**
  * Said of the reorg payload; every clause is a framing rule this site holds itself to. The log is
