@@ -138,6 +138,8 @@ const TOPIC_ABOUT: Readonly<Record<ReferenceTopicName, string>> = {
   governance: "How Zcash changes: the ZIP process and the organisations named in it.",
   roadmap:
     "What Zcash is proposing rather than running: NU7, the coinholder vote on its scope, the issuance proposals and Project Tachyon.",
+  quantum:
+    "Zcash's quantum readiness: Ironwood's recoverable notes, the main planned post-quantum steps with their status and sources, and what no pool protects yet.",
 };
 
 const IN_FLIGHT_RULE =
@@ -184,7 +186,8 @@ export function v1ReferenceRoutes(now: () => number = Date.now): Hono {
         return {
           id: e.id,
           fact: e.fact,
-          source: e.source,
+          // The linked document's name, so `source` and `href` describe one document.
+          source: e.citation ?? e.source,
           // The agent's links are relative to this site; a public answer needs them absolute.
           href: e.href === undefined ? null : e.href.startsWith("/") ? `${SITE}${e.href}` : e.href,
           verifiedOn: e.verifiedOn,

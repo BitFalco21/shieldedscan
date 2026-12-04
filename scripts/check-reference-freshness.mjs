@@ -2,8 +2,8 @@
 /**
  * Which committed in-flight reference facts are old enough to be worth re-reading?
  *
- * `zcash_reference` 'roadmap' holds the state of processes that are still running — NU7's unset
- * activation height, which ZIPs are candidates for it, the coinholder vote, Project Tachyon.
+ * `zcash_reference` 'roadmap' and 'quantum' hold the state of processes that are still running —
+ * which ZIPs NU7 deploys, the coinholder vote, Project Tachyon, the post-quantum research steps.
  * For most corpus entries `verifiedOn` means "somebody opened this document on this day" and
  * re-reading changes nothing; for "ZIP 234 is a Draft", re-reading is the point.
  *
@@ -26,9 +26,9 @@
  * Not part of `npm run verify`.
  */
 
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { build } from "esbuild";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SOURCE = path.join(HERE, "..", "server", "agent", "reference.ts");
@@ -44,32 +44,40 @@ if (!Number.isFinite(threshold) || threshold < 0) {
 }
 
 /*
- * The corpus is read as text rather than imported: importing it would need
- * `--experimental-strip-types` (Node 22.6+), and this repo supports Node 20. The scan is
- * deliberately simple, and its brittleness is converted into a loud failure below — "found
- * nothing" and "cannot read the file any more" must not look the same.
+ * The corpus is bundled in memory and imported, not scanned as text: some entries are built by a
+ * function from another constant (the quantum steps come from `domain/quantum-roadmap.ts`), and a
+ * text scan cannot see those. esbuild resolves the `@/` alias the way `scripts/bundle.mjs` does,
+ * so this runs on the Node versions the repo supports with no type-stripping flag.
  */
-const src = readFileSync(SOURCE, "utf8");
-const entries = [];
-const idRe = /\bid: "([a-z0-9-]+)",/g;
-for (let m = idRe.exec(src); m !== null; m = idRe.exec(src)) {
-  idRe.lastIndex = m.index + m[0].length;
-  const next = new RegExp(idRe.source, "g");
-  next.lastIndex = idRe.lastIndex;
-  const following = next.exec(src);
-  const block = src.slice(m.index, following === null ? src.length : following.index);
-  if (!/\binFlight: true\b/.test(block)) continue;
-  const day = /\bverifiedOn: "(\d{4}-\d{2}-\d{2})",/.exec(block);
-  const href = /\bhref: "([^"]+)",/.exec(block);
-  entries.push({ id: m[1], verifiedOn: day?.[1] ?? null, href: href?.[1] ?? null });
-}
+const bundled = await build({
+  entryPoints: [SOURCE],
+  bundle: true,
+  write: false,
+  platform: "node",
+  target: "node20",
+  format: "esm",
+  logLevel: "warning",
+});
+const { REFERENCE_TOPICS } = await import(
+  `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString("base64")}`
+);
+
+const entries = Object.entries(REFERENCE_TOPICS).flatMap(([topic, t]) =>
+  t.entries
+    .filter((e) => e.inFlight === true)
+    .map((e) => ({
+      id: `${topic}#${e.id}`,
+      verifiedOn: e.verifiedOn ?? null,
+      href: e.href ?? null,
+    })),
+);
 
 if (entries.length === 0) {
   console.error(
-    "no in-flight entries found in server/agent/reference.ts.\n" +
-      "Either every roadmap entry has settled — in which case delete this script's npm alias — or\n" +
-      "the file's shape changed and this scan is no longer reading it. It is NOT evidence that\n" +
-      "everything is fresh.",
+    "no in-flight entries found in server/agent/reference.ts's REFERENCE_TOPICS.\n" +
+      "Either every in-flight entry has settled — in which case delete this script's npm alias —\n" +
+      "or the constant's shape changed and this script is no longer reading it. It is NOT evidence\n" +
+      "that everything is fresh.",
   );
   process.exit(2);
 }
@@ -100,8 +108,8 @@ if (stale.length === 0) {
 
 console.log(
   `\n${stale.length} entr${stale.length === 1 ? "y" : "ies"} past ${threshold} days. For each one:\n` +
-    "  1. open the href and read what it says NOW (the entry with no href is the forum\n" +
-    "     announcement — find it by the venue and date in its `source`);\n" +
+    "  1. open the href and read what it says NOW (an entry with no href names its venue in\n" +
+    "     `source`; a quantum entry's sources are in domain/quantum-roadmap.ts);\n" +
     "  2. update `fact` AND `verifiedOn` together — the prose states the day inside itself, and\n" +
     "     `reference.test.ts` fails if the two disagree;\n" +
     "  3. if it has SETTLED, drop `inFlight` and rewrite the fact as the settled statement it now\n" +

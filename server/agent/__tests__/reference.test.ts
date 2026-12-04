@@ -36,7 +36,7 @@ const LINKABLE =
   /^(?:\/|https:\/\/(?:z\.cash|zips\.z\.cash|tachyon\.z\.cash|electriccoin\.co|github\.com\/zcash))/;
 
 describe("the committed reference corpus", () => {
-  it("carries its nine topics, none of them empty", () => {
+  it("carries its ten topics, none of them empty", () => {
     // Pinned rather than counted, so adding a bucket is a deliberate edit and a dropped one cannot
     // pass by shifting a number. `roadmap` is the one bucket whose entries can go stale — it holds
     // what is proposed, so its statuses carry the day they were read. Append-only, matching
@@ -51,6 +51,7 @@ describe("the committed reference corpus", () => {
       "economics",
       "governance",
       "roadmap",
+      "quantum",
     ]);
     for (const name of REFERENCE_TOPIC_NAMES) {
       expect(REFERENCE_TOPICS[name].entries.length, `${name} is empty`).toBeGreaterThan(0);
@@ -82,13 +83,20 @@ describe("the committed reference corpus", () => {
    * host `guard.ts` deliberately does not let an answer link — the same reasoning by which
    * `sourceLinkFor` returns null for `wrapped_zec_pools` and `zec_price_history`.
    */
-  // Zebra's NU7 release notes: github.com/ZcashFoundation is not on the allowlist (it admits
-  // github.com/zcash only), and widening it for one citation would admit that whole organisation.
+  // Zebra's NU7 release notes: github.com/ZcashFoundation is not on the allowlist (it admits named
+  // Zcash repositories only), and one citation is not reason enough to add another organisation's.
   it("lets exactly the enumerated named entries carry no linkable document", () => {
     const unlinked = entries()
       .filter((e) => e.href === undefined)
       .map((e) => e.id);
-    expect(unlinked).toEqual(["nu7-zebra-testnet-release", "nu7-coinholder-vote"]);
+    // Bonsai and Epoch: their only sources are bonsai.zakura.com, the community forum and
+    // shieldedlabs.net, none of which an answer may link. Named in the fact, as /quantum links them.
+    expect(unlinked).toEqual([
+      "nu7-zebra-testnet-release",
+      "nu7-coinholder-vote",
+      "bonsai-transparent-signatures",
+      "epoch-pq-shielded-pool",
+    ]);
   });
 
   /**
@@ -460,6 +468,11 @@ describe("the tool definition", () => {
       /vot(?:e|ing)/i,
       /ZIP 234/,
       /candidate/i,
+      // The `quantum` vocabulary.
+      /quantum/i,
+      /post-quantum/i,
+      /recover/i,
+      /ML-KEM/,
     ]) {
       expect(description, `description omits ${String(word)}`).toMatch(word);
     }
@@ -506,5 +519,109 @@ describe("POOL_ACTIVATION_DAYS", () => {
     // 2018-10-28 closed at $123.42 and 2018-10-29 at $116.81, so the wrong day gives a wrong price.
     const sapling = POOL_ACTIVATION_DAYS.find((p) => p.pool === "Sapling");
     expect(sapling!.day).toBe("2018-10-29");
+  });
+});
+
+describe("the 'quantum' topic", () => {
+  /*
+   * The page and Zeno read one constant, so a step edited in `domain/quantum-roadmap.ts` reaches
+   * both. Checked through the rendered payload, which is what the model reads.
+   */
+  it("carries every step and exposure /quantum renders, with its read day and status", async () => {
+    const { QUANTUM_EXPOSURES, QUANTUM_ROADMAP } = await import("@/domain/quantum-roadmap");
+    const { isAllowedHref } = await import("../guard");
+    const { content } = renderReferenceTopic("quantum");
+    for (const step of QUANTUM_ROADMAP) {
+      for (const field of [step.title, step.what, step.covers, step.not, step.when, step.who]) {
+        expect(content, step.id).toContain(field);
+      }
+      expect(content).toContain(`(read ${step.verifiedOn})`);
+      for (const source of step.sources) {
+        expect(content).toContain(
+          isAllowedHref(source.href) ? source.href : (source.prose ?? source.label),
+        );
+      }
+    }
+    for (const e of QUANTUM_EXPOSURES) expect(content).toContain(e.text);
+    // Only the shipped step is settled; every planned step is a status read on a day.
+    const topic: ReferenceTopic = REFERENCE_TOPICS.quantum;
+    expect(topic.entries.filter((e) => e.inFlight !== true).map((e) => e.id)).toEqual([
+      "ironwood-recoverable-notes",
+    ]);
+    expect(topic.note).toMatch(/NOT QUANTUM-SECURE TODAY/);
+    // The hero's limit travels with the claim it limits.
+    const live = topic.entries.find((e) => e.id === "ironwood-recoverable-notes")!;
+    expect(live.fact).toMatch(/upper bound/);
+    expect(live.fact).toMatch(/spend proof does not itself enforce the derivation/);
+    // A source an answer may not link is named in prose, never as a bare host the sanitiser strips.
+    const { sanitizeAnswer } = await import("../guard");
+    for (const e of topic.entries) {
+      expect(sanitizeAnswer(e.source), e.id).toBe(e.source);
+      expect(e.source, e.id).not.toMatch(
+        /bonsai\.zakura\.com|shieldedlabs\.net|valargroup|forum\./,
+      );
+    }
+  });
+
+  it("lets Zeno quote the page's targets as targets, and keeps the height rule with NU7", () => {
+    // The shared in-flight preamble used to forbid a date for anything whose Mainnet height was
+    // not set: written for NU7, it contradicted the targets every quantum step states. The rule
+    // now lives in the roadmap topic, and the quantum topic says how a target is stated.
+    const HEIGHT_RULE = "Give no Mainnet activation height and no date";
+    const quantum = renderReferenceTopic("quantum").content;
+    const roadmap = renderReferenceTopic("roadmap").content;
+    expect(quantum).not.toContain(HEIGHT_RULE);
+    expect(roadmap).toContain(HEIGHT_RULE);
+    expect(REFERENCE_TOPICS.quantum.note).toMatch(/AS A TARGET with who set it/);
+    expect(REFERENCE_TOPICS.quantum.note).toMatch(/never as a schedule or an activation date/);
+    // Both topics still carry the in-flight rule: state a status with the day it was read.
+    for (const content of [quantum, roadmap]) expect(content).toMatch(/WITH the day it was read/);
+    // Every date a planned step names is worded as a target or a plan, never as a schedule.
+    let checked = 0;
+    for (const e of REFERENCE_TOPICS.quantum.entries.filter((x) => x.inFlight === true)) {
+      const dated =
+        /\b(?:January|February|March|April|May|June|July|August|September|October|November|December|of) 20\d\d\b/;
+      for (const clause of e.fact.split(/[.·]/).filter((c) => dated.test(c))) {
+        expect(clause, e.id).toMatch(/target|planned/);
+        checked += 1;
+      }
+    }
+    // Bonsai and Tachyon's NU8 target, Epoch's choice and its implementation.
+    expect(checked).toBeGreaterThanOrEqual(4);
+  });
+
+  it("cites the one document it links, by that document's own name", async () => {
+    const { QUANTUM_EXPOSURES, QUANTUM_ROADMAP } = await import("@/domain/quantum-roadmap");
+    const { isAllowedHref } = await import("../guard");
+    for (const item of [...QUANTUM_ROADMAP, ...QUANTUM_EXPOSURES]) {
+      const cited = referenceSource(referenceEndpoint("quantum", item.id));
+      const linked = item.sources.find((s) => isAllowedHref(s.href));
+      if (linked === undefined) {
+        expect(cited, item.id).toBeNull();
+        continue;
+      }
+      expect(cited, item.id).toEqual({ label: linked.prose ?? linked.label, href: linked.href });
+      // A short name: no URL, no list of other documents.
+      expect(cited!.label, item.id).not.toMatch(/https?:|;/);
+    }
+    // The Tachyon step links the roadmap page, so its citation names the roadmap, not the book.
+    expect(referenceSource(referenceEndpoint("quantum", "tachyon-ml-kem"))).toEqual({
+      label: "Project Tachyon's roadmap page",
+      href: "https://tachyon.z.cash/roadmap/",
+    });
+    // Every other topic's citation is unchanged: its source already names its one document.
+    for (const name of REFERENCE_TOPIC_NAMES.filter((n) => n !== "quantum")) {
+      const topic: ReferenceTopic = REFERENCE_TOPICS[name];
+      for (const e of topic.entries) expect(e.citation, `${name}#${e.id}`).toBeUndefined();
+    }
+  });
+
+  it("names no individual, as nowhere on this site does", () => {
+    // The people the cited sources name — ZIP 2005's and ZIP 2007's authors, the draft-ZIP PR's
+    // author, Tachyon's author — and the handles they post under. Organisations and roles are named.
+    const text = renderReferenceTopic("quantum").content + REFERENCE_TOPICS.quantum.note;
+    for (const name of ["Daira", "Hopwood", "Grigg", "str4d", "Bowe", "ValarDragon", "daira"]) {
+      expect(text).not.toMatch(new RegExp(`\\b${name}\\b`));
+    }
   });
 });

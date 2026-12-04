@@ -19,7 +19,9 @@ import { ORPHAN_RATE_DAYS } from "@/domain/reorg";
 import { SETTLEMENT_ASSETS, countsTowardTotals } from "@/domain/crosschain";
 import { DESTINATION_WINDOW_DAYS } from "@/domain/destinations";
 import { crossChainTransfers } from "./crosschain";
+import { IRONWOOD_ACTIVATION } from "@/domain/quantum";
 import { TIP_HEIGHT, TIP_TIME } from "./ids";
+import { pools } from "./pools";
 import { getDailySeries, getMonthlySeries, getReorgSummary, listReorgEvents } from "./index";
 
 /**
@@ -220,22 +222,61 @@ export function getInflowKinds(): InflowKindMonthPoint[] {
   return [...by.values()].sort((a, b) => a.timestamp - b.timestamp);
 }
 
+/** Long enough that every range preset drops something, and that NU6.3 falls inside it. */
+const SUPPLY_CLOSE_DAYS = 400;
+
 /**
- * From the fixture days' pool balances: transparent held at a steady multiple of the shielded
- * total, and a lockbox filling over the last year, as NU6's did.
+ * The last close, pinned so the series does not move with the clock: a fixed day past NU6.3, so the
+ * fixture draws Ironwood's share, and before any day a test runs, so no close is "today".
+ */
+const SUPPLY_LAST_CLOSE = Date.parse("2026-11-30T00:00:00Z") / 1000;
+
+/** The UTC day mainnet's NU6.3 opened Ironwood: the pool holds nothing in a close before it. */
+const IRONWOOD_FIRST_CLOSE = Date.parse(`${IRONWOOD_ACTIVATION.day}T00:00:00Z`) / 1000;
+
+const ZEC = 100_000_000;
+
+/** A pool's balance in the supply breakdown, where the last close ends. */
+const breakdownZat = (pool: string): number => pools.find((p) => p.pool === pool)!.balanceZat;
+
+/**
+ * Every value pool's close for 400 complete UTC days, ending on `SUPPLY_LAST_CLOSE` rather than
+ * `TIP_TIME`, so the series reaches past NU6.3's day (2026-07-28) and the fixture can draw
+ * Ironwood's share at all: ending on `TIP_TIME` (12 Jul 2026), it never could.
+ *
+ * The shielded pools close on the supply breakdown's balances, so `/quantum`'s chart ends where its
+ * cards stand. Ironwood is null before NU6.3's day, then rises from a few percent of its final
+ * balance while Orchard and Sapling drain toward theirs. Transparent is a steady multiple of the
+ * shielded total, and the lockbox fills over the last 330 days, as NU6's did.
  */
 export function getSupplyDays(): SupplyDayPoint[] {
-  const days = getDailySeries();
-  const lockboxFrom = days.length - 330;
-  return days.map((d, i) => {
-    const shielded = d.sproutZat + d.saplingZat + d.orchardZat + d.ironwoodZat;
+  const last = SUPPLY_LAST_CLOSE;
+  const ironwoodEnd = breakdownZat("ironwood");
+  const orchardEnd = breakdownZat("orchard");
+  const saplingEnd = breakdownZat("sapling");
+  const sprout = breakdownZat("sprout");
+  const orchardBefore = orchardEnd + 210_000 * ZEC;
+  const saplingBefore = saplingEnd + 28_000 * ZEC;
+  const lockboxFrom = SUPPLY_CLOSE_DAYS - 330;
+  return Array.from({ length: SUPPLY_CLOSE_DAYS }, (_, i) => {
+    const timestamp = last - (SUPPLY_CLOSE_DAYS - 1 - i) * 86_400;
+    const opened = timestamp >= IRONWOOD_FIRST_CLOSE;
+    // 0 on NU6.3's day, 1 on the last close; eased, so the share climbs fast and then levels.
+    const k = opened
+      ? (timestamp - IRONWOOD_FIRST_CLOSE) / Math.max(1, last - IRONWOOD_FIRST_CLOSE)
+      : 0;
+    const eased = 1 - (1 - k) ** 2;
+    const ironwood = opened ? Math.round(ironwoodEnd * (0.03 + 0.97 * eased)) : null;
+    const orchard = Math.round(orchardBefore - (orchardBefore - orchardEnd) * eased);
+    const sapling = Math.round(saplingBefore - (saplingBefore - saplingEnd) * eased);
+    const shielded = sprout + sapling + orchard + (ironwood ?? 0);
     return {
-      timestamp: d.timestamp,
+      timestamp,
       transparentZat: Math.round(shielded * 2.4),
-      sproutZat: d.sproutZat,
-      saplingZat: d.saplingZat,
-      orchardZat: d.orchardZat || null,
-      ironwoodZat: d.ironwoodZat || null,
+      sproutZat: sprout,
+      saplingZat: sapling,
+      orchardZat: orchard,
+      ironwoodZat: ironwood,
       lockboxZat: i < lockboxFrom ? null : (i - lockboxFrom) * 22_500_000_000,
     };
   });

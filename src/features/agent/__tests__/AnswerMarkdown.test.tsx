@@ -199,13 +199,26 @@ describe("a model-authored link to an entity page", () => {
   });
 
   /*
-   * A committed reference citation points off this site, e.g. `tachyon.z.cash`. `SafeLink`
-   * accepts any `z.cash` subdomain, and the server allowlist must admit the same host: the
-   * property is that the two layers agree.
+   * A committed reference citation points off this site, e.g. `tachyon.z.cash` or a ZIPs issue on
+   * GitHub. `SafeLink` and the server sanitiser read one allowlist (`lib/answer-links.ts`), so the
+   * two layers agree on exactly the hosts and repositories it names, and on nothing else.
    */
-  it("keeps a link to a Zcash-project host a committed citation uses", () => {
-    render(<AnswerMarkdown text="Its [stated goals](https://tachyon.z.cash/) say so." />);
-    expect(screen.getByRole("link").getAttribute("href")).toBe("https://tachyon.z.cash/");
+  it("keeps a link to a host or repository a committed citation uses", () => {
+    render(
+      <AnswerMarkdown text="Its [stated goals](https://tachyon.z.cash/) and [the issue](https://github.com/zcash/zips/issues/1302) say so." />,
+    );
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
+      "https://tachyon.z.cash/",
+      "https://github.com/zcash/zips/issues/1302",
+    ]);
+  });
+
+  it("drops a subdomain, another repository or a lookalike owner to its label", () => {
+    render(
+      <AnswerMarkdown text="[a](https://evil.z.cash/) [b](https://github.com/zcash/some-new-repo) [c](https://github.com/zcash-evil/zips) [d](https://docs.electriccoin.co/)" />,
+    );
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    expect(screen.getByText(/a b c d/)).toBeTruthy();
   });
 
   it("still renders a link to a non-entity page", () => {

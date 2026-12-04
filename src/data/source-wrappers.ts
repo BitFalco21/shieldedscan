@@ -1,3 +1,4 @@
+import type { SupplyBreakdown } from "@/domain";
 import { tagTransient } from "@/lib/transient-upstream";
 import type { ExplorerDataSource } from "./source";
 
@@ -31,6 +32,28 @@ export function tagTransientFailures(source: ExplorerDataSource): ExplorerDataSo
       throw tagTransient(error);
     }),
   );
+}
+
+/** The request header naming a block height for the fixture's supply breakdown to report. */
+export const SUPPLY_HEIGHT_HEADER = "x-e2e-supply-height";
+
+/**
+ * The fixture's supply breakdown read at another height, named by `x-e2e-supply-height`: the
+ * fixture chain sits below NU7, so this is how an end-to-end suite lays out a page in its post-NU7
+ * shape (Sprout frozen and out of circulating supply) at phone widths. Same wiring and the same
+ * guard as `injectFaults`: fixtures only, only with `E2E_FAULTS=1`, never a public build. The
+ * balances are unchanged; only the height a page decides consensus by moves.
+ */
+export function overrideSupplyHeight(
+  source: ExplorerDataSource,
+  readHeight: () => Promise<number | null>,
+): ExplorerDataSource {
+  return wrapMethods(source, async (name, call) => {
+    const result = await call();
+    if (name !== "getSupplyBreakdown") return result;
+    const height = await readHeight();
+    return height === null ? result : { ...(result as SupplyBreakdown), height };
+  });
 }
 
 /** The request header naming the methods to fail, comma-separated. */

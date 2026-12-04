@@ -14,6 +14,7 @@
 
 import { printableOnly } from "@/lib/printable";
 import { entityHrefIsRoutable } from "@/lib/entity-page";
+import { isAllowedAnswerUrl } from "@/lib/answer-links";
 import { isSameOriginPath } from "@/lib/safe-href";
 import { isAskPage } from "./ask-pages";
 import type { AskPage } from "./ask-pages";
@@ -106,24 +107,12 @@ export function parseAskBody(raw: unknown): ParsedAsk {
 // ---------------------------------------------------------------- output sanitiser
 
 /**
- * Hosts an answer may link to. Everything else loses its href (the text survives), and a bare URL
- * becomes `REMOVED_LINK`, so the page never carries a clickable exfiltration target. github.com is
- * allowed only under /zcash.
+ * Whether an answer may link `href`. Everything else loses its href (the text survives), and a bare
+ * URL becomes `REMOVED_LINK`, so the page never carries a clickable exfiltration target. The
+ * off-site allowlist is `isAllowedAnswerUrl` (exact hosts, and exact Zcash repositories on GitHub),
+ * shared with the page that renders the answer.
  */
-const ALLOWED_LINK_HOSTS = new Set([
-  "shieldedscan.xyz",
-  "www.shieldedscan.xyz",
-  "api.shieldedscan.xyz",
-  "testnet.shieldedscan.xyz",
-  "z.cash",
-  "zips.z.cash",
-  // Project Tachyon's site, quoted by a committed reference entry. An exact string, never a
-  // wildcard: "z.cash.evil.example" must keep failing, which guard.test.ts pins.
-  "tachyon.z.cash",
-  "electriccoin.co",
-]);
-
-function isAllowedHref(href: string): boolean {
+export function isAllowedHref(href: string): boolean {
   const trimmed = href.trim();
   /*
    * A relative href is same-origin and carries no exfiltration risk, except the protocol-relative
@@ -133,18 +122,7 @@ function isAllowedHref(href: string): boolean {
    * explorer's own page.
    */
   if (trimmed.startsWith("/")) return isSameOriginPath(trimmed) && entityHrefIsRoutable(trimmed);
-  let url: URL;
-  try {
-    url = new URL(trimmed);
-  } catch {
-    return false;
-  }
-  if (url.protocol !== "https:") return false;
-  if (ALLOWED_LINK_HOSTS.has(url.hostname)) return true;
-  return (
-    url.hostname === "github.com" &&
-    (url.pathname === "/zcash" || url.pathname.startsWith("/zcash/"))
-  );
+  return isAllowedAnswerUrl(trimmed);
 }
 
 // Hrefs may contain ONE level of balanced parens — "javascript:alert(1)" and Wikipedia

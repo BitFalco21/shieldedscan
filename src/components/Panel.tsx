@@ -55,7 +55,8 @@ export function Panel({
   return (
     <section className={`panel flex flex-col ${PANEL_PADDING[density]} ${className}`.trim()}>
       {title ? (
-        <header className="hairline-b mb-3 flex items-center justify-between pb-2.5">
+        // The gap keeps a long title and its action apart on a phone, where both wrap.
+        <header className="hairline-b mb-3 flex items-center justify-between gap-x-4 pb-2.5">
           {hint === undefined ? (
             <Heading className="microlabel text-green">{title}</Heading>
           ) : (

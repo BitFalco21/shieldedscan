@@ -33,6 +33,7 @@ export const STATIC_PATHS = [
   "/halving",
   "/satoshi",
   "/fact-check",
+  "/quantum",
   "/mining-cost",
   "/stats",
   "/stats/shielded",

@@ -56,6 +56,8 @@ const MAINNET_ONLY_PREFIXES = [
   "/satoshi",
   // Live rows read mainnet's pools and the claims are about mainnet.
   "/fact-check",
+  // The figures are mainnet's pools, and the plan is about mainnet.
+  "/quantum",
   // A break-even tariff needs a price, and TAZ has none.
   "/mining-cost",
   // The payout rollup, the price and the reviewed pools are mainnet-only.

@@ -1,4 +1,12 @@
 import { DAY_MS } from "@/domain/time";
+import {
+  QUANTUM_EXPOSURES,
+  QUANTUM_ROADMAP,
+  type QuantumExposure,
+  type QuantumSource,
+  type QuantumStep,
+} from "@/domain/quantum-roadmap";
+import { isAllowedHref } from "./guard";
 
 /**
  * Committed Zcash reference facts: the whole data source of `zcash_reference`.
@@ -48,6 +56,13 @@ export interface ReferenceEntry {
    * exact set of ids that may omit it.
    */
   readonly href?: string;
+  /**
+   * The linked document's own name, where `source` names more than it: the citation row under an
+   * answer and `/v1/reference`'s `source` show this, while the model reads `source`. A quantum step
+   * cites several documents and links one, so a citation built from `source` would print every
+   * name and URL beside a link to only one of them. Absent where `source` already names `href`.
+   */
+  readonly citation?: string;
   /**
    * The UTC day the primary source at `href` was actually fetched and read.
    *
@@ -102,6 +117,66 @@ const ECC = "Electric Coin Company";
 const ZIPS = "the Zcash Improvement Proposals site";
 const SPEC = "the Zcash protocol specification";
 const ZCASH_SITE = "the Zcash project site at z.cash";
+
+/**
+ * One step of the quantum plan as a committed fact, read from the same constant `/quantum`
+ * renders, so the page and Zeno cannot disagree. The link is the first source an answer may carry
+ * (`guard.ts`'s allowlist); a step whose sources are all on other hosts is named, not linked.
+ * Every step but the shipped one is a status read on a day, so it is in flight.
+ */
+function quantumStepEntry(step: QuantumStep): ReferenceEntry {
+  const linked = linkedSource(step.sources);
+  const status =
+    step.status === "live"
+      ? `Live on mainnet (stage: ${step.stage})`
+      : `As read on ${step.verifiedOn}, ${step.status === "proposed" ? "proposed" : "in research"} (stage: ${step.stage}), not scheduled`;
+  return {
+    id: step.id,
+    fact: `${step.title}. ${status}. ${step.what}${step.caveat === undefined ? "" : ` ${step.caveat}`} Covers: ${step.covers}. Does not cover: ${step.not}. When: ${step.when}. Who: ${step.who}.`,
+    source: zenoSources(step.sources),
+    ...linked,
+    verifiedOn: step.verifiedOn,
+    ...(step.status === "live" ? {} : { inFlight: true as const }),
+  };
+}
+
+/**
+ * The sources as Zeno names them: a source on a host an answer may link carries its URL; any other
+ * is named in prose only, since the answer sanitiser would print its URL or bare host as
+ * "[link removed]".
+ */
+function zenoSources(sources: readonly QuantumSource[]): string {
+  return sources
+    .map((source) => {
+      const name = source.prose ?? source.label;
+      return isAllowedHref(source.href) ? `${name} (${source.href})` : name;
+    })
+    .join("; ");
+}
+
+/**
+ * The first source an answer may link, with its own name as the citation; nothing when every
+ * source is on another host, so the entry is named rather than linked.
+ */
+function linkedSource(
+  sources: readonly QuantumSource[],
+): { href: string; citation: string } | Record<string, never> {
+  const linked = sources.find((source) => isAllowedHref(source.href));
+  return linked === undefined ? {} : { href: linked.href, citation: linked.prose ?? linked.label };
+}
+
+/** One of the page's "not protected yet" blocks as a committed fact. */
+function quantumExposureEntry(e: QuantumExposure): ReferenceEntry {
+  return {
+    id: e.id,
+    fact: `As read on ${e.verifiedOn}, not protected yet — ${e.title}: ${e.text}`,
+    source: zenoSources(e.sources),
+    ...linkedSource(e.sources),
+    verifiedOn: e.verifiedOn,
+    // Each block carries a forward-looking clause (what is researched or proposed), read on a day.
+    inFlight: true,
+  };
+}
 
 /**
  * The buckets, each returning its whole entry set. `reference.test.ts` pins the names.
@@ -409,7 +484,7 @@ export const REFERENCE_TOPICS = {
    * own node.
    */
   roadmap: {
-    note: `What Zcash is PROPOSING, as against what it has shipped: the NU7 upgrade, the coinholder vote on its scope, Project Tachyon, and the Network Sustainability Mechanism proposals. EVERYTHING MARKED IN FLIGHT CAN HAVE CHANGED SINCE IT WAS READ, which is the one thing no other bucket has to say — a ceremony's participant count is the same today as it was in 2016, while a ZIP's status is a fact about a process still running. So each in-flight entry states the day it was read inside its own sentence, and the payload says how long ago that was: GIVE BOTH. "ZIP 259 is a Draft" is a claim about today that nobody here has checked today; "as read on 2026-10-02 ZIP 259 was a Draft" is what was actually read. For a ZIP's CURRENT status, call zip_index with every ZIP number the question involves in ONE call — it is re-read every six hours, and where it disagrees with a status here, it is newer. THREE THINGS ARE NEVER SAID FROM THIS BUCKET. Never give a MAINNET activation height or date for NU7 or anything proposed for it: as of the reading below none has been set, a date invented here is worse than one invented anywhere else on this site because a reader can act on it, and "to be set on OCT 20" is the day a height is to be CHOSEN, never the day of activation. A TESTNET height that a deployment ZIP states may be given as that Draft states it, with the day it was read. Never say a proposal will happen, will be included or will pass: a Draft deployment ZIP is not a final one, a Proposed ZIP is not an Active one, and a poll result is not consensus. And never let a proposal describe the chain as it is — the block subsidy, the halving schedule and the funding streams in force are chain_status 'halving' and zcash_reference 'economics', and nothing in NU7 changes them before it activates. ZIP 200 activation is by block height: a coinholder vote decides what gets proposed, not what consensus does.`,
+    note: `What Zcash is PROPOSING, as against what it has shipped: the NU7 upgrade, the coinholder vote on its scope, Project Tachyon, and the Network Sustainability Mechanism proposals. EVERYTHING MARKED IN FLIGHT CAN HAVE CHANGED SINCE IT WAS READ, which is the one thing no other bucket has to say — a ceremony's participant count is the same today as it was in 2016, while a ZIP's status is a fact about a process still running. So each in-flight entry states the day it was read inside its own sentence, and the payload says how long ago that was: GIVE BOTH. "ZIP 259 is a Draft" is a claim about today that nobody here has checked today; "as read on 2026-10-02 ZIP 259 was a Draft" is what was actually read. For a ZIP's CURRENT status, call zip_index with every ZIP number the question involves in ONE call — it is re-read every six hours, and where it disagrees with a status here, it is newer. THREE THINGS ARE NEVER SAID FROM THIS BUCKET. Never give a MAINNET activation height or date for NU7 or anything proposed for it: as of the reading below none has been set, a date invented here is worse than one invented anywhere else on this site because a reader can act on it, and "to be set on OCT 20" is the day a height is to be CHOSEN, never the day of activation. A TESTNET height that a deployment ZIP states may be given as that Draft states it, with the day it was read. Never say a proposal will happen, will be included or will pass: a Draft deployment ZIP is not a final one, a Proposed ZIP is not an Active one, and a poll result is not consensus. And never let a proposal describe the chain as it is — the block subsidy, the halving schedule and the funding streams in force are chain_status 'halving' and zcash_reference 'economics', and nothing in NU7 changes them before it activates. ZIP 200 activation is by block height: a coinholder vote decides what gets proposed, not what consensus does. Give no Mainnet activation height and no date for anything whose Mainnet height has not been set.`,
     entries: [
       {
         /*
@@ -437,8 +512,8 @@ export const REFERENCE_TOPICS = {
          * height ZIP 259 does: two independent documents agreeing.
          *
          * No `href`: github.com/ZcashFoundation is not a host `guard.ts` lets an answer link (its
-         * allowlist admits github.com/zcash only), and widening it for one citation would admit every
-         * repository under that organisation.
+         * allowlist, `lib/answer-links.ts`, admits named Zcash repositories only), and this one
+         * citation is not reason enough to add another organisation's repository.
          *
          * "expected around October 6th" is quoted as Zebra's own expectation: a testnet height is fixed,
          * the day it is reached is a forecast of block times.
@@ -526,6 +601,18 @@ export const REFERENCE_TOPICS = {
       },
     ],
   },
+  /*
+   * Zcash's road to quantum security, read from `domain/quantum-roadmap.ts`, the constant `/quantum`
+   * renders. Its own bucket rather than part of `roadmap`: that note is about NU7, and a topic
+   * renders whole.
+   */
+  quantum: {
+    note: `Zcash's QUANTUM READINESS, as /quantum states it: what is built, what is still exposed, and the main planned steps, each with its sources. ZCASH IS NOT QUANTUM-SECURE TODAY. Ironwood notes (NU6.3) carry what a future RECOVERY PROTOCOL would need to check them; that protocol does not exist yet, so never say Ironwood funds are safe from or recoverable after a quantum attack — say they are built so a future recovery protocol can return them, if today's cryptography is switched off before quantum attacks are practical. Nothing past the Ironwood note format is scheduled: Bonsai, Tachyon's ML-KEM, ZIP 2007 and Epoch are research or proposals, and a team's target is not a date. A target the page prints (an NU8 proposal's late January 2027, Epoch's end of January and end of 2027) may be quoted, always AS A TARGET with who set it, never as a schedule or an activation date. Never turn a step into a promise. Ironwood's balance is an UPPER BOUND on what a recovery could return: wallets build and check notes in the recoverable format, but the spend proof does not, so a note made by other software might not be recoverable. How much ZEC is in Ironwood, Orchard, Sapling and Sprout is a LIVE figure: chain_status 'supply', never from here.`,
+    entries: [
+      ...QUANTUM_ROADMAP.map(quantumStepEntry),
+      ...QUANTUM_EXPOSURES.map(quantumExposureEntry),
+    ],
+  },
 } as const satisfies Record<string, ReferenceTopic>;
 
 export type ReferenceTopicName = keyof typeof REFERENCE_TOPICS;
@@ -557,7 +644,7 @@ export function referenceSource(endpoint: string): { label: string; href: string
    * payload and the prompt requires it be named in the sentence.
    */
   if (entry.href === undefined) return null;
-  return { label: entry.source, href: entry.href };
+  return { label: entry.citation ?? entry.source, href: entry.href };
 }
 
 /**
@@ -622,7 +709,7 @@ export function renderReferenceTopic(
    * themselves, so withdrawing the last `inFlight` removes the warning with no edit here.
    */
   const inFlightRule = topic.entries.some((e) => e.inFlight === true)
-    ? `An entry marked IN FLIGHT is the state of a process still running: it was true when it was read and may not be now. State such a status WITH the day it was read, never as settled, and point a reader at the primary source for anything since. Give no Mainnet activation height and no date for anything whose Mainnet height has not been set.\n`
+    ? `An entry marked IN FLIGHT is the state of a process still running: it was true when it was read and may not be now. State such a status WITH the day it was read, never as settled, and point a reader at the primary source for anything since.\n`
     : "";
   const content =
     `<note source="reference: ${name}">\n${topic.note}\n</note>\n` +

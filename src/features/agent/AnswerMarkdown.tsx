@@ -1,5 +1,6 @@
 import Link from "@/components/Link";
 import { classifySearchQuery } from "@/domain";
+import { isAllowedAnswerUrl } from "@/lib/answer-links";
 import { entityHrefIsRoutable } from "@/lib/entity-page";
 import { isSameOriginPath } from "@/lib/safe-href";
 import { splitBlocks, type Block } from "./answer-blocks";
@@ -227,7 +228,7 @@ function SafeLink({ href, label }: { href: string; label: string }) {
       </Link>
     );
   }
-  if (/^https:\/\/([a-z0-9-]+\.)*(shieldedscan\.xyz|z\.cash|electriccoin\.co)(\/|$)/.test(href)) {
+  if (isAllowedAnswerUrl(href)) {
     return (
       <a
         href={href}

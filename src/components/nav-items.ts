@@ -77,6 +77,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
       ...(isTestnet ? [] : [{ href: "/satoshi", label: "satoshi" }]),
       // Common claims about Zcash, each with a verdict and a sourced answer.
       ...(isTestnet ? [] : [{ href: "/fact-check", label: "fact check" }]),
+      // What is built for a quantum future, what is still exposed, and each planned step.
+      ...(isTestnet ? [] : [{ href: "/quantum", label: "quantum" }]),
       // The electricity cost of one ZEC in every country, from a committed tariff dataset.
       ...(isTestnet ? [] : [{ href: "/mining-cost", label: "mining cost" }]),
       // The node map, from this explorer's own crawler. The crawler runs against the mainnet
