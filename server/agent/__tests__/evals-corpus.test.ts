@@ -162,6 +162,7 @@ describe("the eval corpus", () => {
     // reasons that are not a regression. Large numbers must be consensus constants.
     const allowed = [
       /3,?428,?143/, // Ironwood / NU6.3 activation
+      /3,?543,?405/, // NU7 activation, ZIP 259's Mainnet height
       /6,?132,?390/, // next halving since NU7, boundary-verified against the node
       /4,?406,?400/, // the halving NU7 moved, named by cases that must not repeat it
       /3,?146,?400/, // NU6.1 activation, ZIP 214 revision 2 start
