@@ -6,7 +6,13 @@ import { createCoinAgeSpentSource } from "./coin-age-spent-source";
 import { createExchangeFlowsSource } from "./exchange-flows-source";
 import { fixtureDataSource } from "./fixture-source";
 import type { ExplorerDataSource } from "./source";
-import { FAULT_HEADER, injectFaults, tagTransientFailures } from "./source-wrappers";
+import {
+  FAULT_HEADER,
+  SUPPLY_HEIGHT_HEADER,
+  injectFaults,
+  overrideSupplyHeight,
+  tagTransientFailures,
+} from "./source-wrappers";
 import { isPublicStage } from "@/lib/site";
 
 export type { CursorPage, CursorQuery, ExplorerDataSource, Paginated } from "./source";
@@ -58,12 +64,26 @@ async function faultsForRequest(): Promise<readonly string[]> {
   }
 }
 
+/** The height `x-e2e-supply-height` names for this request, or null with none or a bad value. */
+async function supplyHeightForRequest(): Promise<number | null> {
+  try {
+    const raw = (await headers()).get(SUPPLY_HEIGHT_HEADER);
+    const height = raw === null ? NaN : Number(raw);
+    return Number.isSafeInteger(height) && height >= 0 ? height : null;
+  } catch {
+    return null;
+  }
+}
+
 function buildUntagged(tipRevalidateSeconds?: number): ExplorerDataSource {
   const config = readApiConfig();
   assertLiveSourcesConfigured(config !== null);
   if (config === null) {
     return process.env.E2E_FAULTS === "1"
-      ? injectFaults(fixtureDataSource, faultsForRequest)
+      ? injectFaults(
+          overrideSupplyHeight(fixtureDataSource, supplyHeightForRequest),
+          faultsForRequest,
+        )
       : fixtureDataSource;
   }
 

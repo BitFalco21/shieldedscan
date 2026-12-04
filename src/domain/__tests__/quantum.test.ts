@@ -115,6 +115,17 @@ describe("quantumSupply", () => {
     ).toBeNull();
   });
 
+  it("is null, never a throw, when a balance is negative or fractional", () => {
+    const s = supplyAt(nu7 + 1);
+    const withPool = (pool: string, balanceZat: number): SupplyBreakdown => ({
+      ...s,
+      pools: s.pools.map((p) => (p.pool === pool ? { ...p, balanceZat } : p)),
+    });
+    expect(quantumSupply(withPool("orchard", -1 * ZEC), "mainnet")).toBeNull();
+    expect(quantumSupply(withPool("ironwood", 4_284_686 * ZEC + 0.5), "mainnet")).toBeNull();
+    expect(quantumSupply(withPool("lockbox", -12_345), "mainnet")).toBeNull();
+  });
+
   it("keeps an unreported NSM balance unknown after NU7", () => {
     expect(quantumSupply(supplyAt(nu7 + 1, null), "mainnet")!.nsmZat).toBeNull();
   });

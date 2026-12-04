@@ -225,6 +225,12 @@ export function getInflowKinds(): InflowKindMonthPoint[] {
 /** Long enough that every range preset drops something, and that NU6.3 falls inside it. */
 const SUPPLY_CLOSE_DAYS = 400;
 
+/**
+ * The last close, pinned so the series does not move with the clock: a fixed day past NU6.3, so the
+ * fixture draws Ironwood's share, and before any day a test runs, so no close is "today".
+ */
+const SUPPLY_LAST_CLOSE = Date.parse("2026-11-30T00:00:00Z") / 1000;
+
 /** The UTC day mainnet's NU6.3 opened Ironwood: the pool holds nothing in a close before it. */
 const IRONWOOD_FIRST_CLOSE = Date.parse(`${IRONWOOD_ACTIVATION.day}T00:00:00Z`) / 1000;
 
@@ -234,10 +240,9 @@ const ZEC = 100_000_000;
 const breakdownZat = (pool: string): number => pools.find((p) => p.pool === pool)!.balanceZat;
 
 /**
- * Every value pool's close for 400 complete UTC days, ending yesterday, like the live series (today
- * is not a close yet). Yesterday rather than `TIP_TIME`, so the series reaches past NU6.3's day
- * (2026-07-28) and the fixture can draw Ironwood's share at all: ending on `TIP_TIME` (12 Jul 2026),
- * it never could.
+ * Every value pool's close for 400 complete UTC days, ending on `SUPPLY_LAST_CLOSE` rather than
+ * `TIP_TIME`, so the series reaches past NU6.3's day (2026-07-28) and the fixture can draw
+ * Ironwood's share at all: ending on `TIP_TIME` (12 Jul 2026), it never could.
  *
  * The shielded pools close on the supply breakdown's balances, so `/quantum`'s chart ends where its
  * cards stand. Ironwood is null before NU6.3's day, then rises from a few percent of its final
@@ -245,7 +250,7 @@ const breakdownZat = (pool: string): number => pools.find((p) => p.pool === pool
  * shielded total, and the lockbox fills over the last 330 days, as NU6's did.
  */
 export function getSupplyDays(): SupplyDayPoint[] {
-  const last = Math.floor(Date.now() / 86_400_000) * 86_400 - 86_400;
+  const last = SUPPLY_LAST_CLOSE;
   const ironwoodEnd = breakdownZat("ironwood");
   const orchardEnd = breakdownZat("orchard");
   const saplingEnd = breakdownZat("sapling");

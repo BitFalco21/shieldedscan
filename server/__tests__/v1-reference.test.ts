@@ -42,6 +42,25 @@ describe("/v1/reference", () => {
     }
   });
 
+  it("names the linked document as source where an entry cites several", async () => {
+    const { body } = await get("?topic=quantum");
+    for (const e of body.entries) {
+      const entry = REFERENCE_TOPICS.quantum.entries.find((x) => x.id === e.id)!;
+      expect(e.source, e.id).toBe(entry.citation ?? entry.source);
+      expect(e.source, e.id).not.toMatch(/https?:/);
+    }
+    const tachyon = body.entries.find((e: { id: string }) => e.id === "tachyon-ml-kem");
+    expect(tachyon).toMatchObject({
+      source: "Project Tachyon's roadmap page",
+      href: "https://tachyon.z.cash/roadmap/",
+    });
+    // Every other topic keeps its source exactly as committed.
+    const { body: ceremonies } = await get("?topic=ceremonies");
+    expect(ceremonies.entries.map((e: { source: string }) => e.source)).toEqual(
+      REFERENCE_TOPICS.ceremonies.entries.map((e) => e.source),
+    );
+  });
+
   it("dates an in-flight fact from today, and says how to state it", async () => {
     const { body } = await get("?topic=roadmap");
     const inFlight = body.entries.filter((e: { inFlight: boolean }) => e.inFlight);

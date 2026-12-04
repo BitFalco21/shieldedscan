@@ -55,7 +55,7 @@ export function QuantumPage({ supply, shareSeries }: QuantumPageProps) {
       <Panel
         className="mt-4"
         title={SHARE_TITLE}
-        action={<span className="text-xs text-ink-faint">{SINCE_NU63}</span>}
+        action={<span className="text-right text-xs text-ink-faint">{SINCE_NU63}</span>}
       >
         {shareSeries === null ? (
           <DataUnavailable what="The daily pool balances" inset />
@@ -76,7 +76,9 @@ export function QuantumPage({ supply, shareSeries }: QuantumPageProps) {
         className="mt-4"
         title="The plan, step by step"
         action={
-          <span className="text-xs text-ink-faint">nothing past the first row is scheduled</span>
+          <span className="text-right text-xs text-ink-faint">
+            nothing past the first row is scheduled
+          </span>
         }
       >
         <ol className="-my-5">

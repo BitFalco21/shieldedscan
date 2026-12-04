@@ -19,8 +19,10 @@ export interface QuantumSource {
   label: string;
   href: string;
   /**
-   * How Zeno names it, where `label` would not survive an answer: a bare host such as
-   * "bonsai.zakura.com" is removed by the answer sanitiser. Absent where the label reads as prose.
+   * How Zeno names it, where `label` would not serve: a bare host such as "bonsai.zakura.com" is
+   * removed by the answer sanitiser, and a status beside a ZIP's number ("· Final") is the page's
+   * detail, not the document's name. It is also the citation shown under an answer that links this
+   * source. Absent where the label already reads as the document's name.
    */
   prose?: string;
 }
@@ -65,7 +67,11 @@ export const QUANTUM_SOURCE_HOSTS: readonly string[] = [
 
 const CHECKED = "2026-12-03";
 
-const ZIP_2005: QuantumSource = { label: "ZIP 2005 · Final", href: "https://zips.z.cash/zip-2005" };
+const ZIP_2005: QuantumSource = {
+  label: "ZIP 2005 · Final",
+  href: "https://zips.z.cash/zip-2005",
+  prose: "ZIP 2005",
+};
 const NU8_PROPOSAL: QuantumSource = {
   label: "forum NU8 proposal",
   href: "https://forum.zcashcommunity.com/t/vision-for-january-2027/59124",
@@ -87,7 +93,7 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     covers: "Ironwood notes",
     not: "Sprout, Sapling, Orchard, transparent",
     when: "NU6.3 · block 3,428,143 · 28 Jul 2026",
-    who: "Daira-Emma Hopwood, Jack Grigg",
+    who: "ZIP 2005's authors",
     caveat:
       "ZIP 2005 makes this format the rule for every Ironwood note, and a receiving wallet checks it on decryption. The spend proof does not itself enforce the derivation of a note's commitment randomness; a future recovery statement would. A note built otherwise would fail that check, so the ZEC held in Ironwood is an upper bound on what recovery could return.",
     sources: [
@@ -122,7 +128,7 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     what: "Hash-based signatures, a SPHINCS+ variant, 7,812 bytes each as read. Its authors: no security proof or outside review yet.",
     covers: "Transparent funds moved to new post-quantum outputs",
     not: "Funds left at today's addresses",
-    when: "No date · its authors proposed post-quantum transparent opcodes for NU8, target late January 2027 · not scheduled, no ZIP",
+    when: "No date · its authors proposed post-quantum transparent opcodes for NU8, target late January 2027 · not scheduled, no ZIP submitted",
     who: "Valar Group",
     sources: [
       {
@@ -148,8 +154,14 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     covers: "t1 and, in principle, t3 addresses",
     not: "Revealed keys, P2PK, bare multisig",
     when: "ZIP number reserved · no draft",
-    who: "Daira-Emma Hopwood",
-    sources: [{ label: "ZIP 2007 · zips#1302", href: "https://github.com/zcash/zips/issues/1302" }],
+    who: "ZIP 2007's author",
+    sources: [
+      {
+        label: "ZIP 2007 · zips#1302",
+        href: "https://github.com/zcash/zips/issues/1302",
+        prose: "the ZIP 2007 issue in the ZIPs repository",
+      },
+    ],
     verifiedOn: CHECKED,
   },
   {
@@ -160,7 +172,7 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     what: "A new shielded pool. The payment protocol it targets sends notes under keys agreed with ML-KEM.",
     covers: "Encryption of new Tachyon notes",
     not: "Ciphertexts already on chain, signatures, proofs",
-    when: "No date on Tachyon's roadmap · proposed on the forum for NU8, target late January 2027 · not scheduled, no ZIP",
+    when: "No date on Tachyon's roadmap · proposed on the forum for NU8, target late January 2027 · not scheduled, no ZIP submitted",
     who: "Project Tachyon",
     sources: [
       TACHYON_BOOK,
@@ -225,6 +237,7 @@ export const QUANTUM_EXPOSURES: readonly QuantumExposure[] = [
       {
         label: "zips#1499 · Full Post-Quantum Privacy (draft)",
         href: "https://github.com/zcash/zips/pull/1499",
+        prose: "the draft ZIPs for full post-quantum privacy (zips#1499)",
       },
     ],
     verifiedOn: CHECKED,
@@ -235,7 +248,11 @@ export const QUANTUM_EXPOSURES: readonly QuantumExposure[] = [
     text: "Spending published the public key. Funds left at such an address have no protection planned: ZIP 2005 says wallets should move funds into Ironwood. Unspent-from addresses are less exposed, not safe.",
     sources: [
       { label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" },
-      { label: "zips#1302", href: "https://github.com/zcash/zips/issues/1302" },
+      {
+        label: "zips#1302",
+        href: "https://github.com/zcash/zips/issues/1302",
+        prose: "the ZIP 2007 issue in the ZIPs repository",
+      },
     ],
     verifiedOn: CHECKED,
   },

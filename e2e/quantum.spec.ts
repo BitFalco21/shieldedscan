@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 /**
  * /quantum invariants beyond the whole-site sweeps: the shown parts of circulating supply add up
@@ -79,72 +79,124 @@ test.describe("/quantum", () => {
     test(`no sideways scroll and nothing outside its panel at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/quantum");
-      await page.evaluate(() => document.fonts.ready);
-      // The chart draws at a default frame until it has measured its own width after hydration;
-      // measure the page once that settles, the way a reader sees it.
-      await page.waitForFunction(
-        () =>
-          new Promise<boolean>((resolve) => {
-            const size = () => {
-              const svg = Array.from(document.querySelectorAll('svg[role="img"]')).find((el) =>
-                el.getAttribute("aria-label")?.startsWith("Ironwood's share of shielded value"),
-              );
-              const r = svg?.getBoundingClientRect();
-              return r ? `${r.width}x${r.height}` : "";
-            };
-            const before = size();
-            setTimeout(() => resolve(before !== "" && size() === before), 400);
-          }),
-      );
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow).toBeLessThanOrEqual(0);
-      const escaped = await page.evaluate(() => {
-        const out: string[] = [];
-        for (const panel of document.querySelectorAll("main .panel, main .stat-grid")) {
-          const box = panel.getBoundingClientRect();
-          for (const el of panel.querySelectorAll("*")) {
-            const r = el.getBoundingClientRect();
-            if (r.width === 0 && r.height === 0) continue;
-            if (getComputedStyle(el).position === "fixed") continue;
-            if (el.closest(".sr-only")) continue;
-            if (r.left < box.left - 0.5 || r.right > box.right + 0.5) {
-              out.push(
-                `${el.tagName}.${el.className} ${Math.round(r.left)}–${Math.round(r.right)}`,
-              );
-            }
-          }
-        }
-        return out;
-      });
-      expect(escaped).toEqual([]);
-      // The chart is drawn at this width, inside its panel, and is not squashed flat.
-      const chart = await page.evaluate(() => {
-        const svg = Array.from(
-          document.querySelectorAll('main section.panel svg[role="img"]'),
-        ).find((el) =>
-          el.getAttribute("aria-label")?.startsWith("Ironwood's share of shielded value"),
-        );
-        if (!svg) return null;
-        const box = svg.getBoundingClientRect();
-        const panel = svg.closest("section.panel")!.getBoundingClientRect();
-        return {
-          width: box.width,
-          height: box.height,
-          panelLeft: panel.left,
-          panelRight: panel.right,
-          left: box.left,
-          right: box.right,
-        };
-      });
-      expect(chart).not.toBeNull();
-      expect(chart!.left).toBeGreaterThanOrEqual(chart!.panelLeft);
-      expect(chart!.right).toBeLessThanOrEqual(chart!.panelRight);
-      expect(chart!.height).toBeGreaterThan(100);
-      console.log(
-        `quantum chart at ${width}px: ${Math.round(chart!.width)}×${Math.round(chart!.height)} in a panel ${Math.round(chart!.panelRight - chart!.panelLeft)} wide`,
-      );
+      await expectLaidOut(page);
     });
   }
 });
+
+/*
+ * The fixture chain sits below NU7, where Sprout is still part of circulating supply. Mainnet is
+ * past it: three bar parts, Sprout frozen and left out. `x-e2e-supply-height` (fixture builds with
+ * `E2E_FAULTS=1` only) reads the same balances at a height past NU7, so that shape is laid out at
+ * phone widths too.
+ */
+const PAST_NU7 = 3_553_405;
+
+test.describe("/quantum past NU7", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setExtraHTTPHeaders({ "x-e2e-supply-height": String(PAST_NU7) });
+  });
+
+  test("draws three parts, and states Sprout as frozen and left out", async ({ page }) => {
+    await page.goto("/quantum");
+    await expect(page.getByText("Pool balances at block 3,553,405")).toBeVisible();
+    const hero = page.locator('section[aria-labelledby="quantum-held"]');
+    expect(
+      await hero.locator("[data-part]").evaluateAll((rows) => rows.map((r) => r.dataset.part)),
+    ).toEqual(["ironwood", "orchard-sapling", "transparent"]);
+    await expect(hero.getByText(/and Sprout \(below\)\.$/)).toBeVisible();
+    await expect(page.getByText("Frozen in Sprout")).toBeVisible();
+    await expect(
+      page.getByText(
+        "Unspendable since NU7, block\u00a03,543,405. Not burned, and may never be re-enabled.",
+      ),
+    ).toBeVisible();
+  });
+
+  for (const width of [360, 375, 390, 414]) {
+    test(`no sideways scroll and nothing outside its panel at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/quantum");
+      await expect(page.getByText("Frozen in Sprout")).toBeVisible();
+      await expectLaidOut(page);
+    });
+  }
+});
+
+/**
+ * Once the chart has settled at this width: nothing scrolls sideways, nothing escapes its panel or
+ * stat grid, no panel title touches its action, and the chart sits inside its panel at a readable
+ * height.
+ */
+async function expectLaidOut(page: Page) {
+  await page.evaluate(() => document.fonts.ready);
+  // The chart draws at a default frame until it has measured its own width after hydration;
+  // measure the page once that settles, the way a reader sees it.
+  await page.waitForFunction(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const size = () => {
+          const svg = Array.from(document.querySelectorAll('svg[role="img"]')).find((el) =>
+            el.getAttribute("aria-label")?.startsWith("Ironwood's share of shielded value"),
+          );
+          const r = svg?.getBoundingClientRect();
+          return r ? `${r.width}x${r.height}` : "";
+        };
+        const before = size();
+        setTimeout(() => resolve(before !== "" && size() === before), 400);
+      }),
+  );
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  const escaped = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const panel of document.querySelectorAll("main .panel, main .stat-grid")) {
+      const box = panel.getBoundingClientRect();
+      for (const el of panel.querySelectorAll("*")) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        if (getComputedStyle(el).position === "fixed") continue;
+        if (el.closest(".sr-only")) continue;
+        if (r.left < box.left - 0.5 || r.right > box.right + 0.5) {
+          out.push(`${el.tagName}.${el.className} ${Math.round(r.left)}–${Math.round(r.right)}`);
+        }
+      }
+    }
+    return out;
+  });
+  expect(escaped).toEqual([]);
+  // A panel's title and its action sit apart: side by side with a gap, or on separate lines.
+  const touching = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const header of document.querySelectorAll("main section.panel > header")) {
+      const [title, action] = Array.from(header.children).map((c) => c.getBoundingClientRect());
+      if (title === undefined || action === undefined) continue;
+      const apart = action.left - title.right >= 8 || action.top >= title.bottom;
+      if (!apart) out.push(header.textContent ?? "");
+    }
+    return out;
+  });
+  expect(touching).toEqual([]);
+  // The chart is drawn at this width, inside its panel, and is not squashed flat.
+  const chart = await page.evaluate(() => {
+    const svg = Array.from(document.querySelectorAll('main section.panel svg[role="img"]')).find(
+      (el) => el.getAttribute("aria-label")?.startsWith("Ironwood's share of shielded value"),
+    );
+    if (!svg) return null;
+    const box = svg.getBoundingClientRect();
+    const panel = svg.closest("section.panel")!.getBoundingClientRect();
+    return {
+      height: box.height,
+      panelLeft: panel.left,
+      panelRight: panel.right,
+      left: box.left,
+      right: box.right,
+    };
+  });
+  expect(chart).not.toBeNull();
+  expect(chart!.left).toBeGreaterThanOrEqual(chart!.panelLeft);
+  expect(chart!.right).toBeLessThanOrEqual(chart!.panelRight);
+  expect(chart!.height).toBeGreaterThan(100);
+}

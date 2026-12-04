@@ -114,6 +114,10 @@ export function quantumSupply(s: SupplyBreakdown, network: UpgradeNetwork): Quan
   ) {
     return null;
   }
+  // `apportion` refuses a negative or fractional weight; a balance like that is a broken read,
+  // and the page says the figure is unavailable rather than failing to render.
+  const balances = [transparent, ironwood, orchard, sapling, sprout, lockbox];
+  if (!balances.every((z) => Number.isSafeInteger(z) && z >= 0)) return null;
 
   const sproutSpendable = !unspendablePools(network, s.height).includes("sprout");
   const raw: Pick<QuantumPart, "id" | "zat">[] = [

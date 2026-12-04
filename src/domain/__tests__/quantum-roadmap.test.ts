@@ -60,6 +60,26 @@ describe("the quantum roadmap", () => {
     for (const step of QUANTUM_ROADMAP) expect(QUANTUM_STAGES).toContain(step.stage);
   });
 
+  it("names no individual, as nowhere on this site does", () => {
+    // The people the cited sources name — ZIP 2005's and ZIP 2007's authors, the draft-ZIP PR's
+    // author, Tachyon's author — and the handles they post under. A step names a role or a team.
+    const text = JSON.stringify([QUANTUM_ROADMAP, QUANTUM_EXPOSURES]);
+    for (const name of ["Daira", "Hopwood", "Grigg", "str4d", "Bowe", "ValarDragon", "daira"]) {
+      expect(text).not.toMatch(new RegExp(`\\b${name}\\b`));
+    }
+    const who = Object.fromEntries(QUANTUM_ROADMAP.map((s) => [s.id, s.who]));
+    expect(who["ironwood-recoverable-notes"]).toBe("ZIP 2005's authors");
+    expect(who["transparent-recovery"]).toBe("ZIP 2007's author");
+  });
+
+  it("says no ZIP has been submitted, not that none exists, where a team drafts its own", () => {
+    for (const id of ["bonsai-transparent-signatures", "tachyon-ml-kem"]) {
+      const when = QUANTUM_ROADMAP.find((s) => s.id === id)!.when;
+      expect(when, id).toMatch(/no ZIP submitted$/);
+    }
+    expect(JSON.stringify(QUANTUM_ROADMAP)).not.toMatch(/no ZIP(?! submitted)/);
+  });
+
   it("never calls Zcash quantum-secure or a recovery protocol built", () => {
     const text = JSON.stringify([QUANTUM_ROADMAP, QUANTUM_EXPOSURES]);
     expect(text).not.toMatch(/is quantum-secure|quantum-proof|recovery protocol is live/i);

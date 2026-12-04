@@ -49,13 +49,19 @@ export function QuantumStats({ supply }: QuantumStatsProps) {
             : undefined
         }
       />
+      {/* Without a read there is no height either, so the card cannot say whether NU7 has passed:
+          it names the pool and states nothing about it. */}
       <StatCard
-        label={supply?.sproutSpendable ? "In Sprout" : "Frozen in Sprout"}
+        label={
+          supply === null ? "Sprout" : supply.sproutSpendable ? "In Sprout" : "Frozen in Sprout"
+        }
         value={supply ? formatZecWhole(supply.sproutZat) : <Unmeasured />}
         sub={
-          supply?.sproutSpendable
-            ? `Unspendable from ${NU7_BLOCK}.`
-            : `Unspendable since ${NU7_BLOCK}. Not burned, and may never be re-enabled.`
+          supply === null
+            ? undefined
+            : supply.sproutSpendable
+              ? `Unspendable from ${NU7_BLOCK}.`
+              : `Unspendable since ${NU7_BLOCK}. Not burned, and may never be re-enabled.`
         }
       />
     </StatGrid>

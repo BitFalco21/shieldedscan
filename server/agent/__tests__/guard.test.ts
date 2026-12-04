@@ -174,10 +174,15 @@ describe("sanitizeAnswer", () => {
     expect(sanitizeAnswer("[click](javascript:alert(1))")).toBe("click");
   });
 
-  it("allows github.com only under /zcash", () => {
-    const ok = "[zebra](https://github.com/zcash/zebra)";
+  it("allows github.com only for exact Zcash repositories", () => {
+    const ok = "[ZIPs](https://github.com/zcash/zips/pull/1499)";
     expect(sanitizeAnswer(ok)).toBe(ok);
     expect(sanitizeAnswer("[repo](https://github.com/evil/repo)")).toBe("repo");
+    // Any other repository in the organisation, the organisation page and a lookalike owner.
+    expect(sanitizeAnswer("[x](https://github.com/zcash/some-new-repo)")).toBe("x");
+    expect(sanitizeAnswer("[x](https://github.com/zcash)")).toBe("x");
+    expect(sanitizeAnswer("[x](https://github.com/zcash-evil/zips)")).toBe("x");
+    expect(sanitizeAnswer("[x](https://github.com/zcashfoundation/zips)")).toBe("x");
   });
 
   /*
@@ -200,7 +205,7 @@ describe("sanitizeAnswer", () => {
       "read it on z.cash and zips.z.cash/zip-0317",
       "Electric Coin Company publishes at electriccoin.co",
       "the API is api.shieldedscan.xyz and the site shieldedscan.xyz",
-      "the code is at github.com/zcash/zebra",
+      "the index is read from github.com/zcash/zips",
       "Zakura v1.2.0 runs Next.js; the ZEC.USDT pair; e.g. this",
       "contact @zcash_support_official is a handle, not a host",
     ]) {

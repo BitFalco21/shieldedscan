@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UPSTREAM_UNAVAILABLE_DIGEST } from "@/lib/transient-upstream";
 import { fixtureDataSource } from "../fixture-source";
-import { injectFaults, tagTransientFailures } from "../source-wrappers";
+import { injectFaults, overrideSupplyHeight, tagTransientFailures } from "../source-wrappers";
 import type { ExplorerDataSource } from "../source";
 
 const timeout = () =>
@@ -39,6 +39,17 @@ describe("injectFaults", () => {
   });
 });
 
+describe("overrideSupplyHeight", () => {
+  it("moves only the supply breakdown's height, and only when a height is named", async () => {
+    const original = await fixtureDataSource.getSupplyBreakdown();
+    const moved = overrideSupplyHeight(fixtureDataSource, async () => 3_553_405);
+    expect(await moved.getSupplyBreakdown()).toEqual({ ...original, height: 3_553_405 });
+    expect(await moved.getChainInfo()).toEqual(await fixtureDataSource.getChainInfo());
+    const untouched = overrideSupplyHeight(fixtureDataSource, async () => null);
+    expect(await untouched.getSupplyBreakdown()).toEqual(original);
+  });
+});
+
 /** The seam must be unreachable outside the fixture build the e2e suites start. */
 describe("the fault seam's gates", () => {
   afterEach(() => {
@@ -51,7 +62,8 @@ describe("the fault seam's gates", () => {
   async function sourceWith(env: Record<string, string>) {
     for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
     vi.doMock("next/headers", () => ({
-      headers: async () => new Headers({ "x-e2e-fault": "getChainInfo" }),
+      headers: async () =>
+        new Headers({ "x-e2e-fault": "getChainInfo", "x-e2e-supply-height": "3553405" }),
     }));
     const { getDataSource } = await import("../index");
     return getDataSource();
@@ -76,6 +88,19 @@ describe("the fault seam's gates", () => {
       EXPLORER_API_TOKEN: "",
     });
     await expect(source.getChainInfo()).resolves.toBeDefined();
+    const { fixtureDataSource: fixtures } = await import("../fixture-source");
+    expect((await source.getSupplyBreakdown()).height).toBe(
+      (await fixtures.getSupplyBreakdown()).height,
+    );
+  });
+
+  it("reports the named supply height on the fixture source with E2E_FAULTS=1", async () => {
+    const source = await sourceWith({
+      E2E_FAULTS: "1",
+      CROSSCHAIN_API_URL: "",
+      EXPLORER_API_TOKEN: "",
+    });
+    expect((await source.getSupplyBreakdown()).height).toBe(3_553_405);
   });
 
   it("ignores the header on the live API source, whatever the environment says", async () => {

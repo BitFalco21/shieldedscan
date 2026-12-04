@@ -7,14 +7,18 @@ export interface QuantumSupplyBarProps {
 }
 
 /**
- * The ink of each part, shared with the legend's keys so one finds the other. Green only where the
- * notes are built for recovery; neutral where nothing is planned.
+ * The ink of each part, shared with the legend's keys so one finds the other. Shielded value is
+ * green, brightest where the notes are built for recovery (Ironwood) and dimmer for the older
+ * pools; transparent value is the neutral grey (`--line-3`, held below 0.05 chroma by
+ * `semantic-tokens.test.ts`), so it never reads as a fourth shade of a pool. Against the panel the
+ * grey measures about 7.7:1 and against Sprout's green about 4:1, on every theme; each part's
+ * figure is also written beside its key, so no colour carries a figure alone.
  */
 export const QUANTUM_PART_INK: Record<QuantumPart["id"], string> = {
   ironwood: "text-green",
   "orchard-sapling": "text-green-dim",
   sprout: "text-green-faint",
-  transparent: "text-edge",
+  transparent: "text-line-3",
 };
 
 /**

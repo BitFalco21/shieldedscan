@@ -136,6 +136,9 @@ describe("QuantumPage", () => {
     expect(text()).not.toMatch(/\d{1,3}(,\d{3})+ ZEC/);
     expect(document.querySelectorAll("li[data-step]")).toHaveLength(QUANTUM_ROADMAP.length);
     expect(text()).toContain(QUANTUM_EXPOSURES[0]!.text);
+    // With no read there is no height, so the Sprout card cannot say whether NU7 has passed.
+    expect(text()).not.toMatch(/Frozen|Unspendable|re-enabled/);
+    expect(screen.getByText("Sprout")).toBeTruthy();
   });
 
   it("keeps Sprout in the bar while it is still spendable, on a chain before NU7", () => {
@@ -157,7 +160,11 @@ describe("the fixture's daily closes", () => {
    * e2e run. It ends where the cards stand, so the chart and the card agree.
    */
   it("reach past NU6.3, rise, and end on the supply breakdown's share", () => {
-    const series = ironwoodShareSeries(getSupplyDays(), Date.now() / 1000);
+    // A fixed "now" past the fixture's pinned last close, so nothing here moves with the clock.
+    const now = Date.parse("2026-12-15T00:00:00Z") / 1000;
+    const days = getSupplyDays();
+    expect(days.at(-1)!.timestamp).toBe(Date.parse("2026-11-30T00:00:00Z") / 1000);
+    const series = ironwoodShareSeries(days, now);
     expect(series.length).toBeGreaterThan(30);
     expect(series[0]!.timestamp).toBe(Date.parse("2026-07-28T00:00:00Z") / 1000);
     const pcts = series.map((p) => p.pct!);

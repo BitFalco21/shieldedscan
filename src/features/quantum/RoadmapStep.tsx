@@ -50,7 +50,7 @@ export function RoadmapStep({ step }: RoadmapStepProps) {
               href={source.href}
               rel="noreferrer"
               target="_blank"
-              className="group break-words text-green hover:underline"
+              className="break-words text-green hover:underline"
             >
               <span>{source.label}</span> <span aria-hidden>↗</span>
               <span className="sr-only"> (opens a new tab)</span>
