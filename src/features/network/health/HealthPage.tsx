@@ -1,4 +1,4 @@
-import type { NetHealth, NetHistogram, NetPeers, NodeHosting } from "@/domain";
+import type { NetHealth, NetHistogram, NetPeers, NodeCountries, NodeHosting } from "@/domain";
 import { HostingMark } from "@/components/HostingMark";
 import { DataUnavailable } from "@/components/DataUnavailable";
 import { Panel } from "@/components/Panel";
@@ -14,6 +14,8 @@ export interface HealthPageProps {
   peers: NetPeers | null;
   /** The daily hosting record; null when it did not load, and only its panel says so. */
   hosting: NodeHosting | null;
+  /** The daily country record; null when it did not load, and only its panel says so. */
+  countries: NodeCountries | null;
 }
 
 /**
@@ -23,7 +25,7 @@ export interface HealthPageProps {
  * never clustered into operators. Latency is not here: a handshake round trip from one vantage
  * point is a fact about the path from that box, not a judgement on the nodes.
  */
-export function HealthPage({ health, peers, hosting }: HealthPageProps) {
+export function HealthPage({ health, peers, hosting, countries }: HealthPageProps) {
   return (
     <div className="grid min-w-0 gap-4">
       <div className="grid min-w-0 gap-4 md:grid-cols-2">
@@ -50,6 +52,16 @@ export function HealthPage({ health, peers, hosting }: HealthPageProps) {
           <DataUnavailable what="The hosting record" inset />
         ) : (
           <ChartFigure slug="node-hosting" data={chartData({ hosting })} />
+        )}
+      </Panel>
+      <Panel
+        title="countries over time"
+        action={<span className="text-xs text-ink-faint">by GeoIP, smaller countries folded</span>}
+      >
+        {countries === null ? (
+          <DataUnavailable what="The country record" inset />
+        ) : (
+          <ChartFigure slug="node-countries" data={chartData({ countries })} />
         )}
       </Panel>
       <div className="grid min-w-0 gap-4">

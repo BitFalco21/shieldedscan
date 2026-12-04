@@ -1,3 +1,4 @@
+import { NODE_OTHER_KEY, NODE_UNPLACED_KEY } from "@/domain";
 import { COIN_AGE_BANDS, coinAgeTotalZat } from "@/domain/coin-age";
 import { AGE_BAND_CLASS, AGE_STACK } from "./coin-age-series";
 import {
@@ -171,7 +172,8 @@ function thumbOf(slug: ChartSlug, t: ChartTable, data: ChartData): ChartThumb {
     case "transparent-activity":
       return { kind: "lines", series: [{ values: col(0), className: KIND_CLASSES.transparent }] };
     case "node-releases":
-    case "node-hosting": {
+    case "node-hosting":
+    case "node-countries": {
       // The largest band's share per day: the concentration the chart is about.
       const share = rows.map((r) => (r[0] ? (100 * (r[1] ?? 0)) / r[0] : null));
       return { kind: "lines", max: 100, series: [{ values: share, className: "text-series" }] };
@@ -532,13 +534,23 @@ function headline(slug: ChartSlug, data: ChartData, nowSec: number): ChartPrevie
       };
     }
     case "node-releases":
-    case "node-hosting": {
+    case "node-hosting":
+    case "node-countries": {
       const t = chartTable(slug, data, "all");
       const last = t?.rows.at(-1);
-      if (!t || !last || !last[0] || t.columns.length < 2) return null;
+      // The first band can be the fold or unplaced when nothing reached the floor; a caption naming either says nothing.
+      if (
+        !t ||
+        !last ||
+        !last[0] ||
+        t.columns.length < 2 ||
+        t.keys?.[1] === NODE_OTHER_KEY ||
+        t.keys?.[1] === NODE_UNPLACED_KEY
+      )
+        return null;
       return {
         value: formatSharePct((100 * (last[1] ?? 0)) / last[0]),
-        caption: `of ${formatCount(last[0])} answering nodes on ${t.keys?.[1] ?? ""}, ${utcDayFromSeconds(t.timestamps.at(-1)!)}`,
+        caption: `of ${formatCount(last[0])} answering nodes ${slug === "node-countries" ? "in" : "on"} ${t.keys?.[1] ?? ""}, ${utcDayFromSeconds(t.timestamps.at(-1)!)}`,
       };
     }
     case "block-arrival-age": {

@@ -165,3 +165,17 @@ CREATE TABLE IF NOT EXISTS net_asn_day (
   nodes   INTEGER NOT NULL,
   PRIMARY KEY (day, asn, asn_org)
 );
+
+-- One row per (UTC day, country GeoIP places the node in): how many nodes answered in the 24 hours
+-- before the day's last crawl. Written beside `net_asn_day` after every cycle, the day's rows
+-- replaced whole (`NetStore.recordCountryDay`), because `net_node` holds only current state and
+-- neither earlier record holds a country, so no day before this table existed can be rebuilt.
+-- '' stands for "unplaced" (a Tor node, an address not yet enriched, or one GeoIP has no country
+-- for): a primary key cannot hold a NULL, and an unplaced node is counted, never guessed. Stored
+-- whole; the API folds the long tail into "other" before publishing. No address is stored here.
+CREATE TABLE IF NOT EXISTS net_country_day (
+  day     DATE    NOT NULL,
+  country TEXT    NOT NULL,
+  nodes   INTEGER NOT NULL,
+  PRIMARY KEY (day, country)
+);

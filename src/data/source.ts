@@ -40,6 +40,7 @@ import type {
   NetClient,
   NetPeers,
   NetReleases,
+  NodeCountries,
   NodeHosting,
   NodeSoftwareProfile,
   BlockMarks,
@@ -516,6 +517,8 @@ export interface ExplorerDataSource {
   getNetworkReleases(): Promise<NetReleases>;
   /** Answering nodes by hosting network, day by day, small networks folded into "other". */
   getNodeHosting(): Promise<NodeHosting>;
+  /** Answering nodes by GeoIP country, day by day, small countries folded into "other". */
+  getNodeCountries(): Promise<NodeCountries>;
   /**
    * One client's answering nodes off the same snapshot: its releases and their tip lag, the
    * daily record narrowed to it, its hosting (small networks folded) and its GeoIP countries.

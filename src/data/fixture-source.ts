@@ -280,6 +280,9 @@ export const fixtureDataSource: ExplorerDataSource = {
   async getNodeHosting() {
     return fixtures.getNodeHosting();
   },
+  async getNodeCountries() {
+    return fixtures.getNodeCountries();
+  },
   async getNodeSoftwareProfile(client) {
     return fixtures.getNodeSoftwareProfile(client);
   },

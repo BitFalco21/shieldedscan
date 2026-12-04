@@ -46,6 +46,7 @@ import {
   getNetworkCrawls,
   getNetworkPeers,
   getNetworkReleases,
+  getNodeCountries,
   getNodeHosting,
 } from "@/fixtures/netmap";
 import { softwareHistory } from "@/domain";
@@ -680,7 +681,13 @@ function publishedSeriesRoutes(): Hono {
   });
   // The node history from the fixture records, through the route's own mapper.
   app.get("/v1/nodes/history", (c) =>
-    c.json(toNodeHistory(softwareHistory(getNetworkReleases().history), getNodeHosting())),
+    c.json(
+      toNodeHistory(
+        softwareHistory(getNetworkReleases().history),
+        getNodeHosting(),
+        getNodeCountries(),
+      ),
+    ),
   );
   app.get("/v1/analytics/pools", (c) =>
     c.json({ ...PUBLISHED["/v1/analytics/pools"], query: window((k) => c.req.query(k)) }),

@@ -14,6 +14,7 @@ import type {
   ReorgWeekSeries,
   OrphanRateSeries,
   BlockArrivalSeries,
+  NodeCountries,
   NodeHosting,
   TransparentDayPoint,
   CrossChainVolumeSeries,
@@ -69,6 +70,8 @@ export interface ChartData {
   orphanRate: OrphanRateSeries | null;
   blockArrival: BlockArrivalSeries | null;
   hosting: NodeHosting | null;
+  /** The crawler's daily country record, a fixed set of countries named. */
+  countries: NodeCountries | null;
   coinAge: CoinAgeSeries | null;
   chainInflow: ChainInflowPoint[] | null;
   chainOutflow: ChainOutflowPoint[] | null;
@@ -122,6 +125,7 @@ export function chartData(partial: Partial<ChartData>): ChartData {
     orphanRate: null,
     blockArrival: null,
     hosting: null,
+    countries: null,
     coinAge: null,
     chainInflow: null,
     chainOutflow: null,

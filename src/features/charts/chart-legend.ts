@@ -130,6 +130,7 @@ export function chartLegend(slug: ChartSlug): LegendItem[] {
     // Their bands are ranked in the window shown, so the chart draws its own key.
     case "node-releases":
     case "node-hosting":
+    case "node-countries":
     case "shielded-share":
     case "pools-to-majority":
     // The issuance panel draws its own key beside its figures.

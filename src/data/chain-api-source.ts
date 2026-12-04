@@ -32,6 +32,7 @@ import type {
   NetNodePage,
   NetPeers,
   NetReleases,
+  NodeCountries,
   NodeHosting,
   NetSummary,
   NetTopology,
@@ -1719,6 +1720,41 @@ export function createChainApiSource(config: ChainApiConfig) {
         )
       ) {
         throw new Error("chain API returned an unrecognised node hosting shape");
+      }
+      return h;
+    },
+
+    async getNodeCountries(): Promise<NodeCountries> {
+      const body = await json<unknown>(
+        await request(config, "/chain/network/countries", CACHE_MINUTE),
+        "node countries",
+      );
+      assertNoAddressLiterals(body, NETMAP_ADDRESS_GUARD);
+      const h = body as NodeCountries;
+      if (
+        h?.basis !== "floor" ||
+        typeof h.windowSeconds !== "number" ||
+        typeof h.minNodes !== "number" ||
+        !(h.recordingSince === null || typeof h.recordingSince === "string") ||
+        typeof h.asOf !== "number" ||
+        !Array.isArray(h.days) ||
+        !h.days.every(
+          (d) =>
+            typeof d.day === "string" &&
+            typeof d.answering === "number" &&
+            typeof d.other === "number" &&
+            typeof d.otherCountries === "number" &&
+            typeof d.unplaced === "number" &&
+            Array.isArray(d.countries) &&
+            d.countries.every(
+              (c) =>
+                typeof c.country === "string" &&
+                typeof c.nodes === "number" &&
+                c.nodes >= h.minNodes,
+            ),
+        )
+      ) {
+        throw new Error("chain API returned an unrecognised node countries shape");
       }
       return h;
     },

@@ -3,10 +3,12 @@ import {
   parseAsnFilter,
   parseNetClientFilter,
   softwareHistory,
+  type NodeCountries,
   type NodeHosting,
   type NodeSoftwareDay,
 } from "@/domain";
 import {
+  deriveCountries,
   deriveHealth,
   deriveHosting,
   deriveMap,
@@ -225,7 +227,11 @@ export function v1NodesRoutes(reader: NetmapReader): Hono {
     const snap = await reader.read();
     setCache(c, "nodes");
     return c.json(
-      toNodeHistory(softwareHistory(deriveReleases(snap).history), deriveHosting(snap)),
+      toNodeHistory(
+        softwareHistory(deriveReleases(snap).history),
+        deriveHosting(snap),
+        deriveCountries(snap),
+      ),
     );
   });
 
@@ -233,10 +239,14 @@ export function v1NodesRoutes(reader: NetmapReader): Hono {
 }
 
 /**
- * `/v1/nodes/history` from the two records: pure, so the agent's fixture world serves exactly the
- * shape the route does.
+ * `/v1/nodes/history` from the three records: pure, so the agent's fixture world serves exactly
+ * the shape the route does.
  */
-export function toNodeHistory(software: readonly NodeSoftwareDay[], hosting: NodeHosting) {
+export function toNodeHistory(
+  software: readonly NodeSoftwareDay[],
+  hosting: NodeHosting,
+  countries: NodeCountries,
+) {
   const tail = <T>(days: readonly T[]) => days.slice(-NODE_HISTORY_DAYS);
   return {
     coverage: COVERAGE,
@@ -271,11 +281,24 @@ export function toNodeHistory(software: readonly NodeSoftwareDay[], hosting: Nod
           unknownOperator: d.unknown,
         })),
       },
+      countries: {
+        recordingSince: countries.recordingSince,
+        daysRecorded: countries.days.length,
+        minNodes: countries.minNodes,
+        days: tail(countries.days).map((d) => ({
+          day: d.day,
+          answering: d.answering,
+          countries: d.countries.map((c) => ({ country: c.country, nodes: c.nodes })),
+          other: { nodes: d.other, countries: d.otherCountries },
+          unplaced: d.unplaced,
+        })),
+      },
     },
     notes: [
       "Each day is the network as it stood at that day's last crawl: nodes that answered in the 24 hours before it.",
       "release is the major.minor of the version a node declared; a user agent is the node's own claim and is not verified.",
       "A network operator hosting fewer than minNodes nodes that day is counted in other, never named. Grouped by autonomous system as GeoIP names it, never clustered into companies; unknownOperator counts nodes with no network found.",
+      "A country holding fewer than minNodes nodes that day is counted in other, never named, by GeoIP's claim about each address; unplaced counts nodes GeoIP places in no country.",
       "At most maxDays trailing days; daysRecorded counts every recorded day.",
     ],
     asOf: hosting.asOf,

@@ -374,9 +374,9 @@ export const NODES_GROUP: ApiGroup = {
       id: "nodes-history",
       method: "GET",
       path: "/v1/nodes/history",
-      title: "Node software and hosting, day by day",
+      title: "Node software, hosting and countries, day by day",
       description:
-        "Answering nodes per UTC day by client release line and by hosting network, last 90 recorded days.",
+        "Answering nodes per UTC day by release line, hosting network and country, last 90 recorded days.",
       params: [],
       exampleResponse: `{
   "coverage": {
@@ -456,12 +456,43 @@ export const NODES_GROUP: ApiGroup = {
           "unknownOperator": 8
         }
       ]
+    },
+    "countries": {
+      "recordingSince": "2026-07-10",
+      "daysRecorded": 3,
+      "minNodes": 3,
+      "days": [
+        {
+          "day": "2026-07-12",
+          "answering": 40,
+          "countries": [
+            {
+              "country": "United States",
+              "nodes": 14
+            },
+            {
+              "country": "Germany",
+              "nodes": 7
+            },
+            {
+              "country": "Finland",
+              "nodes": 3
+            }
+          ],
+          "other": {
+            "nodes": 15,
+            "countries": 9
+          },
+          "unplaced": 1
+        }
+      ]
     }
   },
   "notes": [
     "Each day is the network as it stood at that day's last crawl: nodes that answered in the 24 hours before it.",
     "release is the major.minor of the version a node declared; a user agent is the node's own claim and is not verified.",
     "A network operator hosting fewer than minNodes nodes that day is counted in other, never named. Grouped by autonomous system as GeoIP names it, never clustered into companies; unknownOperator counts nodes with no network found.",
+    "A country holding fewer than minNodes nodes that day is counted in other, never named, by GeoIP's claim about each address; unplaced counts nodes GeoIP places in no country.",
     "At most maxDays trailing days; daysRecorded counts every recorded day."
   ],
   "asOf": 1783875480
@@ -471,9 +502,10 @@ export const NODES_GROUP: ApiGroup = {
         "Each day is the network at that day's last crawl: nodes that answered in the 24 hours before it. Every count is a lower bound.",
         "`release` is the major.minor of the version a node declared; a user agent is not verified.",
         "A network operator hosting fewer than `minNodes` nodes that day is counted in `other`, never named. Grouped by autonomous system as GeoIP names it, never by company.",
-        "At most `maxDays` trailing days; `daysRecorded` counts every recorded day. The hosting record began later than the software record, on its own `recordingSince`.",
+        "A country holding fewer than `minNodes` nodes that day is counted in `other`, by GeoIP's claim about each address. A country absent from a day held fewer, perhaps none; `/v1/nodes/geography` has its current count. `unplaced` counts nodes GeoIP places in no country.",
+        "At most `maxDays` trailing days; `daysRecorded` counts every recorded day. Each record began on its own `recordingSince`: hosting after software, countries after both.",
       ],
-      toolNotes: ["Networks under minNodes that day are folded into other."],
+      toolNotes: ["Networks and countries under minNodes that day are in other."],
     },
   ],
 };

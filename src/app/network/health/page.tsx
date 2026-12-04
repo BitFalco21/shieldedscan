@@ -6,7 +6,7 @@ import { HealthPage } from "@/features/network/health/HealthPage";
 import { isTestnet } from "@/lib/network";
 import { readNetworkShell } from "../shell-data";
 import { NetworkTabPage } from "../NetworkTabPage";
-import { nullIfTransient } from "@/lib/transient-upstream";
+import { readHealthTab } from "./health-data";
 import { networkShareMetadata } from "@/features/network/net-share";
 
 /**
@@ -26,10 +26,9 @@ export const metadata: Metadata = {
 export default async function Page() {
   if (isTestnet) notFound();
   const data = getCachedDataSource();
-  const [shell, health, hosting] = await Promise.all([
+  const [shell, { health, hosting, countries }] = await Promise.all([
     readNetworkShell(data),
-    nullIfTransient(() => data.getNetworkHealth()),
-    nullIfTransient(() => data.getNodeHosting()),
+    readHealthTab(data),
   ]);
   return (
     <NetworkTabPage shell={shell} tab="health">
@@ -37,7 +36,7 @@ export default async function Page() {
         health === null ? (
           <DataUnavailable what="The network's health figures" />
         ) : (
-          <HealthPage health={health} peers={peers} hosting={hosting} />
+          <HealthPage health={health} peers={peers} hosting={hosting} countries={countries} />
         )
       }
     </NetworkTabPage>

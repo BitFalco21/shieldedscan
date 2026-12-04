@@ -272,3 +272,30 @@ describe("/", () => {
     await expect(page()).rejects.toMatchObject({ name: "TimeoutError" });
   });
 });
+
+describe("a route the API does not mount yet", () => {
+  const unmounted = () => new Error("chain API returned 404 for node countries");
+
+  it("costs /network/health only its country panel", async () => {
+    failWith("getNodeCountries", unmounted);
+    const { default: Page } = await import("../network/health/page");
+    render(await Page());
+    expect(screen.getByText("countries over time")).toBeTruthy();
+    expect(screen.getByText("hosting over time")).toBeTruthy();
+    unavailablePanel(/The country record could not be read/);
+  });
+
+  it("costs /charts/node-countries only its chart", async () => {
+    failWith("getNodeCountries", unmounted);
+    const { default: Page } = await import("../charts/[slug]/page");
+    render(await Page({ params: Promise.resolve({ slug: "node-countries" }) }));
+    expect(screen.getByRole("heading", { name: "Nodes by country" })).toBeTruthy();
+    unavailablePanel(/The country record could not be read/);
+  });
+
+  it("still throws on a shape error from that route", async () => {
+    failWith("getNodeCountries", shapeError);
+    const { default: Page } = await import("../network/health/page");
+    await expect(Page()).rejects.toThrow(/unrecognised/);
+  });
+});

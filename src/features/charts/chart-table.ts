@@ -11,6 +11,7 @@ import {
   BLOCK_ARRIVAL_GROUPS,
   blocksTargetForDay,
   hostingBands,
+  countryBands,
   softwareBands,
   softwareHistory,
   EXCHANGES,
@@ -94,7 +95,7 @@ const dayTs = (day: string) => Date.parse(`${day}T00:00:00Z`) / 1000;
 
 /** The node-history bands a chart draws over its range: one builder for the chart and its CSV. */
 export function nodeBands(
-  slug: "node-releases" | "node-hosting",
+  slug: "node-releases" | "node-hosting" | "node-countries",
   data: ChartData,
   range: ChartRange,
 ): NodeBands | null {
@@ -102,6 +103,13 @@ export function nodeBands(
     if (!data.releases) return null;
     const days = sliceRange(softwareHistory(data.releases.history), (d) => dayTs(d.day), range);
     return softwareBands(days, NODE_BAND_SLOTS);
+  }
+  if (slug === "node-countries") {
+    if (!data.countries) return null;
+    return countryBands(
+      sliceRange(data.countries.days, (d) => dayTs(d.day), range),
+      NODE_BAND_SLOTS,
+    );
   }
   if (!data.hosting) return null;
   return hostingBands(
@@ -512,7 +520,8 @@ export function chartTable(
       );
     }
     case "node-releases":
-    case "node-hosting": {
+    case "node-hosting":
+    case "node-countries": {
       const bands = nodeBands(slug, data, range);
       if (!bands) return null;
       const column = (label: string) => label.toLowerCase().replace(/[^a-z0-9.]+/g, "_");

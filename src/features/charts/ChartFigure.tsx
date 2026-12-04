@@ -16,6 +16,7 @@ import {
 } from "@/domain";
 import { ChartLegend } from "@/components/ChartLegend";
 import { DataUnavailable } from "@/components/DataUnavailable";
+import { EmptyState } from "@/components/EmptyState";
 import { FlowBalanceChart } from "@/components/FlowBalanceChart";
 import { MultiLineChart } from "@/components/MultiLineChart";
 import { PoolAreaChart } from "@/components/PoolAreaChart";
@@ -77,6 +78,13 @@ const readoutLabel = (ts: number, daily: boolean) =>
   daily ? utcDayFromSeconds(ts) : monthLong(ts);
 
 const unavailable = (what: string) => <DataUnavailable what={what} />;
+
+/** What each node-history chart's bands are, and the record it says is missing. */
+const NODE_RECORDS = {
+  "node-releases": { what: "software release line", unavailable: "The release record" },
+  "node-hosting": { what: "hosting network", unavailable: "The hosting record" },
+  "node-countries": { what: "country", unavailable: "The country record" },
+} as const;
 
 /** One column of a table, as a series' values. */
 const column = (t: ChartTable, i: number) => t.rows.map((r) => r[i] ?? null);
@@ -798,19 +806,24 @@ function Figure({
       );
     }
     case "node-releases":
-    case "node-hosting": {
+    case "node-hosting":
+    case "node-countries": {
       const bands = nodeBands(slug, data, range);
-      if (!bands || bands.days.length === 0) {
-        return unavailable(slug === "node-releases" ? "The release record" : "The hosting record");
+      const record = NODE_RECORDS[slug];
+      const loaded = slug === "node-hosting" ? data.hosting : data.countries;
+      // A record that loaded with no day is not an outage: the crawler has not written one yet.
+      if (slug !== "node-releases" && loaded?.recordingSince === null) {
+        return <EmptyState inset>No day recorded yet.</EmptyState>;
       }
+      if (!bands || bands.days.length === 0) return unavailable(record.unavailable);
       return (
         <NodeBandsChart
           bands={bands}
-          what={slug === "node-releases" ? "software release line" : "hosting network"}
+          what={record.what}
           recordingSince={
             slug === "node-releases"
               ? (data.releases?.history[0]?.day ?? null)
-              : (data.hosting?.recordingSince ?? null)
+              : (loaded?.recordingSince ?? null)
           }
         />
       );

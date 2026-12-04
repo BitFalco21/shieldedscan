@@ -8,11 +8,13 @@ import type {
   NetMap,
   NetNodePage,
   NetReleases,
+  NodeCountries,
   NodeHosting,
   NodeSoftwareProfile,
   NetSummary,
   NetTopology,
 } from "@/domain";
+import { COUNTRY_MIN_NODES } from "@/domain";
 import { anonId, netmapRoutes, subnet24 } from "../netmap-routes";
 import { nodeCursor } from "../netmap/derive";
 import { REACHABLE_WINDOW_SEC } from "../netmap/snapshot";
@@ -137,6 +139,14 @@ describeDb("netmap routes publish no full address", () => {
               ('2026-11-01', 0, '', 1),
               ('2026-11-02', 24940, 'Hetzner Online GmbH', 2)`,
     );
+    // Two recorded country days: '' is unplaced, counted and read back as null.
+    await pool.query(
+      `INSERT INTO net_country_day (day, country, nodes)
+       VALUES ('2026-11-01', 'Germany', 5),
+              ('2026-11-01', 'United States', 2),
+              ('2026-11-01', '', 1),
+              ('2026-11-02', 'Germany', 2)`,
+    );
     // Gossip: A advertised B, C and every ghost; B advertised A and the onion; C advertised A.
     const links: Array<[string, string]> = [
       [HUB_A, HUB_B],
@@ -199,6 +209,7 @@ describeDb("netmap routes publish no full address", () => {
     "/chain/network/crawls",
     "/chain/network/releases",
     "/chain/network/hosting",
+    "/chain/network/countries",
     "/chain/network/software?client=Zebra",
     "/chain/network/software?client=Zakura",
   ];
@@ -372,6 +383,52 @@ describeDb("netmap routes publish no full address", () => {
       { day: "2026-11-02", answering: 2, networks: [], other: 2, otherNetworks: 1, unknown: 0 },
     ]);
     expect(JSON.stringify(body)).not.toContain("OVH");
+  });
+
+  it("countries folds each day on its own, counts the unplaced, and sums every day", async () => {
+    const body = (await (await app.request("/chain/network/countries")).json()) as NodeCountries;
+    expect(body).toMatchObject({
+      basis: "floor",
+      windowSeconds: REACHABLE_WINDOW_SEC,
+      minNodes: COUNTRY_MIN_NODES,
+    });
+    expect(body.recordingSince).toBe("2026-11-01");
+    // A country under three nodes that day is in that day's other, never named.
+    expect(body.days).toEqual([
+      {
+        day: "2026-11-01",
+        answering: 8,
+        countries: [{ country: "Germany", nodes: 5 }],
+        other: 2,
+        otherCountries: 1,
+        unplaced: 1,
+      },
+      {
+        day: "2026-11-02",
+        answering: 2,
+        countries: [],
+        other: 2,
+        otherCountries: 1,
+        unplaced: 0,
+      },
+    ]);
+  });
+
+  it("serves every route before the crawler has created the country record", async () => {
+    await pool.query(`DROP TABLE net_country_day`);
+    try {
+      const fresh = netmapRoutes(dbUrl);
+      const res = await fresh.request("/chain/network/countries");
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as NodeCountries;
+      expect(body.days).toEqual([]);
+      expect(body.recordingSince).toBeNull();
+      expect((await fresh.request("/chain/network/hosting")).status).toBe(200);
+      expect((await fresh.request("/chain/network/summary")).status).toBe(200);
+    } finally {
+      const schema = readFileSync(join(process.cwd(), "server", "schema-net.sql"), "utf8");
+      await pool.query(schema);
+    }
   });
 
   it("software profile narrows the snapshot to one client, folds small networks, echoes the client", async () => {

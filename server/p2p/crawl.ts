@@ -264,6 +264,7 @@ export interface CrawlDeps {
     | "enrichPending"
     | "recordReleaseDay"
     | "recordHostingDay"
+    | "recordCountryDay"
   >;
   /** DNS seeder resolution, injected so tests never touch the resolver. */
   resolveSeeds: () => Promise<NodeIdentity[]>;
@@ -345,23 +346,30 @@ export async function crawlOnce(deps: CrawlDeps): Promise<CrawlTotals> {
   const totals: CrawlTotals = { finishedAt: nowSec(), attempted, reachable, newNodes };
   await deps.store.finishCrawl(crawlId, totals);
   const enriched = await deps.store.enrichPending(nowSec());
-  // The daily release record runs after the cycle is closed, and its failure is logged rather
-  // than thrown: a missed line of history is milder than a crawl cycle reported as failed.
+  // The daily records run after the cycle is closed, all read at one instant, and a failure is
+  // logged rather than thrown: a missed line of history is milder than a failed crawl cycle.
+  const recordedAt = nowSec();
   let releaseGroups = 0;
   try {
-    releaseGroups = await deps.store.recordReleaseDay(nowSec());
+    releaseGroups = await deps.store.recordReleaseDay(recordedAt);
   } catch (error) {
     deps.log(`release record FAILED ${errorText(error)}`);
   }
   let hostingNetworks = 0;
   try {
-    hostingNetworks = await deps.store.recordHostingDay(nowSec());
+    hostingNetworks = await deps.store.recordHostingDay(recordedAt);
   } catch (error) {
     deps.log(`hosting record FAILED ${errorText(error)}`);
   }
+  let countries = 0;
+  try {
+    countries = await deps.store.recordCountryDay(recordedAt);
+  } catch (error) {
+    deps.log(`country record FAILED ${errorText(error)}`);
+  }
   deps.log(
     `crawl ${crawlId}: ${reachable}/${attempted} reachable, ${newNodes} new, ${enriched} enriched, ` +
-      `${releaseGroups} release groups and ${hostingNetworks} hosting networks recorded`,
+      `${releaseGroups} release groups, ${hostingNetworks} hosting networks and ${countries} countries recorded`,
   );
   return totals;
 }

@@ -41,6 +41,7 @@ export type ChartSlug =
   | "upgrade-readiness"
   | "miner-concentration"
   | "node-hosting"
+  | "node-countries"
   | "node-releases"
   | "reorgs"
   | "orphan-rate"
@@ -386,6 +387,17 @@ export const CHARTS: ChartEntry[] = [
     ],
   },
   {
+    slug: "node-countries",
+    title: "Nodes by country",
+    category: "Network & nodes",
+    api: { docsId: "nodes-history", path: "/v1/nodes/history" },
+    blurb: "Answering nodes by the country GeoIP places them in, day by day.",
+    description: [
+      "Each day's answering nodes as a share, by the country GeoIP places each address in, recorded by the crawler from the day this chart began. A country holding fewer than three nodes that day is folded into other countries; a node GeoIP places in no country is counted as unplaced, never guessed.",
+      "A location is GeoIP's claim about an address, not a measurement. Only nodes that accept incoming connections can be counted, so the network is larger. No node address is published.",
+    ],
+  },
+  {
     slug: "miner-concentration",
     title: "Largest miners' share of blocks",
     category: "Mining",
@@ -533,6 +545,7 @@ const MAINNET_ONLY_CHARTS: ReadonlySet<ChartSlug> = new Set([
   // The crawler is mainnet-only.
   "node-releases",
   "node-hosting",
+  "node-countries",
   // The labels name mainnet addresses.
   "exchange-reserves",
   // The coin-age tracker runs on mainnet only.

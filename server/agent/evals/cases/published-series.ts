@@ -129,6 +129,32 @@ export const PUBLISHED_SERIES: EvalCase[] = [
     mustContain: [/DigitalOcean/, /\b16\b/],
   },
   {
+    id: "nodes-history-country",
+    category: "insights",
+    world: "fixture",
+    /**
+     * The country record: 7 of the fixture's 40 answering nodes are in Germany on the newest day,
+     * 6 on the first recorded day. Before the record began nothing exists, never zero.
+     */
+    question: "how many Zcash nodes were in Germany when you began recording, and how many now?",
+    mustCall: ["chain_status"],
+    mustContain: [/Germany/, /\b6\b/, /\b7\b/],
+  },
+  {
+    id: "nodes-history-country-folded",
+    category: "insights",
+    world: "fixture",
+    /**
+     * A country under three nodes that day is folded into that day's other, never named. In the
+     * fixture Japan holds 2 of the 40 answering nodes on the newest day: absent from the day's
+     * countries, which is not zero. Its current count (2) is in 'nodes'.
+     */
+    question: "on the newest day of your node history, how many Zcash nodes were in Japan?",
+    mustCall: ["chain_status"],
+    mustContain: [/Japan/, /fewer than (?:three|3)|other|folded|\b2\b/i],
+    mustNotContain: [/(?<!\bnot )(?<!\bnever )\b(?:zero|0|no) (?:answering |Zcash )?nodes\b/i],
+  },
+  {
     id: "node-software-block-share",
     category: "insights",
     world: "fixture",

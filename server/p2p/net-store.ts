@@ -308,6 +308,30 @@ export class NetStore {
     return recorded;
   }
 
+  /**
+   * The day's answering nodes by the country GeoIP places them in, replaced whole like the other
+   * two records: the same 24-hour window, read at the same instant. A node with no country is
+   * recorded under '' (unplaced), never dropped. Returns how many rows it recorded, unplaced
+   * included.
+   */
+  async recordCountryDay(now: number): Promise<number> {
+    const day = utcDayFromSeconds(now);
+    let recorded = 0;
+    await this.#inTransaction(async (client) => {
+      await client.query(`DELETE FROM net_country_day WHERE day = $1::date`, [day]);
+      const inserted = await client.query(
+        `INSERT INTO net_country_day (day, country, nodes)
+         SELECT $1::date, COALESCE(country, ''), count(*)::int
+           FROM net_node
+          WHERE last_reachable IS NOT NULL AND last_reachable >= $2
+          GROUP BY 2`,
+        [day, now - REACHABLE_WINDOW_SEC],
+      );
+      recorded = inserted.rowCount ?? 0;
+    });
+    return recorded;
+  }
+
   /** Replaces the Tor exit list whole and re-flags every node — stale exits must not linger. */
   async replaceTorExits(ips: string[], fetchedAt: number): Promise<void> {
     await retryOnDeadlock(() =>

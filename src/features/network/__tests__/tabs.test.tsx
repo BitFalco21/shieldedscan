@@ -16,6 +16,7 @@ const health = await fixtureDataSource.getNetworkHealth();
 const peers = await fixtureDataSource.getNetworkPeers();
 const releases = await fixtureDataSource.getNetworkReleases();
 const hosting = await fixtureDataSource.getNodeHosting();
+const countries = await fixtureDataSource.getNodeCountries();
 
 describe("SoftwarePage", () => {
   it("draws every client's share, and NO per-client answer-rate comparison", () => {
@@ -62,14 +63,18 @@ describe("SoftwarePage", () => {
 
 describe("HealthPage", () => {
   it("refuses a health score in as many words and nowhere else", () => {
-    const { container } = render(<HealthPage health={health} peers={peers} hosting={null} />);
+    const { container } = render(
+      <HealthPage health={health} peers={peers} hosting={null} countries={null} />,
+    );
     const text = container.textContent ?? "";
     expect(text).toContain("No health score.");
     expect(text.replace("No health score.", "")).not.toMatch(/health score/i);
   });
 
   it("states that the real concentration can only be higher than the reachable set shows", () => {
-    const { container } = render(<HealthPage health={health} peers={peers} hosting={null} />);
+    const { container } = render(
+      <HealthPage health={health} peers={peers} hosting={null} countries={null} />,
+    );
     const t = health.concentration.top3;
     expect(container.textContent).toContain(
       `Three networks host ${t.numerator} of ${t.denominator}`,
@@ -78,7 +83,9 @@ describe("HealthPage", () => {
   });
 
   it("draws the reliability histogram with a bar per bucket, and no latency at all", () => {
-    const { container } = render(<HealthPage health={health} peers={peers} hosting={null} />);
+    const { container } = render(
+      <HealthPage health={health} peers={peers} hosting={null} countries={null} />,
+    );
     const hists = container.querySelectorAll(".net-hist");
     expect(hists).toHaveLength(1);
     expect(hists[0]!.querySelectorAll("rect")).toHaveLength(health.uptime.buckets.length);
@@ -87,14 +94,18 @@ describe("HealthPage", () => {
   });
 
   it("names a shared /24 as a label with an x, and our node's peers as ours", () => {
-    const { container } = render(<HealthPage health={health} peers={peers} hosting={null} />);
+    const { container } = render(
+      <HealthPage health={health} peers={peers} hosting={null} countries={null} />,
+    );
     expect(container.textContent).toContain("10.0.7.x");
     expect(container.textContent).toContain(`holds ${peers!.count} peers`);
     expect(container.innerHTML).not.toMatch(/\b\d{1,3}(\.\d{1,3}){3}\b/);
   });
 
   it("says nothing about our node when it was not read", () => {
-    const { container } = render(<HealthPage health={health} peers={null} hosting={null} />);
+    const { container } = render(
+      <HealthPage health={health} peers={null} hosting={null} countries={null} />,
+    );
     expect(container.textContent).not.toContain("Our own node currently holds");
     expect(container.textContent).toContain("Nodes behind NAT");
     expect(container.innerHTML).not.toMatch(/\sstyle=/);
@@ -110,7 +121,9 @@ describe("the history panels", () => {
   });
 
   it("draws hosting over time on the health tab, naming no network under three nodes", () => {
-    const { container } = render(<HealthPage health={health} peers={peers} hosting={hosting} />);
+    const { container } = render(
+      <HealthPage health={health} peers={peers} hosting={hosting} countries={null} />,
+    );
     expect(screen.getByText("hosting over time")).toBeTruthy();
     expect(container.textContent).toContain("other networks");
     const named = new Set(hosting.days.flatMap((d) => d.networks.map((n) => n.org)));
@@ -118,5 +131,29 @@ describe("the history panels", () => {
     for (const org of health.concentration.topAsns.map((a) => a.org)) {
       if (!named.has(org)) expect(legend).not.toContain(org);
     }
+  });
+
+  it("draws countries over time on the health tab, the unplaced counted apart", () => {
+    const { container } = render(
+      <HealthPage health={health} peers={peers} hosting={null} countries={countries} />,
+    );
+    expect(screen.getByText("countries over time")).toBeTruthy();
+    const legend = [...container.querySelectorAll("li")].map((li) => li.textContent ?? "");
+    expect(legend).toContain("United States");
+    expect(legend).toContain("unplaced");
+    expect(container.textContent).toContain(`since ${countries.recordingSince}`);
+  });
+
+  it("says a record with no day yet is not recording, never that it failed to load", () => {
+    const empty = { ...countries, recordingSince: null, days: [] };
+    render(<HealthPage health={health} peers={peers} hosting={hosting} countries={empty} />);
+    expect(screen.getByText("No day recorded yet.")).toBeTruthy();
+    expect(screen.queryByText("TEMPORARILY UNAVAILABLE")).toBeNull();
+  });
+
+  it("says the country record is unavailable without losing the rest of the tab", () => {
+    render(<HealthPage health={health} peers={peers} hosting={hosting} countries={null} />);
+    expect(screen.getByText("countries over time")).toBeTruthy();
+    expect(screen.getByText("hosting over time")).toBeTruthy();
   });
 });
