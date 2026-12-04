@@ -38,11 +38,14 @@ import { StatGrid } from "@/components/StatGrid";
 import { StatusPill } from "@/components/StatusPill";
 import { TransferLeg } from "@/components/TransferLeg";
 import { Unmeasured } from "@/components/Unmeasured";
+import { UsdToggleChip } from "@/components/UsdToggleChip";
 import { formatCount, formatUtc, formatZecCompact, timeAgo } from "@/lib/format";
 import { LIVE_ROW_CAP, displayRows } from "@/lib/live-feed";
 import { liveRowClass } from "@/lib/live-row";
 import { useDisplayNow } from "@/lib/use-display-now";
 import { useLiveFeed } from "@/lib/use-live-feed";
+import { useUsdToggle } from "@/lib/use-usd-toggle";
+import { LIST_SWAP_BASIS, LIST_ZCASH_NOW_BASIS, usdShown } from "@/lib/usd-then-now";
 import { CrossChainTabs } from "./CrossChainTabs";
 import {
   type CrossChainFilterState,
@@ -55,7 +58,7 @@ import {
   withSideCleared,
 } from "./crossChainHref";
 import { filterSentence, isUnsatisfiable, legsOf } from "./transferView";
-import { formatUsdAtSwap } from "./usd-at-swap";
+import { formatUsdAtSwap, zcashUsdPair } from "./usd-at-swap";
 
 /**
  * Every control's links come from the same state with one field replaced, so changing one filter
@@ -200,6 +203,11 @@ export interface CrossChainListPageProps {
   newestHref: string | null;
   /** Href for the oldest page; null when it is already on screen. */
   oldestHref: string | null;
+  /**
+   * Today's tracked ZEC price, so each row's Zcash leg can flip from the venue's swap figure to
+   * today's value of the same ZEC. Absent or null: no toggle.
+   */
+  priceUsd?: number | null;
 }
 
 /**
@@ -230,6 +238,7 @@ export function CrossChainListPage({
   newestHref,
   oldestHref,
   volume,
+  priceUsd = null,
 }: CrossChainListPageProps) {
   /*
    * Live rows grow this page; see `live-feed.ts` for why a cursored list never drops its oldest
@@ -256,6 +265,20 @@ export function CrossChainListPage({
     sortKeyOf: (t) => t.timestamp,
   });
   const fresh = new Set(feed.transfers.freshIds);
+  // One chip for every row's Zcash leg, in SOURCE or DESTINATION as the row's direction puts it.
+  // A column-header chip would flip only some rows. Live rows read the same toggle.
+  // Built once per render, aligned with `rows`: the page re-renders every second for its ages.
+  const zcashUsd = rows.map((t) => zcashUsdPair(t, priceUsd));
+  const swapUsd = useUsdToggle(zcashUsd);
+  const flippedAt = (index: number) => {
+    const [then, nowFigure] = zcashUsd[index]!;
+    const shown = usdShown(then, nowFigure, swapUsd.showNow);
+    return shown !== null && shown !== then ? shown : undefined;
+  };
+  const indicator =
+    live && (feed.status !== "live" || feed.transfers.status !== "live") ? (
+      <LiveIndicator status={feed.status === "live" ? feed.transfers.status : feed.status} />
+    ) : null;
   return (
     <>
       <LiveAnnouncer parts={[{ count: feed.transfers.freshIds.length, noun: "transfer" }]} />
@@ -336,13 +359,26 @@ export function CrossChainListPage({
           />
         </div>
       ) : null}
-      {/* Absent whenever the feed is off. An indicator reading "live" over a list that is not
-          polling would be false. */}
-      {live && (feed.status !== "live" || feed.transfers.status !== "live") && (
-        <div className="mt-2 flex justify-end">
-          <LiveIndicator status={feed.status === "live" ? feed.transfers.status : feed.status} />
+      {/* The live indicator is absent whenever the feed is off: one reading "live" over a list
+          that is not polling would be false. The chip's row is held from the server render so
+          the table does not move when the chip lands, and dropped for a reader without
+          JavaScript, who never gets the chip. */}
+      {indicator !== null || swapUsd.changes ? (
+        <div
+          // `mb-2` keeps the chip off the panel's border.
+          className={`mt-2 mb-2 flex items-center justify-end gap-3 ${indicator === null ? "[@media(scripting:none)]:hidden" : ""}`}
+        >
+          {indicator}
+          <UsdToggleChip
+            toggle={swapUsd}
+            label="ZEC SIDE"
+            subject="Zcash-side values"
+            thenWord="at swap"
+            thenBasis={LIST_SWAP_BASIS}
+            nowBasis={LIST_ZCASH_NOW_BASIS}
+          />
         </div>
-      )}
+      ) : null}
       {rows.length === 0 ? (
         <EmptyTransfers state={filters} />
       ) : (
@@ -351,8 +387,9 @@ export function CrossChainListPage({
             caption="Cross-chain transfers, newest first"
             columns={columnsFor(filters, chains)}
           >
-            {rows.map((t) => {
+            {rows.map((t, index) => {
               const { source, destination } = legsOf(t);
+              const flipped = flippedAt(index);
               return (
                 <tr
                   key={t.id}
@@ -362,14 +399,22 @@ export function CrossChainListPage({
                   )}
                 >
                   <td>
-                    <TransferLeg {...source} role="from" />
+                    <TransferLeg
+                      {...source}
+                      role="from"
+                      usdFlipped={t.direction === "out" ? flipped : undefined}
+                    />
                   </td>
                   <td>
                     <div className="flex items-start gap-1.5 sm:gap-3">
                       <span aria-hidden className="pt-5 text-ink-faint">
                         →
                       </span>
-                      <TransferLeg {...destination} role="to" />
+                      <TransferLeg
+                        {...destination}
+                        role="to"
+                        usdFlipped={t.direction === "in" ? flipped : undefined}
+                      />
                     </div>
                   </td>
                   <td>

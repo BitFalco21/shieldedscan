@@ -5,7 +5,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { chainName } from "@/lib/chains";
 import { UsdThenNow } from "@/components/UsdThenNow";
 import { formatUsdExact, shortHash } from "@/lib/format";
-import { SWAP_BASIS } from "@/lib/usd-then-now";
+import { NOW_BASIS, SWAP_BASIS } from "@/lib/usd-then-now";
 
 /**
  * One end of a cross-chain transfer: the chain, what moved, and whose address it moved from
@@ -41,6 +41,13 @@ export interface TransferLegProps {
    */
   usdNow?: string | null;
   /**
+   * Set while a list-wide toggle shows this Zcash leg at today's value: drawn instead of the swap
+   * figure, in the accent, followed by the word "now" as copyable text, so a copied or
+   * screenshotted row cannot pass it off as the venue's. The list's chip is the control; this leg
+   * carries none.
+   */
+  usdFlipped?: string;
+  /**
    * The asset is a wrapped claim, not the asset itself. Labelled rather than hidden:
    * ZEC and wrapped ZEC are different claims, and a reader must not have to infer which
    * one a row means from the chain name.
@@ -61,6 +68,7 @@ export function TransferLeg({
   role,
   usdAtSwap = null,
   usdNow,
+  usdFlipped,
   href = null,
   synthetic = false,
 }: TransferLegProps) {
@@ -127,7 +135,14 @@ export function TransferLeg({
 
           `whitespace-nowrap` keeps the "≈" from wrapping away from its number on a phone.
         */}
-        {usdAtSwap === null ? null : usdNow === undefined ? (
+        {usdAtSwap === null ? null : usdFlipped !== undefined ? (
+          // The word travels with the figure: a tint and a title are lost to a copy, a phone and
+          // most screen readers. One unbreakable unit, and selectable so a copy keeps it.
+          <span className="text-[10px] whitespace-nowrap text-green tabular-nums" title={NOW_BASIS}>
+            {usdFlipped}{" "}
+            <span className="rounded-sm border border-green px-1 leading-none">now</span>
+          </span>
+        ) : usdNow === undefined ? (
           <span
             className="text-[10px] whitespace-nowrap text-ink-faint tabular-nums"
             title={SWAP_FIGURE_TITLE}

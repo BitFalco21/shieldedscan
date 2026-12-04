@@ -1,6 +1,5 @@
 import type { CrossChainTransfer } from "@/domain";
 import {
-  ZATS_PER_ZEC,
   classifyZcashAddress,
   protocolLabel,
   zcashAddressKindLabel,
@@ -19,6 +18,7 @@ import { formatUsdExact, formatUtc, shortHash } from "@/lib/format";
 import { venueName, venueTransferUrl } from "@/lib/venue-links";
 import { legsOf } from "./transferView";
 import { transferAction } from "./transferAction";
+import { zcashUsdPair } from "./usd-at-swap";
 
 /**
  * One chain's record of the transfer: the hash it settled in, and the address involved.
@@ -117,11 +117,8 @@ export function CrossChainDetailPage({
   nowPriceUsd = null,
 }: CrossChainDetailPageProps) {
   const { source, destination } = legsOf(transfer);
-  // Formatted as the swap figure is, so the two compare as a reader sees them.
-  const zcashUsdNow =
-    nowPriceUsd === null
-      ? null
-      : `≈ ${formatUsdExact((transfer.zecAmountZat / ZATS_PER_ZEC) * nowPriceUsd)}`;
+  // The list's chip reads the same pair, so the two pages agree on what "now" is.
+  const [, zcashUsdNow] = zcashUsdPair(transfer, nowPriceUsd);
   const venueUrl = venueTransferUrl(transfer);
   const kind = classifyZcashAddress(transfer.zcashAddress);
   const inbound = transfer.direction === "in";

@@ -21,6 +21,13 @@ export const COLUMN_THEN_BASIS = "ZEC price on each row's day";
 /** The "then" basis of a cross-chain leg: the venue's own dollar figure, not our price. */
 export const SWAP_BASIS = "the venue's figure at the swap";
 
+/**
+ * The two bases of the transfer list's chip, which flips each row's Zcash leg wherever it sits.
+ * Every other leg keeps the venue's figure: this site tracks ZEC's price and no other asset's.
+ */
+export const LIST_SWAP_BASIS = "the venue's figure at each swap";
+export const LIST_ZCASH_NOW_BASIS = "today's value of each Zcash-side amount";
+
 /** One figure's two forms, formatted alike: `[then, now]`, either null when absent. */
 export type UsdPair = readonly [then: string | null, now: string | null];
 

@@ -22,7 +22,8 @@ export interface UsdBasisChipProps {
  * In the "now" state it takes the accent, so a figure that is no longer the page's default stands
  * out. Not selectable, so copying a figure never picks up the chip's word.
  *
- * Rendered only by `UsdThenNow` and `UsdColumnChip`, which decide when it may appear.
+ * Rendered only by `UsdThenNow`, `UsdColumnChip` and `UsdToggleChip`, which decide when it may
+ * appear.
  */
 export function UsdBasisChip({
   now,
