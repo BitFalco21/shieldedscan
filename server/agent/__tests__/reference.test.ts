@@ -620,10 +620,10 @@ describe("the 'quantum' topic", () => {
       // A short name: no URL, no list of other documents.
       expect(cited!.label, item.id).not.toMatch(/https?:|;/);
     }
-    // The Tachyon step links the roadmap page, so its citation names the roadmap, not the book.
+    // The Tachyon step links Zcash's Tachyon page, so its citation names that page, not the book.
     expect(referenceSource(referenceEndpoint("quantum", "tachyon-ml-kem"))).toEqual({
-      label: "Project Tachyon's roadmap page",
-      href: "https://tachyon.z.cash/roadmap/",
+      label: "Zcash's Project Tachyon page",
+      href: "https://z.cash/ecosystem/project-tachyon/",
     });
     // Every other topic's citation is unchanged: its source already names its one document.
     for (const name of REFERENCE_TOPIC_NAMES.filter((n) => n !== "quantum")) {
