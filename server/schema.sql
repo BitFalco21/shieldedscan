@@ -633,3 +633,90 @@ CREATE TABLE IF NOT EXISTS coin_age_state (
   applied_day    DATE,
   updated_at     BIGINT  NOT NULL
 );
+
+-- The mempool recorder (`server/mempool-recorder.ts`, the primary on mainnet only): every
+-- transaction this explorer's node held in its mempool while the recorder was watching, so a later
+-- read can state how long transactions waited to be mined, as our node saw it. One node's view,
+-- never the network's. Txids are public chain data; nothing here is about a visitor. Kept forever:
+-- it cannot be rebuilt.
+--
+-- Nothing about mining is stored here. The read side joins `tx` (txid → block_height) and `block`
+-- (received_at) at read time, so a reorg is the follower's rollback and nothing can disagree with
+-- the index. A wait ends at the follower's `block.received_at`, our clock, never the miner's
+-- header time.
+--
+-- The read side's rules, stated here because this storage exists for them:
+--  * A block is covered only when (a) one watch span (`mempool_watch_coverage`) contains
+--    [received_at - 15, received_at], and (b) `mempool_tip_seen` holds its hash and
+--    `block.received_at - mempool_tip_seen.seen_at <= 15`. (b) keeps follower lag from reading as
+--    long waits: a block the follower stored long after our node had it measures the follower.
+--  * In a covered block every non-coinbase transaction is exactly one of: measured, unseen (no row
+--    here: mined faster than we poll, or never relayed to our node), or censored
+--    (`censored_reason`). Censored rows are counted and left out of the percentiles.
+--  * A transaction without a row, or with NULL `fee_zat` or `logical_actions`, belongs to a
+--    `fee:unknown` group, never to a guessed tier.
+CREATE TABLE IF NOT EXISTS mempool_tx (
+  txid             TEXT    PRIMARY KEY,   -- as tx.txid, so the join is a primary-key probe
+  -- The node's `time`: when OUR node accepted it (unix s). NULL when the node gave none or 0.
+  -- Never moves later: a re-admission (reorg, eviction and return) keeps the earliest.
+  first_seen       BIGINT,
+  entry_height     INTEGER,               -- the node's `height`: its tip when it accepted it
+  first_polled_at  BIGINT  NOT NULL,      -- our first poll that listed it (audit)
+  span_id          INTEGER NOT NULL,      -- the watch span that first listed it
+  -- Why `first_seen` is not a measurement, or NULL when it is one. 'no-node-time': the node gave
+  -- no time. 'present-before-watch': listed with a time before the span began, so it arrived
+  -- while we were not watching (a gap, a restart, or the first span). A row once trustworthy
+  -- stays so: a later listing never censors what an earlier span measured.
+  censored_reason  TEXT    CHECK (censored_reason IN ('no-node-time', 'present-before-watch')),
+  size_bytes       INTEGER,               -- the node's `size`
+  fee_zat          BIGINT,                -- the node's `fee` ×1e8; NULL if it gave none
+  -- ZIP 317 logical actions from the transaction body, filled after the insert by a separate
+  -- bounded queue. NULL: not fetched yet, or not knowable (never a guess).
+  logical_actions  INTEGER,
+  -- ZIP 317's conventional fee at its Active marginal fee (5,000 zat per action; the domain's
+  -- ZIP317_MARGINAL_FEE_ZAT, pinned equal by a test). Unknown actions stay NULL: GREATEST(2, NULL)
+  -- is 2 in Postgres, which would state a fee for a transaction we never measured. ZIP 2009
+  -- (Proposed) names 1,000 zat per action from block 3,590,000; it is not what this column holds.
+  conventional_fee_zat BIGINT GENERATED ALWAYS AS (
+    CASE WHEN logical_actions IS NULL THEN NULL ELSE 5000 * GREATEST(2, logical_actions) END
+  ) STORED,
+  gone_at          BIGINT,                -- first poll it was absent from; NULL while held
+  gone_tip_height  INTEGER,               -- our node's tip at that poll
+  gone_exact       BOOLEAN,               -- false: it left during a gap (gone_at = next span start)
+  readded          INTEGER NOT NULL DEFAULT 0  -- times it left and came back
+);
+-- The rows still held: what a new span reconciles against its first listing.
+CREATE INDEX IF NOT EXISTS mempool_tx_held ON mempool_tx (txid) WHERE gone_at IS NULL;
+CREATE INDEX IF NOT EXISTS mempool_tx_polled_brin ON mempool_tx USING brin (first_polled_at);
+
+-- Continuous runs of successful polls. No successful poll for 10 s ends a span at its last poll;
+-- nothing inside a gap is a measurement. `closed_at` is NULL while open.
+CREATE TABLE IF NOT EXISTS mempool_watch_span (
+  id            SERIAL  PRIMARY KEY,
+  started_at    BIGINT  NOT NULL,   -- first successful poll (unix s)
+  last_poll_at  BIGINT  NOT NULL,   -- last successful poll
+  closed_at     BIGINT,
+  polls         INTEGER NOT NULL
+);
+-- Where each span ends, for the read side: a closed span at its close; the open span at now while
+-- its last poll is within the 10 s gap (SPAN_GAP_SEC in the recorder), else at its last poll (a
+-- process that died with its span open).
+CREATE OR REPLACE VIEW mempool_watch_coverage AS
+SELECT id,
+       started_at,
+       CASE
+         WHEN closed_at IS NOT NULL THEN closed_at
+         WHEN floor(extract(epoch FROM now()))::bigint - last_poll_at <= 10
+           THEN floor(extract(epoch FROM now()))::bigint
+         ELSE last_poll_at
+       END AS ended_at
+  FROM mempool_watch_span;
+
+-- When the recorder first saw each tip, by block hash (a reorged height is another row). Our poll
+-- time, within the poll interval of our node accepting the block. The coverage rule above uses it.
+CREATE TABLE IF NOT EXISTS mempool_tip_seen (
+  hash     TEXT    PRIMARY KEY,
+  height   INTEGER NOT NULL,
+  seen_at  BIGINT  NOT NULL,
+  span_id  INTEGER NOT NULL
+);

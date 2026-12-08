@@ -28,6 +28,11 @@ export interface RpcVin {
   vout?: number;
   coinbase?: string;
   sequence: number;
+  /**
+   * The input's unlocking script. Present in live responses and stripped from the captured
+   * fixtures; read only for ZIP 317's transparent byte count, where its absence means unknown.
+   */
+  scriptSig?: { hex?: string };
 }
 
 export interface RpcScriptPubKey {
@@ -45,6 +50,8 @@ export interface RpcScriptPubKey {
    * attribution if a node switched.
    */
   address?: string;
+  /** The script itself; see `RpcVin.scriptSig` for why it is optional. */
+  hex?: string;
 }
 
 export interface RpcVout {

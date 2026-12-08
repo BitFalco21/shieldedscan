@@ -8,6 +8,7 @@ import { CoinAgeTracker } from "../coin-age";
 import { reconcileChainAmounts } from "../crosschain-chain-amounts";
 import { backfillFxRates, refreshRecentFxRates } from "../fx-history";
 import { hostPacer } from "../job-pacer";
+import { MempoolRecorder, PostgresMempoolStore } from "../mempool-recorder";
 import { HttpNodeRpc } from "../node-rpc";
 import { createPool } from "../pg-pool";
 import { NETWORK } from "./config";
@@ -190,3 +191,44 @@ export function startChainTrackers(databaseUrl: string | undefined, nodeRpcUrl: 
 
 const CHAIN_AMOUNT_INTERVAL_MS = 10 * 60_000;
 const CHAIN_AMOUNT_LOOKBACK_SEC = 3 * 86_400;
+
+/**
+ * The mempool recorder (`mempool-recorder.ts`): the primary on mainnet only. Isolated from every
+ * request path: one pool of two connections with a short statement bound, and two node clients of
+ * its own, so a slow node or database delays only the recorder. The poll's client allows its two
+ * reads at once; the body client one call at a time, each cut at two seconds.
+ */
+export function startMempoolRecorder(
+  databaseUrl: string | undefined,
+  nodeRpcUrl: string,
+  log: Log,
+): void {
+  const pool = createPool(databaseUrl, {
+    max: 2,
+    statement_timeout: 2_000,
+    connectionTimeoutMillis: 2_000,
+  });
+  pool.on("error", (error) => log(`mempool recorder pool: ${String(error)}`));
+  const pollRpc = new HttpNodeRpc(nodeRpcUrl, {
+    timeoutMs: 2_500,
+    limits: { maxInFlight: 2, maxWaitMs: 1_000 },
+  });
+  const bodyRpc = new HttpNodeRpc(nodeRpcUrl, {
+    timeoutMs: 2_000,
+    limits: { maxInFlight: 1, maxWaitMs: 2_000 },
+  });
+  new MempoolRecorder({
+    rpc: {
+      mempool: () => pollRpc.getRawMempoolVerbose(),
+      tip: async () => {
+        const info = await pollRpc.getBlockchainInfo();
+        return { height: info.blocks, hash: info.bestblockhash };
+      },
+      transaction: (txid) => bodyRpc.getRawTransaction(txid),
+    },
+    store: new PostgresMempoolStore(pool),
+    network: NETWORK,
+    log,
+  }).start();
+  log("mempool recorder started");
+}
