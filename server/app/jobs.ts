@@ -206,6 +206,9 @@ export function startMempoolRecorder(
   const pool = createPool(databaseUrl, {
     max: 2,
     statement_timeout: 2_000,
+    // Client-side too: a Postgres that stops answering must fail the query, or the pass awaiting
+    // it would hold the poll forever.
+    query_timeout: 5_000,
     connectionTimeoutMillis: 2_000,
   });
   pool.on("error", (error) => log(`mempool recorder pool: ${String(error)}`));

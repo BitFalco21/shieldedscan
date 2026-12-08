@@ -34,6 +34,13 @@ export const ACTIONS_RUN_MS = 1_000;
 export const ACTIONS_QUEUE_MAX = 2_000;
 /** A body that fails this many times keeps NULL actions (dropped from the node, usually). */
 export const ACTIONS_MAX_ATTEMPTS = 3;
+/** How far back a boot looks for rows a restart left without actions. */
+export const ACTIONS_SWEEP_SEC = 24 * 60 * 60;
+/**
+ * Rows per upsert statement. A burst of tens of thousands in one statement could outlast the
+ * statement bound on every pass; in chunks, each pass keeps what it wrote.
+ */
+export const UPSERT_CHUNK = 1_000;
 
 /** One verbose mempool entry, as the node returns it. Every field is optional on the wire. */
 export type RawMempoolEntry = RpcMempoolEntry;
@@ -64,6 +71,11 @@ export interface MempoolRow {
 export interface MempoolRecorderStore {
   /** Close every open span at its last poll, then open a new one; its id. */
   openSpan(startedAt: number): Promise<number>;
+  /**
+   * Reuse a span that never completed a pass: close every other open span, then restart this one
+   * at `startedAt`. Keeps a run of failed passes from leaving a span row each.
+   */
+  restartSpan(spanId: number, startedAt: number): Promise<void>;
   heartbeat(spanId: number, lastPollAt: number, polls: number): Promise<void>;
   closeSpan(spanId: number): Promise<void>;
   /**
@@ -71,11 +83,14 @@ export interface MempoolRecorderStore {
    * and its censoring, and counts a return if it had left. The txids whose actions are unknown.
    */
   upsert(rows: MempoolRow[]): Promise<string[]>;
-  markGone(txids: string[], goneAt: number, tipHeight: number): Promise<void>;
+  /** `exact` is false when the pass before failed: the txid may have left during that pass. */
+  markGone(txids: string[], goneAt: number, tipHeight: number, exact: boolean): Promise<void>;
   /** Every held row not in `listed` left during a gap: gone at `goneAt`, inexact. */
   markUnlistedGone(listed: string[], goneAt: number, tipHeight: number): Promise<void>;
   recordTip(hash: string, height: number, seenAt: number, spanId: number): Promise<void>;
   setActions(rows: { txid: string; actions: number }[]): Promise<void>;
+  /** Rows first polled since `sinceSec` whose actions are unknown, newest first, at most `limit`. */
+  unknownActions(sinceSec: number, limit: number): Promise<string[]>;
 }
 
 export interface MempoolRecorderDeps {
@@ -128,9 +143,20 @@ export class MempoolRecorder {
   readonly #log: (message: string) => void;
   readonly #now: () => number;
 
-  #span: { id: number; startedAt: number; polls: number; lastPollAt: number } | null = null;
+  /** The open span; `openedMs` is the pass that opened it, a reference until its first success. */
+  #span: {
+    id: number;
+    startedAt: number;
+    polls: number;
+    lastPollAt: number;
+    openedMs: number;
+  } | null = null;
+  /** A span closed after a gap without one successful pass: the next open reuses it. */
+  #reusableSpan: number | null = null;
   /** Last pass whose reads and writes all succeeded, ms. */
   #lastSuccessMs = 0;
+  /** Whether the previous pass succeeded: a departure seen after a failed pass is inexact. */
+  #lastPassOk = false;
   /** txids listed and stored in the open span. Bounded by the node's own mempool. */
   readonly #held = new Set<string>();
   #lastTipHash: string | null = null;
@@ -166,6 +192,22 @@ export class MempoolRecorder {
     this.#pollTimer.unref?.();
     this.#actionsTimer = setInterval(() => void this.drainActions(), ACTIONS_RUN_MS);
     this.#actionsTimer.unref?.();
+    void this.sweepUnknownActions();
+  }
+
+  /**
+   * Queue the recent rows a restart left without actions, through the same throttled queue.
+   * Bounded by age and by the queue. Never throws: a failure only leaves them unknown.
+   */
+  async sweepUnknownActions(): Promise<void> {
+    try {
+      const since = Math.floor(this.#now() / 1000) - ACTIONS_SWEEP_SEC;
+      const txids = await this.#store.unknownActions(since, ACTIONS_QUEUE_MAX);
+      for (const txid of txids) this.#enqueue(txid);
+      if (txids.length > 0) this.#log(`mempool recorder: ${txids.length} rows queued for actions`);
+    } catch (error) {
+      this.#warn("db", `actions sweep failed: ${message(error)}`);
+    }
   }
 
   stop(): void {
@@ -203,6 +245,7 @@ export class MempoolRecorder {
           throw new Error("getblockchaininfo answered without a tip");
         }
       } catch (error) {
+        this.#lastPassOk = false;
         this.#warn("rpc", `node read failed: ${message(error)}`);
         await this.#closeIfGap(pollMs);
         return;
@@ -210,10 +253,12 @@ export class MempoolRecorder {
       try {
         await this.#record(listing, tip, pollMs);
         this.#lastSuccessMs = pollMs;
+        this.#lastPassOk = true;
         // A recovery logs the next failure at once; a full queue stays rate-limited.
         this.#lastLogged.delete("rpc");
         this.#lastLogged.delete("db");
       } catch (error) {
+        this.#lastPassOk = false;
         this.#warn("db", `write failed: ${message(error)}`);
         await this.#closeIfGap(pollMs);
       }
@@ -222,11 +267,19 @@ export class MempoolRecorder {
     }
   }
 
+  /** Whether this pass is a gap: no span, or no success (nor open) for longer than the gap. */
+  #isGap(pollMs: number): boolean {
+    const span = this.#span;
+    if (span === null) return true;
+    return pollMs - Math.max(this.#lastSuccessMs, span.openedMs) > SPAN_GAP_SEC * 1000;
+  }
+
   async #closeIfGap(pollMs: number): Promise<void> {
     const span = this.#span;
-    if (span === null || pollMs - this.#lastSuccessMs <= SPAN_GAP_SEC * 1000) return;
+    if (span === null || !this.#isGap(pollMs)) return;
     this.#span = null;
     this.#held.clear();
+    if (span.polls === 0) this.#reusableSpan = span.id;
     try {
       await this.#store.closeSpan(span.id);
       this.#log(`mempool recorder: span ${span.id} closed after a gap`);
@@ -249,10 +302,17 @@ export class MempoolRecorder {
       if (TXID.test(id)) listed.set(id, entry ?? {});
     }
 
-    const gap = this.#span === null || pollMs - this.#lastSuccessMs > SPAN_GAP_SEC * 1000;
-    if (gap) {
-      const id = await this.#store.openSpan(pollAt);
-      this.#span = { id, startedAt: pollAt, polls: 0, lastPollAt: pollAt };
+    if (this.#isGap(pollMs)) {
+      const reuse = this.#span?.polls === 0 ? this.#span.id : this.#reusableSpan;
+      let id: number;
+      if (reuse !== null) {
+        await this.#store.restartSpan(reuse, pollAt);
+        id = reuse;
+      } else {
+        id = await this.#store.openSpan(pollAt);
+      }
+      this.#reusableSpan = null;
+      this.#span = { id, startedAt: pollAt, polls: 0, lastPollAt: pollAt, openedMs: pollMs };
       this.#held.clear();
       // Held rows the node no longer lists left while we were not watching.
       await this.#store.markUnlistedGone([...listed.keys()], pollAt, tip.height);
@@ -260,18 +320,20 @@ export class MempoolRecorder {
     } else {
       const gone = [...this.#held].filter((txid) => !listed.has(txid));
       if (gone.length > 0) {
-        await this.#store.markGone(gone, pollAt, tip.height);
+        await this.#store.markGone(gone, pollAt, tip.height, this.#lastPassOk);
         for (const txid of gone) this.#held.delete(txid);
       }
     }
     const span = this.#span!;
 
     const fresh = [...listed].filter(([txid]) => !this.#held.has(txid));
-    if (fresh.length > 0) {
+    for (let i = 0; i < fresh.length; i += UPSERT_CHUNK) {
+      const chunk = fresh.slice(i, i + UPSERT_CHUNK);
       const needActions = await this.#store.upsert(
-        fresh.map(([txid, entry]) => rowOf(txid, entry, pollAt, span)),
+        chunk.map(([txid, entry]) => rowOf(txid, entry, pollAt, span)),
       );
-      for (const [txid] of fresh) this.#held.add(txid);
+      // Held per chunk: a later chunk failing keeps what this one wrote.
+      for (const [txid] of chunk) this.#held.add(txid);
       for (const txid of needActions) this.#enqueue(txid);
     }
 
@@ -356,6 +418,18 @@ export class PostgresMempoolStore implements MempoolRecorderStore {
     return rows[0]!.id;
   }
 
+  async restartSpan(spanId: number, startedAt: number): Promise<void> {
+    await this.pool.query(
+      "UPDATE mempool_watch_span SET closed_at = last_poll_at WHERE closed_at IS NULL AND id <> $1",
+      [spanId],
+    );
+    await this.pool.query(
+      `UPDATE mempool_watch_span SET started_at = $2, last_poll_at = $2, closed_at = NULL, polls = 0
+        WHERE id = $1`,
+      [spanId, startedAt],
+    );
+  }
+
   async heartbeat(spanId: number, lastPollAt: number, polls: number): Promise<void> {
     await this.pool.query(
       "UPDATE mempool_watch_span SET last_poll_at = $2, polls = $3 WHERE id = $1",
@@ -403,11 +477,16 @@ export class PostgresMempoolStore implements MempoolRecorderStore {
     return out.filter((r) => r.needs_actions).map((r) => r.txid);
   }
 
-  async markGone(txids: string[], goneAt: number, tipHeight: number): Promise<void> {
+  async markGone(
+    txids: string[],
+    goneAt: number,
+    tipHeight: number,
+    exact: boolean,
+  ): Promise<void> {
     await this.pool.query(
-      `UPDATE mempool_tx SET gone_at = $2, gone_tip_height = $3, gone_exact = true
+      `UPDATE mempool_tx SET gone_at = $2, gone_tip_height = $3, gone_exact = $4
         WHERE txid = ANY($1::text[]) AND gone_at IS NULL`,
-      [txids, goneAt, tipHeight],
+      [txids, goneAt, tipHeight, exact],
     );
   }
 
@@ -425,6 +504,16 @@ export class PostgresMempoolStore implements MempoolRecorderStore {
        ON CONFLICT (hash) DO NOTHING`,
       [hash, height, seenAt, spanId],
     );
+  }
+
+  async unknownActions(sinceSec: number, limit: number): Promise<string[]> {
+    const { rows } = await this.pool.query<{ txid: string }>(
+      `SELECT txid FROM mempool_tx
+        WHERE first_polled_at >= $1 AND logical_actions IS NULL
+        ORDER BY first_polled_at DESC LIMIT $2`,
+      [sinceSec, limit],
+    );
+    return rows.map((r) => r.txid);
   }
 
   async setActions(rows: { txid: string; actions: number }[]): Promise<void> {

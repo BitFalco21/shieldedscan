@@ -2,8 +2,8 @@
  * The shapes Zakura/Zebra return from `getblock` at verbosity 2.
  *
  * These are observed field names from real captures, not names recalled from
- * documentation. The fixtures in `__fixtures__/` are those captures with `hex` and
- * `scriptSig` stripped, the only fields nothing here reads.
+ * documentation. The fixtures in `__fixtures__/` are those captures, most with `hex` and
+ * `scriptSig` stripped; 3426970, 3426998 and 460495 keep their scripts.
  *
  * Two traps are encoded in these types:
  *
@@ -29,8 +29,8 @@ export interface RpcVin {
   coinbase?: string;
   sequence: number;
   /**
-   * The input's unlocking script. Present in live responses and stripped from the captured
-   * fixtures; read only for ZIP 317's transparent byte count, where its absence means unknown.
+   * The input's unlocking script. Present in live responses and kept in some captured fixtures;
+   * read only for ZIP 317's transparent byte count, where its absence means unknown.
    */
   scriptSig?: { hex?: string };
 }

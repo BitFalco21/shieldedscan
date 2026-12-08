@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { RpcTransaction } from "@/data/chain/rpc-types";
 import {
@@ -6,6 +7,7 @@ import {
   ACTIONS_QUEUE_MAX,
   MempoolRecorder,
   SPAN_GAP_SEC,
+  UPSERT_CHUNK,
   type MempoolRecorderStore,
   type MempoolRow,
   type RawMempoolEntry,
@@ -24,12 +26,15 @@ class FakeStore implements MempoolRecorderStore {
   spans: { id: number; startedAt: number; lastPollAt: number; polls: number; closed: boolean }[] =
     [];
   rows: MempoolRow[][] = [];
-  gone: { txids: string[]; goneAt: number; tip: number }[] = [];
+  gone: { txids: string[]; goneAt: number; tip: number; exact: boolean }[] = [];
   unlisted: { listed: string[]; goneAt: number }[] = [];
   tips: { hash: string; height: number; seenAt: number }[] = [];
   actions: { txid: string; actions: number }[] = [];
   failUpsert = 0;
   failActions = 0;
+  /** Fail the upsert whose chunk starts with this txid, once. */
+  failChunkAt: string | null = null;
+  unknown: string[] = [];
 
   async openSpan(startedAt: number) {
     for (const s of this.spans) s.closed = true;
@@ -42,6 +47,15 @@ class FakeStore implements MempoolRecorderStore {
     });
     return this.spans.length;
   }
+  async restartSpan(spanId: number, startedAt: number) {
+    for (const s of this.spans) if (s.id !== spanId) s.closed = true;
+    Object.assign(this.spans[spanId - 1]!, {
+      startedAt,
+      lastPollAt: startedAt,
+      polls: 0,
+      closed: false,
+    });
+  }
   async heartbeat(spanId: number, lastPollAt: number, polls: number) {
     Object.assign(this.spans[spanId - 1]!, { lastPollAt, polls });
   }
@@ -53,12 +67,19 @@ class FakeStore implements MempoolRecorderStore {
       this.failUpsert -= 1;
       throw new Error("db down");
     }
+    if (this.failChunkAt !== null && rows[0]?.txid === this.failChunkAt) {
+      this.failChunkAt = null;
+      throw new Error("statement timeout");
+    }
     this.rows.push(rows);
     const known = new Set(this.actions.map((a) => a.txid));
     return rows.map((r) => r.txid).filter((t) => !known.has(t));
   }
-  async markGone(txids: string[], goneAt: number, tip: number) {
-    this.gone.push({ txids, goneAt, tip });
+  async markGone(txids: string[], goneAt: number, tip: number, exact: boolean) {
+    this.gone.push({ txids, goneAt, tip, exact });
+  }
+  async unknownActions() {
+    return this.unknown;
   }
   async markUnlistedGone(listed: string[], goneAt: number) {
     this.unlisted.push({ listed, goneAt });
@@ -229,7 +250,7 @@ describe("mempool recorder", () => {
     await h.recorder.pass();
     h.advance(3);
     await h.recorder.pass();
-    expect(h.store.gone).toEqual([{ txids: [id(1)], goneAt: T0 + 3, tip: 101 }]);
+    expect(h.store.gone).toEqual([{ txids: [id(1)], goneAt: T0 + 3, tip: 101, exact: true }]);
     expect(h.store.tips.map((t) => [t.hash, t.seenAt])).toEqual([
       ["h100", T0],
       ["h101", T0 + 3],
@@ -386,7 +407,7 @@ describe("mempool recorder", () => {
     );
     await h.recorder.pass();
     expect(h.recorder.queued).toBe(ACTIONS_QUEUE_MAX);
-    expect(h.store.rows[0]).toHaveLength(ACTIONS_QUEUE_MAX + 10);
+    expect(h.store.rows.flat()).toHaveLength(ACTIONS_QUEUE_MAX + 10);
     expect(h.logs.some((l) => l.includes("actions queue full"))).toBe(true);
   });
 
@@ -399,6 +420,72 @@ describe("mempool recorder", () => {
     await h.recorder.pass();
     expect(h.store.gone).toEqual([]);
     expect(h.store.spans[0]!.polls).toBe(1);
+  });
+
+  it("leaves one span row, not one per pass, through a long run of failed writes", async () => {
+    const h = harness();
+    await h.recorder.pass();
+    h.mempool = { [id(1)]: entry(T0 + 2) };
+    h.store.failUpsert = 1_000;
+    for (let i = 0; i < 20; i += 1) {
+      h.advance(3);
+      await h.recorder.pass();
+    }
+    // The first span, and one more that never completed a pass and is reused on every retry.
+    expect(h.store.spans).toHaveLength(2);
+    h.store.failUpsert = 0;
+    h.advance(3);
+    await h.recorder.pass();
+    expect(h.store.spans).toHaveLength(2);
+    expect(h.store.spans[1]).toMatchObject({ polls: 1, closed: false });
+  });
+
+  it("marks a departure inexact when the pass before it failed", async () => {
+    const h = harness();
+    h.mempool = { [id(1)]: entry(T0), [id(2)]: entry(T0) };
+    await h.recorder.pass();
+    h.nodeDown = true;
+    h.advance(3);
+    await h.recorder.pass();
+    h.nodeDown = false;
+    h.advance(3);
+    h.mempool = { [id(2)]: entry(T0) };
+    await h.recorder.pass();
+    h.advance(3);
+    h.mempool = {};
+    await h.recorder.pass();
+    expect(h.store.gone.map((g) => [g.txids, g.exact])).toEqual([
+      [[id(1)], false],
+      [[id(2)], true],
+    ]);
+  });
+
+  it("writes a large burst in chunks, keeping what earlier chunks wrote", async () => {
+    const h = harness();
+    const ids = Array.from({ length: 2 * UPSERT_CHUNK + 500 }, (_, i) => id(i));
+    h.mempool = Object.fromEntries(ids.map((t) => [t, entry(T0)]));
+    h.store.failChunkAt = ids[2 * UPSERT_CHUNK]!;
+    await h.recorder.pass(); // the third chunk times out
+    h.advance(3);
+    await h.recorder.pass(); // only that chunk is written again
+    expect(h.store.rows.map((r) => r.length)).toEqual([UPSERT_CHUNK, UPSERT_CHUNK, 500]);
+    expect(new Set(h.store.rows.flat().map((r) => r.txid)).size).toBe(ids.length);
+  });
+
+  it("queues the recent rows a restart left without actions", async () => {
+    const h = harness();
+    h.store.unknown = [id(7), id(8)];
+    await h.recorder.sweepUnknownActions();
+    expect(h.recorder.queued).toBe(2);
+    await h.recorder.drainActions();
+    expect(h.store.actions.map((a) => a.txid)).toEqual([id(7), id(8)]);
+  });
+
+  it("bounds every query of its pool on the client too", () => {
+    const jobs = readFileSync("server/app/jobs.ts", "utf8");
+    const recorder = jobs.slice(jobs.indexOf("export function startMempoolRecorder"));
+    expect(recorder).toMatch(/statement_timeout: 2_000/);
+    expect(recorder).toMatch(/query_timeout: 5_000/);
   });
 
   it("ignores a listing key that is not a txid", async () => {

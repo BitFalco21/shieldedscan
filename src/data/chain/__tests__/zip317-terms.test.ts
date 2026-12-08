@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { zip317ConventionalFeeZat, zip317LogicalActions } from "@/domain";
 import type { RpcBlock, RpcTransaction } from "../rpc-types";
 import { zip317TermsOfRpc } from "../zip317-terms";
+import block3426970 from "../__fixtures__/block-3426970.json";
 import block3428150 from "../__fixtures__/block-3428150.json";
 
 const block = block3428150 as unknown as RpcBlock;
@@ -40,6 +41,18 @@ describe("ZIP 317 terms from a transaction body", () => {
     }
     const six = block.tx.find((t) => t.orchard.actions.length === 4)!;
     expect(zip317LogicalActions(zip317TermsOfRpc(six)!)).toBe(6);
+  });
+
+  it("reads a captured transparent transaction's scripts", () => {
+    const tx = (block3426970 as unknown as RpcBlock).tx.find((t) =>
+      t.txid.startsWith("9ff3614d00"),
+    )!;
+    // One P2PKH input (107-byte scriptSig), two P2PKH outputs.
+    expect(zip317TermsOfRpc(tx)).toMatchObject({
+      transparentInputBytes: 148,
+      transparentOutputBytes: 68,
+    });
+    expect(zip317LogicalActions(zip317TermsOfRpc(tx)!)).toBe(2);
   });
 
   it("reads transparent bytes from the script hex", () => {

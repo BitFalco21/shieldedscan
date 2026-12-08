@@ -138,7 +138,7 @@ describeDb("mempool recorder tables", () => {
 
   it("keeps the earliest first-seen on a re-admission and counts the return", async () => {
     await store.upsert([row(1, { firstSeen: T0, entryHeight: 100 })]);
-    await store.markGone([id(1)], T0 + 30, 101);
+    await store.markGone([id(1)], T0 + 30, 101, true);
     expect(await get(1)).toMatchObject({ gone_at: String(T0 + 30), gone_exact: true });
     // A reorg (or an eviction) puts it back with a later time and height.
     await store.upsert([
@@ -173,11 +173,50 @@ describeDb("mempool recorder tables", () => {
 
   it("marks the held rows a new span's listing lacks as gone, inexactly", async () => {
     await store.upsert([row(1), row(2), row(3)]);
-    await store.markGone([id(3)], T0 + 10, 101);
+    await store.markGone([id(3)], T0 + 10, 101, true);
     await store.markUnlistedGone([id(2)], T0 + 100, 105);
+    await store.markGone([id(2)], T0 + 110, 106, false);
     expect(await get(1)).toMatchObject({ gone_at: String(T0 + 100), gone_exact: false });
-    expect(await get(2)).toMatchObject({ gone_at: null });
+    expect(await get(2)).toMatchObject({ gone_at: String(T0 + 110), gone_exact: false });
     expect(await get(3)).toMatchObject({ gone_at: String(T0 + 10), gone_exact: true });
+  });
+
+  it("finds the recent rows without actions, newest first and bounded", async () => {
+    await store.upsert([
+      row(1, { firstPolledAt: T0 - 100_000 }),
+      row(2, { firstPolledAt: T0 + 10 }),
+      row(3, { firstPolledAt: T0 + 20 }),
+      row(4, { firstPolledAt: T0 + 30 }),
+    ]);
+    await store.setActions([{ txid: id(3), actions: 2 }]);
+    expect(await store.unknownActions(T0, 10)).toEqual([id(4), id(2)]);
+    expect(await store.unknownActions(T0, 1)).toEqual([id(4)]);
+  });
+
+  it("restarts a span that never completed a pass, closing any other", async () => {
+    const first = await store.openSpan(T0);
+    await store.heartbeat(first, T0 + 9, 3);
+    const failed = await store.openSpan(T0 + 20);
+    await store.restartSpan(failed, T0 + 40);
+    const { rows } = await pool.query(
+      "SELECT id, started_at, last_poll_at, closed_at, polls FROM mempool_watch_span ORDER BY id",
+    );
+    expect(rows).toEqual([
+      {
+        id: first,
+        started_at: String(T0),
+        last_poll_at: String(T0 + 9),
+        closed_at: String(T0 + 9),
+        polls: 3,
+      },
+      {
+        id: failed,
+        started_at: String(T0 + 40),
+        last_poll_at: String(T0 + 40),
+        closed_at: null,
+        polls: 0,
+      },
+    ]);
   });
 
   it("keeps the first sighting of a tip", async () => {
@@ -289,6 +328,7 @@ describeDb("mempool recorder tables", () => {
         part.map((r) => r.txid),
         T0 + i * 13 + 40,
         200,
+        true,
       );
     }
     await pool.query("VACUUM FULL mempool_tx");
