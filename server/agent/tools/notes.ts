@@ -441,3 +441,14 @@ export const ORPHAN_RATE_NOTE = `THE OBSERVED ORPHAN RATE and REORGS PER WEEK, f
 
 /** Said of the rolling fee total beside the chain facet. */
 export const FEES_24H_NOTE = `FEES PAID IN THE LAST 24 HOURS, rolling by block time: the fees of every block in the window whose fee total is known — a measurement, unlike the ZIP-317 schedule. \`feesText\` is the figure to quote. When \`complete\` is false some blocks' fees could not be derived, so the total is a FLOOR ("at least") over \`blocksCovered\` of \`blocksTotal\` blocks; say so. A null figure (and a null \`complete\`) means no block in the window could be measured: unavailable, never zero. A rolling day is not a calendar day, so never set it beside a day's total from chain_activity. The figure is on /analytics.`;
+
+/** Said of 'fee-convention'. Every rule is about reading a convention as a convention. */
+export const FEE_CONVENTION_NOTE = `WHERE FEES SIT AGAINST ZIP 317's conventional fee (5,000 zat × max(2, logical actions)), per kind, from this explorer's index: how many confirmed non-coinbase transactions paid exactly that, less, or more. Mixed transactions are also split by direction.
+
+ZIP 317 is a WALLET CONVENTION, not consensus: "below the convention" is never "invalid", "non-compliant" or "cheating". ZIP 2009's 1,000 per action is PROPOSED and 400 per action is ONE NODE's relay policy (Zebra 7.2); never call either the rule.
+
+Every share is over MEASURED transactions (\`measured\`), never over \`txs\`. State \`unmeasured\` whenever it is not zero: those are transactions whose logical actions could not be checked, never "at the convention". The buckets partition the measured set of ONE kind; never add a share of one kind to another's.
+
+BEFORE ZIP 317 WALLETS (zcashd 5.5.0, 2023) fees followed ZIP 313's flat 1,000 zat and older defaults of 10,000, which land in these buckets by coincidence. Whenever you quote a period before 2023, say that a share at the convention there is not evidence anyone followed ZIP 317; and a share at 1,000 per action before block 3,590,000 is not evidence of following ZIP 2009. \`caveats\` carries both.
+
+Quote each share's \`text\` as given, with its denominator; do no arithmetic on shares. \`totals\` covers the whole period; with a grouping, \`points\` gives each day or month. Repeat anything \`coverage.notes\` says.`;

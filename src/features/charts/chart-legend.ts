@@ -80,6 +80,7 @@ export function chartLegend(slug: ChartSlug): LegendItem[] {
       ];
     case "median-fee":
     case "privacy-share":
+    case "fee-convention":
       return KIND_LINES;
     case "blocks-per-day":
       return [

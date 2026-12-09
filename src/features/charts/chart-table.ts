@@ -1,5 +1,10 @@
 import type { ChartRange, ExchangeReserveDay, NodeBands } from "@/domain";
 import { COIN_AGE_BANDS, type CoinAgePoint } from "@/domain/coin-age";
+import {
+  FEE_CONVENTION_KINDS,
+  type FeeConventionCounts,
+  type FeeConventionPoint,
+} from "@/domain/fee-convention";
 import { monthStartOf } from "./coin-age-series";
 import {
   chartRangeDays,
@@ -395,6 +400,39 @@ export function chartTable(
           { name: "mixed_pct", value: (p) => share(p.mixedTxs, total(p)) },
           { name: "transparent_pct", value: (p) => share(p.transparentTxs, total(p)) },
           { name: "transactions", value: (p) => total(p) },
+        ],
+      );
+    }
+    case "fee-convention": {
+      const source = daily ? data.feeConvention?.days : data.feeConvention?.months;
+      if (!source) return null;
+      const measured = (c: FeeConventionCounts) =>
+        c.atConvention + c.belowConvention + c.aboveConvention;
+      const all = (p: FeeConventionPoint, f: (c: FeeConventionCounts) => number) =>
+        FEE_CONVENTION_KINDS.reduce((sum, k) => sum + f(p[k]), 0);
+      // A kind with nothing measured is a gap, never 0%: the share has no denominator there.
+      const pct = (k: (typeof FEE_CONVENTION_KINDS)[number]) => (p: FeeConventionPoint) =>
+        share(p[k].atConvention, measured(p[k]));
+      const counts = FEE_CONVENTION_KINDS.flatMap((k) => {
+        const name = k === "shielded" ? "fully_shielded" : k;
+        return [
+          { name: `${name}_at`, value: (p: FeeConventionPoint) => p[k].atConvention },
+          { name: `${name}_below`, value: (p: FeeConventionPoint) => p[k].belowConvention },
+          { name: `${name}_above`, value: (p: FeeConventionPoint) => p[k].aboveConvention },
+          { name: `${name}_unmeasured`, value: (p: FeeConventionPoint) => p[k].unmeasured },
+        ];
+      });
+      return table(
+        grain,
+        sliceRange(source, (p) => p.timestamp, range),
+        [
+          { name: "fully_shielded_at_convention_pct", value: pct("shielded") },
+          { name: "mixed_at_convention_pct", value: pct("mixed") },
+          { name: "transparent_at_convention_pct", value: pct("transparent") },
+          { name: "measured", value: (p) => all(p, measured) },
+          { name: "unmeasured", value: (p) => all(p, (c) => c.unmeasured) },
+          { name: "days_pending", value: (p) => p.daysPending ?? 0 },
+          ...counts,
         ],
       );
     }

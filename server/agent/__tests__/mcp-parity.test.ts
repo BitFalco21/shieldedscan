@@ -85,6 +85,7 @@ const REACHED_BY: Readonly<Record<string, Reach>> = {
   "analytics-network": { tool: "chain_activity", via: "window" },
   "analytics-miners": { tool: "chain_activity", via: "miners" },
   "analytics-fees": { tool: "explorer_insights", via: "transaction-costs" },
+  "analytics-fee-convention": { tool: "chain_activity", via: "fee-convention" },
   "analytics-ironwood": { tool: "explorer_insights", via: "ironwood-inflow" },
   "analytics-records": { tool: "chain_status", via: "records" },
   "mining-pools": { tool: "chain_activity", via: "mining-pools" },

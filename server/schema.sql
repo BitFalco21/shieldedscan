@@ -720,3 +720,80 @@ CREATE TABLE IF NOT EXISTS mempool_tip_seen (
   seen_at  BIGINT  NOT NULL,
   span_id  INTEGER NOT NULL
 );
+
+-- Where each confirmed non-coinbase transaction's fee sits against ZIP 317's conventional fee,
+-- per UTC day, kept by `FeeConventionTracker` in `server/fee-convention.ts` and read by
+-- `/v1/analytics/fee-convention`. API-owned, like the tables above: a rollup of `tx`,
+-- `tx_transparent_io` and `block`, so the follower is untouched.
+--
+-- Logical actions come from `zip317FromIndex` (`src/domain/fee-convention.ts`), or from the node's
+-- bytes for the transactions the index cannot split. Buckets use P = max(2, logical actions).
+-- `direction` is a mixed transaction's (from `tx.direction`, 'unrecorded' while NULL) and '' for
+-- every other kind. `unmeasured` holds every transaction whose actions or fee are not known, and
+-- every transaction of a (day, version) cell in which any one failed a consistency check: a cell
+-- with a detected inconsistency publishes no counts. So Σ txs over buckets is the day's
+-- non-coinbase transactions of that kind.
+CREATE TABLE IF NOT EXISTS fee_convention_daily (
+  day             DATE    NOT NULL,
+  kind            TEXT    NOT NULL CHECK (kind IN ('transparent', 'mixed', 'shielded')),
+  direction       TEXT    NOT NULL CHECK (direction IN
+                    ('', 'shielding', 'unshielding', 'indeterminate', 'unrecorded')),
+  bucket          TEXT    NOT NULL CHECK (bucket IN ('zero', 'below-400', 'below-1000', 'at-1000',
+                    'below-5000', 'at-5000', 'above-5000', 'unmeasured')),
+  txs             INTEGER NOT NULL,
+  -- Sums over the bucket's transactions; 0 on `unmeasured`.
+  logical_actions BIGINT  NOT NULL,
+  fee_zat         BIGINT  NOT NULL,
+  convention_zat  BIGINT  NOT NULL,   -- Σ 5,000 × P
+  PRIMARY KEY (day, kind, direction, bucket)
+);
+
+-- The day's single largest payment above the convention, per kind and direction. `count` is how
+-- many transactions paid exactly that much above it: a txid is named only when it is 1.
+CREATE TABLE IF NOT EXISTS fee_convention_day_extreme (
+  day            DATE    NOT NULL,
+  kind           TEXT    NOT NULL,
+  direction      TEXT    NOT NULL,
+  max_excess_zat BIGINT  NOT NULL,
+  txid           TEXT    NOT NULL,
+  count          INTEGER NOT NULL,
+  PRIMARY KEY (day, kind, direction)
+);
+
+-- One row per computed day: the walk's resume point, the definition it was computed under, and
+-- why anything in it is unmeasured. `inconsistent_versions` are the poisoned (day, version) cells.
+-- `cross_check_mismatches` counts transactions the mempool recorder measured from node bytes whose
+-- count disagrees with ours; any mismatch makes the whole day unmeasured.
+CREATE TABLE IF NOT EXISTS fee_convention_day_state (
+  day                    DATE      PRIMARY KEY,
+  computed_at            BIGINT    NOT NULL,
+  definition_version     INTEGER   NOT NULL,
+  txs                    INTEGER   NOT NULL,
+  unmodelled             INTEGER   NOT NULL,   -- unknown layout, or past an unverified upgrade
+  inconsistent           INTEGER   NOT NULL,
+  inconsistent_versions  INTEGER[] NOT NULL,
+  pending_bytes          INTEGER   NOT NULL,   -- awaiting the node's bytes, counted unmeasured
+  cross_checked          INTEGER   NOT NULL,
+  cross_check_mismatches INTEGER   NOT NULL
+);
+-- Transactions with no derived fee (an unresolved input): counted unmeasured, and named in coverage.
+ALTER TABLE fee_convention_day_state ADD COLUMN IF NOT EXISTS no_fee INTEGER NOT NULL DEFAULT 0;
+
+-- Transparent byte totals from the node for the transactions the index cannot split (an OP_RETURN
+-- or other variable-length output beside inputs). Keyed with the block hash: from v5 the txid
+-- commits to no scriptSig (ZIP 244), so a reorg could re-mine the same txid with other input
+-- bytes, and a row whose hash no longer matches its block is fetched again. `residual_bytes` is
+-- the index's own total; the node's must equal it, or the row is `disagrees` and unmeasured.
+CREATE TABLE IF NOT EXISTS fee_convention_tx_bytes (
+  txid           TEXT    PRIMARY KEY,
+  block_hash     TEXT    NOT NULL,
+  day            DATE    NOT NULL,
+  residual_bytes INTEGER NOT NULL,
+  input_bytes    INTEGER,
+  output_bytes   INTEGER,
+  status         TEXT    NOT NULL CHECK (status IN ('pending', 'fetched', 'failed', 'disagrees')),
+  attempts       INTEGER NOT NULL DEFAULT 0,
+  updated_at     BIGINT  NOT NULL
+);
+CREATE INDEX IF NOT EXISTS fee_convention_tx_bytes_pending
+  ON fee_convention_tx_bytes (day DESC) WHERE status = 'pending';

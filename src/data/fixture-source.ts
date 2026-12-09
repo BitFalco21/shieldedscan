@@ -1,6 +1,7 @@
 import { blockSummaryOf } from "@/domain";
 import { wokenWindow } from "@/domain/awakenings";
 import { getCoinAge, getWokenSeries } from "@/fixtures/coin-age";
+import { getFeeConvention } from "@/fixtures/fee-convention";
 import { TIP_TIME } from "@/fixtures/ids";
 import { flowsQuery } from "./exchange-flows-source";
 import * as fixtures from "@/fixtures";
@@ -206,6 +207,9 @@ export const fixtureDataSource: ExplorerDataSource = {
   },
   async getCoinAge() {
     return getCoinAge();
+  },
+  async getFeeConvention() {
+    return getFeeConvention();
   },
   async listMempool(page, pageSize) {
     const { entries, totalPages } = fixtures.listMempool(page, pageSize);

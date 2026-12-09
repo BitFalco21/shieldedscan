@@ -1,4 +1,10 @@
 import { COIN_AGE_BANDS, type CoinAgePoint, type CoinAgeSeries } from "@/domain/coin-age";
+import {
+  FEE_CONVENTION_KINDS,
+  type FeeConventionCounts,
+  type FeeConventionPoint,
+  type FeeConventionSeries,
+} from "@/domain/fee-convention";
 import type {
   ActivityPoint,
   BlockMarks,
@@ -810,6 +816,32 @@ export function createChainApiSource(config: ChainApiConfig) {
         !(series.latest === null || isPoint(series.latest))
       ) {
         throw new Error("chain API returned an unrecognised coin age shape");
+      }
+      return series;
+    },
+
+    async getFeeConvention(): Promise<FeeConventionSeries> {
+      const body = await json<unknown>(
+        await request(config, "/chain/analytics/fee-convention", CACHE_FIVE_MINUTES),
+        "fee convention",
+      );
+      const series = body as FeeConventionSeries;
+      const isCounts = (c: FeeConventionCounts | undefined) =>
+        typeof c?.atConvention === "number" &&
+        typeof c.belowConvention === "number" &&
+        typeof c.aboveConvention === "number" &&
+        typeof c.unmeasured === "number";
+      const isPoint = (p: FeeConventionPoint) =>
+        typeof p?.timestamp === "number" &&
+        FEE_CONVENTION_KINDS.every((k) => isCounts(p[k])) &&
+        (p.daysPending === undefined || typeof p.daysPending === "number");
+      if (
+        !Array.isArray(series?.months) ||
+        !series.months.every(isPoint) ||
+        !Array.isArray(series.days) ||
+        !series.days.every(isPoint)
+      ) {
+        throw new Error("chain API returned an unrecognised fee convention shape");
       }
       return series;
     },

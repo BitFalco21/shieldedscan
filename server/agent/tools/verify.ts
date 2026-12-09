@@ -34,6 +34,28 @@ export function verifySeriesEcho(
 }
 
 /**
+ * Why the fee-convention payload cannot be described as the answer asked for, or null: the endpoint
+ * echoes the window, interval and kind in `query`; one that differs or is missing answers a
+ * different question.
+ */
+export function verifyFeeConventionEcho(
+  payload: unknown,
+  days: Record<"from" | "to", string | null>,
+  interval: string,
+  kind: string | null,
+): string | null {
+  const refuse = `THIS READ CANNOT BE USED: the API did not apply the window or kind that was asked for, so these figures answer a different question. Say the figure could not be read, give no number in its place, and do not describe this as a privacy property of Zcash.`;
+  if (typeof payload !== "object" || payload === null) return refuse;
+  const q = (payload as { query?: Record<string, unknown> }).query;
+  if (typeof q !== "object" || q === null) return refuse;
+  if ((q.from ?? null) !== days.from || (q.to ?? null) !== days.to || q.interval !== interval) {
+    return refuse;
+  }
+  if (!("kind" in q) || (q.kind ?? null) !== kind) return refuse;
+  return null;
+}
+
+/**
  * Why the transparent payload cannot be described as the answer asked for, or null: the endpoint
  * echoes the window and interval in `query`, and one that differs or is missing answers a different
  * period.

@@ -91,6 +91,7 @@ import type {
 } from "@/domain";
 // Not part of the `@/domain` barrel; every consumer imports it from its own module.
 import type { CoinAgeSeries } from "@/domain/coin-age";
+import type { FeeConventionSeries } from "@/domain/fee-convention";
 import type { SocialPost, SocialSnapshot } from "@/domain/social";
 import type { SwapFigures } from "@/domain/swap";
 import type { BoundaryFigures } from "@/domain/boundary";
@@ -387,6 +388,8 @@ export interface ExplorerDataSource {
   getBlockArrival(): Promise<BlockArrivalSeries>;
   /** Transparent coin age at every month-end and the newest block the table covers. */
   getCoinAge(): Promise<CoinAgeSeries>;
+  /** Fees against ZIP 317's convention per kind: every month and the trailing complete days. */
+  getFeeConvention(): Promise<FeeConventionSeries>;
   /** The mempool is unbounded on a busy chain — always paginated. */
   listMempool(page: number, pageSize: number): Promise<Paginated<MempoolEntry>>;
   /** Reorgs our own node observed, newest first — keyset over (detectedAt, id). */

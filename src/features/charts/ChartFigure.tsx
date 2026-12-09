@@ -593,6 +593,43 @@ function Figure({
         />
       );
     }
+    case "fee-convention": {
+      const t = chartTable(slug, data, range);
+      if (!t || t.rows.length < 2) return unavailable("The fee convention series");
+      return (
+        <MultiLineChart
+          labels={tableLabels(t)}
+          readoutLabels={tableReadout(t)}
+          series={[
+            { name: "Fully shielded", values: column(t, 0), className: KIND_CLASSES.shielded },
+            { name: "Mixed", values: column(t, 1), className: KIND_CLASSES.mixed },
+            { name: "Transparent", values: column(t, 2), className: KIND_CLASSES.transparent },
+          ]}
+          yMax={100}
+          formatValue={(v) => formatSharePct(v)}
+          formatTick={formatShareTick}
+          // What every share rests on, and what could not be checked beside it.
+          contextRows={[
+            {
+              name: "Measured",
+              values: column(t, 3).map((v) => (v === null ? "—" : formatCount(v))),
+            },
+            {
+              name: "Unmeasured",
+              values: column(t, 4).map((v) => (v === null ? "—" : formatCount(v))),
+            },
+            // A month short of days still being recomputed says so, rather than reading whole.
+            {
+              name: "Days",
+              values: column(t, 5).map((v) =>
+                v === null || v === 0 ? "all" : `${formatCount(v)} pending · partial`,
+              ),
+            },
+          ]}
+          ariaLabel={`Share of transactions per ${t.period} that paid exactly ZIP 317's fee, by privacy kind`}
+        />
+      );
+    }
     case "anonymity-set": {
       const t = chartTable(slug, data, range);
       if (!t || t.rows.length < 2) return unavailable("The note commitment tree series");

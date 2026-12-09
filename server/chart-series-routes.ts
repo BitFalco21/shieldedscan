@@ -9,8 +9,10 @@ import type {
   TransparentDayPoint,
 } from "@/domain";
 import type { CoinAgeSeries } from "@/domain/coin-age";
+import type { FeeConventionSeries } from "@/domain/fee-convention";
 import { Cached } from "./cached";
 import { loadReserveRows } from "./exchange-reserves";
+import { loadFeeConvention, toFeeConventionSeries } from "./fee-convention";
 import { loadCoinAgeSeries } from "./v1/coin-age";
 import { createPool } from "./pg-pool";
 import "./pg-types";
@@ -22,6 +24,7 @@ export const BLOCKS_DAILY_PATH = "/chain/analytics/blocks-daily";
 export const SUPPLY_DAYS_PATH = "/chain/analytics/supply-days";
 export const EXCHANGE_RESERVES_PATH = "/chain/analytics/exchange-reserves";
 export const COIN_AGE_PATH = "/chain/analytics/coin-age";
+export const FEE_CONVENTION_SERIES_PATH = "/chain/analytics/fee-convention";
 
 /**
  * The private series behind the chart library's newer charts, one route each.
@@ -42,6 +45,7 @@ export function chartSeriesRoutes(connection?: string, injected?: Pool): Hono {
   const supplyDays = new Cached<SupplyDayPoint[]>();
   const exchangeReserves = new Cached<ExchangeReserveDay[]>();
   const coinAge = new Cached<CoinAgeSeries>();
+  const feeConvention = new Cached<FeeConventionSeries>();
 
   /**
    * Transparent coin age at every month-end and the newest block, the same read
@@ -50,6 +54,19 @@ export function chartSeriesRoutes(connection?: string, injected?: Pool): Hono {
    * counted as the API failing.
    */
   app.get(COIN_AGE_PATH, async (c) => c.json(await coinAge.get(() => loadCoinAgeSeries(pool))));
+
+  /**
+   * Fees against ZIP 317's convention per kind, every month and the trailing complete days, from
+   * the tables the fee-convention tracker keeps (`/v1/analytics/fee-convention`'s source). Counts
+   * only: the zatoshi sums are not published.
+   */
+  app.get(FEE_CONVENTION_SERIES_PATH, async (c) =>
+    c.json(
+      await feeConvention.get(async () =>
+        toFeeConventionSeries(await loadFeeConvention(pool), Math.floor(Date.now() / 1000)),
+      ),
+    ),
+  );
 
   /**
    * Each shielded pool's note commitment tree size at every complete day's close, all history.
