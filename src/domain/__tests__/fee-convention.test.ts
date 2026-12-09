@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   feeConventionBucket,
   residualConsistent,
+  transparentActionRange,
   transparentResidualBytes,
   zip317FromIndex,
   type IndexedTxShape,
@@ -155,6 +156,112 @@ describe("zip317FromIndex against node truth", () => {
       expect(r.kind).toBe("exact");
       if (r.kind === "exact") expect(r.terms).toEqual(capturedTerms(t));
     }
+  });
+});
+
+/** A v5 transparent-only shape whose residual is exactly `residual`. */
+function withResidual(
+  residual: number,
+  nIn: number,
+  outputs: { p2pkh?: number; p2sh?: number; other?: number },
+): IndexedTxShape {
+  const shape: IndexedTxShape = {
+    ...SHAPE,
+    transparentInputs: nIn,
+    outputsP2pkh: outputs.p2pkh ?? 0,
+    outputsP2sh: outputs.p2sh ?? 0,
+    outputsOther: outputs.other ?? 0,
+  };
+  const nOut = shape.outputsP2pkh + shape.outputsP2sh + shape.outputsOther;
+  const sizeBytes =
+    nonTransparentBytes(shape)! + compactSizeBytes(nIn) + compactSizeBytes(nOut) + residual;
+  return { ...shape, sizeBytes };
+}
+
+const transparentCount = (inBytes: number, outBytes: number) =>
+  Math.max(Math.ceil(inBytes / 150), Math.ceil(outBytes / 34));
+
+/** Every split of the range, counted: the truth the search must agree with. */
+function bruteRange(residual: number, lo: number, hi: number) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (let o = lo; o <= hi; o += 1) {
+    const c = transparentCount(residual - o, o);
+    min = Math.min(min, c);
+    max = Math.max(max, c);
+  }
+  return { minActions: min, maxActions: max };
+}
+
+describe("the action range when outputs vary in length beside inputs", () => {
+  it("finds the true least count across a plateau (5 inputs, a P2PKH and an OP_RETURN)", () => {
+    // 740 bytes of inputs read 5 actions; the outputs 34 + 47 read 3. The count plateaus at 6
+    // just left of where the output term overtakes, which a search on the count reads as its floor.
+    const r = zip317FromIndex(withResidual(740 + 34 + 47, 5, { p2pkh: 1, other: 1 }));
+    expect(r.kind).toBe("range");
+    if (r.kind !== "range") return;
+    expect(r.minActions).toBeLessThanOrEqual(5);
+    expect(r.minActions).toBe(bruteRange(740 + 34 + 47, 34 + 9, 740 + 34 + 47 - 5 * 41).minActions);
+  });
+
+  it("is a range, not exact, when the count dips between equal ends", () => {
+    // 10 inputs of 43 bytes and a 98-byte OP_RETURN: truth 3, both ends 4.
+    const residual = 430 + 98;
+    const r = zip317FromIndex(withResidual(residual, 10, { other: 1 }));
+    expect(r.kind).toBe("range");
+    if (r.kind !== "range") return;
+    expect(r.minActions).toBeLessThanOrEqual(transparentCount(430, 98));
+    expect(r.maxActions).toBeGreaterThanOrEqual(transparentCount(430, 98));
+  });
+
+  it("contains the truth for multi-input deposits of every common shape", () => {
+    for (let nIn = 1; nIn <= 14; nIn += 1) {
+      for (const perInput of [147, 148, 149, 180, 297]) {
+        for (const opReturn of [9, 20, 43, 47, 75, 83, 98, 120, 230]) {
+          for (const p2pkh of [0, 1, 2]) {
+            const inBytes = nIn * perInput;
+            const outBytes = 34 * p2pkh + opReturn;
+            const shape = withResidual(inBytes + outBytes, nIn, { p2pkh, other: 1 });
+            const r = zip317FromIndex(shape);
+            const truth = transparentCount(inBytes, outBytes);
+            const label = `${nIn} × ${perInput} in, ${p2pkh} P2PKH + ${opReturn}`;
+            if (r.kind === "exact") expect(r.logicalActions, label).toBe(truth);
+            else if (r.kind === "range") {
+              expect(r.minActions, label).toBeLessThanOrEqual(truth);
+              expect(r.maxActions, label).toBeGreaterThanOrEqual(truth);
+            } else throw new Error(`${label}: ${r.reason}`);
+          }
+        }
+      }
+    }
+  });
+
+  it("agrees with counting every split, over random residuals and bounds", () => {
+    let seed = 7;
+    const next = (n: number) => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed % n;
+    };
+    for (let i = 0; i < 4_000; i += 1) {
+      const residual = 50 + next(6_000);
+      const lo = next(residual);
+      const hi = lo + next(residual - lo + 1);
+      expect(transparentActionRange(residual, lo, hi), `${residual} [${lo}, ${hi}]`).toEqual(
+        bruteRange(residual, lo, hi),
+      );
+    }
+  });
+
+  it("is exact only when every split gives one count", () => {
+    // Inputs at their 41-byte floor and a 9-byte OP_RETURN leave one split.
+    const exact = zip317FromIndex(withResidual(41 + 34 + 9, 1, { p2pkh: 1, other: 1 }));
+    expect(exact.kind).toBe("exact");
+    if (exact.kind === "exact") expect(exact.logicalActions).toBe(2);
+    // A wider split whose ends agree but whose middle does not stays a range.
+    const residual = 430 + 98;
+    const brute = bruteRange(residual, 9, residual - 410);
+    expect(brute.minActions).toBeLessThan(brute.maxActions);
+    expect(zip317FromIndex(withResidual(residual, 10, { other: 1 })).kind).toBe("range");
   });
 });
 

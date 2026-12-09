@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { atConventionPct } from "@/domain/fee-convention";
-import { toFeeConventionSeries, type FeeConventionCellRow } from "../fee-convention";
+import {
+  toFeeConventionSeries,
+  type FeeConventionCellRow,
+  type FeeConventionStateRow,
+} from "../fee-convention";
 
 const DAY = 86_400;
 const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 1000;
@@ -23,7 +27,11 @@ function cell(
   };
 }
 
-const tables = (cells: FeeConventionCellRow[]) => ({ cells, states: [], extremes: [] });
+const tables = (cells: FeeConventionCellRow[], states: FeeConventionStateRow[] = []) => ({
+  cells,
+  states,
+  extremes: [],
+});
 
 describe("the chart's fee convention series", () => {
   const now = day("2026-12-09") + 3_600;
@@ -79,5 +87,34 @@ describe("the chart's fee convention series", () => {
     );
     expect(s.days.map((d) => d.timestamp)).toEqual([day("2025-12-08"), day("2025-12-10")]);
     expect(s.days[1]!.timestamp - s.days[0]!.timestamp).toBe(2 * DAY);
+  });
+
+  it("leaves out a past day last computed before it ended", () => {
+    const state = (iso: string, computedAt: number): FeeConventionStateRow => ({
+      day: day(iso),
+      computedAt,
+      definitionVersion: 1,
+      txs: 1,
+      unmodelled: 0,
+      inconsistent: 0,
+      pendingBytes: 0,
+      crossCheckMismatches: 0,
+      noFee: 0,
+    });
+    const s = toFeeConventionSeries(
+      tables(
+        [
+          cell("2026-12-07", "shielded", "at-5000", 2),
+          cell("2026-12-08", "shielded", "at-5000", 3),
+        ],
+        [
+          state("2026-12-07", day("2026-12-08") + 60),
+          state("2026-12-08", day("2026-12-08") + 3_600),
+        ],
+      ),
+      now,
+    );
+    expect(s.days.map((d) => d.timestamp)).toEqual([day("2026-12-07")]);
+    expect(s.months[0]!.shielded.atConvention).toBe(2);
   });
 });

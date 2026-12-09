@@ -44,12 +44,14 @@ function tables(): FeeConventionTables {
     ],
     states: days.map((day, i) => ({
       day: d(day),
+      computedAt: d(day) + 86_400 + 60,
       definitionVersion: 1,
       txs: 1,
       unmodelled: 0,
       inconsistent: i === 0 ? 5 : 0,
       pendingBytes: i === 1 ? 3 : 0,
       crossCheckMismatches: 0,
+      noFee: 0,
     })),
     extremes: [
       {
@@ -157,6 +159,42 @@ describe("/v1/analytics/fee-convention", () => {
     expect(body.coverage.notes.join(" ")).toMatch(/not computed yet/);
     expect(body.caveats).toEqual([...FEE_CONVENTION_ERA_NOTES]);
     expect(body.caveats.join(" ")).toMatch(/3,590,000/);
+  });
+
+  it("counts a past day computed before it ended as not computed, and names fees not derived", async () => {
+    const t = tables();
+    const state = (day: string, over: Partial<FeeConventionTables["states"][number]>) => ({
+      day: d(day),
+      computedAt: d(day) + 86_400 + 60,
+      definitionVersion: 1,
+      txs: 1,
+      unmodelled: 0,
+      inconsistent: 0,
+      pendingBytes: 0,
+      crossCheckMismatches: 0,
+      noFee: 0,
+      ...over,
+    });
+    const request = async (states: FeeConventionTables["states"]) => {
+      const res = await v1FeeConventionRoutes({
+        pool: {} as Pool,
+        now: () => NOW,
+        load: async () => ({ tables: { ...t, states }, chainFirstDay: d("2026-11-01") }),
+      }).request(`${V1_FEE_CONVENTION_PATH}?from=2026-11-01&to=2026-11-03`);
+      return (await res.json()) as Body;
+    };
+    const whole = await request([state("2026-11-01", {}), state("2026-11-02", {})]);
+    expect(whole.coverage).toEqual({ status: "complete", notes: [] });
+    // 2026-11-02 last computed at 01:00 that day: part of the day, not the day.
+    const stale = await request([
+      state("2026-11-01", { noFee: 2 }),
+      state("2026-11-02", { computedAt: d("2026-11-02") + 3_600 }),
+    ]);
+    expect(stale.coverage.status).toBe("partial");
+    expect(stale.coverage.notes.join(" ")).toMatch(
+      /1 day\(s\) in this window are not computed yet/,
+    );
+    expect(stale.coverage.notes.join(" ")).toMatch(/fee could not be derived/);
   });
 
   it("publishes no ZEC sums above or below the convention while the switch is off", async () => {

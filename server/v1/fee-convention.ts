@@ -14,6 +14,7 @@ import { MAINNET_SITE_URL as SITE } from "@/lib/network";
 import { Cached } from "../cached";
 import {
   FEE_CONVENTION_DEFINITION,
+  dayComplete,
   loadFeeConvention,
   type FeeConventionCellRow,
   type FeeConventionTables,
@@ -272,12 +273,17 @@ export function buildFeeConvention(
     let missing = 0;
     let pending = 0;
     let poisoned = 0;
+    let noFee = 0;
     const lo = Math.max(w.fromTs, firstDay);
     const hi = Math.min(w.toTs, todayStart + DAY_SECONDS);
     for (let d = lo; d < hi; d += DAY_SECONDS) {
       const s = states.get(d);
-      if (s === undefined || s.definitionVersion !== FEE_CONVENTION_DEFINITION) missing += 1;
-      else {
+      // A past day last computed before it ended holds part of the day: not computed yet.
+      const stale = s !== undefined && d < todayStart && !dayComplete(s);
+      if (s === undefined || s.definitionVersion !== FEE_CONVENTION_DEFINITION || stale) {
+        missing += 1;
+      } else {
+        if (s.noFee > 0) noFee += 1;
         if (s.pendingBytes > 0) pending += 1;
         if (s.inconsistent > 0 || s.unmodelled > 0 || s.crossCheckMismatches > 0) poisoned += 1;
       }
@@ -286,6 +292,11 @@ export function buildFeeConvention(
     if (pending > 0) {
       notes.push(
         `${pending} day(s) hold transactions awaiting the node's bytes; they are counted as unmeasured until read.`,
+      );
+    }
+    if (noFee > 0) {
+      notes.push(
+        `${noFee} day(s) hold transactions whose fee could not be derived; they are counted as unmeasured.`,
       );
     }
     if (poisoned > 0) {

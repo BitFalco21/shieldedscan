@@ -48,8 +48,8 @@ export const ZIP317_GRACE_ACTIONS = 2;
  */
 export const ZIP2009_PROPOSED_MARGINAL_FEE_ZAT = 1_000;
 
-const INPUT_BYTES_PER_ACTION = 150;
-const OUTPUT_BYTES_PER_ACTION = 34;
+export const ZIP317_INPUT_BYTES_PER_ACTION = 150;
+export const ZIP317_OUTPUT_BYTES_PER_ACTION = 34;
 
 /** Bytes a Bitcoin-style CompactSize length prefix takes for `n`. */
 export function compactSizeBytes(n: number): number {
@@ -72,8 +72,8 @@ export function transparentOutputBytes(scriptPubKeyBytes: number): number {
 export function zip317LogicalActions(t: Zip317Terms): number {
   return (
     Math.max(
-      Math.ceil(t.transparentInputBytes / INPUT_BYTES_PER_ACTION),
-      Math.ceil(t.transparentOutputBytes / OUTPUT_BYTES_PER_ACTION),
+      Math.ceil(t.transparentInputBytes / ZIP317_INPUT_BYTES_PER_ACTION),
+      Math.ceil(t.transparentOutputBytes / ZIP317_OUTPUT_BYTES_PER_ACTION),
     ) +
     2 * t.sproutJoinSplits +
     Math.max(t.saplingSpends, t.saplingOutputs) +

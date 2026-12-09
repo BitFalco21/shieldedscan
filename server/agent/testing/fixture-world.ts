@@ -802,12 +802,14 @@ export const FEE_CONVENTION_TABLES: FeeConventionTables = (() => {
     cell("shielded", "", "above-5000", 30);
     states.push({
       day,
+      computedAt: day + 86_400 + 60,
       definitionVersion: 1,
       txs: 3_503 + i,
       unmodelled: 0,
       inconsistent: 0,
       pendingBytes: i === 32 ? 4 : 0,
       crossCheckMismatches: 0,
+      noFee: 0,
     });
   }
   return { cells, states, extremes: [] };

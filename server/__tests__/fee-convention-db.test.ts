@@ -9,13 +9,18 @@ import {
 } from "@/domain/__fixtures__/tx-layout";
 import { nonTransparentBytes, zip317ConventionalFeeZat, zip317FromIndex } from "@/domain";
 import type { RpcTransaction } from "@/data/chain/rpc-types";
-import type { Pacer } from "../job-pacer";
+import { IngestionBehindError, type Pacer } from "../job-pacer";
 import { NodeRpcError } from "../node-rpc";
 import {
+  FEE_CONVENTION_DAY_SQL,
   FeeConventionTracker,
   computeFeeConventionDay,
+  dayComplete,
+  feeConventionDaysToCompute,
   fetchPendingBytes,
   loadFeeConvention,
+  otherChainPassBusy,
+  retryFailedBytes,
   type FeeConventionRpc,
 } from "../fee-convention";
 
@@ -493,7 +498,7 @@ describeDb("fee convention day", () => {
         upgrades: async () => [{ activationHeight: 3_543_405 }],
         pacer,
         log: () => {},
-        ready: async () => true,
+        busy: async () => null,
         backfillEnabled: enabled,
         now: () => (days[5]! + hourUtc * 3600) * 1000,
       });
@@ -518,6 +523,234 @@ describeDb("fee convention day", () => {
     });
     await add(seedOf(CAPTURED_TXS[0]!));
     await expect(tracker.refresh()).rejects.toThrow(/upgrades/);
+  });
+
+  /** A pacer whose every unit takes `stepMs` of the test's clock. */
+  const steppingPacer = (clock: { ms: number }, stepMs: number) => (): Pacer => ({
+    preflight: async () => {},
+    afterUnit: async () => {
+      clock.ms += stepMs;
+      return "continue";
+    },
+    stats: { sleptMs: 0, stallSamples: 0, maxBlocksBehind: 0 },
+  });
+
+  /** One exact transaction on each of `n` days from DAY, the newest last. */
+  async function dailyTxs(n: number): Promise<number[]> {
+    const t = CAPTURED_TXS.find((x) => zip317FromIndex(indexedShape(x)).kind === "exact")!;
+    const days = Array.from({ length: n }, (_, i) => DAY + i * 86_400);
+    await add(
+      ...days.map((d, i) => ({
+        ...seedOf(t),
+        txid: (i + 10).toString(16).repeat(64).slice(0, 64),
+        height: 3_000_000 + i,
+        ts: d + 60,
+      })),
+    );
+    return days;
+  }
+
+  const stateOf = async (d: number) =>
+    (await loadFeeConvention(pool)).states.find((s) => s.day === d);
+
+  it("recomputes the newest days between history days, so a night crossing midnight is whole", async () => {
+    const days = await dailyTxs(8);
+    const today = days[7]!;
+    // 23:50 on the newest day; each history day takes eleven minutes of the clock.
+    const clock = { ms: (today + 23 * 3600 + 50 * 60) * 1000 };
+    const tracker = new FeeConventionTracker({
+      pool,
+      network: "mainnet",
+      rpc: fakeNode().rpc,
+      upgrades: async () => [{ activationHeight: 3_543_405 }],
+      pacer: steppingPacer(clock, 11 * 60 * 1000),
+      log: () => {},
+      backfillEnabled: true,
+      now: () => clock.ms,
+    });
+    const r = await tracker.refresh();
+    expect(r.backfilled).toBe(5);
+    const { rows } = await pool.query<{ computed_at: string }>(
+      "SELECT computed_at::text FROM fee_convention_day_state WHERE day = (to_timestamp($1) AT TIME ZONE 'UTC')::date",
+      [today],
+    );
+    // Last computed after midnight: the whole day, not the day as it stood at 23:50.
+    expect(Number(rows[0]!.computed_at)).toBeGreaterThanOrEqual(today + 86_400);
+  });
+
+  it("puts a past day computed before it ended back in the backlog", async () => {
+    const days = await dailyTxs(5);
+    await computeFeeConventionDay(pool, days[0]!, {
+      network: "mainnet",
+      nextUpgradeHeight: null,
+      nowSec: days[0]! + 3_600,
+    });
+    await computeFeeConventionDay(pool, days[1]!, {
+      network: "mainnet",
+      nextUpgradeHeight: null,
+      nowSec: days[1]! + 86_400 + 60,
+    });
+    const { backlog } = await feeConventionDaysToCompute(pool, days[0]!, days[4]!);
+    expect(backlog).toEqual([days[0]]);
+    const loaded = await loadFeeConvention(pool);
+    expect(dayComplete(loaded.states.find((s) => s.day === days[0])!)).toBe(false);
+  });
+
+  it("logs a day that fails, moves on, and backs off before trying it again", async () => {
+    const days = await dailyTxs(8);
+    const bad = days[2]!;
+    // A pool whose day read for `bad` fails like a statement timeout.
+    const failing = new Proxy(pool, {
+      get(target, prop) {
+        if (prop === "connect") {
+          return async () => {
+            const client = await target.connect();
+            return new Proxy(client, {
+              get(c, p) {
+                if (p === "query") {
+                  return (sql: unknown, params?: unknown[]) =>
+                    sql === FEE_CONVENTION_DAY_SQL && params?.[0] === bad
+                      ? Promise.reject(new Error("canceling statement due to statement timeout"))
+                      : c.query(sql as string, params);
+                }
+                const v = Reflect.get(c, p) as unknown;
+                return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(c) : v;
+              },
+            });
+          };
+        }
+        const v = Reflect.get(target, prop) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+      },
+    });
+    const logs: string[] = [];
+    const clock = { ms: (days[7]! + 22 * 3600) * 1000 };
+    const tracker = new FeeConventionTracker({
+      pool: failing,
+      network: "mainnet",
+      rpc: fakeNode().rpc,
+      upgrades: async () => [{ activationHeight: 3_543_405 }],
+      pacer,
+      log: (m) => logs.push(m),
+      backfillEnabled: true,
+      now: () => clock.ms,
+    });
+    const first = await tracker.refresh();
+    expect(first.backfilled).toBe(4);
+    expect(tracker.failedDays()).toEqual([bad]);
+    expect((await loadFeeConvention(pool)).states.map((s) => s.day)).not.toContain(bad);
+    expect(logs.filter((m) => m.includes("failed")).length).toBe(1);
+    // Within the backoff, the next pass does not read the failed day again.
+    clock.ms += 10 * 60 * 1000;
+    await tracker.refresh();
+    expect(logs.filter((m) => m.includes("failed")).length).toBe(1);
+  });
+
+  it("puts node-bytes rows that failed a day ago back in the queue", async () => {
+    await pool.query(
+      `INSERT INTO fee_convention_tx_bytes (txid, block_hash, day, residual_bytes, status, attempts, updated_at)
+       VALUES ($1, 'h', '2026-11-20', 100, 'failed', 5, $3), ($2, 'h', '2026-11-20', 100, 'failed', 5, $4)`,
+      ["a".repeat(64), "b".repeat(64), DAY2 - 86_400 - 1, DAY2 - 60],
+    );
+    expect(await retryFailedBytes(pool, DAY2)).toBe(1);
+    const { rows } = await pool.query<{ txid: string; status: string; attempts: number }>(
+      "SELECT txid, status, attempts FROM fee_convention_tx_bytes ORDER BY txid",
+    );
+    expect(rows).toEqual([
+      { txid: "a".repeat(64), status: "pending", attempts: 0 },
+      { txid: "b".repeat(64), status: "failed", attempts: 5 },
+    ]);
+  });
+
+  it("counts a measured transaction with no fee, so coverage can name it", async () => {
+    const t = CAPTURED_TXS.find((x) => zip317FromIndex(indexedShape(x)).kind === "exact")!;
+    await add({ ...seedOf(t), fee: null });
+    const r = await compute();
+    expect(r.state.noFee).toBe(1);
+    expect(total(await cells(), "unmeasured")).toBe(1);
+    expect((await stateOf(DAY))!.noFee).toBe(1);
+  });
+
+  it("waits on the reserves', label flows' and coin age's passes, and names the one it waits on", async () => {
+    await pool.query(
+      `TRUNCATE address_tx_count_state, address_tx_count_log_state, address_balance_daily_state,
+                label_flow_state, coin_age_state`,
+    );
+    const days = await dailyTxs(3);
+    const now = days[2]! + 3_600;
+    const tip = 3_000_002;
+    await pool.query(
+      "INSERT INTO address_tx_count_state (applied_height, updated_at) VALUES ($1, 0)",
+      [tip],
+    );
+    // Neither first pass has begun.
+    expect(await otherChainPassBusy(pool, now)).toBe("the exchange reserves' first pass");
+    await pool.query(
+      `INSERT INTO address_balance_daily_state (address, through_height, balance_zat, updated_at)
+       VALUES ('t1a', $1, 0, 0)`,
+      [tip - 20_000],
+    );
+    expect(await otherChainPassBusy(pool, now)).toBe("the exchange reserves' first pass");
+    await pool.query("UPDATE address_balance_daily_state SET through_height = $1", [tip - 500]);
+    expect(await otherChainPassBusy(pool, now)).toBe("the label flows' first pass");
+    await pool.query(
+      "INSERT INTO label_flow_state (address, through_height, updated_at) VALUES ('t1a', $1, 0)",
+      [tip],
+    );
+    // No coin-age state is a matrix never seeded, not a pass.
+    expect(await otherChainPassBusy(pool, now)).toBeNull();
+    await pool.query("INSERT INTO coin_age_state (applied_height, updated_at) VALUES ($1, 0)", [
+      tip - 50_000,
+    ]);
+    expect(await otherChainPassBusy(pool, now)).toBe("coin age catching up");
+
+    const logs: string[] = [];
+    const tracker = new FeeConventionTracker({
+      pool,
+      network: "mainnet",
+      rpc: fakeNode().rpc,
+      upgrades: async () => [{ activationHeight: 3_543_405 }],
+      pacer,
+      log: (m) => logs.push(m),
+      // The real check reads the transparent backfill first, which the old day below would trip.
+      busy: async () => "coin age catching up",
+      backfillEnabled: true,
+      now: () => (days[2]! + 22 * 3600) * 1000,
+    });
+    // Give it a history day to wait on.
+    await add({
+      ...seedOf(CAPTURED_TXS.find((x) => zip317FromIndex(indexedShape(x)).kind === "exact")!),
+      txid: "e".repeat(64),
+      height: 2_999_000,
+      ts: DAY - 5 * 86_400,
+    });
+    await tracker.refresh();
+    await tracker.refresh();
+    const waits = logs.filter((m) => m.includes("waits"));
+    expect(waits).toEqual([
+      "fee convention: history waits tonight while coin age catching up runs",
+    ]);
+  });
+
+  it("does not keep current while ingestion is behind", async () => {
+    await dailyTxs(2);
+    const tracker = new FeeConventionTracker({
+      pool,
+      network: "mainnet",
+      rpc: fakeNode().rpc,
+      upgrades: async () => [{ activationHeight: 3_543_405 }],
+      pacer: () => ({
+        preflight: async () => {
+          throw new IngestionBehindError(9);
+        },
+        afterUnit: async () => "continue",
+        stats: { sleptMs: 0, stallSamples: 0, maxBlocksBehind: 0 },
+      }),
+      log: () => {},
+      now: () => (DAY2 + 3_600) * 1000,
+    });
+    expect(await tracker.refresh()).toEqual({ computed: 0, backfilled: 0, aborted: true });
+    expect((await loadFeeConvention(pool)).states).toEqual([]);
   });
 
   it("the captured layouts are all modelled (a fixture on an unknown version would fail here)", () => {

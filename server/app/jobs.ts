@@ -8,7 +8,7 @@ import { CoinAgeTracker } from "../coin-age";
 import {
   FeeConventionTracker,
   feeConventionBackfillActive,
-  otherChainPassesIdle,
+  otherChainPassBusy,
 } from "../fee-convention";
 import { reconcileChainAmounts } from "../crosschain-chain-amounts";
 import { backfillFxRates, refreshRecentFxRates } from "../fx-history";
@@ -186,7 +186,7 @@ export function startChainTrackers(databaseUrl: string | undefined, nodeRpcUrl: 
       ),
     pacer: pacerFor(feeConventionPool),
     log,
-    ready: () => otherChainPassesIdle(feeConventionPool, Math.floor(Date.now() / 1000)),
+    busy: () => otherChainPassBusy(feeConventionPool, Math.floor(Date.now() / 1000)),
   }).start();
   log("fee convention tracker started");
 

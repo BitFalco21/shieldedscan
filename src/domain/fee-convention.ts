@@ -2,7 +2,9 @@ import { nonTransparentBytes, type TxBundleShape } from "./tx-layout";
 import {
   ZIP2009_PROPOSED_MARGINAL_FEE_ZAT,
   ZIP317_GRACE_ACTIONS,
+  ZIP317_INPUT_BYTES_PER_ACTION,
   ZIP317_MARGINAL_FEE_ZAT,
+  ZIP317_OUTPUT_BYTES_PER_ACTION,
   compactSizeBytes,
   transparentOutputBytes,
   zip317LogicalActions,
@@ -21,8 +23,8 @@ import {
  * ZIP 317 needs the two sums apart. They are exact when one side is known: no inputs (out = R),
  * or every output a P2PKH or P2SH template (34 and 32 bytes; the node names only the exact 25-
  * and 23-byte scripts so). Otherwise only bounds hold (an input is at least 41 bytes, an output
- * at least 9), and the count is exact only when it is the same at both ends of the feasible split;
- * if not, the output scripts must be read from the node.
+ * at least 9), and the count is exact only when its least and greatest over the feasible split
+ * agree; if not, the output scripts must be read from the node.
  *
  * The residual checks itself only when there are no inputs. Elsewhere it is held to the
  * predicates below, and a transaction that fails one is `inconsistent`: never in a bucket, and a
@@ -119,35 +121,49 @@ export function zip317FromIndex(s: IndexedTxShape): Zip317FromIndex {
   // Outputs of variable length beside inputs: the output total lies in [lo, hi].
   const lo = known + MIN_OUTPUT_BYTES * s.outputsOther;
   const hi = residual - MIN_INPUT_BYTES * nIn;
-  const actionsAt = (o: number) => zip317LogicalActions(terms(residual - o, o));
-  const atLo = actionsAt(lo);
-  const atHi = actionsAt(hi);
-  // The transparent term max(ceil(in/150), ceil(out/34)) has `in` falling and `out` rising with
-  // o, so it takes one value across the range iff it does at both ends.
-  if (atLo === atHi) {
+  const { minActions, maxActions } = transparentActionRange(residual, lo, hi);
+  const shielded = zip317LogicalActions(terms(0, 0));
+  if (minActions === maxActions) {
     // Every split gives this count; the terms carry the low end as a representative split.
-    const t = terms(residual - lo, lo);
-    return { kind: "exact", terms: t, logicalActions: atLo };
+    return {
+      kind: "exact",
+      terms: terms(residual - lo, lo),
+      logicalActions: minActions + shielded,
+    };
   }
-  return { kind: "range", ...actionRange(lo, hi, actionsAt) };
+  return { kind: "range", minActions: minActions + shielded, maxActions: maxActions + shielded };
 }
 
-/** The least and greatest action count over [lo, hi] for a count that falls then rises. */
-function actionRange(
+/**
+ * The least and greatest transparent term max(ceil(in / 150), ceil(out / 34)) over the splits
+ * out = o, in = residual − o for o in [lo, hi].
+ *
+ * The input term never rises with o and the output term never falls, so "input term ≤ output
+ * term" is false and then true. Left of the first o where it holds the count is the input term,
+ * which bottoms out just before it; from there on it is the output term, least at it. Searching
+ * on the count itself would be wrong: both terms step, so the count has plateaus a search reads
+ * as its floor. The greatest sits at an end. Exported for the property test.
+ */
+export function transparentActionRange(
+  residual: number,
   lo: number,
   hi: number,
-  actionsAt: (o: number) => number,
 ): { minActions: number; maxActions: number } {
-  // The minimum sits where the rising output term overtakes the falling input term: the first o
-  // whose count stops falling. Binary search on "count(o) ≤ count(o + 1)".
+  const inTerm = (o: number) => Math.ceil((residual - o) / ZIP317_INPUT_BYTES_PER_ACTION);
+  const outTerm = (o: number) => Math.ceil(o / ZIP317_OUTPUT_BYTES_PER_ACTION);
+  const count = (o: number) => Math.max(inTerm(o), outTerm(o));
   let a = lo;
-  let b = hi;
+  let b = hi + 1;
   while (a < b) {
     const m = Math.floor((a + b) / 2);
-    if (actionsAt(m) <= actionsAt(m + 1)) b = m;
+    if (inTerm(m) <= outTerm(m)) b = m;
     else a = m + 1;
   }
-  return { minActions: actionsAt(a), maxActions: Math.max(actionsAt(lo), actionsAt(hi)) };
+  // `a` is the first split where the output term leads, or hi + 1 if none does.
+  const candidates: number[] = [];
+  if (a > lo) candidates.push(inTerm(a - 1));
+  if (a <= hi) candidates.push(outTerm(a));
+  return { minActions: Math.min(...candidates), maxActions: Math.max(count(lo), count(hi)) };
 }
 
 // ---------------------------------------------------------------------- the fee's bucket

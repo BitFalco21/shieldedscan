@@ -776,6 +776,8 @@ CREATE TABLE IF NOT EXISTS fee_convention_day_state (
   cross_checked          INTEGER   NOT NULL,
   cross_check_mismatches INTEGER   NOT NULL
 );
+-- Transactions with no derived fee (an unresolved input): counted unmeasured, and named in coverage.
+ALTER TABLE fee_convention_day_state ADD COLUMN IF NOT EXISTS no_fee INTEGER NOT NULL DEFAULT 0;
 
 -- Transparent byte totals from the node for the transactions the index cannot split (an OP_RETURN
 -- or other variable-length output beside inputs). Keyed with the block hash: from v5 the txid
