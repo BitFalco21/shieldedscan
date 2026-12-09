@@ -359,13 +359,24 @@ export class HttpNodeRpc implements NodeRpcPort {
   }
 
   /** Verbose form: per-entry size, fee, arrival time and parents, in one call. */
-  getRawMempoolVerbose(): Promise<
-    Record<string, { size?: number; fee?: number; time?: number; depends?: string[] }>
-  > {
-    return this.#call<
-      Record<string, { size?: number; fee?: number; time?: number; depends?: string[] }>
-    >("getrawmempool", [true]);
+  getRawMempoolVerbose(): Promise<Record<string, RpcMempoolEntry>> {
+    return this.#call<Record<string, RpcMempoolEntry>>("getrawmempool", [true]);
   }
+}
+
+/**
+ * One verbose `getrawmempool` entry. Every field is optional: a node may omit any of them, and a
+ * reader must treat a missing `time` as unknown, never as now or zero.
+ */
+export interface RpcMempoolEntry {
+  size?: number;
+  /** Decimal ZEC. */
+  fee?: number;
+  /** Unix seconds when this node accepted it. */
+  time?: number;
+  /** This node's tip height when it accepted it. */
+  height?: number;
+  depends?: string[];
 }
 
 /** `getblockchaininfo`, narrowed to what the explorer reads. */

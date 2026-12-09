@@ -44,7 +44,7 @@ import {
   TOKEN,
   USE_POSTGRES,
 } from "./app/config";
-import { startChainTrackers } from "./app/jobs";
+import { startChainTrackers, startMempoolRecorder } from "./app/jobs";
 import { createLiveSources } from "./app/live";
 import { mountIndexOnlyRoutes, mountNodeRoutes, notConfigured } from "./app/node-routes";
 import { IndexChainSource } from "./index-chain-source";
@@ -299,9 +299,10 @@ if (live) {
   log("NODE_RPC_URL unset — chain routes not mounted, those pages stay on fixtures");
 }
 
-// The primary's day-grained chain trackers (`app/jobs.ts`). Mainnet only.
+// The primary's day-grained chain trackers and the mempool recorder (`app/jobs.ts`). Mainnet only.
 if (IS_PRIMARY && USE_POSTGRES && NODE_RPC_URL && !IS_TESTNET) {
   startChainTrackers(DATABASE_URL, NODE_RPC_URL, log);
+  startMempoolRecorder(DATABASE_URL, NODE_RPC_URL, log);
 }
 
 /**

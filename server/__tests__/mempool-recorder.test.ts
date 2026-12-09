@@ -1,0 +1,497 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import type { RpcTransaction } from "@/data/chain/rpc-types";
+import {
+  ACTIONS_MAX_ATTEMPTS,
+  ACTIONS_PER_RUN,
+  ACTIONS_QUEUE_MAX,
+  MempoolRecorder,
+  SPAN_GAP_SEC,
+  UPSERT_CHUNK,
+  type MempoolRecorderStore,
+  type MempoolRow,
+  type RawMempoolEntry,
+} from "../mempool-recorder";
+
+/**
+ * The recorder's loop with a fake node and a store that records what it was asked to do. What the
+ * SQL then does with it (earliest first-seen, the generated fee, the coverage view) is held by the
+ * real-Postgres suite, `mempool-recorder-db.test.ts`.
+ */
+
+const T0 = 1_800_000_000;
+const id = (n: number) => n.toString(16).padStart(64, "0");
+
+class FakeStore implements MempoolRecorderStore {
+  spans: { id: number; startedAt: number; lastPollAt: number; polls: number; closed: boolean }[] =
+    [];
+  rows: MempoolRow[][] = [];
+  gone: { txids: string[]; goneAt: number; tip: number; exact: boolean }[] = [];
+  unlisted: { listed: string[]; goneAt: number }[] = [];
+  tips: { hash: string; height: number; seenAt: number }[] = [];
+  actions: { txid: string; actions: number }[] = [];
+  failUpsert = 0;
+  failActions = 0;
+  /** Fail the upsert whose chunk starts with this txid, once. */
+  failChunkAt: string | null = null;
+  unknown: string[] = [];
+
+  async openSpan(startedAt: number) {
+    for (const s of this.spans) s.closed = true;
+    this.spans.push({
+      id: this.spans.length + 1,
+      startedAt,
+      lastPollAt: startedAt,
+      polls: 0,
+      closed: false,
+    });
+    return this.spans.length;
+  }
+  async restartSpan(spanId: number, startedAt: number) {
+    for (const s of this.spans) if (s.id !== spanId) s.closed = true;
+    Object.assign(this.spans[spanId - 1]!, {
+      startedAt,
+      lastPollAt: startedAt,
+      polls: 0,
+      closed: false,
+    });
+  }
+  async heartbeat(spanId: number, lastPollAt: number, polls: number) {
+    Object.assign(this.spans[spanId - 1]!, { lastPollAt, polls });
+  }
+  async closeSpan(spanId: number) {
+    this.spans[spanId - 1]!.closed = true;
+  }
+  async upsert(rows: MempoolRow[]) {
+    if (this.failUpsert > 0) {
+      this.failUpsert -= 1;
+      throw new Error("db down");
+    }
+    if (this.failChunkAt !== null && rows[0]?.txid === this.failChunkAt) {
+      this.failChunkAt = null;
+      throw new Error("statement timeout");
+    }
+    this.rows.push(rows);
+    const known = new Set(this.actions.map((a) => a.txid));
+    return rows.map((r) => r.txid).filter((t) => !known.has(t));
+  }
+  async markGone(txids: string[], goneAt: number, tip: number, exact: boolean) {
+    this.gone.push({ txids, goneAt, tip, exact });
+  }
+  async unknownActions() {
+    return this.unknown;
+  }
+  async markUnlistedGone(listed: string[], goneAt: number) {
+    this.unlisted.push({ listed, goneAt });
+  }
+  async recordTip(hash: string, height: number, seenAt: number) {
+    this.tips.push({ hash, height, seenAt });
+  }
+  async setActions(rows: { txid: string; actions: number }[]) {
+    if (this.failActions > 0) {
+      this.failActions -= 1;
+      throw new Error("db down");
+    }
+    this.actions.push(...rows);
+  }
+}
+
+/** A body with `n` Orchard actions and no transparent side: `n` logical actions. */
+function body(n: number): RpcTransaction {
+  return {
+    txid: id(0),
+    size: 0,
+    version: 5,
+    locktime: 0,
+    expiryheight: 0,
+    vin: [],
+    vout: [],
+    vjoinsplit: [],
+    vShieldedSpend: [],
+    vShieldedOutput: [],
+    valueBalanceZat: 0,
+    orchard: { actions: Array.from({ length: n }, () => ({})), valueBalanceZat: 0 },
+  };
+}
+
+function harness() {
+  let clockMs = T0 * 1000;
+  let mempool: Record<string, RawMempoolEntry> = {};
+  let tip = { height: 100, hash: "h100" };
+  let nodeDown = false;
+  let bodies: (txid: string) => Promise<RpcTransaction> = async () => body(3);
+  const logs: string[] = [];
+  const store = new FakeStore();
+  const recorder = new MempoolRecorder({
+    rpc: {
+      mempool: async () => {
+        if (nodeDown) throw new Error("node down");
+        return mempool;
+      },
+      tip: async () => tip,
+      transaction: (txid) => bodies(txid),
+    },
+    store,
+    network: "mainnet",
+    log: (m) => logs.push(m),
+    now: () => clockMs,
+  });
+  return {
+    recorder,
+    store,
+    logs,
+    set mempool(m: Record<string, RawMempoolEntry>) {
+      mempool = m;
+    },
+    set tip(t: { height: number; hash: string }) {
+      tip = t;
+    },
+    set nodeDown(d: boolean) {
+      nodeDown = d;
+    },
+    set bodies(b: (txid: string) => Promise<RpcTransaction>) {
+      bodies = b;
+    },
+    advance(seconds: number) {
+      clockMs += seconds * 1000;
+    },
+    get nowSec() {
+      return Math.floor(clockMs / 1000);
+    },
+  };
+}
+
+const entry = (
+  time: number | undefined,
+  extra: Partial<RawMempoolEntry> = {},
+): RawMempoolEntry => ({
+  size: 2_000,
+  fee: 0.0001,
+  time,
+  height: 100,
+  ...extra,
+});
+
+describe("mempool recorder", () => {
+  it("refuses any network but mainnet", () => {
+    expect(
+      () =>
+        new MempoolRecorder({
+          rpc: {
+            mempool: async () => ({}),
+            tip: async () => ({ height: 1, hash: "h" }),
+            transaction: async () => body(1),
+          },
+          store: new FakeStore(),
+          network: "testnet",
+          log: () => {},
+        }),
+    ).toThrow(/mainnet only/);
+  });
+
+  it("writes a burst once, with the node's time as first seen, and nothing per poll after", async () => {
+    const h = harness();
+    await h.recorder.pass(); // span opens on an empty mempool
+    h.advance(3);
+    h.mempool = Object.fromEntries(
+      Array.from({ length: 500 }, (_, i) => [id(i), entry(h.nowSec - 1)]),
+    );
+    await h.recorder.pass();
+    h.advance(3);
+    await h.recorder.pass();
+    h.advance(3);
+    await h.recorder.pass();
+
+    expect(h.store.spans).toHaveLength(1);
+    expect(h.store.rows).toHaveLength(1);
+    expect(h.store.rows[0]).toHaveLength(500);
+    expect(h.store.rows[0]![0]).toMatchObject({
+      firstSeen: T0 + 2,
+      firstPolledAt: T0 + 3,
+      censoredReason: null,
+      sizeBytes: 2_000,
+      feeZat: 10_000,
+      entryHeight: 100,
+    });
+    expect(h.store.spans[0]).toMatchObject({ polls: 4, lastPollAt: T0 + 9 });
+    expect(h.recorder.queued).toBe(500);
+  });
+
+  it("censors, never drops, an entry with a missing or zero time", async () => {
+    const h = harness();
+    await h.recorder.pass();
+    h.advance(3);
+    h.mempool = { [id(1)]: entry(undefined), [id(2)]: entry(0), [id(3)]: {} };
+    await h.recorder.pass();
+    const rows = h.store.rows[0]!;
+    expect(rows.map((r) => r.censoredReason)).toEqual([
+      "no-node-time",
+      "no-node-time",
+      "no-node-time",
+    ]);
+    expect(rows.map((r) => r.firstSeen)).toEqual([null, null, null]);
+    expect(rows[2]).toMatchObject({ sizeBytes: null, feeZat: null, entryHeight: null });
+  });
+
+  it("censors an entry the node accepted before the span began, in the first span too", async () => {
+    const h = harness();
+    h.mempool = { [id(1)]: entry(T0 - 40), [id(2)]: entry(T0) };
+    await h.recorder.pass();
+    expect(h.store.rows[0]!.map((r) => r.censoredReason)).toEqual(["present-before-watch", null]);
+  });
+
+  it("marks a departure once, at the poll it was first absent from, with the tip then", async () => {
+    const h = harness();
+    h.mempool = { [id(1)]: entry(T0), [id(2)]: entry(T0) };
+    await h.recorder.pass();
+    h.advance(3);
+    h.mempool = { [id(2)]: entry(T0) };
+    h.tip = { height: 101, hash: "h101" };
+    await h.recorder.pass();
+    h.advance(3);
+    await h.recorder.pass();
+    expect(h.store.gone).toEqual([{ txids: [id(1)], goneAt: T0 + 3, tip: 101, exact: true }]);
+    expect(h.store.tips.map((t) => [t.hash, t.seenAt])).toEqual([
+      ["h100", T0],
+      ["h101", T0 + 3],
+    ]);
+  });
+
+  it("records each new tip once, a same-height reorg as its own hash", async () => {
+    const h = harness();
+    await h.recorder.pass();
+    h.advance(3);
+    await h.recorder.pass();
+    h.tip = { height: 100, hash: "h100b" };
+    h.advance(3);
+    await h.recorder.pass();
+    expect(h.store.tips.map((t) => t.hash)).toEqual(["h100", "h100b"]);
+  });
+
+  it("writes a re-admitted transaction again, for the store to keep its earliest time", async () => {
+    const h = harness();
+    h.mempool = { [id(1)]: entry(T0) };
+    await h.recorder.pass();
+    h.advance(3);
+    h.mempool = {};
+    await h.recorder.pass(); // mined
+    h.advance(3);
+    h.mempool = { [id(1)]: entry(T0 + 5) }; // a reorg put it back with a new time
+    await h.recorder.pass();
+    expect(h.store.spans).toHaveLength(1);
+    expect(h.store.rows.map((b) => b.map((r) => r.firstSeen))).toEqual([[T0], [T0 + 5]]);
+  });
+
+  it("keeps the span through a short outage and closes it after the gap", async () => {
+    const h = harness();
+    h.mempool = { [id(1)]: entry(T0) };
+    await h.recorder.pass();
+    h.nodeDown = true;
+    h.advance(3);
+    await h.recorder.pass();
+    h.advance(3);
+    await h.recorder.pass();
+    expect(h.store.spans[0]!.closed).toBe(false); // 6 s without a success: still watching
+    h.advance(SPAN_GAP_SEC - 5);
+    await h.recorder.pass();
+    expect(h.store.spans[0]!.closed).toBe(true); // 11 s: a gap
+    expect(h.recorder.spanId).toBeNull();
+
+    // Back: a new span; whatever left meanwhile is gone inexactly, and anything accepted during
+    // the gap is censored, whether or not we held it before.
+    h.nodeDown = false;
+    h.advance(3);
+    h.mempool = { [id(1)]: entry(T0), [id(2)]: entry(T0 + 8) };
+    await h.recorder.pass();
+    expect(h.store.spans).toHaveLength(2);
+    expect(h.store.spans[1]!.startedAt).toBe(T0 + 14);
+    expect(h.store.unlisted).toEqual([
+      { listed: [id(1)], goneAt: T0 },
+      { listed: [id(1), id(2)], goneAt: T0 + 14 },
+    ]);
+    expect(h.store.rows[1]!.map((r) => [r.txid, r.censoredReason, r.spanId])).toEqual([
+      [id(1), "present-before-watch", 2],
+      [id(2), "present-before-watch", 2],
+    ]);
+  });
+
+  it("does not hold an open span through a failed database write past the gap", async () => {
+    const h = harness();
+    await h.recorder.pass();
+    h.mempool = { [id(1)]: entry(T0 + 2) };
+    h.store.failUpsert = 5;
+    for (let i = 0; i < 4; i += 1) {
+      h.advance(3);
+      await h.recorder.pass();
+    }
+    expect(h.store.spans[0]!.closed).toBe(true);
+    // The write is retried on recovery, not lost.
+    h.advance(3);
+    h.store.failUpsert = 0;
+    await h.recorder.pass();
+    expect(h.store.rows.flat().map((r) => r.txid)).toEqual([id(1)]);
+  });
+
+  it("never lets a slow node's bodies hold up the poll", async () => {
+    const h = harness();
+    h.bodies = () => new Promise(() => {}); // never answers
+    h.mempool = { [id(1)]: entry(T0) };
+    await h.recorder.pass();
+    const draining = h.recorder.drainActions(); // stuck on the first body
+    h.advance(3);
+    h.mempool = { [id(1)]: entry(T0), [id(2)]: entry(T0 + 2) };
+    await h.recorder.pass();
+    h.advance(3);
+    h.mempool = {};
+    await h.recorder.pass();
+    expect(h.store.rows.flat().map((r) => r.txid)).toEqual([id(1), id(2)]);
+    expect(h.store.gone).toHaveLength(1);
+    expect(h.store.spans[0]!.polls).toBe(3);
+    void draining;
+  });
+
+  it("fills actions from the queue, a bounded number per run", async () => {
+    const h = harness();
+    h.mempool = Object.fromEntries(
+      Array.from({ length: ACTIONS_PER_RUN + 3 }, (_, i) => [id(i), entry(T0)]),
+    );
+    await h.recorder.pass();
+    await h.recorder.drainActions();
+    expect(h.store.actions).toHaveLength(ACTIONS_PER_RUN);
+    expect(h.store.actions[0]).toEqual({ txid: id(0), actions: 3 });
+    await h.recorder.drainActions();
+    expect(h.store.actions).toHaveLength(ACTIONS_PER_RUN + 3);
+    expect(h.recorder.queued).toBe(0);
+  });
+
+  it("gives up on a body after its attempts, leaving the actions unknown", async () => {
+    const h = harness();
+    let calls = 0;
+    h.bodies = async () => {
+      calls += 1;
+      throw new Error("No such mempool or blockchain transaction");
+    };
+    h.mempool = { [id(1)]: entry(T0) };
+    await h.recorder.pass();
+    for (let i = 0; i < ACTIONS_MAX_ATTEMPTS + 2; i += 1) await h.recorder.drainActions();
+    expect(calls).toBe(ACTIONS_MAX_ATTEMPTS);
+    expect(h.store.actions).toEqual([]);
+    expect(h.recorder.queued).toBe(0);
+  });
+
+  it("stores nothing for a body whose actions cannot be known", async () => {
+    const h = harness();
+    h.bodies = async () => ({ ...body(0), vin: [{ txid: id(9), vout: 0, sequence: 0 }] });
+    h.mempool = { [id(1)]: entry(T0) };
+    await h.recorder.pass();
+    await h.recorder.drainActions();
+    expect(h.store.actions).toEqual([]);
+    expect(h.recorder.queued).toBe(0);
+  });
+
+  it("retries an actions write that failed", async () => {
+    const h = harness();
+    h.mempool = { [id(1)]: entry(T0) };
+    await h.recorder.pass();
+    h.store.failActions = 1;
+    await h.recorder.drainActions();
+    expect(h.store.actions).toEqual([]);
+    await h.recorder.drainActions();
+    expect(h.store.actions).toEqual([{ txid: id(1), actions: 3 }]);
+  });
+
+  it("bounds the actions queue and says so", async () => {
+    const h = harness();
+    h.mempool = Object.fromEntries(
+      Array.from({ length: ACTIONS_QUEUE_MAX + 10 }, (_, i) => [id(i), entry(T0)]),
+    );
+    await h.recorder.pass();
+    expect(h.recorder.queued).toBe(ACTIONS_QUEUE_MAX);
+    expect(h.store.rows.flat()).toHaveLength(ACTIONS_QUEUE_MAX + 10);
+    expect(h.logs.some((l) => l.includes("actions queue full"))).toBe(true);
+  });
+
+  it("treats a malformed node answer as a failed read, never an empty mempool", async () => {
+    const h = harness();
+    h.mempool = { [id(1)]: entry(T0) };
+    await h.recorder.pass();
+    h.advance(3);
+    h.mempool = [] as unknown as Record<string, RawMempoolEntry>;
+    await h.recorder.pass();
+    expect(h.store.gone).toEqual([]);
+    expect(h.store.spans[0]!.polls).toBe(1);
+  });
+
+  it("leaves one span row, not one per pass, through a long run of failed writes", async () => {
+    const h = harness();
+    await h.recorder.pass();
+    h.mempool = { [id(1)]: entry(T0 + 2) };
+    h.store.failUpsert = 1_000;
+    for (let i = 0; i < 20; i += 1) {
+      h.advance(3);
+      await h.recorder.pass();
+    }
+    // The first span, and one more that never completed a pass and is reused on every retry.
+    expect(h.store.spans).toHaveLength(2);
+    h.store.failUpsert = 0;
+    h.advance(3);
+    await h.recorder.pass();
+    expect(h.store.spans).toHaveLength(2);
+    expect(h.store.spans[1]).toMatchObject({ polls: 1, closed: false });
+  });
+
+  it("marks a departure inexact when the pass before it failed", async () => {
+    const h = harness();
+    h.mempool = { [id(1)]: entry(T0), [id(2)]: entry(T0) };
+    await h.recorder.pass();
+    h.nodeDown = true;
+    h.advance(3);
+    await h.recorder.pass();
+    h.nodeDown = false;
+    h.advance(3);
+    h.mempool = { [id(2)]: entry(T0) };
+    await h.recorder.pass();
+    h.advance(3);
+    h.mempool = {};
+    await h.recorder.pass();
+    expect(h.store.gone.map((g) => [g.txids, g.exact])).toEqual([
+      [[id(1)], false],
+      [[id(2)], true],
+    ]);
+  });
+
+  it("writes a large burst in chunks, keeping what earlier chunks wrote", async () => {
+    const h = harness();
+    const ids = Array.from({ length: 2 * UPSERT_CHUNK + 500 }, (_, i) => id(i));
+    h.mempool = Object.fromEntries(ids.map((t) => [t, entry(T0)]));
+    h.store.failChunkAt = ids[2 * UPSERT_CHUNK]!;
+    await h.recorder.pass(); // the third chunk times out
+    h.advance(3);
+    await h.recorder.pass(); // only that chunk is written again
+    expect(h.store.rows.map((r) => r.length)).toEqual([UPSERT_CHUNK, UPSERT_CHUNK, 500]);
+    expect(new Set(h.store.rows.flat().map((r) => r.txid)).size).toBe(ids.length);
+  });
+
+  it("queues the recent rows a restart left without actions", async () => {
+    const h = harness();
+    h.store.unknown = [id(7), id(8)];
+    await h.recorder.sweepUnknownActions();
+    expect(h.recorder.queued).toBe(2);
+    await h.recorder.drainActions();
+    expect(h.store.actions.map((a) => a.txid)).toEqual([id(7), id(8)]);
+  });
+
+  it("bounds every query of its pool on the client too", () => {
+    const jobs = readFileSync("server/app/jobs.ts", "utf8");
+    const recorder = jobs.slice(jobs.indexOf("export function startMempoolRecorder"));
+    expect(recorder).toMatch(/statement_timeout: 2_000/);
+    expect(recorder).toMatch(/query_timeout: 5_000/);
+  });
+
+  it("ignores a listing key that is not a txid", async () => {
+    const h = harness();
+    h.mempool = { "not-a-txid": entry(T0), [id(1).toUpperCase()]: entry(T0) };
+    await h.recorder.pass();
+    expect(h.store.rows[0]!.map((r) => r.txid)).toEqual([id(1)]);
+  });
+});
