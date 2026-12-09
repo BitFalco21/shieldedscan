@@ -16,6 +16,8 @@ import {
 } from "../../v1/mining-pools";
 import { MAX_DAY_BUCKETS } from "../../v1/params";
 import { V1_TRANSPARENT_PATH } from "../../v1/transparent-series";
+import { V1_FEE_CONVENTION_PATH } from "../../v1/fee-convention";
+import { compactFeeConvention } from "./fee-convention-shape";
 import { V1_COIN_AGE_PATH } from "../../v1/coin-age";
 import { V1_COIN_AGE_SPENT_PATH } from "../../v1/coin-age-spent";
 import { V1_EXCHANGE_FLOWS_PATH, V1_EXCHANGE_MOVEMENTS_PATH } from "../../v1/exchange-flows";
@@ -49,6 +51,7 @@ import {
   BLOCK_ARRIVAL_NOTE,
   EXCHANGE_FLOWS_NOTE,
   EXCHANGE_RESERVES_NOTE,
+  FEE_CONVENTION_NOTE,
   MINERS_NOTE,
   MINING_POOLS_NOTE,
   NSM_NOTE,
@@ -86,6 +89,7 @@ import {
   verifyMiningEcho,
   verifyExchangeMovementsEcho,
   verifyExchangeReservesEcho,
+  verifyFeeConventionEcho,
   verifySeriesEcho,
   verifyTransparentEcho,
   verifyWindowEcho,
@@ -390,6 +394,49 @@ export function chainActivityCalls(
             emptyIsAnAnswer: true,
             enrich: compactCoinAgeSpent(groupBy !== "none"),
             verify: (payload) => verifySeriesEcho(payload, days, interval, null),
+          },
+        },
+      ];
+    }
+    case "fee-convention": {
+      // The public `/v1/analytics/fee-convention`. Ungrouped, the totals alone travel; grouped, one
+      // kind at a time, so a month of history for every kind never rides in one payload.
+      const days = windowDays(args, nowMs);
+      if (typeof days === "string") return days;
+      const groupBy = str("groupBy") ?? "none";
+      if (!isOneOf(WINDOW_GROUP_BY, groupBy)) {
+        return `groupBy must be ${orList(WINDOW_GROUP_BY)}`;
+      }
+      const kindArg = str("kind");
+      const kind =
+        kindArg === null || kindArg === "all"
+          ? null
+          : kindArg === "shielded"
+            ? "fully-shielded"
+            : kindArg === "transparent" || kindArg === "mixed"
+              ? kindArg
+              : undefined;
+      if (kind === undefined) {
+        return "kind for 'fee-convention' must be transparent, mixed or shielded (fully shielded); for one direction of mixed, ask for mixed and read its byDirection";
+      }
+      if (groupBy !== "none" && kind === null) {
+        return "per-period fee-convention figures need one kind: pass kind, and call again for another. Without a grouping, all three kinds come back together.";
+      }
+      const interval = groupBy === "day" ? "day" : "month";
+      const query = new URLSearchParams();
+      if (days.from !== null) query.set("from", days.from);
+      if (days.to !== null) query.set("to", days.to);
+      query.set("interval", interval);
+      if (kind !== null) query.set("kind", kind);
+      return [
+        {
+          path: `${V1_FEE_CONVENTION_PATH}?${query.toString()}`,
+          surface: "v1",
+          aggregate: {
+            note: FEE_CONVENTION_NOTE,
+            emptyIsAnAnswer: true,
+            verify: (payload) => verifyFeeConventionEcho(payload, days, interval, kind),
+            enrich: (payload) => compactFeeConvention(payload, groupBy !== "none"),
           },
         },
       ];

@@ -182,3 +182,53 @@ export function feeConventionBucket(
   if (feeZat === ZIP317_MARGINAL_FEE_ZAT * p) return "at-5000";
   return "above-5000";
 }
+
+/**
+ * Whether the zatoshi sums behind the buckets (fee paid, the convention, what was paid above and
+ * below it, and each period's largest payment above it) are published. Stored either way; until
+ * this is true, /v1, the chart and the agent state counts and shares only.
+ */
+export const PUBLISH_EXCESS_TOTALS = false;
+
+/**
+ * Why a share "at the convention" in an older period is not evidence of following ZIP 317: before
+ * ZIP 317 wallets (zcashd 5.5.0, 2023), fees followed ZIP 313's flat 1,000 zat and older defaults
+ * of 10,000, which land in these buckets by coincidence. ZIP 2009's 1,000 per action is named
+ * from block 3,590,000, so a fee at 1,000 per action before it is likewise not evidence of
+ * following ZIP 2009. One wording for /v1, the chart and the agent.
+ */
+export const FEE_CONVENTION_ERA_NOTES = [
+  "Before ZIP 317 wallets (zcashd 5.5.0, 2023), fees followed ZIP 313's flat 1,000 zat and older defaults of 10,000; those fall into these buckets by coincidence, so a pre-2023 share at the convention is not evidence of following ZIP 317.",
+  "ZIP 2009's 1,000 zat per action (Proposed) is named from block 3,590,000; a fee at 1,000 per action before that block is not evidence of following it either.",
+] as const;
+
+/** One kind's transactions in a period, against the convention. Unmeasured sits beside, never in. */
+export interface FeeConventionCounts {
+  atConvention: number;
+  /** Every measured fee under 5,000 × P, the zero and the 1,000-per-action ones included. */
+  belowConvention: number;
+  aboveConvention: number;
+  unmeasured: number;
+}
+
+/** A period's counts per kind; `shielded` is fully shielded. */
+export interface FeeConventionPoint {
+  timestamp: number;
+  transparent: FeeConventionCounts;
+  mixed: FeeConventionCounts;
+  shielded: FeeConventionCounts;
+}
+
+/** Every month, and the trailing complete days, as the chart reads them. */
+export interface FeeConventionSeries {
+  months: FeeConventionPoint[];
+  days: FeeConventionPoint[];
+}
+
+export const FEE_CONVENTION_KINDS = ["transparent", "mixed", "shielded"] as const;
+
+/** The share of a kind's measured transactions that paid exactly the convention, or null. */
+export function atConventionPct(c: FeeConventionCounts): number | null {
+  const measured = c.atConvention + c.belowConvention + c.aboveConvention;
+  return measured === 0 ? null : (100 * c.atConvention) / measured;
+}

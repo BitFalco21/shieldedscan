@@ -650,6 +650,9 @@ export const ANALYTICS_GROUP: ApiGroup = {
         "A balance is a level, not a flow: a month's point is its closing day, never a sum or an average of days. Never add points together.",
         "`closing.height` is the block each figure was read at, so any point can be checked against a node.",
       ],
+      toolNotes: [
+        "A balance is a level: never sum or average points. `closing.height` is the block read.",
+      ],
     },
     {
       id: "analytics-pool-usage",
@@ -1569,6 +1572,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
         "Averages are weighted by block, so a month's figure equals the mean over every block in it rather than a mean of daily means.",
         "A period with no measured value is `null` with reason `unmeasured`, never 0.",
       ],
+      toolNotes: ["Averages weighted by block. A null is `unmeasured`, never 0."],
     },
     {
       id: "analytics-miners",
@@ -1691,7 +1695,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
       path: "/v1/analytics/fees",
       title: "What a transaction costs, by privacy kind",
       description:
-        "Median and quartile fees paid by transparent, mixed and fully shielded transactions, per day or month, plus one distribution per kind over the trailing 90 days with its mean and sample size.",
+        "Median and quartile fees by kind (transparent, mixed, fully shielded) per day or month, and each kind's trailing-90-day distribution with its mean and sample size.",
       params: [
         {
           name: "from",
@@ -1856,6 +1860,188 @@ export const ANALYTICS_GROUP: ApiGroup = {
       notes: [
         "Percentiles are computed over each period's own transactions and must never be averaged across periods: a monthly median is not the median of daily medians.",
         "A kind with no fee-paying transaction in a period is `null` with reason `nonexistent`. Coinbase transactions pay no fee and are excluded.",
+      ],
+      toolNotes: ["Never average percentiles across periods. Coinbase excluded."],
+    },
+    {
+      id: "analytics-fee-convention",
+      method: "GET",
+      path: "/v1/analytics/fee-convention",
+      title: "Fees against ZIP 317's convention",
+      description:
+        "Transactions paying exactly ZIP 317's fee (5,000 zat × max(2, logical actions)), less or more, by day or month and kind, mixed by direction; also against 1,000 (ZIP 2009) and 400 per action.",
+      params: [
+        {
+          name: "from",
+          kind: "query",
+          type: "YYYY-MM-DD",
+          required: false,
+          description: "First UTC day, inclusive. Absent means the start of the series.",
+          example: "2026-11-01",
+        },
+        {
+          name: "to",
+          kind: "query",
+          type: "YYYY-MM-DD",
+          required: false,
+          description: "UTC day the window ends BEFORE (exclusive). Absent means today.",
+          example: "2026-12-01",
+        },
+        {
+          name: "interval",
+          kind: "query",
+          type: "day | month",
+          required: false,
+          description: "Default month; `day` spans at most 366 days.",
+        },
+        {
+          name: "kind",
+          kind: "query",
+          type: "transparent | mixed | fully-shielded",
+          required: false,
+          description: "One kind; absent: all three.",
+          example: "transparent",
+        },
+        ...RANKING_PARAMS,
+      ],
+      exampleResponse: `{
+  "query": {
+    "from": "2026-11-01",
+    "to": "2026-12-01",
+    "interval": "month",
+    "kind": "transparent"
+  },
+  "coverage": {
+    "status": "complete",
+    "notes": []
+  },
+  "source": {
+    "name": "ShieldedScan",
+    "url": "https://shieldedscan.xyz/charts/fee-convention"
+  },
+  "basis": "ZIP 317's conventional fee, 5,000 zat × max(2, logical actions), against the fee each confirmed non-coinbase transaction paid. Logical actions come from the indexed transaction, or from the node's bytes for the transactions the index cannot split. ZIP 317 is a wallet convention, not consensus: below it is not invalid. Shares are over measured transactions; buckets partition them.",
+  "caveats": [
+    "Before ZIP 317 wallets (zcashd 5.5.0, 2023), fees followed ZIP 313's flat 1,000 zat and older defaults of 10,000; those fall into these buckets by coincidence, so a pre-2023 share at the convention is not evidence of following ZIP 317.",
+    "ZIP 2009's 1,000 zat per action (Proposed) is named from block 3,590,000; a fee at 1,000 per action before that block is not evidence of following it either."
+  ],
+  "thresholds": {
+    "convention": {
+      "perActionZat": 5000,
+      "status": "ZIP 317 Revisions 0–1, Active"
+    },
+    "zip2009": {
+      "perActionZat": 1000,
+      "status": "ZIP 317 Revision 2 (ZIP 2009), Proposed, from block 3,590,000"
+    },
+    "relayFloor": {
+      "perActionZat": 400,
+      "status": "Zebra 7.2 node relay policy, minimum 800 per transaction"
+    }
+  },
+  "data": {
+    "interval": "month",
+    "totals": {
+      "byKind": {
+        "transparent": {
+          "txs": 61234,
+          "measured": 60990,
+          "unmeasured": 244,
+          "buckets": {
+            "zero": 0,
+            "below400": 0,
+            "below1000": 5302,
+            "at1000": 512,
+            "below5000": 80,
+            "at5000": 27001,
+            "above5000": 28095
+          },
+          "logicalActions": 121980,
+          "atConvention": {
+            "pct": 44.27,
+            "numerator": 27001,
+            "denominator": 60990
+          },
+          "belowConvention": {
+            "pct": 9.66,
+            "numerator": 5894,
+            "denominator": 60990
+          },
+          "aboveConvention": {
+            "pct": 46.06,
+            "numerator": 28095,
+            "denominator": 60990
+          },
+          "belowRelayFloor": {
+            "pct": 0,
+            "numerator": 0,
+            "denominator": 60990
+          },
+          "atZip2009": {
+            "pct": 0.84,
+            "numerator": 512,
+            "denominator": 60990
+          }
+        }
+      }
+    },
+    "points": [
+      {
+        "periodStart": "2026-11-01",
+        "byKind": {
+          "transparent": {
+            "txs": 61234,
+            "measured": 60990,
+            "unmeasured": 244,
+            "buckets": {
+              "zero": 0,
+              "below400": 0,
+              "below1000": 5302,
+              "at1000": 512,
+              "below5000": 80,
+              "at5000": 27001,
+              "above5000": 28095
+            },
+            "logicalActions": 121980,
+            "atConvention": {
+              "pct": 44.27,
+              "numerator": 27001,
+              "denominator": 60990
+            },
+            "belowConvention": {
+              "pct": 9.66,
+              "numerator": 5894,
+              "denominator": 60990
+            },
+            "aboveConvention": {
+              "pct": 46.06,
+              "numerator": 28095,
+              "denominator": 60990
+            },
+            "belowRelayFloor": {
+              "pct": 0,
+              "numerator": 0,
+              "denominator": 60990
+            },
+            "atZip2009": {
+              "pct": 0.84,
+              "numerator": 512,
+              "denominator": 60990
+            }
+          }
+        }
+      }
+    ]
+  },
+  "unknowns": {},
+  "asOf": 1765238400
+}`,
+      notes: [
+        "ZIP 317 is a wallet convention, not consensus: a fee below it is not invalid. ZIP 2009's 1,000 per action is Proposed, and 400 per action is one node's relay policy; neither is the rule.",
+        "Shares are over `measured` transactions; `unmeasured` sits beside them. A transaction is unmeasured when its logical actions cannot be checked: every transaction of a day and version in which one failed a consistency check, and every block past the last network upgrade whose layout was verified.",
+        "Before ZIP 317 wallets (zcashd 5.5.0, 2023), fees followed ZIP 313's flat 1,000 zat and older defaults of 10,000: a pre-2023 share at the convention is not evidence of following ZIP 317, and a fee at 1,000 per action before block 3,590,000 is not evidence of following ZIP 2009.",
+      ],
+      toolNotes: [
+        "Convention, not consensus. Shares are of measured txs; quote unmeasured. Matches before 2023 (at 1,000: before block 3,590,000) are coincidence.",
       ],
     },
     {
@@ -2126,6 +2312,9 @@ export const ANALYTICS_GROUP: ApiGroup = {
       notes: [
         "A record is named (txid or height) only when it is unique: the lowest fee is 0 with tens of thousands of ties, so naming one would be arbitrary.",
         '`transparentValue` covers transactions with a public amount only — never "the largest transaction on Zcash", whose shielded amounts are encrypted.',
+      ],
+      toolNotes: [
+        "Named only when unique (ties = 1). transparentValue covers public amounts only, never the largest Zcash transaction.",
       ],
     },
   ],

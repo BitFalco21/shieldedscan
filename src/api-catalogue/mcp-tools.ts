@@ -139,6 +139,17 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
     },
   },
   {
+    name: "analytics_fees",
+    title: "Fees: what transactions paid, and against ZIP 317's convention",
+    summary: "Fees by privacy kind.",
+    views: { paid: "analytics-fees", convention: "analytics-fee-convention" },
+    params: {
+      from: "First UTC day, YYYY-MM-DD.",
+      to: "Day the window ends before.",
+      interval: "day or month (default); day: at most 366 days.",
+    },
+  },
+  {
     name: "nodes",
     title: "Network nodes: summary, list, geography, concentration, history",
     summary: "Zcash nodes our crawler reached in the last day.",

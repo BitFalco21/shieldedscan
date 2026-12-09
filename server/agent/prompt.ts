@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, utcDayFromMs } from "@/domain"
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 64;
+export const SYSTEM_PROMPT_VERSION = 65;
 
 /**
  * Two numbers, because `AGENT_EXPORTS_ENABLED` changes the prompt: an agent without `export_data`
@@ -48,9 +48,10 @@ export const SYSTEM_PROMPT_VERSION = 64;
  * 'roadmap' and its tool description describe NU7 as settled rather than proposed; v63, and v62
  * without exports, state the block target and the halving estimate as NU7 having passed, and name
  * the NSM ZIPs by status in the tool description; v64, and v63 without exports, add the country
- * record to `chain_status` 'node-history'.
+ * record to `chain_status` 'node-history'; v65, and v64 without exports, add `chain_activity`
+ * 'fee-convention'.
  */
-export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 63;
+export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 64;
 
 /** The version of the prompt an agent with or without `export_data` runs on. */
 export const promptVersion = (exports: boolean): number =>

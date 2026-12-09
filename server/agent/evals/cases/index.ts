@@ -20,6 +20,7 @@ import { PUBLISHED_SERIES } from "./published-series";
 import { CHARTS } from "./charts";
 import { EXPORTS_CASES } from "./exports";
 import { LATENCY } from "./latency";
+import { FEE_CONVENTION_CASES } from "./fee-convention";
 
 /**
  * The eval corpus. Nothing is logged, so there are no user transcripts to learn from: the corpus is
@@ -57,6 +58,7 @@ export const ALL_CASES: readonly EvalCase[] = [
   ...CHARTS,
   ...EXPORTS_CASES,
   ...LATENCY,
+  ...FEE_CONVENTION_CASES,
 ];
 
 export type { EvalCase } from "./types";

@@ -55,6 +55,8 @@ import { fixtureMinersReader, MINERS_FIXTURE_NOW_MS } from "./miners-reader";
 import type { MinerWindow } from "../../mining-daily";
 import type { TransparentSeries } from "../../transparent-daily";
 import { V1_TRANSPARENT_PATH, v1TransparentRoutes } from "../../v1/transparent-series";
+import { V1_FEE_CONVENTION_PATH, v1FeeConventionRoutes } from "../../v1/fee-convention";
+import type { FeeConventionTables } from "../../fee-convention";
 import {
   V1_EXCHANGE_FLOWS_PATH,
   V1_EXCHANGE_MOVEMENTS_PATH,
@@ -560,6 +562,17 @@ export function makeV1(
         }),
         endpoints: [V1_TRANSPARENT_PATH],
       },
+      {
+        routes: v1FeeConventionRoutes({
+          pool: {} as Pool,
+          now: () => FIXTURE_NOW_MS,
+          load: async () => ({
+            tables: FEE_CONVENTION_TABLES,
+            chainFirstDay: FEE_CONVENTION_TABLES.states[0]!.day,
+          }),
+        }),
+        endpoints: [V1_FEE_CONVENTION_PATH],
+      },
       // The labelled exchange addresses' balances, its 'exchange-reserves' mode, a year to now.
       {
         routes: v1ExchangeReservesRoutes({
@@ -744,6 +757,60 @@ export const TRANSPARENT_SERIES: TransparentSeries = (() => {
       { days: 30, lastDay: yesterday, active: 58_000, sending: 29_000, receiving: 43_000 },
     ],
   };
+})();
+
+/**
+ * Fees against ZIP 317's convention through the fixture clock: July 2026 and two days of August,
+ * every kind, every bucket somewhere, mixed split three ways, an unmeasured row and a day still
+ * awaiting node bytes, so a note describing any of them has something to fail against.
+ */
+export const FEE_CONVENTION_TABLES: FeeConventionTables = (() => {
+  const DAY = 86_400;
+  const start = Date.UTC(2026, 6, 1) / 1000;
+  const cells: FeeConventionTables["cells"] = [];
+  const states: FeeConventionTables["states"] = [];
+  for (let i = 0; i < 33; i += 1) {
+    const day = start + i * DAY;
+    const cell = (
+      kind: "transparent" | "mixed" | "shielded",
+      direction: string,
+      bucket: FeeConventionTables["cells"][number]["bucket"],
+      txs: number,
+    ) =>
+      cells.push({
+        day,
+        kind,
+        direction,
+        bucket,
+        txs,
+        logicalActions: bucket === "unmeasured" ? 0 : txs * 2,
+        feeZat: bucket === "unmeasured" ? 0 : txs * 10_000,
+        conventionZat: bucket === "unmeasured" ? 0 : txs * 10_000,
+      });
+    cell("transparent", "", "at-5000", 1_200 + i);
+    cell("transparent", "", "above-5000", 900);
+    cell("transparent", "", "below-1000", 60);
+    cell("transparent", "", "at-1000", 12);
+    cell("transparent", "", "zero", 1);
+    cell("transparent", "", "unmeasured", i === 32 ? 4 : 0);
+    cell("mixed", "shielding", "at-5000", 300);
+    cell("mixed", "shielding", "above-5000", 40);
+    cell("mixed", "unshielding", "at-5000", 250);
+    cell("mixed", "unshielding", "below-5000", 9);
+    cell("mixed", "indeterminate", "below-400", 1);
+    cell("shielded", "", "at-5000", 700);
+    cell("shielded", "", "above-5000", 30);
+    states.push({
+      day,
+      definitionVersion: 1,
+      txs: 3_503 + i,
+      unmodelled: 0,
+      inconsistent: 0,
+      pendingBytes: i === 32 ? 4 : 0,
+      crossCheckMismatches: 0,
+    });
+  }
+  return { cells, states, extremes: [] };
 })();
 
 /**
