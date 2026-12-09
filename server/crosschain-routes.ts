@@ -10,10 +10,14 @@ import {
   parseProtocolFilter,
   parseUtcDayStart,
   parseWindowDays,
+  type CrossChainAggregate,
+  type CrossChainFlowSummary,
   type DestinationWindows,
+  type ListedChain,
 } from "@/domain";
 import { Cached } from "./cached";
-import type { CrossChainStorePort } from "./crosschain-store";
+import { coalesced } from "./coalesce";
+import type { CrossChainStorePort, CrossChainVolume } from "./crosschain-store";
 import { clampPageSize } from "./page-size";
 
 /** ZEC arriving per source chain per month: the chart library's inflow-by-chain series. */
@@ -28,6 +32,60 @@ export const INFLOW_KINDS_PATH = "/crosschain/inflow-kinds";
 export const LISTED_CHAINS_PATH = "/crosschain/chains";
 /** Inbound swaps per source chain and Zcash address family, over each chart range. */
 export const DESTINATION_WINDOWS_PATH = "/crosschain/destination-windows";
+
+/**
+ * How long a shared aggregate is held. New transfers arrive from venue polls a minute apart, so
+ * a reader sees a figure at most this many seconds older than the table, never a different kind
+ * of figure: the transfer count stays an exact count, of the table as it was then.
+ */
+const COUNT_TTL_MS = 20_000;
+const AGGREGATE_TTL_MS = 30_000;
+const CHAINS_TTL_MS = 60_000;
+/**
+ * Distinct narrowings held at once. The narrowing space is open (chain lists, thresholds), so the
+ * cap is what keeps a caller varying the query from growing memory; the common views are read
+ * often enough to stay held.
+ */
+const MAX_COUNT_KEYS = 500;
+const MAX_AGGREGATE_KEYS = 200;
+const MAX_FLOW_WINDOWS = 50;
+
+/**
+ * Every narrowing this surface accepts, parsed through the domain so an unrecognised value means
+ * "all" rather than reaching SQL. One function, so the list, its count and the aggregate read the
+ * query the same way.
+ */
+export function narrowingFromQuery(q: Record<string, string>) {
+  const minUsdAtSwap = parseMinUsdFilter(q.min);
+  const minZecZat = parseMinZecFilter(q.minZec);
+  return {
+    protocol: parseProtocolFilter(q.protocol || undefined),
+    direction: parseDirectionFilter(q.direction || undefined),
+    sourceChains: parseChainFilter(q.source),
+    destinationChains: parseChainFilter(q.destination),
+    // Direction-blind, and not expressible with the two above: they AND together, so naming one
+    // chain on both would be the empty set rather than "that chain at either end".
+    counterpartChains: parseChainFilter(q.chain),
+    // Omitted rather than null, so `minUsdAtSwap !== undefined` is the single test for "a
+    // threshold was asked for".
+    ...(minUsdAtSwap === null ? {} : { minUsdAtSwap }),
+    ...(minZecZat === null ? {} : { minZecZat }),
+  };
+}
+
+/**
+ * A cache key for a parsed narrowing: every field the object carries, in sorted order, so two
+ * queries share an answer only when everything that reaches SQL is the same. Built from the parsed
+ * object rather than the raw query string, so spelling, order and unknown parameters cannot split
+ * or merge entries, and a field added to the parser is in the key without anyone remembering to
+ * add it. Chain lists arrive sorted and deduplicated from `parseChainFilter`.
+ */
+export function narrowingKey(narrowing: object): string {
+  const entries = Object.entries(narrowing)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return JSON.stringify(entries);
+}
 
 /**
  * Inbound swaps per (source chain, address family) over each trailing window the chart offers,
@@ -77,28 +135,17 @@ const MAX_LEGS_PER_TX = 25;
 export function crosschainRoutes(store: CrossChainStorePort): Hono {
   const app = new Hono();
 
-  /**
-   * Every narrowing this surface accepts, parsed through the domain so an unrecognised value means
-   * "all" rather than reaching SQL. One function, so the list and its count read the query the same
-   * way.
+  /*
+   * The full-table reads behind every view of the cross-chain pages, shared by whoever asks within
+   * a few seconds of each other: concurrent identical requests run one query, and a crowd costs
+   * Postgres one aggregate per key per TTL rather than one per view. The keyset list is not
+   * shared: it is an index seek, and its cursors make most pages unique.
    */
-  const narrowingFromQuery = (q: Record<string, string>) => {
-    const minUsdAtSwap = parseMinUsdFilter(q.min);
-    const minZecZat = parseMinZecFilter(q.minZec);
-    return {
-      protocol: parseProtocolFilter(q.protocol || undefined),
-      direction: parseDirectionFilter(q.direction || undefined),
-      sourceChains: parseChainFilter(q.source),
-      destinationChains: parseChainFilter(q.destination),
-      // Direction-blind, and not expressible with the two above: they AND together, so naming one
-      // chain on both would be the empty set rather than "that chain at either end".
-      counterpartChains: parseChainFilter(q.chain),
-      // Omitted rather than null, so `minUsdAtSwap !== undefined` is the single test for "a
-      // threshold was asked for".
-      ...(minUsdAtSwap === null ? {} : { minUsdAtSwap }),
-      ...(minZecZat === null ? {} : { minZecZat }),
-    };
-  };
+  const countCache = coalesced<number>(COUNT_TTL_MS, MAX_COUNT_KEYS);
+  const flowsCache = coalesced<CrossChainFlowSummary>(AGGREGATE_TTL_MS, MAX_FLOW_WINDOWS);
+  const aggregateCache = coalesced<CrossChainAggregate>(AGGREGATE_TTL_MS, MAX_AGGREGATE_KEYS);
+  const volumeCache = new Cached<CrossChainVolume>(AGGREGATE_TTL_MS);
+  const chainsCache = new Cached<ListedChain[]>(CHAINS_TTL_MS);
 
   app.get("/crosschain/transfers", async (c) => {
     const { before, after, limit } = c.req.query();
@@ -130,15 +177,18 @@ export function crosschainRoutes(store: CrossChainStorePort): Hono {
     });
   });
 
+  // Still an exact count, of the table as it stood up to COUNT_TTL_MS ago.
   app.get("/crosschain/transfers-count", async (c) => {
-    return c.json({ total: await store.countFiltered(narrowingFromQuery(c.req.query())) });
+    const narrowing = narrowingFromQuery(c.req.query());
+    const total = await countCache(narrowingKey(narrowing), () => store.countFiltered(narrowing));
+    return c.json({ total });
   });
 
   app.get("/crosschain/flows", async (c) => {
     const windowDays = parseWindowDays(c.req.query("days"));
     // `windowDays` comes back from the store, so it echoes what was applied rather than what was
     // asked.
-    return c.json(await store.flows(windowDays));
+    return c.json(await flowsCache(String(windowDays), () => store.flows(windowDays)));
   });
 
   /**
@@ -162,11 +212,14 @@ export function crosschainRoutes(store: CrossChainStorePort): Hono {
     // `applied` comes back inside the aggregate, from the store, so it echoes what was applied. An
     // older API would ignore an unknown `?from=` and answer all-time, so a caller that asked for a
     // window and does not see it echoed must refuse the payload.
-    return c.json(await store.aggregate(filters, groupBy));
+    const key = narrowingKey({ ...filters, groupBy });
+    return c.json(await aggregateCache(key, () => store.aggregate(filters, groupBy)));
   });
 
-  app.get(LISTED_CHAINS_PATH, async (c) => c.json(await store.listedChains()));
-  app.get("/crosschain/volume", async (c) => c.json(await store.volume()));
+  app.get(LISTED_CHAINS_PATH, async (c) =>
+    c.json(await chainsCache.get(() => store.listedChains())),
+  );
+  app.get("/crosschain/volume", async (c) => c.json(await volumeCache.get(() => store.volume())));
   app.get("/crosschain/volume-series", async (c) => c.json(await store.volumeSeries()));
   app.get(INFLOW_BY_CHAIN_PATH, async (c) => c.json(await store.inflowByChain()));
   app.get(OUTFLOW_BY_CHAIN_PATH, async (c) => c.json(await store.outflowByChain()));
