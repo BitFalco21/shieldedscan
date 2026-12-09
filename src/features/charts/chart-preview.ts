@@ -126,6 +126,7 @@ function thumbOf(slug: ChartSlug, t: ChartTable, data: ChartData): ChartThumb {
         ],
       };
     case "privacy-share":
+    case "fee-convention":
       return {
         kind: "lines",
         max: 100,
@@ -416,6 +417,20 @@ function headline(slug: ChartSlug, data: ChartData, nowSec: number): ChartPrevie
       return {
         value: formatSharePct(pct),
         caption: `fully shielded, of ${formatCount(total)} transactions, ${utcDayFromSeconds(t.timestamps[i]!)}`,
+      };
+    }
+    case "fee-convention": {
+      const t = chartTable(slug, data, "30d");
+      const i = t && lastCompleteDay(t, nowSec);
+      if (!t || i === null || i === undefined) return null;
+      // Columns 5–7: the transparent kind's at, below and above counts.
+      const row = t.rows[i]!;
+      const pct = row[2];
+      const measured = (row[5] ?? 0) + (row[6] ?? 0) + (row[7] ?? 0);
+      if (pct === null || pct === undefined || measured === 0) return null;
+      return {
+        value: formatSharePct(pct),
+        caption: `of ${formatCount(measured)} transparent transactions paid ZIP 317's fee, ${utcDayFromSeconds(t.timestamps[i]!)}`,
       };
     }
     case "anonymity-set": {

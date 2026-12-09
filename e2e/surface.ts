@@ -109,6 +109,7 @@ export const ROUTES: readonly string[] = [
   "/charts/transparent-coin-age",
   "/charts/node-hosting",
   "/charts/node-countries",
+  "/charts/fee-convention",
   // One entry: `filters.spec.ts` discovers the window chips from the DOM and exercises them, and
   // every route here is walked sequentially by several sweeps.
   "/miners",

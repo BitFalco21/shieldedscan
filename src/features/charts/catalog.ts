@@ -32,6 +32,7 @@ export type ChartSlug =
   | "block-arrival-age"
   | "block-size"
   | "fee-totals"
+  | "fee-convention"
   | "crosschain-volume"
   | "privacy-share"
   | "anonymity-set"
@@ -229,6 +230,17 @@ export const CHARTS: ChartEntry[] = [
       "The sum of every fee paid, per period. Deliberately not the same question as the median-fee chart: that one asks what a single transaction costs, which is set by ZIP-317 and barely moves, while this is fee count multiplied by fee size and rises and falls with demand. A reader who conflated the two would conclude the network's fee income is flat.",
       "This is the part of a miner's income that does not come from the block subsidy. It is small next to the subsidy today, which is the honest headline: Zcash's security budget is still overwhelmingly issuance, and the halving schedule means that fees will have to grow for that to change.",
       "The readout gives the blocks each total covers. If a block's fees could not be read, it says how many of the period's blocks the total rests on and marks it partial.",
+    ],
+  },
+  {
+    slug: "fee-convention",
+    title: "Fees against ZIP 317",
+    category: "Fees",
+    api: { docsId: "analytics-fee-convention", path: "/v1/analytics/fee-convention" },
+    blurb: "The share of each kind of transaction that paid exactly ZIP 317's fee.",
+    description: [
+      "ZIP 317 sets a fee of 5,000 zatoshis per logical action, with a minimum of two. Each line is the share of a kind's measured transactions that paid exactly that; the rest paid less or more, and the readout gives the counts. Coinbase and mempool transactions are not counted, and a transaction whose size this explorer could not check is unmeasured rather than guessed.",
+      "Before ZIP 317 wallets shipped in 2023, a fee at the convention is not evidence of following it: the older flat 10,000-zatoshi default equals the convention for a two-action transaction. Likewise a fee of 1,000 per action, ZIP 2009's proposal, says nothing before block 3,590,000.",
     ],
   },
   {
@@ -550,6 +562,8 @@ const MAINNET_ONLY_CHARTS: ReadonlySet<ChartSlug> = new Set([
   "exchange-reserves",
   // The coin-age tracker runs on mainnet only.
   "transparent-coin-age",
+  // The fee-convention tracker runs on mainnet only.
+  "fee-convention",
 ]);
 
 /** The charts this deployment may honestly show. */

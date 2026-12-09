@@ -44,6 +44,7 @@ const NEEDS: Record<ChartSlug, (keyof ChartData)[]> = {
   "shielded-capable-by-chain": ["destinationWindows"],
   "issuance-vs-nsm": ["nsm"],
   "exchange-reserves": ["exchangeReserves"],
+  "fee-convention": ["feeConvention"],
 };
 
 /**
@@ -107,6 +108,7 @@ export async function loadChartData(
     destinationWindows,
     nsm,
     exchangeReserves,
+    feeConvention,
   ] = await Promise.all([
     wanted.has("months") ? guard(() => data.getMonthlySeries()) : null,
     wanted.has("flow") ? guard(() => data.getShieldingFlow()) : null,
@@ -145,6 +147,8 @@ export async function loadChartData(
     wanted.has("destinationWindows") ? guard(() => data.getDestinationWindows()) : null,
     wanted.has("nsm") ? guard(() => data.getNsmOverview()) : null,
     wanted.has("exchangeReserves") ? guard(() => data.getExchangeReserves()) : null,
+    // A newer route: an API that does not mount it yet costs this chart, never the page.
+    wanted.has("feeConvention") ? nullIfTransientOrUnmounted(() => data.getFeeConvention()) : null,
   ]);
   return {
     months,
@@ -183,6 +187,7 @@ export async function loadChartData(
     destinationWindows,
     nsm,
     exchangeReserves,
+    feeConvention,
     asOf: nowSeconds(),
   };
 }

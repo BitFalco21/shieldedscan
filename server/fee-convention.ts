@@ -10,6 +10,9 @@ import {
   zip317ConventionalFeeZat,
   zip317LogicalActions,
   type FeeConventionBucket,
+  type FeeConventionCounts,
+  type FeeConventionPoint,
+  type FeeConventionSeries,
   type IndexedTxShape,
   type UpgradeNetwork,
 } from "@/domain";
@@ -705,6 +708,53 @@ export async function loadFeeConvention(pool: Pool): Promise<FeeConventionTables
       count: Number(r.count),
     })),
   };
+}
+
+/** Trailing complete days the chart's daily sibling carries, as the other daily series do. */
+const SERIES_DAYS = 366;
+
+function emptyCounts(): FeeConventionCounts {
+  return { atConvention: 0, belowConvention: 0, aboveConvention: 0, unmeasured: 0 };
+}
+
+/**
+ * The chart's series from the stored cells: every month, and the trailing complete UTC days. A
+ * count adds across days, so a month is the sum of its days. Today is left out of the days because
+ * it is still filling; a period with no stored day is absent, never a zero.
+ */
+export function toFeeConventionSeries(
+  tables: FeeConventionTables,
+  nowSec: number,
+): FeeConventionSeries {
+  const today = Math.floor(nowSec / DAY_SECONDS) * DAY_SECONDS;
+  const firstDay = today - SERIES_DAYS * DAY_SECONDS;
+  const months = new Map<number, FeeConventionPoint>();
+  const days = new Map<number, FeeConventionPoint>();
+  const add = (into: Map<number, FeeConventionPoint>, ts: number, c: FeeConventionCellRow) => {
+    let p = into.get(ts);
+    if (p === undefined) {
+      p = {
+        timestamp: ts,
+        transparent: emptyCounts(),
+        mixed: emptyCounts(),
+        shielded: emptyCounts(),
+      };
+      into.set(ts, p);
+    }
+    const k = p[c.kind];
+    if (c.bucket === "unmeasured") k.unmeasured += c.txs;
+    else if (c.bucket === "at-5000") k.atConvention += c.txs;
+    else if (c.bucket === "above-5000") k.aboveConvention += c.txs;
+    else k.belowConvention += c.txs;
+  };
+  for (const c of tables.cells) {
+    const d = new Date(c.day * 1000);
+    add(months, Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000, c);
+    if (c.day >= firstDay && c.day < today) add(days, c.day, c);
+  }
+  const sorted = (m: Map<number, FeeConventionPoint>) =>
+    [...m.values()].sort((a, b) => a.timestamp - b.timestamp);
+  return { months: sorted(months), days: sorted(days) };
 }
 
 // ------------------------------------------------------------------------------ tracker

@@ -1,4 +1,5 @@
 import type { CoinAgeSeries } from "@/domain/coin-age";
+import type { FeeConventionSeries } from "@/domain/fee-convention";
 import type {
   BlocksDayPoint,
   ChainInflowPoint,
@@ -93,6 +94,8 @@ export interface ChartData {
   nsm: NsmOverview | null;
   /** The labelled exchange addresses' balances per day, summed by exchange. */
   exchangeReserves: ExchangeReserveDay[] | null;
+  /** Fees against ZIP 317's convention per kind, monthly and daily. */
+  feeConvention: FeeConventionSeries | null;
   /**
    * When these series were read, Unix seconds: what a period still running is measured against.
    * Stamped with the data rather than read in the browser, so a cached page never calls a month
@@ -140,6 +143,7 @@ export function chartData(partial: Partial<ChartData>): ChartData {
     destinationWindows: null,
     nsm: null,
     exchangeReserves: null,
+    feeConvention: null,
     asOf: 0,
     ...partial,
   };
