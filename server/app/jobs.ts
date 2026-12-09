@@ -5,6 +5,11 @@ import { ReserveTracker } from "../exchange-reserves";
 import { LabelFlowTracker } from "../label-flows";
 import { ADDRESS_LABELS, EXCHANGE_MEMBERS } from "@/domain";
 import { CoinAgeTracker } from "../coin-age";
+import {
+  FeeConventionTracker,
+  feeConventionBackfillActive,
+  otherChainPassesIdle,
+} from "../fee-convention";
 import { reconcileChainAmounts } from "../crosschain-chain-amounts";
 import { backfillFxRates, refreshRecentFxRates } from "../fx-history";
 import { hostPacer } from "../job-pacer";
@@ -120,7 +125,7 @@ export function startChainTrackers(databaseUrl: string | undefined, nodeRpcUrl: 
       if (extent === null) return true;
       const pending = await transparentDaysToCompute(addressCountPool, extent.first, extent.last);
       // The newest three are recomputed on every pass; anything more is the backfill.
-      return pending.length <= 3;
+      return pending.length <= 3 && !feeConventionBackfillActive();
     },
   }).start();
   log("address count tracker started");
@@ -138,7 +143,8 @@ export function startChainTrackers(databaseUrl: string | undefined, nodeRpcUrl: 
     ready: async () => {
       const extent = await chainDayExtent(reservePool, Math.floor(Date.now() / 1000));
       if (extent === null) return true;
-      return (await transparentDaysToCompute(reservePool, extent.first, extent.last)).length <= 3;
+      const pending = await transparentDaysToCompute(reservePool, extent.first, extent.last);
+      return pending.length <= 3 && !feeConventionBackfillActive();
     },
   }).start();
   log("exchange reserve tracker started");
@@ -155,10 +161,34 @@ export function startChainTrackers(databaseUrl: string | undefined, nodeRpcUrl: 
     ready: async () => {
       const extent = await chainDayExtent(labelFlowPool, Math.floor(Date.now() / 1000));
       if (extent === null) return true;
-      return (await transparentDaysToCompute(labelFlowPool, extent.first, extent.last)).length <= 3;
+      const pending = await transparentDaysToCompute(labelFlowPool, extent.first, extent.last);
+      return pending.length <= 3 && !feeConventionBackfillActive();
     },
   }).start();
   log("label flow tracker started");
+
+  // Fees against ZIP 317's convention. The newest days are kept at any hour; the history runs
+  // only inside its nightly window, and only once no other chain-wide pass is running (the other
+  // first passes above wait for it in turn). Node bodies for the ~1% the index cannot split go
+  // through a client of its own, two calls at a time.
+  const feeConventionPool = createPool(databaseUrl, { max: 2, statement_timeout: 60_000 });
+  const feeConventionRpc = new HttpNodeRpc(nodeRpcUrl, {
+    timeoutMs: 10_000,
+    limits: { maxInFlight: 2, maxWaitMs: 10_000 },
+  });
+  new FeeConventionTracker({
+    pool: feeConventionPool,
+    network: NETWORK === "testnet" ? "testnet" : "mainnet",
+    rpc: { transaction: (txid) => feeConventionRpc.getRawTransaction(txid) },
+    upgrades: async () =>
+      Object.values((await feeConventionRpc.getBlockchainInfo()).upgrades ?? {}).flatMap((u) =>
+        typeof u.activationheight === "number" ? [{ activationHeight: u.activationheight }] : [],
+      ),
+    pacer: pacerFor(feeConventionPool),
+    log,
+    ready: () => otherChainPassesIdle(feeConventionPool, Math.floor(Date.now() / 1000)),
+  }).start();
+  log("fee convention tracker started");
 
   // Coin age keeps a seeded matrix current, one probe per input: it does nothing until seeded.
   const coinAgePool = createPool(databaseUrl, { max: 2, statement_timeout: 60_000 });

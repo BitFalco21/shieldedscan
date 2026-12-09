@@ -1,0 +1,1223 @@
+{
+ "capturedOn": "2026-12-09",
+ "transactions": [
+  {
+   "txid": "81beac89ee7abc33ce74bbc7828920cfaba8edbecb22ddeb0bc2256bb53e40fa",
+   "height": 20000,
+   "version": 1,
+   "overwintered": false,
+   "size": 2551,
+   "inputScriptSigBytes": {
+    "106": 9,
+    "107": 8
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "f7a26e6054d2102e4e0383a4eee6219c42fd9f068e091306ffc9e5c00c5b74bb",
+   "height": 20000,
+   "version": 2,
+   "overwintered": false,
+   "size": 2057,
+   "inputScriptSigBytes": {
+    "107": 1
+   },
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 1,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "4e6ba692575d492011e521f0f1b21955cf376dd7f4d0855d6c616fdcbb165bf5",
+   "height": 20800,
+   "version": 1,
+   "overwintered": false,
+   "size": 13305,
+   "inputScriptSigBytes": {
+    "106": 3
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 378
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "9e0b113f37f63dc541c9017dd67494595890606574b72b85bc2060562820d58f",
+   "height": 20800,
+   "version": 2,
+   "overwintered": false,
+   "size": 1943,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 1,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "dbde24a150ed0ae8fd4da0a9c5b2d8141adb8b816a17596c50ff0e2d7ef0fb8d",
+   "height": 21600,
+   "version": 2,
+   "overwintered": false,
+   "size": 11669,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 287
+    }
+   },
+   "sproutJoinSplits": 1,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "e166f0b1ea66f56b412f009457957d3ef28101dfc538f0cc924e76026ff9a197",
+   "height": 28000,
+   "version": 2,
+   "overwintered": false,
+   "size": 2091,
+   "inputScriptSigBytes": {
+    "107": 1
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 1,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "3f2d0eee0e1313c0b5764bf14f1d5d3f798777edf5189112fb8bce9f5f831c3f",
+   "height": 132000,
+   "version": 1,
+   "overwintered": false,
+   "size": 239,
+   "inputScriptSigBytes": {
+    "106": 1
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    },
+    "nulldata": {
+     "39": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "6c1fd1c2e9303e0feb2d4eb17fc8525cf54e7e60fa49ad5c90355f87d97a29a1",
+   "height": 228000,
+   "version": 2,
+   "overwintered": false,
+   "size": 10847,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 260
+    },
+    "scripthash": {
+     "23": 3
+    }
+   },
+   "sproutJoinSplits": 1,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "426c78d5322bb268881ae6a3bfd46d5939e4e16825a69e1ce40d3f6a09b66bf2",
+   "height": 252000,
+   "version": 1,
+   "overwintered": false,
+   "size": 223,
+   "inputScriptSigBytes": {
+    "106": 1
+   },
+   "outputScriptBytes": {
+    "scripthash": {
+     "23": 1
+    },
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "238adcfb32d50c54c74d41d6bbb5b97b885986e3824a2fe33351794a6d32b70f",
+   "height": 353000,
+   "version": 3,
+   "overwintered": true,
+   "size": 233,
+   "inputScriptSigBytes": {
+    "107": 1
+   },
+   "outputScriptBytes": {
+    "scripthash": {
+     "23": 1
+    },
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "94df60770a00e2d06c74e848a69077ba9cde0f8fcc3d0a003f89e750a492a558",
+   "height": 353000,
+   "version": 3,
+   "overwintered": true,
+   "size": 235,
+   "inputScriptSigBytes": {
+    "107": 1
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 2
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "574266f151be84c923b1d551610ba3329f63b2c7b9d117dbd05bc32124a6a328",
+   "height": 358000,
+   "version": 3,
+   "overwintered": true,
+   "size": 2065,
+   "inputScriptSigBytes": {
+    "107": 1
+   },
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 1,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "52110e64bf2067c276eb5916e29a4379b82590fdbbcffe8f1b3cc9874439434f",
+   "height": 373000,
+   "version": 3,
+   "overwintered": true,
+   "size": 1951,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 1,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "86358686ed7244bb3edfc2adc9cb097327aa2854bc68686c68e45601ca593e42",
+   "height": 398000,
+   "version": 3,
+   "overwintered": true,
+   "size": 10128,
+   "inputScriptSigBytes": {
+    "105": 1,
+    "106": 1,
+    "107": 2
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 279
+    },
+    "scripthash": {
+     "23": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "a6cabf193af5066654d9929e54ea6bc1f794c5d07d7247a3893eeef4e5bfe17f",
+   "height": 419300,
+   "version": 4,
+   "overwintered": true,
+   "size": 891,
+   "inputScriptSigBytes": {
+    "107": 1
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 21
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "b3f2711e7162ed6212bbf7ea6ac831b6e1b5619d15e141cf1bbf2a89510f0ac2",
+   "height": 443300,
+   "version": 4,
+   "overwintered": true,
+   "size": 35563,
+   "inputScriptSigBytes": {
+    "251": 1,
+    "252": 25,
+    "253": 67,
+    "254": 27
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    },
+    "scripthash": {
+     "23": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "12da4dd76042b7d8e0e3a7f71fc6af1a97434e310901dd66e443452b52f2d63b",
+   "height": 455300,
+   "version": 4,
+   "overwintered": true,
+   "size": 1189,
+   "inputScriptSigBytes": {
+    "107": 1
+   },
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 1,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "d320f954232d3d6c82c0519afa98092d191da83a1ea04f351e1abf614283d986",
+   "height": 467300,
+   "version": 4,
+   "overwintered": true,
+   "size": 511,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 1,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "1d96f1773da1e222a2fee346bda3dfe10ca099be19ea8730cb401eae33c8f929",
+   "height": 491300,
+   "version": 4,
+   "overwintered": true,
+   "size": 3003,
+   "inputScriptSigBytes": {
+    "106": 4,
+    "107": 4
+   },
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 1,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "ad0396ee571eec4cfa14267a2d4724910b47280064d61b98cf83a0e9b37b304e",
+   "height": 503300,
+   "version": 4,
+   "overwintered": true,
+   "size": 1459,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 1,
+   "saplingOutputs": 1,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "481887d7bda7813c2262db090f700ed48b3eb4553ecfd3df036d6aefd176f10a",
+   "height": 515300,
+   "version": 4,
+   "overwintered": true,
+   "size": 2373,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 1,
+   "saplingOutputs": 2,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "a17744016c534d2de77c84c5c6ae0ee7c3d399664b702f529f500f7ace2bedc5",
+   "height": 575300,
+   "version": 4,
+   "overwintered": true,
+   "size": 59392,
+   "inputScriptSigBytes": {
+    "105": 2,
+    "106": 199,
+    "107": 201
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 2
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "49a19603a90bd85f4b30d8d55f75bb13c0c7d95c3ad7681178071bc7e830d9dc",
+   "height": 587300,
+   "version": 4,
+   "overwintered": true,
+   "size": 3073,
+   "inputScriptSigBytes": {
+    "252": 4,
+    "253": 6
+   },
+   "outputScriptBytes": {
+    "scripthash": {
+     "23": 3
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "c860a7e881d9291ab464fc52ec9213f69d071cc1cc540ea84fd05679b5bae6ed",
+   "height": 627635,
+   "version": 4,
+   "overwintered": true,
+   "size": 1996848,
+   "inputScriptSigBytes": {
+    "105": 52,
+    "106": 6737,
+    "107": 6749
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "80ae275936e97ff87c769d11f06b3478de15733875cb4f806ffd356292657853",
+   "height": 635300,
+   "version": 4,
+   "overwintered": true,
+   "size": 25657,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 48
+    },
+    "scripthash": {
+     "23": 4
+    }
+   },
+   "sproutJoinSplits": 14,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "36248d60a5a961bba3a8a0e89c87a90251252e925a1606dfa1b9a4588a9352f4",
+   "height": 1700000,
+   "version": 5,
+   "overwintered": true,
+   "size": 2411,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 1,
+   "saplingOutputs": 2,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "a080773484b038c5138722f7207f3040fbbbfffe836d4f5972c35ef380c86506",
+   "height": 1700000,
+   "version": 5,
+   "overwintered": true,
+   "size": 1226,
+   "inputScriptSigBytes": {
+    "106": 1
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 31
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "fc1255fe53a50772709d1f938546826b64c3d6f9e68e3c686bbb127141b5373c",
+   "height": 1760000,
+   "version": 5,
+   "overwintered": true,
+   "size": 93385,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 1,
+   "saplingOutputs": 98,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "83b2c10aef153090bb26d74e707598d1fd56347f0bff54eae259654e1ad7d417",
+   "height": 1820000,
+   "version": 5,
+   "overwintered": true,
+   "size": 1413049,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 16,
+   "orchardActions": 442,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "5a91f929e1ca39176dd9e5f17604053a1ddc6b0bcb9a08ed91ba6e9ffe5f4c13",
+   "height": 2000000,
+   "version": 5,
+   "overwintered": true,
+   "size": 9313,
+   "inputScriptSigBytes": {
+    "107": 1
+   },
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 2,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "7e45d6b12d17733bf70570a9a89e6a86283d774f960fc689e827f7b871ca36fb",
+   "height": 2000000,
+   "version": 5,
+   "overwintered": true,
+   "size": 1193,
+   "inputScriptSigBytes": {
+    "107": 1
+   },
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 1,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "8276d086395afd70c75d45364866abb0e5ae0415ca3b36ec85ccd993fc1a747b",
+   "height": 2000000,
+   "version": 5,
+   "overwintered": true,
+   "size": 12355,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 3,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "bf1fe037e038668119ff98b321986a445d95ff1fff1fc765f3792e08518e9d96",
+   "height": 2120000,
+   "version": 4,
+   "overwintered": true,
+   "size": 4075,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 77
+    },
+    "scripthash": {
+     "23": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 1,
+   "saplingOutputs": 1,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "ed8145e7f5422a638fd368a2505fd27e12734266f4ae5348829ea8493583537b",
+   "height": 2120000,
+   "version": 5,
+   "overwintered": true,
+   "size": 2409,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "scripthash": {
+     "23": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 1,
+   "saplingOutputs": 2,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "c1bfa8d8ae7454d782c8c40100d593d58dae5351a16fcbb432ffef41b3148a16",
+   "height": 2420000,
+   "version": 4,
+   "overwintered": true,
+   "size": 421,
+   "inputScriptSigBytes": {
+    "106": 1,
+    "107": 1
+   },
+   "outputScriptBytes": {
+    "scripthash": {
+     "23": 1
+    },
+    "nulldata": {
+     "22": 1
+    },
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "32b451928846a9c311ab3eee2cd2afcab525043fde5e479969186c54713f5a0d",
+   "height": 2480000,
+   "version": 4,
+   "overwintered": true,
+   "size": 20763,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 11,
+   "saplingSpends": 0,
+   "saplingOutputs": 2,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "187f1fc10be92a8d18390a7e1b06aef7a21ee34f75a96d281228f1244230d1ca",
+   "height": 3136000,
+   "version": 5,
+   "overwintered": true,
+   "size": 267,
+   "inputScriptSigBytes": {
+    "107": 1
+   },
+   "outputScriptBytes": {
+    "nulldata": {
+     "17": 1
+    },
+    "pubkeyhash": {
+     "25": 2
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "1e2ee21ccfaad1d87534beba855950635d383ae5b2bbb50358f9e6db8b3a99fe",
+   "height": 3136000,
+   "version": 4,
+   "overwintered": true,
+   "size": 271,
+   "inputScriptSigBytes": {
+    "107": 1
+   },
+   "outputScriptBytes": {
+    "nulldata": {
+     "17": 1
+    },
+    "pubkeyhash": {
+     "25": 2
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "0ebed038a68576ed7a1a14e86069334a1f5ab3aaa6b716e6a4f28c9c77425542",
+   "height": 3136075,
+   "version": 5,
+   "overwintered": true,
+   "size": 9165,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 2,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "fd368f14654d394396c5f85c9219893e4371d5a1dace6382f2e5703a5988a5ee",
+   "height": 3136075,
+   "version": 5,
+   "overwintered": true,
+   "size": 250800,
+   "inputScriptSigBytes": {
+    "105": 6,
+    "106": 849,
+    "107": 845
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "a5286c923c0f64225206c21bb8e5eb0b83d55d7f754b02661bb99c461412ff61",
+   "height": 3136350,
+   "version": 5,
+   "overwintered": true,
+   "size": 19613,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 24,
+   "saplingOutputs": 2,
+   "orchardActions": 2,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "34f450664dd222363dd2ad8e8389836d2d378261f2128a8782b2787de5f23130",
+   "height": 3136525,
+   "version": 5,
+   "overwintered": true,
+   "size": 9493,
+   "inputScriptSigBytes": {
+    "106": 2
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 2,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "60a12d61efbcab54355f390bd83cb2e7fcbeecdbaf41ddf90e8b9b2155d8bdeb",
+   "height": 3136625,
+   "version": 5,
+   "overwintered": true,
+   "size": 1226,
+   "inputScriptSigBytes": {
+    "106": 1
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 1,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "ea1dc7daa39a4e7fc2ded57cbcd6184fccbd804982bdd7769de89d2c43a287aa",
+   "height": 3136800,
+   "version": 5,
+   "overwintered": true,
+   "size": 10366,
+   "inputScriptSigBytes": {
+    "106": 1
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 1,
+   "orchardActions": 2,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "dad7687ef2fb2d148d0e2aae0b12c269af72f130e2268f920877173ee4a7c8b1",
+   "height": 3430000,
+   "version": 6,
+   "overwintered": true,
+   "size": 18306,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 2,
+   "ironwoodActions": 2
+  },
+  {
+   "txid": "279e382c903376b1ecfb13955f3cae013af965d7b2cf492d22fc5c446b3ea21f",
+   "height": 3439000,
+   "version": 6,
+   "overwintered": true,
+   "size": 9166,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 2
+  },
+  {
+   "txid": "9f8031897227160ac346c320b2e7d69e2d87d4934f7ff2ba2b580fc80b4cd4b5",
+   "height": 3439000,
+   "version": 6,
+   "overwintered": true,
+   "size": 4503,
+   "inputScriptSigBytes": {
+    "106": 7,
+    "107": 10
+   },
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 2,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "43f580080583b9e581b70bc144a56c46d9dd66c940232e54ec93ca03fd8172f6",
+   "height": 3448000,
+   "version": 6,
+   "overwintered": true,
+   "size": 10376,
+   "inputScriptSigBytes": {
+    "106": 8
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 2
+  },
+  {
+   "txid": "46bcea6ec673ccab62909c4a4f48139792290124e64fcb3709dd1c8a32130fd3",
+   "height": 3448000,
+   "version": 6,
+   "overwintered": true,
+   "size": 18668,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 5
+  },
+  {
+   "txid": "0b6c5e84bb1b61cf9b8d4b910409f4640be9d8946bd643f2104d2b40cb6e747e",
+   "height": 3466000,
+   "version": 5,
+   "overwintered": true,
+   "size": 239,
+   "inputScriptSigBytes": {
+    "107": 1
+   },
+   "outputScriptBytes": {
+    "scripthash": {
+     "23": 1
+    },
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "c776f85526a567f7a782ba9b49d20f0a71a57aa60cc941b344f64c207da52d53",
+   "height": 3466000,
+   "version": 6,
+   "overwintered": true,
+   "size": 2410,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "scripthash": {
+     "23": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 1,
+   "saplingOutputs": 2,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "cff86f96336869a274d315db01a64edd2ec539da9fd85e9094fa4d9fc0873c93",
+   "height": 3466000,
+   "version": 6,
+   "overwintered": true,
+   "size": 2764,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 2,
+   "saplingOutputs": 2,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "4f2c5be7430917ce259c74a2f0e4338ba4bbb1a93f03ffc3b78de48a85ebe051",
+   "height": 3484000,
+   "version": 6,
+   "overwintered": true,
+   "size": 9460,
+   "inputScriptSigBytes": {
+    "106": 2
+   },
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 2
+  },
+  {
+   "txid": "24789bf3af942e96e235f76fc8ed0e8756366533cdaf1c36b2f84429811085cf",
+   "height": 3493000,
+   "version": 6,
+   "overwintered": true,
+   "size": 535,
+   "inputScriptSigBytes": {
+    "106": 3
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 2
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "66a9df54ef91e8058aefb5577af18e9bc08ed51d1ac7d6e8480cbfb8d46622f8",
+   "height": 3493000,
+   "version": 6,
+   "overwintered": true,
+   "size": 18666,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "scripthash": {
+     "23": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 5
+  },
+  {
+   "txid": "9987aaa4e7576c8a9096b00f2eaed2b3401b0709f44d70f6b5f42cda54fd8a39",
+   "height": 3493000,
+   "version": 6,
+   "overwintered": true,
+   "size": 11134,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 2,
+   "orchardActions": 0,
+   "ironwoodActions": 2
+  },
+  {
+   "txid": "4a0b7279c9c2d3cb183488ebb01e05cb89f39687e67937d09bdf58ee092496d9",
+   "height": 3545000,
+   "version": 5,
+   "overwintered": true,
+   "size": 977,
+   "inputScriptSigBytes": {
+    "106": 4,
+    "107": 2
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 2
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "a1a46f1809b2c06eea977dec255f54d8d9caf911abfea931343c1f5dfe233fec",
+   "height": 3545000,
+   "version": 6,
+   "overwintered": true,
+   "size": 9166,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 2
+  },
+  {
+   "txid": "e187304445a5ea1de5c48165dc9ca3e47f8aee99e5aac61fd7a6a7419d62d89d",
+   "height": 3545000,
+   "version": 5,
+   "overwintered": true,
+   "size": 421,
+   "inputScriptSigBytes": {
+    "253": 1
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 2
+    },
+    "scripthash": {
+     "23": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "56cd292ff3e0e5368e9eb5ff985f5052e378aef54d67a5bf63481978446feafc",
+   "height": 3554000,
+   "version": 5,
+   "overwintered": true,
+   "size": 5242,
+   "inputScriptSigBytes": {
+    "106": 7,
+    "107": 15
+   },
+   "outputScriptBytes": {},
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 2,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "5dd08c4e74644d819e7b2655b5bf4284ec9b7c2f80397c3c96acea33d60a1e01",
+   "height": 3617000,
+   "version": 6,
+   "overwintered": true,
+   "size": 6340,
+   "inputScriptSigBytes": {
+    "107": 2
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 1
+  },
+  {
+   "txid": "6d5262ebb8995f3861b776fd5401b53042b8ea5931cdf7e8b9922e5a38aa0a41",
+   "height": 3617000,
+   "version": 6,
+   "overwintered": true,
+   "size": 34448,
+   "inputScriptSigBytes": {},
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 10
+  },
+  {
+   "txid": "1829cd22b22f6b0bcb4b812059c0beff254f3cdfdb8cd0eb0be6327af7b62669",
+   "height": 3640080,
+   "version": 5,
+   "overwintered": true,
+   "size": 320,
+   "inputScriptSigBytes": {
+    "107": 1
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 2
+    },
+    "nulldata": {
+     "70": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  },
+  {
+   "txid": "c2d528642f8e665caeef244f81b98fc387a645f20b5e5c99840adf816d732121",
+   "height": 3640120,
+   "version": 6,
+   "overwintered": true,
+   "size": 268,
+   "inputScriptSigBytes": {
+    "106": 1
+   },
+   "outputScriptBytes": {
+    "pubkeyhash": {
+     "25": 1
+    },
+    "nulldata": {
+     "52": 1
+    }
+   },
+   "sproutJoinSplits": 0,
+   "saplingSpends": 0,
+   "saplingOutputs": 0,
+   "orchardActions": 0,
+   "ironwoodActions": 0
+  }
+ ]
+}

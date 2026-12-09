@@ -1,0 +1,184 @@
+import { nonTransparentBytes, type TxBundleShape } from "./tx-layout";
+import {
+  ZIP2009_PROPOSED_MARGINAL_FEE_ZAT,
+  ZIP317_GRACE_ACTIONS,
+  ZIP317_MARGINAL_FEE_ZAT,
+  compactSizeBytes,
+  transparentOutputBytes,
+  zip317LogicalActions,
+  type Zip317Terms,
+} from "./zip317";
+
+/**
+ * ZIP 317 logical actions for a confirmed transaction from its index row, and where the fee it
+ * paid sits against the convention.
+ *
+ * The index stores no script bytes, so the transparent byte totals come from a residual:
+ *
+ *   R = size − nonTransparentBytes(version, era, counts) − cs(nIn) − cs(nOut)
+ *     = Σ serialised input sizes + Σ serialised output sizes
+ *
+ * ZIP 317 needs the two sums apart. They are exact when one side is known: no inputs (out = R),
+ * or every output a P2PKH or P2SH template (34 and 32 bytes; the node names only the exact 25-
+ * and 23-byte scripts so). Otherwise only bounds hold (an input is at least 41 bytes, an output
+ * at least 9), and the count is exact only when it is the same at both ends of the feasible split;
+ * if not, the output scripts must be read from the node.
+ *
+ * The residual checks itself only when there are no inputs. Elsewhere it is held to the
+ * predicates below, and a transaction that fails one is `inconsistent`: never in a bucket, and a
+ * day holding one publishes nothing.
+ */
+
+/** What the index stores about a transaction's transparent side and its bundles. */
+export interface IndexedTxShape extends TxBundleShape {
+  sizeBytes: number;
+  transparentInputs: number;
+  outputsP2pkh: number;
+  outputsP2sh: number;
+  /** Outputs of any other type (nulldata, pubkey, multisig, nonstandard): their length varies. */
+  outputsOther: number;
+}
+
+export type Zip317FromIndex =
+  | { kind: "exact"; terms: Zip317Terms; logicalActions: number }
+  /** The split cannot be pinned without the output scripts: fetch them from the node. */
+  | { kind: "range"; minActions: number; maxActions: number }
+  | { kind: "unmeasured"; reason: "unmodelled-version" | "inconsistent" };
+
+/** The smallest a transparent input serialises to: outpoint 36, empty script 1, sequence 4. */
+export const MIN_INPUT_BYTES = 41;
+/** The smallest a transparent output serialises to: value 8, empty script 1. */
+export const MIN_OUTPUT_BYTES = 9;
+/** A P2PKH output (25-byte script) and a P2SH output (23-byte script), serialised. */
+export const P2PKH_OUTPUT_BYTES = transparentOutputBytes(25);
+export const P2SH_OUTPUT_BYTES = transparentOutputBytes(23);
+
+/** The residual R, or null when the layout is not modelled. */
+export function transparentResidualBytes(s: IndexedTxShape): number | null {
+  const fixed = nonTransparentBytes(s);
+  if (fixed === null) return null;
+  return (
+    s.sizeBytes - fixed - compactSizeBytes(s.transparentInputs) - compactSizeBytes(outputCount(s))
+  );
+}
+
+/**
+ * Whether a residual is consistent with the transaction's transparent counts. Exactly:
+ *  - no inputs and no outputs: R = 0;
+ *  - no inputs and every output P2PKH or P2SH: R = 34·nP2PKH + 32·nP2SH;
+ *  - otherwise: R ≥ 41·nIn + 9·nOut, and the input bytes it leaves at most
+ *    (R − 34·nP2PKH − 32·nP2SH − 9·nOther) are at least 41·nIn.
+ */
+export function residualConsistent(s: IndexedTxShape, residual: number): boolean {
+  const nIn = s.transparentInputs;
+  const nOut = outputCount(s);
+  const known = P2PKH_OUTPUT_BYTES * s.outputsP2pkh + P2SH_OUTPUT_BYTES * s.outputsP2sh;
+  if (nIn === 0 && nOut === 0) return residual === 0;
+  if (nIn === 0 && s.outputsOther === 0) return residual === known;
+  const maxInputBytes = residual - known - MIN_OUTPUT_BYTES * s.outputsOther;
+  return (
+    residual >= MIN_INPUT_BYTES * nIn + MIN_OUTPUT_BYTES * nOut &&
+    maxInputBytes >= MIN_INPUT_BYTES * nIn
+  );
+}
+
+function outputCount(s: IndexedTxShape): number {
+  return s.outputsP2pkh + s.outputsP2sh + s.outputsOther;
+}
+
+function shieldedTerms(s: IndexedTxShape) {
+  return {
+    sproutJoinSplits: s.sproutJoinSplits,
+    saplingSpends: s.saplingSpends,
+    saplingOutputs: s.saplingOutputs,
+    orchardActions: s.orchardActions,
+    ironwoodActions: s.ironwoodActions,
+  };
+}
+
+export function zip317FromIndex(s: IndexedTxShape): Zip317FromIndex {
+  const residual = transparentResidualBytes(s);
+  if (residual === null) return { kind: "unmeasured", reason: "unmodelled-version" };
+  const nIn = s.transparentInputs;
+  if (!residualConsistent(s, residual)) return { kind: "unmeasured", reason: "inconsistent" };
+
+  const terms = (inputBytes: number, outputBytes: number): Zip317Terms => ({
+    transparentInputBytes: inputBytes,
+    transparentOutputBytes: outputBytes,
+    ...shieldedTerms(s),
+  });
+  const exact = (inputBytes: number, outputBytes: number): Zip317FromIndex => {
+    const t = terms(inputBytes, outputBytes);
+    return { kind: "exact", terms: t, logicalActions: zip317LogicalActions(t) };
+  };
+
+  const known = P2PKH_OUTPUT_BYTES * s.outputsP2pkh + P2SH_OUTPUT_BYTES * s.outputsP2sh;
+  if (nIn === 0) return exact(0, residual);
+  if (s.outputsOther === 0) return exact(residual - known, known);
+
+  // Outputs of variable length beside inputs: the output total lies in [lo, hi].
+  const lo = known + MIN_OUTPUT_BYTES * s.outputsOther;
+  const hi = residual - MIN_INPUT_BYTES * nIn;
+  const actionsAt = (o: number) => zip317LogicalActions(terms(residual - o, o));
+  const atLo = actionsAt(lo);
+  const atHi = actionsAt(hi);
+  // The transparent term max(ceil(in/150), ceil(out/34)) has `in` falling and `out` rising with
+  // o, so it takes one value across the range iff it does at both ends.
+  if (atLo === atHi) {
+    // Every split gives this count; the terms carry the low end as a representative split.
+    const t = terms(residual - lo, lo);
+    return { kind: "exact", terms: t, logicalActions: atLo };
+  }
+  return { kind: "range", ...actionRange(lo, hi, actionsAt) };
+}
+
+/** The least and greatest action count over [lo, hi] for a count that falls then rises. */
+function actionRange(
+  lo: number,
+  hi: number,
+  actionsAt: (o: number) => number,
+): { minActions: number; maxActions: number } {
+  // The minimum sits where the rising output term overtakes the falling input term: the first o
+  // whose count stops falling. Binary search on "count(o) ≤ count(o + 1)".
+  let a = lo;
+  let b = hi;
+  while (a < b) {
+    const m = Math.floor((a + b) / 2);
+    if (actionsAt(m) <= actionsAt(m + 1)) b = m;
+    else a = m + 1;
+  }
+  return { minActions: actionsAt(a), maxActions: Math.max(actionsAt(lo), actionsAt(hi)) };
+}
+
+// ---------------------------------------------------------------------- the fee's bucket
+
+/** Zebra 7.2's relay floor per logical action: one node's policy, reported against, never the rule. */
+export const ZEBRA_RELAY_FLOOR_PER_ACTION_ZAT = 400;
+
+/** Where a fee sits against 400, 1,000 and 5,000 zat × max(2, actions). */
+export const FEE_CONVENTION_BUCKETS = [
+  "zero",
+  "below-400",
+  "below-1000",
+  "at-1000",
+  "below-5000",
+  "at-5000",
+  "above-5000",
+] as const;
+export type FeeConventionBucket = (typeof FEE_CONVENTION_BUCKETS)[number];
+
+/** The bucket a fee falls in; null for a fee that is not a measurement (absent or negative). */
+export function feeConventionBucket(
+  feeZat: number | null,
+  logicalActions: number,
+): FeeConventionBucket | null {
+  if (feeZat === null || !Number.isInteger(feeZat) || feeZat < 0) return null;
+  const p = Math.max(ZIP317_GRACE_ACTIONS, logicalActions);
+  if (feeZat === 0) return "zero";
+  if (feeZat < ZEBRA_RELAY_FLOOR_PER_ACTION_ZAT * p) return "below-400";
+  if (feeZat < ZIP2009_PROPOSED_MARGINAL_FEE_ZAT * p) return "below-1000";
+  if (feeZat === ZIP2009_PROPOSED_MARGINAL_FEE_ZAT * p) return "at-1000";
+  if (feeZat < ZIP317_MARGINAL_FEE_ZAT * p) return "below-5000";
+  if (feeZat === ZIP317_MARGINAL_FEE_ZAT * p) return "at-5000";
+  return "above-5000";
+}

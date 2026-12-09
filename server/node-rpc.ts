@@ -394,6 +394,8 @@ export interface RpcChainInfo {
    * absent from older nodes, which is not zero.
    */
   nsmValueBalanceZat?: number;
+  /** Network upgrades the node knows, by branch id, with their activation heights. */
+  upgrades?: Record<string, { name?: string; activationheight?: number; status?: string }>;
 }
 
 /**
