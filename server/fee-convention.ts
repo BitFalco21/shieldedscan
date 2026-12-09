@@ -806,6 +806,7 @@ export function toFeeConventionSeries(
         transparent: emptyCounts(),
         mixed: emptyCounts(),
         shielded: emptyCounts(),
+        daysPending: 0,
       };
       into.set(ts, p);
     }
@@ -819,6 +820,20 @@ export function toFeeConventionSeries(
   const stale = new Set(
     tables.states.filter((s) => s.day < today && !dayComplete(s)).map((s) => s.day),
   );
+  for (const d of stale) {
+    // The month still draws its other days, and says how many it leaves out.
+    const m = new Date(d * 1000);
+    const ts = Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), 1) / 1000;
+    const p = months.get(ts) ?? {
+      timestamp: ts,
+      transparent: emptyCounts(),
+      mixed: emptyCounts(),
+      shielded: emptyCounts(),
+      daysPending: 0,
+    };
+    p.daysPending = (p.daysPending ?? 0) + 1;
+    months.set(ts, p);
+  }
   for (const c of tables.cells) {
     if (stale.has(c.day)) continue;
     const d = new Date(c.day * 1000);
@@ -929,10 +944,16 @@ export class FeeConventionTracker {
         }
       };
 
-      const { recent, backlog } = await feeConventionDaysToCompute(pool, extent.first, extent.last);
-      const recentSince = utcDayFromSeconds(recent.at(-1) ?? extent.last);
-      /** The newest days, their node bytes, then the days those bytes changed. */
+      const { backlog } = await feeConventionDaysToCompute(pool, extent.first, extent.last);
+      /**
+       * The newest days, their node bytes, then the days those bytes changed. The newest days are
+       * read again each time, so a night-long pass picks up the UTC day that began during it.
+       */
       const keepCurrent = async (): Promise<number> => {
+        const span = await chainDayExtent(pool, nowSec());
+        if (span === null) return 0;
+        const { recent } = await feeConventionDaysToCompute(pool, span.first, span.last);
+        const recentSince = utcDayFromSeconds(recent.at(-1) ?? span.last);
         let n = 0;
         for (const d of recent) if (await compute(d)) n += 1;
         const touched = await fetchPendingBytes(pool, this.deps.rpc, {

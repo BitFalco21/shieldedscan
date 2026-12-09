@@ -618,6 +618,13 @@ function Figure({
               name: "Unmeasured",
               values: column(t, 4).map((v) => (v === null ? "—" : formatCount(v))),
             },
+            // A month short of days still being recomputed says so, rather than reading whole.
+            {
+              name: "Days",
+              values: column(t, 5).map((v) =>
+                v === null || v === 0 ? "all" : `${formatCount(v)} pending · partial`,
+              ),
+            },
           ]}
           ariaLabel={`Share of transactions per ${t.period} that paid exactly ZIP 317's fee, by privacy kind`}
         />

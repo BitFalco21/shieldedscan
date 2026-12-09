@@ -185,6 +185,7 @@ describe("/v1/analytics/fee-convention", () => {
     };
     const whole = await request([state("2026-11-01", {}), state("2026-11-02", {})]);
     expect(whole.coverage).toEqual({ status: "complete", notes: [] });
+    expect(whole.data.totals.byKind.mixed!.txs).toBe(10);
     // 2026-11-02 last computed at 01:00 that day: part of the day, not the day.
     const stale = await request([
       state("2026-11-01", { noFee: 2 }),
@@ -195,6 +196,9 @@ describe("/v1/analytics/fee-convention", () => {
       /1 day\(s\) in this window are not computed yet/,
     );
     expect(stale.coverage.notes.join(" ")).toMatch(/fee could not be derived/);
+    // Counted "not computed", so none of its partial cells enter a point or a total.
+    expect(stale.data.totals.byKind.mixed!.txs).toBe(0);
+    expect(stale.data.points.map((p) => p.periodStart)).not.toContain("2026-11-02");
   });
 
   it("publishes no ZEC sums above or below the convention while the switch is off", async () => {

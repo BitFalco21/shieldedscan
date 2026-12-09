@@ -431,6 +431,7 @@ export function chartTable(
           { name: "transparent_at_convention_pct", value: pct("transparent") },
           { name: "measured", value: (p) => all(p, measured) },
           { name: "unmeasured", value: (p) => all(p, (c) => c.unmeasured) },
+          { name: "days_pending", value: (p) => p.daysPending ?? 0 },
           ...counts,
         ],
       );

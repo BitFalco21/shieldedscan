@@ -209,9 +209,15 @@ export function buildFeeConvention(
   const kinds: Kind[] = kind === null ? ["transparent", "mixed", "shielded"] : [KIND_PARAM[kind]];
   const periodOf = (day: number) => (w.interval === "month" ? monthOf(day) : day);
 
+  // A past day last computed before it ended is counted "not computed" below, so none of its
+  // partial cells enter a point or a total.
+  const today = Math.floor(nowSec / DAY_SECONDS) * DAY_SECONDS;
+  const stale = new Set(
+    tables.states.filter((s) => s.day < today && !dayComplete(s)).map((s) => s.day),
+  );
   const cellsByPeriod = new Map<number, FeeConventionCellRow[]>();
   for (const c of tables.cells) {
-    if (!inWindow(c.day)) continue;
+    if (!inWindow(c.day) || stale.has(c.day)) continue;
     const p = periodOf(c.day);
     cellsByPeriod.set(p, [...(cellsByPeriod.get(p) ?? []), c]);
   }

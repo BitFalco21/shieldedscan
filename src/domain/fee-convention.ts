@@ -233,6 +233,11 @@ export interface FeeConventionPoint {
   transparent: FeeConventionCounts;
   mixed: FeeConventionCounts;
   shielded: FeeConventionCounts;
+  /**
+   * Days of a month left out because they were last computed before they ended: the month is
+   * short by them until they are recomputed. Absent from a daily point and from an older API.
+   */
+  daysPending?: number;
 }
 
 /** Every month, and the trailing complete days, as the chart reads them. */

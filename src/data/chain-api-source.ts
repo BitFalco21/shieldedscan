@@ -832,7 +832,9 @@ export function createChainApiSource(config: ChainApiConfig) {
         typeof c.aboveConvention === "number" &&
         typeof c.unmeasured === "number";
       const isPoint = (p: FeeConventionPoint) =>
-        typeof p?.timestamp === "number" && FEE_CONVENTION_KINDS.every((k) => isCounts(p[k]));
+        typeof p?.timestamp === "number" &&
+        FEE_CONVENTION_KINDS.every((k) => isCounts(p[k])) &&
+        (p.daysPending === undefined || typeof p.daysPending === "number");
       if (
         !Array.isArray(series?.months) ||
         !series.months.every(isPoint) ||

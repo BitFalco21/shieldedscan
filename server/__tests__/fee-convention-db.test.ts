@@ -578,6 +578,24 @@ describeDb("fee convention day", () => {
     expect(Number(rows[0]!.computed_at)).toBeGreaterThanOrEqual(today + 86_400);
   });
 
+  it("picks up the UTC day that begins during a night-long pass", async () => {
+    const days = await dailyTxs(8);
+    // 23:50 on days[6]; days[7]'s block is stamped a minute past its midnight.
+    const clock = { ms: (days[6]! + 23 * 3600 + 50 * 60) * 1000 };
+    const tracker = new FeeConventionTracker({
+      pool,
+      network: "mainnet",
+      rpc: fakeNode().rpc,
+      upgrades: async () => [{ activationHeight: 3_543_405 }],
+      pacer: steppingPacer(clock, 15 * 60 * 1000),
+      log: () => {},
+      backfillEnabled: true,
+      now: () => clock.ms,
+    });
+    await tracker.refresh();
+    expect((await loadFeeConvention(pool)).states.map((s) => s.day)).toContain(days[7]);
+  });
+
   it("puts a past day computed before it ended back in the backlog", async () => {
     const days = await dailyTxs(5);
     await computeFeeConventionDay(pool, days[0]!, {

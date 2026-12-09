@@ -116,5 +116,7 @@ describe("the chart's fee convention series", () => {
     );
     expect(s.days.map((d) => d.timestamp)).toEqual([day("2026-12-07")]);
     expect(s.months[0]!.shielded.atConvention).toBe(2);
+    // The month says it is short a day rather than reading whole.
+    expect(s.months[0]!.daysPending).toBe(1);
   });
 });
