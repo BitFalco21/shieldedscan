@@ -84,7 +84,4 @@
     opacity: 0;
     transform: translateY(-6px);
   }
-  60% {
-    box-shadow: 0 0 18px var(--warn-edge);
-  }
 }

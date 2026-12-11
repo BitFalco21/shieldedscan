@@ -1,5 +1,6 @@
 import { NU7 } from "./network-upgrade";
 import { DAY_SECONDS } from "./time";
+import { requireActivationHeight } from "./upgrade-activations";
 
 /**
  * Zcash's halving schedule, on mainnet (the only network `/halving` serves).
@@ -36,7 +37,7 @@ export const POST_NU7_HALVING_INTERVAL = 5_040_000;
  * Not a halving: the per-block subsidy halved (12.5 → 6.25) but so did the block target, so
  * issuance per day was unchanged. Carried as data so the history table can label that step.
  */
-export const BLOSSOM_HEIGHT = 653_600;
+export const BLOSSOM_HEIGHT = requireActivationHeight("blossom", "mainnet");
 
 /**
  * NU7's activation on mainnet, where the block target goes 75 s → 25 s and the per-block subsidy

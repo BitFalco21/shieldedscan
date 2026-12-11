@@ -1,4 +1,4 @@
-import { isTestnet, network } from "@/lib/network";
+import { isTestnet, network, routeExistsOn } from "@/lib/network";
 import type { ReactNode } from "react";
 import type {
   BlockDetail,
@@ -15,6 +15,7 @@ import {
   feeDestinationSentence,
   isLockboxDisbursementOutput,
   targetSpacingSeconds,
+  upgradeActivatedAt,
   NU7_HEIGHT,
 } from "@/domain";
 import { AmountZec } from "@/components/AmountZec";
@@ -31,7 +32,8 @@ import { Unmeasured } from "@/components/Unmeasured";
 import { formatBytes, formatCount, formatUtc, formatZec } from "@/lib/format";
 import Link from "@/components/Link";
 import { ShieldedMiner } from "./ShieldedMiner";
-import { Nu7ActivatedBanner } from "./nu7/Nu7ActivatedBanner";
+import { Nu7Reveal } from "./nu7/Nu7Reveal";
+import { UpgradeActivationBanner } from "./UpgradeActivationBanner";
 import { Nu7FirstBlocks } from "./nu7/Nu7FirstBlocks";
 
 export interface BlockDetailPageProps {
@@ -219,6 +221,21 @@ function TxValue({ tx }: { tx: Transaction }) {
   return <AmountZec zat={publicValueZat(tx)} />;
 }
 
+/** The activation note, on the exact height an upgrade activated at on this network. */
+function UpgradeBanner({ height }: { height: number }) {
+  const upgrade = upgradeActivatedAt(network, height);
+  if (upgrade === null) return null;
+  const banner = (
+    <UpgradeActivationBanner
+      upgrade={upgrade}
+      links={upgrade.links.filter((link) => routeExistsOn(link.href, network))}
+      className="mb-3"
+    />
+  );
+  // Mainnet's NU7 block plays a reveal for a reader who watched its countdown arrive.
+  return height === NU7_HEIGHT && !isTestnet ? <Nu7Reveal>{banner}</Nu7Reveal> : banner;
+}
+
 export function BlockDetailPage({
   block,
   txs,
@@ -291,7 +308,7 @@ export function BlockDetailPage({
         }
       />
 
-      {block.height === NU7_HEIGHT && !isTestnet ? <Nu7ActivatedBanner className="mb-3" /> : null}
+      <UpgradeBanner height={block.height} />
 
       <FactGrid
         className="grid gap-3 sm:grid-cols-2"

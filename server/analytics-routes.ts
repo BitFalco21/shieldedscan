@@ -38,6 +38,7 @@ import { formatZatMoneyApprox } from "@/lib/money";
 import { REORG_DEPTH } from "./follow";
 import { loadChainWindow } from "./chain-window";
 import { POOL_NAMES } from "@/domain/pool";
+import { requireActivationHeight } from "@/domain/upgrade-activations";
 import { createPool } from "./pg-pool";
 import { DAY_SECONDS } from "@/domain/time";
 import "./pg-types";
@@ -59,9 +60,9 @@ import { loadOrchardDrain } from "./orchard-drain";
  * testnet, and using the mainnet value on testnet would both misstate the activation block and
  * scan hundreds of thousands of irrelevant blocks.
  *
- * Read from each node's `getblockchaininfo.upgrades` and pinned rather than fetched: an activation
- * height is immutable once active, so a constant cannot rot, while a boot-time RPC would add a
- * failure mode needing a fallback anyway.
+ * From the domain's activation table, read from each node's `getblockchaininfo.upgrades` and
+ * pinned rather than fetched: an activation height is immutable once active, so a constant cannot
+ * rot, while a boot-time RPC would add a failure mode needing a fallback anyway.
  *
  * The node reports no ironwood balance at the activation block itself, so the balance query
  * filters `ironwood_pool_zat IS NOT NULL` rather than assuming the pool starts at 0.
@@ -70,8 +71,8 @@ import { loadOrchardDrain } from "./orchard-drain";
  * on mainnet and by hundreds of blocks on testnet.
  */
 export const IRONWOOD_ACTIVATION_HEIGHT_BY_NETWORK = {
-  mainnet: 3_428_143,
-  testnet: 4_134_000,
+  mainnet: requireActivationHeight("nu6.3", "mainnet"),
+  testnet: requireActivationHeight("nu6.3", "testnet"),
 } as const;
 
 export type AnalyticsNetwork = keyof typeof IRONWOOD_ACTIVATION_HEIGHT_BY_NETWORK;
