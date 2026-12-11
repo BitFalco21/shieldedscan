@@ -8,7 +8,7 @@ export const API_CONVENTIONS = [
   {
     id: "nulls",
     title: "Null always has a reason",
-    body: "Nullable keys are always present — never omitted. Where a null is ambiguous, the sibling `unknowns` map names why, from a closed vocabulary: `shielded` (encrypted on-chain, by design), `unmeasured` (we have no measurement right now — retry later), `omitted` (exists, but not in this view), `nonexistent` (did not exist at that height), `indeterminate` (answering would require a guess). Coercing a shielded null to 0 is the exact fabrication this explorer exists to refuse.",
+    body: "Nullable keys are always present — never omitted. Where a null is ambiguous, the sibling `unknowns` map names why, from a closed vocabulary: `shielded` (encrypted on-chain, by design), `unmeasured` (we have no measurement right now — retry later), `omitted` (exists, but not in this view), `nonexistent` (did not exist at that height), `indeterminate` (answering would require a guess), `stale` (measured too long ago to speak for now). Coercing a shielded null to 0 is the exact fabrication this explorer exists to refuse.",
   },
   {
     id: "direction",

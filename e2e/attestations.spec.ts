@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { settleLayout } from "./surface";
 
+test.skip(
+  process.env.NEXT_PUBLIC_ZERO_INDEXER_HUB !== "1",
+  "NEXT_PUBLIC_ZERO_INDEXER_HUB is not set for this build",
+);
+
 /**
  * The hub-attestation tab on phones: the page never scrolls sideways and nothing escapes the card
  * at the four common widths, with the 96-hex measurement the widest thing in it. Plus the claim the

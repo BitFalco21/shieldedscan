@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { isHubLookupEnabled } from "@/lib/zero-indexer-hub";
 import { describe, expect, it } from "vitest";
 import { fixtureDataSource } from "@/data/fixture-source";
 import { NetworkShell } from "../NetworkShell";
@@ -67,7 +68,7 @@ describe("NetworkShell", () => {
     expect(strip.textContent).toMatch(/still finding/);
   });
 
-  it("renders the seven tabs as links and marks the current one", () => {
+  it("renders the tabs as links and marks the current one", () => {
     renderShell();
     const nav = screen.getByRole("navigation", { name: "Network" });
     const links = within(nav).getAllByRole("link");
@@ -78,7 +79,8 @@ describe("NetworkShell", () => {
       "/network/upgrade",
       "/network/health",
       "/network/nodes",
-      "/network/attestations",
+      // Listed only where this site asks the hub.
+      ...(isHubLookupEnabled ? ["/network/attestations"] : []),
     ]);
     expect(links.find((l) => l.getAttribute("aria-current") === "page")?.textContent).toBe(
       "software",

@@ -1724,12 +1724,12 @@ export function createChainApiSource(config: ChainApiConfig) {
     },
 
     /**
-     * The hub enclave's attestation record. A minute of cache: a check lands every ten minutes,
-     * and staleness is judged against the record's own `asOf`, not the read.
+     * The hub enclave's attestation record. Never cached here: its staleness is judged against
+     * the record's `asOf`, so a replayed copy would carry an old clock and read as current.
      */
     async getEnclaveAttestations(): Promise<EnclaveAttestationReport> {
       const body = await json<unknown>(
-        await request(config, "/chain/network/attestations", CACHE_MINUTE),
+        await request(config, "/chain/network/attestations", 0),
         "enclave attestations",
       );
       if (!isEnclaveAttestationReport(body)) {

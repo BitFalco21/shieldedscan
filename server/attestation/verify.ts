@@ -24,8 +24,15 @@ export interface EvidenceInput {
 }
 
 export type EvidenceResult =
-  | { reason: "valid"; document: NitroDocument; pcr0: string }
+  | { reason: "valid"; document: NitroDocument; pcrs: MeasuredPcrs }
   | { reason: Exclude<EvidenceReason, "valid" | "timeout" | "connection-error" | "http-error"> };
+
+/** PCR0..2 as lowercase hex: the image, the kernel and boot, and the application. */
+export interface MeasuredPcrs {
+  pcr0: string;
+  pcr1: string;
+  pcr2: string;
+}
 
 export const sha256Hex = (bytes: Uint8Array): string =>
   createHash("sha256").update(bytes).digest("hex");
@@ -103,7 +110,15 @@ export function verifyEvidence(input: EvidenceInput): EvidenceResult {
     if (pcr === undefined) return { reason: "malformed-document" };
     if (pcr.every((b) => b === 0)) return { reason: "debug-enclave" };
   }
-  return { reason: "valid", document: doc, pcr0: toHex(doc.pcrs.get(0)!) };
+  return {
+    reason: "valid",
+    document: doc,
+    pcrs: {
+      pcr0: toHex(doc.pcrs.get(0)!),
+      pcr1: toHex(doc.pcrs.get(1)!),
+      pcr2: toHex(doc.pcrs.get(2)!),
+    },
+  };
 }
 
 /**

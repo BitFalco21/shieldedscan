@@ -66,7 +66,7 @@ describe("AttestationTracker", () => {
       tlsCertSha256: fixture.peerCertSha256,
       claimedCommit: "717f6848f5a4403f6fb7255580b9368e80a77fdc",
     });
-    expect(record.pcr0).toMatch(/^[0-9a-f]{96}$/);
+    expect(record.pcrs?.pcr0).toMatch(/^[0-9a-f]{96}$/);
     expect(record.documentSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(store.records).toHaveLength(1);
   });
@@ -88,7 +88,7 @@ describe("AttestationTracker", () => {
     expect(await t.checkOnce()).toMatchObject({
       evidence: "nonce-mismatch",
       connection: "evidence-not-verified",
-      pcr0: null,
+      pcrs: null,
     });
   });
 

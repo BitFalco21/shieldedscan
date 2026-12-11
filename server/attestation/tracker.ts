@@ -69,7 +69,7 @@ export class AttestationTracker {
       evidence: fetched.ok ? "valid" : fetched.reason,
       connection: "evidence-not-verified",
       release: "no-reproduced-measurement",
-      pcr0: null,
+      pcrs: null,
       documentSha256: null,
       tlsCertSha256: fetched.peerCertSha256,
       documentTimestamp: null,
@@ -88,7 +88,7 @@ export class AttestationTracker {
       });
       record.evidence = evidence.reason satisfies EvidenceReason;
       if (evidence.reason === "valid") {
-        record.pcr0 = evidence.pcr0;
+        record.pcrs = evidence.pcrs;
         record.documentTimestamp = Math.floor(evidence.document.timestampMs / 1000);
         record.connection = connectionBinding(
           evidence.document,

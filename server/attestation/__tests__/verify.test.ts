@@ -37,7 +37,10 @@ describe("verifyEvidence on a real hub document", () => {
     const result = real();
     expect(result.reason).toBe("valid");
     if (result.reason !== "valid") return;
-    expect(result.pcr0).toMatch(/^[0-9a-f]{96}$/);
+    expect(result.pcrs.pcr0).toMatch(/^[0-9a-f]{96}$/);
+    // On this hub PCR1 repeats PCR0; PCR2 is its own value.
+    expect(result.pcrs.pcr1).toBe(result.pcrs.pcr0);
+    expect(result.pcrs.pcr2).not.toBe(result.pcrs.pcr0);
     expect(sha256Hex(result.document.cabundle[0]!)).toBe(AWS_NITRO_ROOT_SHA256);
   });
 

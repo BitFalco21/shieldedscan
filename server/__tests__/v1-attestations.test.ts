@@ -16,7 +16,14 @@ function reader(
     latestDocument: async () =>
       document === null
         ? null
-        : { checkedAt: 1_800_000_000, nonce: "bm9uY2U=", tlsCertSha256: null, document },
+        : {
+            checkedAt: 1_800_000_000,
+            evidence: "valid" as const,
+            newest: true,
+            nonce: "bm9uY2U=",
+            tlsCertSha256: null,
+            document,
+          },
   };
 }
 
@@ -33,7 +40,13 @@ describe("/v1/network/attestations", () => {
       evidence: { status: "verified", reason: "valid" },
       connection: { status: "bound", reason: "certificate-matches" },
       release: { status: "not-checked", reason: "no-reproduced-measurement" },
-      measurement: { pcr0: checked.measurement!.pcr0, changes: 1 },
+      measurement: {
+        pcr0: checked.measurement!.pcrs.pcr0,
+        pcr1: checked.measurement!.pcrs.pcr1,
+        pcr2: checked.measurement!.pcrs.pcr2,
+        pcr1EqualsPcr0: true,
+        changes: 1,
+      },
       documentUrl: "/v1/network/attestations/document",
     });
     expect(body.unknowns).toEqual({});
@@ -44,7 +57,13 @@ describe("/v1/network/attestations", () => {
     const body = await (
       await v1AttestationRoutes(reader(old)).request("/v1/network/attestations")
     ).json();
-    expect(body.data).toMatchObject({ status: "stale", stale: true });
+    expect(body.data).toMatchObject({
+      status: "stale",
+      stale: true,
+      evidence: null,
+      connection: null,
+    });
+    expect(body.unknowns).toMatchObject({ "data.evidence": "stale", "data.connection": "stale" });
   });
 
   it("emits every key when nothing is checked, with the reason beside each null", async () => {
@@ -66,6 +85,9 @@ describe("/v1/network/attestations", () => {
     expect(body.data).toHaveProperty("evidence", null);
     expect(body.data.measurement).toEqual({
       pcr0: null,
+      pcr1: null,
+      pcr2: null,
+      pcr1EqualsPcr0: null,
       unchangedSince: null,
       changes: null,
       recordingSince: null,
@@ -78,6 +100,20 @@ describe("/v1/network/attestations", () => {
     ).json();
     expect(b2.data.status).toBe("never-checked");
     expect(b2.unknowns["data.evidence"]).toBe("unmeasured");
+  });
+
+  it("reads enclave-unbound when verified evidence names no certificate to compare", async () => {
+    const unbound = {
+      ...checked,
+      latest: {
+        ...checked.latest!,
+        connection: { status: "not-checked" as const, reason: "no-binding" as const },
+      },
+    };
+    const body = await (
+      await v1AttestationRoutes(reader(unbound)).request("/v1/network/attestations")
+    ).json();
+    expect(body.data.status).toBe("enclave-unbound");
   });
 
   it("refuses an unknown parameter", async () => {
@@ -93,7 +129,13 @@ describe("/v1/network/attestations", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-disposition")).toContain("attachment");
     const body = await res.json();
-    expect(body).toMatchObject({ document: doc.toString("base64"), nonce: "bm9uY2U=" });
+    expect(body).toMatchObject({
+      document: doc.toString("base64"),
+      nonce: "bm9uY2U=",
+      checkedAt: 1_800_000_000,
+      evidence: { status: "verified", reason: "valid" },
+      newestCheck: true,
+    });
     const none = await v1AttestationRoutes(reader(checked)).request(
       "/v1/network/attestations/document",
     );

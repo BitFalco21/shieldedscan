@@ -10,6 +10,8 @@ import type { BadgeTone } from "@/components/Badge";
 export const HEADLINE_TEXT: Record<AttestationHeadline, string> = {
   "enclave-verified": "A real AWS Nitro enclave. Its code is not checked.",
   "connection-mismatch": "A real AWS Nitro enclave, but our connection was not the one it names.",
+  "enclave-unbound":
+    "A real AWS Nitro enclave, but our connection could not be tied to it. Its code is not checked.",
   failed: "The hub’s attestation did not verify.",
   unreachable: "The hub did not answer our last check.",
   stale: "Not checked recently: our newest check is too old to count.",
@@ -20,6 +22,7 @@ export const HEADLINE_TEXT: Record<AttestationHeadline, string> = {
 export const HEADLINE_TONE: Record<AttestationHeadline, "plain" | "warn" | "quiet"> = {
   "enclave-verified": "plain",
   "connection-mismatch": "warn",
+  "enclave-unbound": "plain",
   failed: "warn",
   unreachable: "warn",
   stale: "quiet",
@@ -92,9 +95,9 @@ export function connectionBadge(
   };
 }
 
-/** "unchanged since …; changed N times since …", or "no change seen since …". */
+/** Over PCR0..2 together: "unchanged since …; changed N times since …". */
 export function changeText(changes: number, since: string, recording: string): string {
-  if (changes === 0) return `Unchanged since we began checking on ${recording}.`;
+  if (changes === 0) return `PCR0–2 unchanged since we began checking on ${recording}.`;
   const times = changes === 1 ? "once" : `${changes} times`;
-  return `Unchanged since ${since}; changed ${times} since ${recording}.`;
+  return `PCR0–2 unchanged since ${since}; changed ${times} since ${recording}.`;
 }

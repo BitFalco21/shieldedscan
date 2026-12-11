@@ -1,8 +1,13 @@
 import { Hono } from "hono";
-import { attestationHeadline, isAttestationStale, type EnclaveAttestationReport } from "@/domain";
+import {
+  AWS_NITRO_ROOT_SHA256,
+  EVIDENCE_REASON_STATUS,
+  attestationHeadline,
+  isAttestationStale,
+  type EnclaveAttestationReport,
+} from "@/domain";
 import { MAINNET_SITE_URL } from "@/lib/network";
 import type { AttestationReader } from "../attestation/routes";
-import { AWS_NITRO_ROOT_SHA256 } from "../attestation/verify";
 import { errorBody, routeGroupErrors, setCache } from "./http";
 import { rejectUnknown } from "./params";
 
@@ -14,37 +19,42 @@ import { rejectUnknown } from "./params";
  * Three verdicts, each a status with a reason, never a boolean: evidence (signature, chain to the
  * pinned AWS root, our nonce, freshness, not debug), connection (the document names the TLS
  * certificate we were served) and release (not checked: no reproduced measurement exists yet).
- * `status` sums them up and is never a plain "verified" while the release is unchecked.
+ * `status` sums them up and is never a plain "verified" while the release is unchecked. Once the
+ * newest check is stale, its evidence and connection verdicts are withheld: they speak for then.
  *
- * `/v1/network/attestations/document` is the newest raw document with the nonce we sent, as a
- * file, so anyone can verify it themselves.
+ * `/v1/network/attestations/document` is the newest raw document with the nonce we sent and what
+ * our check found, as a file, so anyone can verify it themselves.
  */
 export const V1_ATTESTATIONS_PATH = "/v1/network/attestations";
 export const V1_ATTESTATION_DOCUMENT_PATH = "/v1/network/attestations/document";
 export const V1_ATTESTATIONS_PATHS = [V1_ATTESTATIONS_PATH, V1_ATTESTATION_DOCUMENT_PATH] as const;
 
 const NOTES = [
-  "evidence is the enclave's own signed document: valid means signed by a key that chains to AWS's Nitro root (pinned by its SHA-256), carrying the random nonce we sent, at most five minutes old, and from an enclave not in debug mode.",
-  "connection proves only that the certificate we were served on that request is the one the enclave names; the operator controls DNS, so another reader's connection may reach another server.",
-  "release is not checked: no measurement reproduced from a named release exists to compare PCR0 with. claimedCommit is what the endpoint's unsigned manifest says, never compared with anything.",
-  "pcr0 is the one measurement: PCR1 equals it, and PCR2 is a constant shared with other enclaves of the same platform.",
-  "A check older than staleAfterSeconds no longer speaks for the enclave: status is stale.",
+  "evidence valid: signed by a key chaining to AWS's Nitro root (pinned by SHA-256), carrying our random nonce, at most five minutes old, not in debug mode.",
+  "connection proves only that the certificate we were served is the one the enclave names; the operator controls DNS. enclave-unbound: the document named no certificate we could compare.",
+  "release is not checked: no measurement reproduced from a named release exists. claimedCommit is the endpoint's unsigned manifest, compared with nothing.",
+  "changes counts verified checks whose PCR0, PCR1 or PCR2 differed from the one before.",
+  "stale: the newest check is older than staleAfterSeconds, so its evidence and connection verdicts are withheld.",
 ];
 
 /** The wire shape, built field by field so a domain rename cannot reach strangers. */
 export function attestationBody(r: EnclaveAttestationReport) {
   const latest = r.latest;
   const m = r.measurement;
+  const stale = isAttestationStale(r);
   const data = {
     endpoint: r.endpoint,
     status: attestationHeadline(r),
-    stale: isAttestationStale(r),
+    stale,
     checkedAt: latest?.checkedAt ?? null,
-    evidence: latest ? { ...latest.evidence } : null,
-    connection: latest ? { ...latest.connection } : null,
+    evidence: latest && !stale ? { ...latest.evidence } : null,
+    connection: latest && !stale ? { ...latest.connection } : null,
     release: latest ? { ...latest.release } : null,
     measurement: {
-      pcr0: m?.pcr0 ?? null,
+      pcr0: m?.pcrs.pcr0 ?? null,
+      pcr1: m?.pcrs.pcr1 ?? null,
+      pcr2: m?.pcrs.pcr2 ?? null,
+      pcr1EqualsPcr0: m ? m.pcrs.pcr1 === m.pcrs.pcr0 : null,
       unchangedSince: m?.unchangedSince ?? null,
       changes: m?.changes ?? null,
       recordingSince: m?.recordingSince ?? null,
@@ -60,7 +70,8 @@ export function attestationBody(r: EnclaveAttestationReport) {
     intervalSeconds: r.intervalSeconds,
     staleAfterSeconds: r.staleAfterSeconds,
   };
-  // Nothing checked here is permanent; anything else null is ours to measure next time.
+  // Nothing checked here is permanent; anything else null is ours to measure next time, except a
+  // verdict withheld for its age.
   const reason = r.state === "off" ? "nonexistent" : "unmeasured";
   const unknowns: Record<string, string> = {};
   const scan = (obj: Record<string, unknown>, prefix: string) => {
@@ -70,6 +81,10 @@ export function attestationBody(r: EnclaveAttestationReport) {
   };
   scan(data, "data.");
   scan(data.measurement, "data.measurement.");
+  if (stale) {
+    unknowns["data.evidence"] = "stale";
+    unknowns["data.connection"] = "stale";
+  }
   return {
     source: { name: "ShieldedScan", url: `${MAINNET_SITE_URL}/network/attestations` },
     data,
@@ -85,7 +100,7 @@ export function v1AttestationRoutes(reader: AttestationReader): Hono {
   app.get(V1_ATTESTATIONS_PATH, async (c) => {
     rejectUnknown(c.req.query(), []);
     const report = await reader.report();
-    setCache(c, "nodes");
+    setCache(c, "attestation");
     return c.json(attestationBody(report));
   });
   app.get(V1_ATTESTATION_DOCUMENT_PATH, async (c) => {
@@ -95,7 +110,7 @@ export function v1AttestationRoutes(reader: AttestationReader): Hono {
       setCache(c, "rejection");
       return c.json(errorBody(c, "not_found", "no attestation document is held yet"), 404);
     }
-    setCache(c, "nodes");
+    setCache(c, "attestation");
     c.header(
       "Content-Disposition",
       `attachment; filename="enclave-attestation-${doc.checkedAt}.json"`,
@@ -103,14 +118,18 @@ export function v1AttestationRoutes(reader: AttestationReader): Hono {
     return c.json({
       endpoint: reader.endpoint,
       checkedAt: doc.checkedAt,
+      // What our check found for this document, and whether it is the newest check's: a failed or
+      // older document is served so it can be examined, never as the enclave's current state.
+      evidence: { status: EVIDENCE_REASON_STATUS[doc.evidence], reason: doc.evidence },
+      newestCheck: doc.newest,
       nonce: doc.nonce,
       tlsCertSha256: doc.tlsCertSha256,
       rootSha256: AWS_NITRO_ROOT_SHA256,
       document: doc.document.toString("base64"),
       notes: [
-        "document is the COSE_Sign1 attestation exactly as the endpoint returned it, base64.",
-        "nonce is the base64 string we sent; the document's nonce field carries its base64-decoded bytes.",
-        "rootSha256 is the SHA-256 of the AWS Nitro Enclaves root certificate the chain must end in.",
+        "document is the COSE_Sign1 attestation exactly as the endpoint returned it to the check at checkedAt, base64.",
+        "evidence is what that check found; newestCheck false means a newer check returned no document.",
+        "nonce is the base64 string we sent; the document's nonce field carries its decoded bytes.",
       ],
     });
   });

@@ -18,7 +18,7 @@ export const META_GROUP: ApiGroup = {
   "keyless": true,
   "conventions": {
     "amounts": "integer zatoshis in *_Zat fields; 1 ZEC = 100,000,000 zat",
-    "unknownReasons": ["shielded", "unmeasured", "omitted", "nonexistent", "indeterminate"],
+    "unknownReasons": ["shielded", "unmeasured", "omitted", "nonexistent", "indeterminate", "stale"],
     "pagination": "opaque keyset cursors (nextCursor/prevCursor); no totals, no page numbers"
   },
   "endpoints": ["GET /v1", "GET /v1/status", "GET /v1/supply", "..."],

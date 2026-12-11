@@ -11,11 +11,11 @@ import { isOneOf } from "./closed-set";
  * - evidence: is the document a valid, fresh attestation from a non-debug Nitro enclave?
  * - connection: does the document name the TLS certificate we were served on that same request?
  *   That proves OUR connection only: the operator controls DNS, so another reader's may differ.
- * - release: is the measurement (PCR0) the one a named release builds to? Not checked until we
+ * - release: are the measurements (PCR0..2) the ones a named release builds to? Not checked until we
  *   reproduce a build ourselves, and never "matched" on someone else's say-so.
  *
- * PCR0 is the one measurement: on this hub PCR1 equals PCR0 and PCR2 is a constant shared with the
- * shims, so three ticks would claim three checks where there is one.
+ * PCR0..2 are tracked together and a change in any is a change. On this hub PCR1 has equalled
+ * PCR0, which makes them one measurement shown once; that is checked per document, never assumed.
  */
 
 /**
@@ -94,6 +94,13 @@ export const connectionVerdict = (
 export const ATTESTATION_INTERVAL_SECONDS = 600;
 export const ATTESTATION_STALE_AFTER_SECONDS = 1_800;
 
+/** PCR0..2 of one verified document, lowercase hex (48 bytes each). */
+export interface EnclavePcrs {
+  pcr0: string;
+  pcr1: string;
+  pcr2: string;
+}
+
 /** One check, as stored. */
 export interface EnclaveCheck {
   /** Unix seconds when our API asked. */
@@ -101,8 +108,8 @@ export interface EnclaveCheck {
   evidence: Verdict<EvidenceStatus, EvidenceReason>;
   connection: Verdict<ConnectionStatus, ConnectionReason>;
   release: Verdict<ReleaseStatus, ReleaseReason>;
-  /** PCR0, lowercase hex. Only from a verified document: an unverified one could say anything. */
-  pcr0: string | null;
+  /** Only from a verified document: an unverified one could say anything. */
+  pcrs: EnclavePcrs | null;
   /** SHA-256 of the document's bytes as received; null when no document arrived. */
   documentSha256: string | null;
   /** SHA-256 of the TLS certificate we were served on the request that fetched it. */
@@ -114,17 +121,17 @@ export interface EnclaveCheck {
    * nothing signs it, so it is never compared with anything.
    */
   claimedCommit: string | null;
-  /** Whether the raw document of this check can be downloaded (the latest, and each change). */
+  /** Whether this check's raw document is still held: the newest returned, and each change. */
   documentAvailable: boolean;
 }
 
 /** What we observed of the measurement across our own verified checks. */
 export interface EnclaveMeasurementHistory {
-  /** The newest verified PCR0. */
-  pcr0: string;
-  /** The first verified check of the current run of that PCR0, unix seconds. */
+  /** The newest verified PCR0..2. */
+  pcrs: EnclavePcrs;
+  /** The first verified check of the current run of those values, unix seconds. */
   unchangedSince: number;
-  /** How many times the verified PCR0 differed from the one before it. */
+  /** How many times a verified check's PCR0..2 differed from the one before it. */
   changes: number;
   /** The first verified check we recorded, unix seconds: the window `changes` counts over. */
   recordingSince: number;
@@ -159,6 +166,7 @@ export type AttestationHeadline =
   | "unreachable"
   | "failed"
   | "connection-mismatch"
+  | "enclave-unbound"
   | "enclave-verified";
 
 export const ATTESTATION_HEADLINES: readonly AttestationHeadline[] = [
@@ -168,6 +176,7 @@ export const ATTESTATION_HEADLINES: readonly AttestationHeadline[] = [
   "unreachable",
   "failed",
   "connection-mismatch",
+  "enclave-unbound",
   "enclave-verified",
 ];
 
@@ -184,6 +193,9 @@ export function attestationHeadline(report: EnclaveAttestationReport): Attestati
   if (latest.evidence.status === "unreachable") return "unreachable";
   if (latest.evidence.status === "failed") return "failed";
   if (latest.connection.status === "mismatch") return "connection-mismatch";
+  // Verified evidence that names no certificate we could compare: an enclave exists, but our
+  // connection is not shown to reach it.
+  if (latest.connection.status === "not-checked") return "enclave-unbound";
   return "enclave-verified";
 }
 
@@ -191,6 +203,12 @@ const HEX = (len: number) => new RegExp(`^[0-9a-f]{${len}}$`);
 const SHA256_HEX = HEX(64);
 const PCR_HEX = HEX(96);
 const COMMIT_HEX = HEX(40);
+
+function isPcrs(v: unknown): boolean {
+  if (typeof v !== "object" || v === null) return false;
+  const p = v as Record<string, unknown>;
+  return [p.pcr0, p.pcr1, p.pcr2].every(matches(PCR_HEX));
+}
 
 const isNullable = (v: unknown, ok: (x: unknown) => boolean) => v === null || ok(v);
 const isInt = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v);
@@ -212,14 +230,14 @@ export function isEnclaveCheck(value: unknown): value is EnclaveCheck {
     isVerdict(c.evidence, EVIDENCE_REASON_STATUS) &&
     isVerdict(c.connection, CONNECTION_REASON_STATUS) &&
     isVerdict(c.release, RELEASE_REASON_STATUS) &&
-    isNullable(c.pcr0, matches(PCR_HEX)) &&
+    isNullable(c.pcrs, isPcrs) &&
     isNullable(c.documentSha256, matches(SHA256_HEX)) &&
     isNullable(c.tlsCertSha256, matches(SHA256_HEX)) &&
     isNullable(c.documentTimestamp, isInt) &&
     isNullable(c.claimedCommit, matches(COMMIT_HEX)) &&
     typeof c.documentAvailable === "boolean" &&
     // A measurement stands only on verified evidence.
-    (c.pcr0 === null || (c.evidence as Verdict<string, string>).status === "verified")
+    (c.pcrs === null || (c.evidence as Verdict<string, string>).status === "verified")
   );
 }
 
@@ -239,7 +257,7 @@ export function isEnclaveAttestationReport(value: unknown): value is EnclaveAtte
     (m === null ||
       (typeof m === "object" &&
         m !== undefined &&
-        matches(PCR_HEX)(m.pcr0) &&
+        isPcrs(m.pcrs) &&
         isInt(m.unchangedSince) &&
         isInt(m.changes) &&
         isInt(m.recordingSince))) &&

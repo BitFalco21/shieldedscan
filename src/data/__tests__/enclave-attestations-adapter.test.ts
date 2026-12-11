@@ -52,7 +52,10 @@ describe("getEnclaveAttestations", () => {
     ["a checked report with no check", { ...report, latest: null }],
     [
       "a PCR that is not 48 bytes",
-      { ...report, measurement: { ...report.measurement!, pcr0: "ab" } },
+      {
+        ...report,
+        measurement: { ...report.measurement!, pcrs: { ...report.measurement!.pcrs, pcr2: "ab" } },
+      },
     ],
   ])("rejects %s", async (_label, body) => {
     vi.stubGlobal("fetch", answering(body));

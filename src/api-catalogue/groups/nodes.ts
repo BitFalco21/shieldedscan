@@ -528,6 +528,9 @@ export const NODES_GROUP: ApiGroup = {
     "release": { "status": "not-checked", "reason": "no-reproduced-measurement" },
     "measurement": {
       "pcr0": "5931e7e2d758ce832e2fbd369289ae58e69bb95c6db63dafd137ddea1f7fb231a5c79b70154a667dbe56b6721856d6b7",
+      "pcr1": "5931e7e2d758ce832e2fbd369289ae58e69bb95c6db63dafd137ddea1f7fb231a5c79b70154a667dbe56b6721856d6b7",
+      "pcr2": "21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a",
+      "pcr1EqualsPcr0": true,
       "unchangedSince": 1797010846,
       "changes": 0,
       "recordingSince": 1797010846
@@ -548,11 +551,12 @@ export const NODES_GROUP: ApiGroup = {
   "asOf": 1797014470
 }`,
       notes: [
-        '`status` sums up the three verdicts: `enclave-verified` (a real Nitro enclave, its code not checked), `connection-mismatch`, `failed`, `unreachable`, `stale` (the newest check is older than `staleAfterSeconds`), `never-checked` or `off`. It is never a plain "verified" while `release` is not checked.',
+        '`status` sums up the three verdicts: `enclave-verified` (a real Nitro enclave, its code not checked), `enclave-unbound` (the same, but the document named no certificate to compare with ours), `connection-mismatch`, `failed`, `unreachable`, `stale` (the newest check is older than `staleAfterSeconds`), `never-checked` or `off`. It is never a plain "verified" while `release` is not checked.',
         "`evidence.reason` names the first check that failed: `malformed-response`, `malformed-document`, `unsupported-algorithm`, `untrusted-root`, `broken-chain`, `certificate-not-valid`, `bad-signature`, `nonce-mismatch`, `stale-document` or `debug-enclave`; `timeout`, `connection-error` and `http-error` are `unreachable`.",
         "`connection` proves only that the certificate we were served is the one the enclave names. The operator controls DNS, so another reader's connection may reach another server; the TLS proxy in front is outside the measurement.",
         "`release` is `not-checked` until a measurement reproduced from a named release exists. `claimedCommit` is what the endpoint's unsigned manifest says and is compared with nothing.",
-        "`pcr0` is the one measurement: PCR1 equals it, and PCR2 is a constant shared with other enclaves of the platform. `changes` counts how often it differed between our verified checks since `recordingSince`.",
+        "`measurement` holds PCR0, PCR1 and PCR2 of the newest verified check; `pcr1EqualsPcr0` says whether that document shows them equal. `changes` counts verified checks whose PCR0, PCR1 or PCR2 differed from the one before, since `recordingSince`.",
+        "Once `stale`, `evidence` and `connection` are null with the reason `stale`: they spoke for a check too old to count.",
         "This explorer's own lookups of a missing transaction do not check the attestation on each connection; this record is a separate check every ten minutes.",
       ],
       // The description carries the caveats a model needs; the notes are for a developer.
@@ -569,6 +573,8 @@ export const NODES_GROUP: ApiGroup = {
       exampleResponse: `{
   "endpoint": "https://hub.zcash.caution.co",
   "checkedAt": 1797014446,
+  "evidence": { "status": "verified", "reason": "valid" },
+  "newestCheck": true,
   "nonce": "…",
   "tlsCertSha256": "f9694c3936b656c3fc01daf33b7c421303cda560ab8402b49c06def0efa77285",
   "rootSha256": "641a0321a3e244efe456463195d606317ed7cdcc3c1756e09893f3c68f79bb5b",
@@ -576,7 +582,8 @@ export const NODES_GROUP: ApiGroup = {
   "notes": ["…"]
 }`,
       notes: [
-        "A 404 when no document is held yet. The `nonce` is the base64 string we sent; the document's `nonce` field carries its decoded bytes.",
+        "A 404 when no document is held yet. `evidence` is what our check found for this document; `newestCheck` false means a newer check returned none. A failed or older document is served to be examined, never as the enclave's current state.",
+        "`nonce` is the base64 string we sent; the document's `nonce` field carries its decoded bytes.",
       ],
     },
   ],

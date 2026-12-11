@@ -4,17 +4,19 @@ import { DataUnavailable } from "@/components/DataUnavailable";
 import { getCachedDataSource } from "@/data";
 import { AttestationsPage } from "@/features/network/attestations/AttestationsPage";
 import { isTestnet } from "@/lib/network";
+import { isHubLookupEnabled } from "@/lib/zero-indexer-hub";
 import { nullIfTransient } from "@/lib/transient-upstream";
 import { networkShareMetadata } from "@/features/network/net-share";
 import { readNetworkShell } from "../shell-data";
 import { NetworkTabPage } from "../NetworkTabPage";
 
 /**
- * Rendered on request, never at build, so a deploy cannot depend on the API; the edge cache
- * (`lib/edge-cache.ts`) shares one render among readers. The card states when the hub was last
- * checked and reads stale past half an hour, so a cached copy cannot pass an old check off as new.
+ * Rendered on request, never at build, and never from the fetch Data Cache: the card is a verdict
+ * about a live enclave. The edge cache shares a render for 30 seconds with no stale window
+ * (`lib/edge-cache.ts`), and the card re-judges staleness against the reader's clock after mount.
  */
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
 
 export const metadata: Metadata = {
   title: "Hub enclave attestations",
@@ -24,7 +26,8 @@ export const metadata: Metadata = {
 };
 
 export default async function Page() {
-  if (isTestnet) notFound();
+  // Mainnet, and only where this site asks the hub (`isHubLookupEnabled` is false on testnet too).
+  if (isTestnet || !isHubLookupEnabled) notFound();
   const data = getCachedDataSource();
   const [shell, report] = await Promise.all([
     readNetworkShell(data),

@@ -24,43 +24,69 @@ export class TransportTimeout extends Error {}
 /** A document is ~9 KB in base64 plus a ~3 KB manifest; anything far past that is not one. */
 export const MAX_RESPONSE_BYTES = 128 * 1024;
 
-/** Node's HTTPS client on a fresh connection (no keep-alive agent), so the socket is this request's. */
-export const httpsTransport: Transport = (url, body, timeoutMs) =>
-  new Promise((resolve, reject) => {
-    const req = request(
-      url,
-      {
-        method: "POST",
-        agent: false,
-        headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) },
-      },
-      (res) => {
-        const cert =
-          res.socket instanceof TLSSocket ? res.socket.getPeerX509Certificate() : undefined;
-        const chunks: Buffer[] = [];
-        let size = 0;
-        res.on("data", (chunk: Buffer) => {
-          size += chunk.length;
-          if (size > MAX_RESPONSE_BYTES) {
-            req.destroy(new Error("response too large"));
-            return;
-          }
-          chunks.push(chunk);
-        });
-        res.on("end", () =>
-          resolve({
-            status: res.statusCode ?? 0,
-            body: Buffer.concat(chunks),
-            peerCertSha256: cert ? sha256Hex(cert.raw) : null,
-          }),
-        );
-        res.on("error", reject);
-      },
-    );
-    req.setTimeout(timeoutMs, () => req.destroy(new TransportTimeout("timed out")));
-    req.on("error", reject);
-    req.end(body);
-  });
+/**
+ * A transport over Node's `request`: HTTPS in production (fresh connection, no keep-alive agent, so
+ * the socket is this request's), plain HTTP in tests. `timeoutMs` is a wall-clock deadline for the
+ * whole exchange: a socket idle timeout resets on every byte, so a server dripping its answer would
+ * hold a check open indefinitely.
+ */
+export function requestTransport(send: typeof request): Transport {
+  return (url, body, timeoutMs) =>
+    new Promise((resolve, reject) => {
+      let settled = false;
+      const settle = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(deadline);
+        fn();
+      };
+      const fail = (error: unknown) => settle(() => reject(error));
+      const req = send(
+        url,
+        {
+          method: "POST",
+          agent: false,
+          headers: {
+            "content-type": "application/json",
+            "content-length": Buffer.byteLength(body),
+          },
+        },
+        (res) => {
+          const cert =
+            res.socket instanceof TLSSocket ? res.socket.getPeerX509Certificate() : undefined;
+          const chunks: Buffer[] = [];
+          let size = 0;
+          res.on("data", (chunk: Buffer) => {
+            size += chunk.length;
+            if (size > MAX_RESPONSE_BYTES) {
+              fail(new Error("response too large"));
+              req.destroy();
+              return;
+            }
+            chunks.push(chunk);
+          });
+          res.on("end", () =>
+            settle(() =>
+              resolve({
+                status: res.statusCode ?? 0,
+                body: Buffer.concat(chunks),
+                peerCertSha256: cert ? sha256Hex(cert.raw) : null,
+              }),
+            ),
+          );
+          res.on("error", fail);
+        },
+      );
+      const deadline = setTimeout(() => {
+        fail(new TransportTimeout("timed out"));
+        req.destroy();
+      }, timeoutMs);
+      req.on("error", fail);
+      req.end(body);
+    });
+}
+
+export const httpsTransport: Transport = requestTransport(request);
 
 export type FetchOutcome =
   | {

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { EnclaveAttestationReport } from "@/domain";
 import { Cached } from "../cached";
-import type { AttestationStore } from "./store";
+import type { AttestationStore, StoredDocument } from "./store";
 
 /** The private route the `/network/attestations` tab reads. */
 export const ATTESTATIONS_PATH = "/chain/network/attestations";
@@ -16,11 +16,15 @@ const REPORT_TTL_MS = 30_000;
  */
 export function attestationReader(store: AttestationStore, endpoint: string | null) {
   const memo = new Cached<EnclaveAttestationReport>(REPORT_TTL_MS);
+  // Same window: a ~9 KB document read once per window, however many readers download it.
+  const document = new Cached<StoredDocument | null>(REPORT_TTL_MS);
   return {
     endpoint,
     report: () => memo.get(() => store.report(endpoint, Math.floor(Date.now() / 1000))),
     latestDocument: () =>
-      endpoint === null ? Promise.resolve(null) : store.latestDocument(endpoint),
+      endpoint === null
+        ? Promise.resolve(null)
+        : document.get(() => store.latestDocument(endpoint)),
   };
 }
 

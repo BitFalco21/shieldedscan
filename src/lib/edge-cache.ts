@@ -63,6 +63,9 @@ export const EDGE_CACHE_POLICIES: readonly EdgeCachePolicy[] = [
   // and a name page is a payment destination. Ten seconds absorbs a burst on one link.
   { source: "/address/:addr", freshSeconds: 10, staleSeconds: 0, query: ["name", ...CURSOR] },
   { source: "/name/:name", freshSeconds: 10, staleSeconds: 0, query: [] },
+  // A verdict about a live enclave: a stale copy would show an old check as current. The page
+  // also re-judges staleness against the reader's clock, so a copy this old can only read stale.
+  { source: "/network/attestations", freshSeconds: 30, staleSeconds: 0, query: [] },
   // Third-party prices: the API refuses figures older than 30 minutes, and a copy must not
   // outlive that by much.
   { source: "/compare/all", freshSeconds: 60, staleSeconds: 300, query: [] },
@@ -85,7 +88,6 @@ export const EDGE_CACHE_POLICIES: readonly EdgeCachePolicy[] = [
     "/network/software",
     "/network/software/:client",
     "/network/upgrade",
-    "/network/attestations",
     "/pulse",
     "/quantum",
     // The proxy serves `/shielded?view=shielded` from `/shielded/pools`; the two must agree.

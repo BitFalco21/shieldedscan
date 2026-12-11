@@ -106,7 +106,8 @@ export const ROUTES: readonly string[] = [
   "/network/upgrade",
   "/network/health",
   "/network/nodes",
-  "/network/attestations",
+  // The attestations tab exists only where the hub lookup is on, like the waiting page.
+  ...(process.env.NEXT_PUBLIC_ZERO_INDEXER_HUB === "1" ? ["/network/attestations"] : []),
   "/rich-list",
   "/charts",
   "/charts/median-fee",

@@ -18,11 +18,25 @@ describe("AttestationsPage", () => {
     expect(container.textContent).toMatch(/not checked: we have not rebuilt/i);
   });
 
-  it("shows one measurement, never three ticks", () => {
+  it("folds PCR1 into PCR0 only where this document shows them equal", () => {
     const { container } = render(<AttestationsPage report={checked} />);
-    expect(container.querySelectorAll("[data-pcr0]")).toHaveLength(1);
-    expect(container.textContent).not.toMatch(/PCR1:|PCR2:/);
-    expect(container.textContent).toMatch(/changed once since/);
+    const names = () =>
+      [...container.querySelectorAll("[data-pcr]")].map((e) => e.getAttribute("data-pcr"));
+    expect(names()).toEqual(["PCR0 = PCR1", "PCR2"]);
+    expect(container.textContent).toMatch(/PCR0–2 unchanged since .*changed once since/);
+    const apart = {
+      ...checked,
+      measurement: {
+        ...checked.measurement!,
+        pcrs: { ...checked.measurement!.pcrs, pcr1: "ab".repeat(48) },
+      },
+    };
+    const { container: c2 } = render(<AttestationsPage report={apart} />);
+    expect([...c2.querySelectorAll("[data-pcr]")].map((e) => e.getAttribute("data-pcr"))).toEqual([
+      "PCR0",
+      "PCR1",
+      "PCR2",
+    ]);
   });
 
   it("names the connection's limit and the unsigned commit", () => {
@@ -30,6 +44,26 @@ describe("AttestationsPage", () => {
     expect(container.textContent).toMatch(/proves our connection only/);
     expect(container.textContent).toMatch(/commit 717f684\. Nothing signs that claim/);
     expect(container.textContent).toMatch(/do not check this on each connection/);
+  });
+
+  it("re-judges a served copy against the reader's clock, so an old one reads stale", () => {
+    // Fresh by the server's clock an hour ago; 61 minutes old by the wall clock after mount.
+    const old = getEnclaveAttestations(Math.floor(Date.now() / 1000) - 3_600);
+    const { container } = render(<AttestationsPage report={old} />);
+    expect(headline(container).getAttribute("data-attestation-headline")).toBe("stale");
+    expect(container.textContent).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/);
+  });
+
+  it("says when verified evidence could not be tied to our connection", () => {
+    const unbound = {
+      ...checked,
+      latest: {
+        ...checked.latest!,
+        connection: { status: "not-checked" as const, reason: "no-peer-certificate" as const },
+      },
+    };
+    const { container } = render(<AttestationsPage report={unbound} />);
+    expect(headline(container).textContent).toMatch(/could not be tied to it/);
   });
 
   it("drops every green once the newest check is stale", () => {
@@ -47,7 +81,7 @@ describe("AttestationsPage", () => {
         ...checked.latest!,
         evidence: { status: "failed", reason: "nonce-mismatch" },
         connection: { status: "not-checked", reason: "evidence-not-verified" },
-        pcr0: null,
+        pcrs: null,
       },
     };
     const { container } = render(<AttestationsPage report={failed} />);

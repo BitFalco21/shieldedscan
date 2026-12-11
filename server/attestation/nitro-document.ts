@@ -10,7 +10,7 @@ export interface NitroDocument {
   moduleId: string;
   /** Unix milliseconds, from the enclave's clock. */
   timestampMs: number;
-  /** Platform configuration registers by index, each 32, 48 or 64 bytes. */
+  /** Platform configuration registers by index, each a SHA-384 digest (48 bytes). */
   pcrs: Map<number, Uint8Array>;
   /** The leaf certificate (DER) whose key signed the document. */
   certificate: Uint8Array;
@@ -35,7 +35,8 @@ const KNOWN_KEYS = new Set([
 
 const MAX_FIELD_BYTES = 1024;
 const MAX_PCRS = 32;
-const PCR_LENGTHS = new Set([32, 48, 64]);
+/** The document's `digest` is SHA384, so every register is one SHA-384 value. */
+const PCR_BYTES = 48;
 
 function bytesField(v: CborValue | undefined, name: string, max: number): Uint8Array {
   if (!(v instanceof Uint8Array) || v.length === 0 || v.length > max) {
@@ -80,8 +81,8 @@ export function parseNitroDocument(payload: Uint8Array): NitroDocument {
     if (typeof index !== "number" || index < 0 || index >= MAX_PCRS) {
       throw new CborError("a PCR index is out of range");
     }
-    if (!(register instanceof Uint8Array) || !PCR_LENGTHS.has(register.length)) {
-      throw new CborError("a PCR is not 32, 48 or 64 bytes");
+    if (!(register instanceof Uint8Array) || register.length !== PCR_BYTES) {
+      throw new CborError("a PCR is not 48 bytes");
     }
     pcrs.set(index, register);
   }

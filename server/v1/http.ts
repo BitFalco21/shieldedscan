@@ -41,6 +41,8 @@ const CACHE_CLASSES = {
   series: "public, max-age=300, s-maxage=300, stale-while-revalidate=600",
   /** The node map's snapshot, itself at most 30 seconds old. */
   nodes: "public, max-age=60, s-maxage=60, stale-while-revalidate=300",
+  /** The hub enclave's attestation record: no stale window, since its verdict ages. */
+  attestation: "public, max-age=30, s-maxage=30",
   /** The tip's mining terms, behind a 30-second memo. */
   miningTerms: "public, max-age=30, s-maxage=30, stale-while-revalidate=120",
   /** A window answer that may still change (it touches today or is not computed yet). */
