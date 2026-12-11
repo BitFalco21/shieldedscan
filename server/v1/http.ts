@@ -33,6 +33,8 @@ const CACHE_CLASSES = {
   listCursored: "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400",
   /** A confirmed transaction still within reorg depth. */
   reorgable: "public, max-age=15, s-maxage=60, stale-while-revalidate=300",
+  /** An absent transaction, which a hub may publish or a node may receive at any moment. */
+  notYet: "public, max-age=10",
   /** A refused request or an absent identifier: worth a minute, so a retry loop stays cheap. */
   rejection: "public, max-age=60",
   /** A daily series held in a ten-minute memo over hourly matviews. */

@@ -2,6 +2,7 @@ import { isTestnet } from "@/lib/network";
 import { X_PROJECT_HANDLE, X_PROJECT_URL } from "@/lib/links";
 import { apiBaseUrl } from "@/lib/site";
 import { AGENT_IS_ATTESTED, AGENT_MODEL_LABEL, AGENT_ROUTER_LABEL } from "@/lib/agent";
+import { isHubLookupEnabled } from "@/lib/zero-indexer-hub";
 
 /**
  * What `/privacy` claims, as data — the page renders it, and the agent reads it.
@@ -160,7 +161,26 @@ export interface PrivacyEgressClaim extends PrivacyClaim {
   readonly agentOnly?: true;
   /** Present only on mainnet, where the page it describes exists. */
   readonly mainnetOnly?: true;
+  /** Present only where this site asks a zero-indexer hub (`isHubLookupEnabled`). */
+  readonly hubOnly?: true;
+  /**
+   * The body where a hub is asked, when that lookup changes what this entry may claim. Only the
+   * hub's own entry and the two that would otherwise overclaim carry one; with the hub off the page
+   * reads exactly as it did before the lookup existed.
+   */
+  readonly hubBody?: string;
 }
+
+/** The agent's entry, from its opening sentence on. */
+const agentBody = (lead: string): string =>
+  `${lead} If you use [/ai-agent](/ai-agent), ask Zeno on the learning page, or ask him from the Zeno button in the corner of other pages, the text of your question — and any earlier turns in that conversation — is sent from your browser to this project’s API, and from there to *${AGENT_ROUTER_LABEL}*, which runs the *${AGENT_MODEL_LABEL}* model ${
+    AGENT_IS_ATTESTED
+      ? "inside a hardware trusted execution environment — an enclave the host itself is not supposed to be able to read into, and which publishes a signed attestation that anyone can check. That is a stronger arrangement than a promise not to retain your question, and it is why this site uses them. It is still *someone else’s computer*: they are a *separate controller*, the guarantee is theirs to keep, and this project can verify the attestation but not audit their operations on your behalf."
+      : "in its *Incognito* tier. That means the model runs at an *external provider* outside NEAR’s trusted execution environment and publishes *no attestation*: NEAR AI states it retains nothing, and the external provider’s own terms govern what it receives. This is a *promise, not a proof*, and it is weaker than the attested arrangement this site last used until 2026-09-30, when it moved off it because NEAR’s enclave answered questions too slowly. Both NEAR AI and the external provider are *separate controllers*; this project can verify neither on your behalf, and it will move back to an attested model when one answers in reasonable time."
+  } This project stores no part of the conversation: not the question, not the answer, not an identifier, and nothing survives closing the tab. It does keep one number — a daily total of how many questions were asked and what they cost — because that is what stops the agent spending past its budget. It records no request individually and nothing that could distinguish one asker from another, which is the same reason the rate-limit counters described above are allowed to exist. *Do not paste a viewing key, a seed phrase, or anything you would not publish.* If you would rather nothing left the site, do not ask Zeno — everything else here works without him, and the button sends nothing until you do.`;
+
+const playgroundBody = (tail: string): string =>
+  `On the API reference page, the “try it” control sends a request from your browser directly to \`${apiBaseUrl}\`. That is this project’s own keyless public API on the server described above, subject to the same no-logging rule. ${tail}`;
 
 export const PRIVACY_EGRESS: readonly PrivacyEgressClaim[] = [
   {
@@ -175,19 +195,30 @@ export const PRIVACY_EGRESS: readonly PrivacyEgressClaim[] = [
     body: "On [/learn](/learn), checking a transaction ID asks this site’s own server what that transaction is, so the page can show what the blockchain shows about it. That request goes to this domain and nowhere else, and neither the ID nor the result is stored. It is optional: every step works without it, the practice simulator sends nothing at all, and the address check on the same page runs entirely in your browser.",
   },
   {
+    id: "hub-check",
+    mainnetOnly: true,
+    hubOnly: true,
+    label: "A transaction this site cannot find.",
+    body: "Light wallets can send a transaction through Shielded Labs’ zero-indexer, whose hub holds it for up to about 25 minutes before publishing it in a batch. When a transaction this site has no record of is looked up — on a transaction page, through the public API or its MCP server (the API playground included) or by the AI agent where it is offered — this project’s server, never your browser, asks that hub whether it holds it. Only the transaction ID is sent: never your IP address or anything else about you. Each answer is kept for 5 to 60 seconds, depending on what it was, so repeat lookups do not repeat the question, and nothing about the lookup is stored. While the hub holds the transaction, its page asks this site again every 15 seconds. Shielded Labs is a separate party with its own policy.",
+  },
+  {
     id: "playground",
     label: "The API playground.",
-    body: `On the API reference page, the “try it” control sends a request from your browser directly to \`${apiBaseUrl}\`. That is this project’s own keyless public API on the server described above, subject to the same no-logging rule. Nothing is proxied through a third party and no result is stored.`,
+    body: playgroundBody("Nothing is proxied through a third party and no result is stored."),
+    hubBody: playgroundBody(
+      "Nothing is proxied through a third party and no result is stored; the one thing a request can make the server ask elsewhere is the transaction lookup above.",
+    ),
   },
   {
     id: "agent",
     agentOnly: true,
     label: "The AI agent.",
-    body: `This is the only feature on the site that sends anything to a third party, and it is the most consequential entry on this page. If you use [/ai-agent](/ai-agent), ask Zeno on the learning page, or ask him from the Zeno button in the corner of other pages, the text of your question — and any earlier turns in that conversation — is sent from your browser to this project’s API, and from there to *${AGENT_ROUTER_LABEL}*, which runs the *${AGENT_MODEL_LABEL}* model ${
-      AGENT_IS_ATTESTED
-        ? "inside a hardware trusted execution environment — an enclave the host itself is not supposed to be able to read into, and which publishes a signed attestation that anyone can check. That is a stronger arrangement than a promise not to retain your question, and it is why this site uses them. It is still *someone else’s computer*: they are a *separate controller*, the guarantee is theirs to keep, and this project can verify the attestation but not audit their operations on your behalf."
-        : "in its *Incognito* tier. That means the model runs at an *external provider* outside NEAR’s trusted execution environment and publishes *no attestation*: NEAR AI states it retains nothing, and the external provider’s own terms govern what it receives. This is a *promise, not a proof*, and it is weaker than the attested arrangement this site last used until 2026-09-30, when it moved off it because NEAR’s enclave answered questions too slowly. Both NEAR AI and the external provider are *separate controllers*; this project can verify neither on your behalf, and it will move back to an attested model when one answers in reasonable time."
-    } This project stores no part of the conversation: not the question, not the answer, not an identifier, and nothing survives closing the tab. It does keep one number — a daily total of how many questions were asked and what they cost — because that is what stops the agent spending past its budget. It records no request individually and nothing that could distinguish one asker from another, which is the same reason the rate-limit counters described above are allowed to exist. *Do not paste a viewing key, a seed phrase, or anything you would not publish.* If you would rather nothing left the site, do not ask Zeno — everything else here works without him, and the button sends nothing until you do.`,
+    body: agentBody(
+      "This is the only feature on the site that sends anything to a third party, and it is the most consequential entry on this page.",
+    ),
+    hubBody: agentBody(
+      "This is the only feature on the site that sends your words to a third party (a transaction ID you ask about may also reach the zero-indexer hub, above), and it is the most consequential entry on this page.",
+    ),
   },
   {
     id: "live-updates",
@@ -201,12 +232,20 @@ export const PRIVACY_EGRESS: readonly PrivacyEgressClaim[] = [
   },
 ];
 
-/** The egress list for a deployment: the agent's entry appears only where the agent does. */
-export const privacyEgressFor = (agentEnabled: boolean): readonly PrivacyEgressClaim[] =>
+/**
+ * The egress list for a deployment: the agent's entry appears only where the agent does, and the
+ * hub lookup (with the wording it changes) only where a hub is asked.
+ */
+export const privacyEgressFor = (
+  agentEnabled: boolean,
+  hubEnabled: boolean = isHubLookupEnabled,
+): readonly PrivacyEgressClaim[] =>
   PRIVACY_EGRESS.filter(
     (claim) =>
-      (agentEnabled || claim.agentOnly !== true) && (!isTestnet || claim.mainnetOnly !== true),
-  );
+      (agentEnabled || claim.agentOnly !== true) &&
+      (!isTestnet || claim.mainnetOnly !== true) &&
+      (hubEnabled || claim.hubOnly !== true),
+  ).map((claim) => (hubEnabled && claim.hubBody ? { ...claim, body: claim.hubBody } : claim));
 
 /**
  * Your rights. No identifier is stored, so the controller cannot identify a requester and is

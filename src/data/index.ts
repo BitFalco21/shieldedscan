@@ -121,6 +121,7 @@ function buildUntagged(tipRevalidateSeconds?: number): ExplorerDataSource {
     listLatestTransactions: (count) => chain.listLatestTransactions(count),
     listTransactions: (query, kind, pool) => chain.listTransactions(query, kind, pool),
     getTransaction: (txid) => chain.getTransaction(txid),
+    getHubQueue: (txid) => chain.getHubQueue(txid),
     getAddress: (address) => chain.getAddress(address),
     getAddressTransactions: (address, query) => chain.getAddressTransactions(address, query),
     listMempool: (page, pageSize) => chain.listMempool(page, pageSize),

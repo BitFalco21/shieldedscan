@@ -150,7 +150,7 @@ export function PrivacyPage() {
  * The egress heading counts the list rather than restating it, through `privacyEgressFor`, so
  * the title cannot disagree with the list beneath it (the list depends on deployment flags).
  */
-const EGRESS_COUNT_WORDS = ["ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX"] as const;
+const EGRESS_COUNT_WORDS = ["ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN"] as const;
 
 function EgressPanel() {
   const claims = privacyEgressFor(isAgentEnabled);

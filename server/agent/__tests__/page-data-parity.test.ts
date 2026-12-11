@@ -92,6 +92,8 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
     args: { heightOrHash: "3428150", withTransactions: true },
   },
   "/chain/blocks/latest": activity("recent-blocks"),
+  // A transaction lookup that finds nothing carries the zero-indexer hub's answer (`hubQueue`).
+  "/chain/hub-queue/:param": { tool: "lookup_transaction", args: { txid: TXID } },
   "/chain/info": status("chain"),
   "/chain/market/assets": statusSame("market"),
   "/chain/mempool": {

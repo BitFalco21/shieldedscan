@@ -453,3 +453,10 @@ Every share is over MEASURED transactions (\`measured\`), never over \`txs\`. St
 BEFORE ZIP 317 WALLETS (zcashd 5.5.0, 2023) fees followed ZIP 313's flat 1,000 zat and older defaults of 10,000, which land in these buckets by coincidence. Whenever you quote a period before 2023, say that a share at the convention there is not evidence anyone followed ZIP 317; and a share at 1,000 per action before block 3,590,000 is not evidence of following ZIP 2009. \`caveats\` carries both.
 
 Quote each share's \`text\` as given, with its denominator; do no arithmetic on shares. \`totals\` covers the whole period; with a grouping, \`points\` gives each day or month. Repeat anything \`coverage.notes\` says.`;
+
+/**
+ * A transaction this explorer has no record of, with what a zero-indexer hub says about it. The
+ * hub holds Sapling and Orchard migrations from light wallets until its next batch, so "not found"
+ * alone would be wrong about a queued one; and the hub's answer says nothing about who sent it.
+ */
+export const HUB_QUEUE_NOTE = `This explorer has NO RECORD of this transaction: not in its index, not in its node's mempool. \`hubQueue.state\` is what Shielded Labs' zero-indexer hub said when asked. \`queued\`: the hub holds it and publishes it in its next batch, around block \`nextFlushHeight\` — an ESTIMATE, so say "around"; until then it is in no node's mempool, so it has no block, time or fee yet. \`published\`: it is public now and should appear here shortly; suggest looking it up again. \`unknown\`, \`unavailable\` or \`off\`: say plainly that this explorer has no record of it — it may not have been broadcast yet, may be waiting at a hub, or the id may be mistyped — and never claim it does not exist. Never say who sent it, what it contains or how much it moves: the hub's answer states none of that.`;

@@ -43,6 +43,7 @@ import type {
   V1RichListPage,
   V1SearchResult,
   V1Status,
+  V1TransactionNotFound,
   V1UnifiedReceiver,
   V1Unknowns,
 } from "./dto";
@@ -89,7 +90,9 @@ import {
   toRichListEntry,
   toRichListDistribution,
   toLabels,
+  toHubQueue,
 } from "./map";
+import type { HubQueueReader } from "../hub-queue";
 
 /**
  * The public, keyless /v1 surface.
@@ -204,6 +207,11 @@ export interface V1Deps {
   /** The `include=raw` byte budget; see `ByteBudget`. Injected by tests, defaulted otherwise. */
   rawHexBudget?: ByteBudget;
   /**
+   * A zero-indexer hub's answer for a transaction 404 (`hub-queue.ts`). Absent: the 404 says the
+   * hub is `off`. It asks the hub only after its own index and node miss, under one shared budget.
+   */
+  hubQueue?: HubQueueReader;
+  /**
    * The block list, the same implementation `/chain/blocks` serves (`block-list.ts`). Built from
    * `chain` and `chainIndex` when absent; injected by tests.
    */
@@ -306,6 +314,34 @@ export function v1Routes(deps: V1Deps): Hono {
   // One per app: every caller of `include=raw` draws on the same bytes.
   const rawHexBudget =
     deps.rawHexBudget ?? new ByteBudget(RAW_HEX_BURST_BYTES, RAW_HEX_BYTES_PER_SECOND);
+  /**
+   * A transaction 404, with what a zero-indexer hub says about the id: a migration a hub holds for
+   * its next batch is in no node's mempool, so "no such transaction" alone would be wrong about it.
+   * Cached briefly: a queued or broadcast transaction can appear any second.
+   */
+  const transactionNotFound = async (c: Context, txid: string) => {
+    let hubQueue: V1TransactionNotFound["hubQueue"] = null;
+    if (TXID_SHAPE.test(txid)) {
+      hubQueue = toHubQueue(
+        deps.hubQueue
+          ? await deps.hubQueue(txid)
+          : {
+              txid: txid.toLowerCase(),
+              state: "off",
+              nextFlushHeight: null,
+              blocksToFlush: null,
+              tipHeight: null,
+              checkedAt: Math.floor(Date.now() / 1000),
+            },
+      );
+    }
+    setCache(c, "notYet");
+    const body: V1TransactionNotFound = {
+      ...errorBody(c, "not_found", "no such transaction"),
+      hubQueue,
+    };
+    return c.json(body, 404);
+  };
   const noChainSource = (c: Context) =>
     c.json(errorBody(c, "upstream_unavailable", "no chain source"), 503);
   const noChainIndex = (c: Context) =>
@@ -631,7 +667,7 @@ export function v1Routes(deps: V1Deps): Hono {
         if (wait > 0) return rawHexBusy(c, wait);
       }
     }
-    if (!tx) return c.json(errorBody(c, "not_found", "no such transaction"), 404);
+    if (!tx) return transactionNotFound(c, txid);
     setCache(c, "aggregate");
     /*
      * Ordinal offsets into one immutable transaction, the single place this API uses an offset.

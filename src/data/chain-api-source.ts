@@ -1,4 +1,5 @@
 import { COIN_AGE_BANDS, type CoinAgePoint, type CoinAgeSeries } from "@/domain/coin-age";
+import { type HubQueueStatus, isHubQueueStatus } from "@/domain/hub-queue";
 import {
   FEE_CONVENTION_KINDS,
   type FeeConventionCounts,
@@ -1108,6 +1109,20 @@ export function createChainApiSource(config: ChainApiConfig) {
       const body = await json<unknown>(res, "transaction");
       if (!isTransaction(body)) {
         throw new Error("chain API returned an unrecognised transaction shape");
+      }
+      return body;
+    },
+
+    /**
+     * Never cached: the answer turns from `queued` to `published` within a batch, and the API
+     * holds each answer for a few seconds itself. The txid is echoed, so an answer about another
+     * id is refused.
+     */
+    async getHubQueue(txid: string): Promise<HubQueueStatus> {
+      const res = await request(config, `/chain/hub-queue/${encodeURIComponent(txid)}`, 0);
+      const body = await json<unknown>(res, "hub queue");
+      if (!isHubQueueStatus(body) || body.txid !== txid.toLowerCase()) {
+        throw new Error("chain API returned an unrecognised hub queue shape");
       }
       return body;
     },

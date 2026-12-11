@@ -11,6 +11,7 @@ import { asRecord } from "./tools/json";
 import { DONATION_ADDRESS } from "@/lib/donation";
 import { STATIC_PATHS } from "@/app/sitemap";
 import { REACHABLE_WINDOW_SEC } from "../netmap/snapshot";
+import { hubLookupConfigured } from "../hub-config";
 import {
   PRIVACY_EGRESS_INTRO,
   PRIVACY_LEGAL_BASIS,
@@ -305,7 +306,7 @@ export function renderApiEndpointSection(query: string | null): string {
  * (`src/content/privacy-facts.ts`), and `privacy-facts.test.ts` fails if either side stops
  * carrying one.
  */
-export function renderPrivacy(): string {
+export function renderPrivacy(hubEnabled: boolean = hubLookupConfigured(process.env)): string {
   const claim = (c: PrivacyClaim) => `- ${c.label} ${plainPrivacyText(c.body)}`;
   const lines = [
     plainPrivacyText(PRIVACY_SUMMARY),
@@ -326,9 +327,10 @@ export function renderPrivacy(): string {
     // `true` rather than the frontend's flag: whoever reads this payload is talking to the agent, so
     // the agent's own flow is one of the places their data leaves the browser. The page derives the
     // same count from the same list, gated on the deployment instead.
-    `The ${privacyEgressFor(true).length} places data leaves your browser:`,
+    // The hub lookup is listed where this API asks a hub, from the same configuration it uses.
+    `The ${privacyEgressFor(true, hubEnabled).length} places data leaves your browser:`,
     plainPrivacyText(PRIVACY_EGRESS_INTRO),
-    ...privacyEgressFor(true).map(claim),
+    ...privacyEgressFor(true, hubEnabled).map(claim),
     "",
     "Your rights:",
     ...PRIVACY_RIGHTS.map(plainPrivacyText),

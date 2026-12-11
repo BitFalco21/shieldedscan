@@ -8,7 +8,14 @@ import {
   withPoolValues,
 } from "./enrich";
 import { asRecord, NOT_JSON, parseJson, reshapeJson } from "./json";
-import { HALVING_NOTE, LAST_24H_NOTE, NETWORK_FEES_NOTE, REORG_NOTE, SUPPLY_NOTE } from "./notes";
+import {
+  HALVING_NOTE,
+  HUB_QUEUE_NOTE,
+  LAST_24H_NOTE,
+  NETWORK_FEES_NOTE,
+  REORG_NOTE,
+  SUPPLY_NOTE,
+} from "./notes";
 import { dataBlock, withFormattedZec } from "./payload";
 import {
   CHAIN_PATH,
@@ -179,11 +186,20 @@ export function entityBlock(
               : BLOCK_DETAIL_PATH_RE.test(path)
                 ? reshapeJson(body, (parsed) => withFormattedZec(withMinerMiningPools(parsed)))
                 : reshapeJson(body, withFormattedZec);
-  const note = ENTITY_NOTES[path] ?? PATTERN_NOTES.find((l) => l.prefix.test(path))?.note;
+  const note =
+    ENTITY_NOTES[path] ??
+    PATTERN_NOTES.find((l) => l.prefix.test(path))?.note ??
+    (TX_DETAIL_PATH_RE.test(path) && carriesHubQueue(body) ? HUB_QUEUE_NOTE : undefined);
   const block = dataBlock(path, retrievedAt, payload);
   if (note === undefined || notesEmitted.has(note)) return block;
   notesEmitted.add(note);
   return `<note source="GET ${path}">\n${note}\n</note>\n${block}`;
+}
+
+/** A transaction 404 that carries a hub's answer (`V1TransactionNotFound`). */
+function carriesHubQueue(body: string): boolean {
+  const parsed = parseJson(body);
+  return parsed !== NOT_JSON && asRecord(asRecord(parsed)?.hubQueue) !== null;
 }
 
 /**

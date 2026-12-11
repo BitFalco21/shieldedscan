@@ -365,9 +365,14 @@ export const CHAIN_GROUP: ApiGroup = {
   "crosschain": { "total": 0, "transfers": [] },
   "asOf": 1785925130
 }`,
-      notes: ["`rawHex`, often 9 KB or more, rides only with `include=raw`."],
+      notes: [
+        "`rawHex`, often 9 KB or more, rides only with `include=raw`.",
+        "A 404 for a 64-hex id carries `hubQueue`: what a zero-indexer hub says about it. `queued` means the hub holds it for its next batch, so it is in no node's mempool yet; `published`, the hub has published it (ask again shortly); `found`, it arrived here during the lookup (ask again); `unknown`, the hub does not hold it either; `unavailable`, the hub could not be asked; `off`, this API asks no hub. `nextFlushHeight` and `blocksToFlush` are estimates, set only when queued.",
+      ],
       // The tool does not offer include=raw (MCP_EXCLUDED_PARAMS), so it carries no note about it.
-      toolNotes: [],
+      toolNotes: [
+        "A 404 carries `hubQueue`: `queued` = a zero-indexer hub holds it until about `nextFlushHeight`.",
+      ],
     },
     {
       id: "address",

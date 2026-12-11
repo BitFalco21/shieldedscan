@@ -138,3 +138,44 @@ describe("the marker renderer", () => {
     );
   });
 });
+
+describe("the zero-indexer hub lookup", () => {
+  const hubOff = privacyEgressFor(true, false);
+  const hubOn = privacyEgressFor(true, true);
+
+  it("is absent, with every other entry exactly as before, when no hub is asked", () => {
+    expect(hubOff.map((c) => c.id)).not.toContain("hub-check");
+    expect(hubOff.find((c) => c.id === "agent")?.body).toMatch(
+      /^This is the only feature on the site that sends anything to a third party/,
+    );
+    expect(hubOff.find((c) => c.id === "playground")?.body).toMatch(
+      /Nothing is proxied through a third party and no result is stored\.$/,
+    );
+    // The page's default reads the build flag, which is off here.
+    expect(privacyEgressFor(true)).toEqual(hubOff);
+  });
+
+  it("is listed where a hub is asked, and the claims it would falsify say so", () => {
+    const hub = hubOn.find((c) => c.id === "hub-check");
+    expect(hub).toBeDefined();
+    // Every trigger, the one datum sent, from where, and each answer's lifetime.
+    for (const phrase of [
+      "transaction page",
+      "public API",
+      "MCP server",
+      "API playground",
+      "AI agent",
+      "never your browser",
+      "Only the transaction ID is sent",
+      "5 to 60 seconds",
+      "every 15 seconds",
+    ]) {
+      expect(hub?.body).toContain(phrase);
+    }
+    expect(hubOn.find((c) => c.id === "agent")?.body).not.toMatch(
+      /sends anything to a third party/,
+    );
+    expect(hubOn.find((c) => c.id === "playground")?.body).toMatch(/transaction lookup above/);
+    expect(hubOn).toHaveLength(hubOff.length + 1);
+  });
+});

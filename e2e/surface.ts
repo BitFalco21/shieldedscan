@@ -17,6 +17,8 @@ export const SHIELDED_TXID = "a3f29c4e".padEnd(64, "0");
 export const SPROUT_TXID = "750b0dc0".padEnd(64, "0");
 /** Fully shielded Orchard z->z transaction still in the mempool, from src/fixtures/mempool.ts. */
 export const MEMPOOL_TXID = "dead01".padEnd(64, "0");
+/** A txid the fixture zero-indexer hub holds for its next batch (src/fixtures/ids.ts). */
+export const HUB_QUEUED_TXID = "5ea1ed0000000000000000000000000000000000000000000000000000c0ffee";
 export const TRANSPARENT_ADDR = "t1XWk29dAliceFixtureAddr000001";
 /** A real pool payout address the fixture chain mines to, named "Foundry USA" with a logo. */
 export const POOL_PAYOUT_ADDR = "t1SqwRAAdSig6dE4EBPLonAait219VmkUjP";
@@ -39,6 +41,9 @@ export const ROUTES: readonly string[] = [
   `/tx/${SHIELDED_TXID}`,
   `/tx/${SPROUT_TXID}`,
   `/tx/${MEMPOOL_TXID}`,
+  // Queued at a zero-indexer hub: in no node's mempool, so the page stands in for the
+  // transaction. Only on a build that asks a hub; elsewhere it is a 404.
+  ...(process.env.NEXT_PUBLIC_ZERO_INDEXER_HUB === "1" ? [`/tx/${HUB_QUEUED_TXID}`] : []),
   `/address/${TRANSPARENT_ADDR}`,
   // A mining pool's payout address: the name-tag chip with a logo in it.
   `/address/${POOL_PAYOUT_ADDR}`,

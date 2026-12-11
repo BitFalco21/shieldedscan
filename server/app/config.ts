@@ -1,6 +1,7 @@
 import { midgardVenuesFromEnv } from "@/data/crosschain/venues";
 import { apiRoleFromEnv } from "../api-role";
 import { parseNetworkEnv } from "../entrypoint";
+import { hubUrlFromEnv } from "../hub-config";
 
 /**
  * The API's configuration, read from the environment once at boot. Every value that can be wrong
@@ -81,3 +82,13 @@ export const EXTERNAL_SOURCES = process.env.EXTERNAL_SOURCES !== "0";
 export const MIDGARD_VENUES = IS_TESTNET || !EXTERNAL_SOURCES ? {} : midgardVenuesFromEnv();
 export const INTENTS_JWT =
   IS_TESTNET || !EXTERNAL_SOURCES ? undefined : process.env.NEAR_INTENTS_API_KEY;
+
+/** The zero-indexer hub to ask, or undefined: mainnet only, no default (`hub-config.ts`). */
+export const ZERO_INDEXER_HUB_URL = ((): string | undefined => {
+  const hub = hubUrlFromEnv(process.env);
+  if ("invalid" in hub) {
+    console.error(`ZERO_INDEXER_HUB_URL ${hub.invalid} — refusing to start`);
+    process.exit(1);
+  }
+  return "url" in hub ? hub.url : undefined;
+})();

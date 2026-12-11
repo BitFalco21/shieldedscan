@@ -19,6 +19,7 @@ import {
   type SupplyBreakdown,
   type BlockSummary,
   type Transaction,
+  type HubQueueStatus,
   assetTickerIsKnown,
   classifyZcashAddress,
   fullyShieldedPct,
@@ -68,6 +69,7 @@ import type { AddressKindBucket, CrossChainEdgeRow, VenueHealth } from "@/data/c
 import type {
   V1Label,
   V1Labels,
+  V1HubQueue,
   V1ChainDestinations,
   V1DestinationBucket,
   V1Destinations,
@@ -1457,5 +1459,17 @@ export function toNsm(
     },
     unknowns,
     asOf,
+  };
+}
+
+/** A hub's answer as `/v1` publishes it: the same fields, named here so a domain rename stops at map.ts. */
+export function toHubQueue(status: HubQueueStatus): V1HubQueue {
+  return {
+    txid: status.txid,
+    state: status.state,
+    nextFlushHeight: status.nextFlushHeight,
+    blocksToFlush: status.blocksToFlush,
+    tipHeight: status.tipHeight,
+    checkedAt: status.checkedAt,
   };
 }

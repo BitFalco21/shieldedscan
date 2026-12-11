@@ -1,4 +1,5 @@
 import type { OldCoinsSpent } from "@/domain/awakenings";
+import type { HubQueueStatus } from "@/domain/hub-queue";
 import type {
   BlockSummary,
   ChainMonthPoint,
@@ -212,6 +213,13 @@ export interface ExplorerDataSource {
     pool: PoolName | null,
   ): Promise<CursorPage<Transaction>>;
   getTransaction(txid: string): Promise<Transaction | undefined>;
+  /**
+   * What a zero-indexer hub says about a txid this explorer has no record of: a migration a hub
+   * holds for its next batch is in no node's mempool. Asked only after `getTransaction` found
+   * nothing; the API re-checks its own index and node before it contacts the hub. `txid` must be
+   * 64 hex characters.
+   */
+  getHubQueue(txid: string): Promise<HubQueueStatus>;
 
   getAddress(address: string): Promise<AddressInfo | undefined>;
   /**
