@@ -7,7 +7,10 @@ import { HubQueueRefresh } from "./HubQueueRefresh";
 
 export interface HubQueuedPageProps {
   txid: string;
-  /** The hub's answer; this page renders `queued` and `published` only. */
+  /**
+   * The hub's answer: `queued`, `published`, or `unavailable` when it could not be read while this
+   * page was already waiting.
+   */
   status: HubQueueStatus;
 }
 
@@ -18,6 +21,7 @@ export interface HubQueuedPageProps {
  */
 export function HubQueuedPage({ txid, status }: HubQueuedPageProps) {
   const queued = status.state === "queued";
+  const lost = status.state === "unavailable";
   return (
     <>
       <PageHeader
@@ -26,13 +30,21 @@ export function HubQueuedPage({ txid, status }: HubQueuedPageProps) {
         title={txid}
       />
       <Panel
-        title={queued ? "Queued for batched publication" : "Published, on its way here"}
+        title={
+          queued
+            ? "Queued for batched publication"
+            : lost
+              ? "Waiting for batched publication"
+              : "Published, on its way here"
+        }
         className="mt-3"
       >
         <p className="max-w-2xl text-sm text-ink-dim" data-hub-queue={status.state}>
           {queued
             ? "A zero-indexer hub holds this transaction until its next batch. It is in no node’s mempool yet, so there is no block, time or fee to show."
-            : "The zero-indexer hub has published this transaction. It has not reached this explorer’s node yet."}
+            : lost
+              ? "This transaction was waiting at a zero-indexer hub, which could not be asked just now. It is not on this explorer yet."
+              : "The zero-indexer hub has published this transaction. It has not reached this explorer’s node yet."}
         </p>
         {queued && status.nextFlushHeight !== null && status.blocksToFlush !== null ? (
           <FactGrid

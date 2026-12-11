@@ -4,8 +4,10 @@ import type { HubQueueState } from "@/domain";
 import { UNKNOWN_BEFORE_GIVING_UP } from "@/lib/hub-poll";
 import { HUB_REFRESH_MAX, HUB_REFRESH_MS, HubQueueRefresh } from "../HubQueueRefresh";
 
+/** Every re-render the component asks for, by the URL it goes to. */
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const replace = vi.fn((url: string) => refresh(url));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace }) }));
 
 const TXID = "ab".repeat(32);
 let hidden = false;
@@ -15,6 +17,7 @@ const polled: string[] = [];
 beforeEach(() => {
   vi.useFakeTimers();
   refresh.mockClear();
+  replace.mockClear();
   hidden = false;
   answers = [];
   polled.length = 0;
@@ -61,11 +64,18 @@ describe("HubQueueRefresh", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("re-renders once the transaction is here, or the hub has just published it", async () => {
+  it("goes to the plain page once the transaction is here", async () => {
     answers = ["found"];
     render(<HubQueueRefresh txid={TXID} shown="queued" />);
     await tick();
-    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledWith(`/tx/${TXID}`, { scroll: false });
+  });
+
+  it("marks its own re-render, so a failed read there keeps it waiting", async () => {
+    answers = ["published"];
+    render(<HubQueueRefresh txid={TXID} shown="queued" />);
+    await tick();
+    expect(replace).toHaveBeenCalledWith(`/tx/${TXID}?waiting=1`, { scroll: false });
   });
 
   it("re-renders on published only when that changes what the page shows", async () => {

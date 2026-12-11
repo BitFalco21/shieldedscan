@@ -48,9 +48,9 @@ vi.mock("next/navigation", async (importOriginal) => ({
 const UNKNOWN_TXID = "ab".repeat(32);
 const KNOWN_TXID = "a3f29c4e".padEnd(64, "0");
 
-const loadPage = async (txid: string) => {
+const loadPage = async (txid: string, query: Record<string, string> = {}) => {
   const { default: Page } = await import("../tx/[txid]/page");
-  return Page({ params: Promise.resolve({ txid }) });
+  return Page({ params: Promise.resolve({ txid }), searchParams: Promise.resolve(query) });
 };
 const loadMetadata = async (txid: string) => {
   const { generateMetadata } = await import("../tx/[txid]/page");
@@ -114,6 +114,25 @@ describe("a transaction a hub holds", () => {
     render(await loadPage(UNKNOWN_TXID));
     expect(screen.getByText("Published, on its way here")).toBeTruthy();
     expect(screen.queryByText("NEXT BATCH")).toBeNull();
+  });
+});
+
+describe("the waiting page re-rendering itself", () => {
+  const timeout = () =>
+    Promise.reject(Object.assign(new Error("timed out"), { name: "TimeoutError" }));
+
+  it("keeps waiting when the hub read fails, instead of a 404", async () => {
+    for (const fail of [timeout, () => Promise.reject(new Error("chain API returned 404 for x"))]) {
+      hubAnswer = fail;
+      render(await loadPage(HUB_QUEUED_TXID, { waiting: "1" }));
+      expect(screen.getByText("Waiting for batched publication")).toBeTruthy();
+      expect(document.body.textContent).toContain("This page checks again every 15 seconds.");
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("still 404s on a definite unknown", async () => {
+    expect(await digestOf(loadPage(UNKNOWN_TXID, { waiting: "1" }))).toMatch(NOT_FOUND);
   });
 });
 

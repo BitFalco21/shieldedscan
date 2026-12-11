@@ -84,7 +84,11 @@ const MUST_BE_FRESH = [
 ];
 
 /** Query routes left cached on purpose, each with the reason it is not a freshness risk. */
-const DELIBERATELY_CACHED: string[] = [];
+const DELIBERATELY_CACHED: string[] = [
+  // Its only query is `?waiting=1`, the waiting page's own re-render marker; it changes what a
+  // failed hub read shows, not how the transaction is read, which stays the detail page's cache.
+  "/tx/[txid]",
+];
 
 describe("freshness configuration", () => {
   it("classifies every query-driven route as fresh or deliberately cached", () => {

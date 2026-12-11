@@ -45,9 +45,13 @@ describe("GET /api/hub-queue", () => {
     });
   });
 
-  it("says found once the transaction is here", async () => {
+  it("says found once the transaction is here, in one read of the API", async () => {
     const known = "a3f29c4e".padEnd(64, "0");
+    const getTransaction = vi.spyOn(fixtureDataSource, "getTransaction");
     expect((await ask(known)).body).toEqual({ txid: known, state: "found" });
+    // The hub route checks our index and node itself; the poll costs no second round trip.
+    expect(getTransaction).not.toHaveBeenCalled();
+    getTransaction.mockRestore();
   });
 
   it("turns an API without the hub route, or a transient failure, into unavailable", async () => {

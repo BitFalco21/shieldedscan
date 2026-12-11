@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDataSource } from "@/data";
 import { TXID_HEX } from "@/domain";
-import { nullIfTransient, nullIfTransientOrUnmounted } from "@/lib/transient-upstream";
+import { nullIfTransientOrUnmounted } from "@/lib/transient-upstream";
 import type { HubPollResponse } from "@/lib/hub-poll";
 import { isHubLookupEnabled } from "@/lib/zero-indexer-hub";
 
@@ -25,10 +25,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   const txid = (new URL(request.url).searchParams.get("txid") ?? "").trim().toLowerCase();
   if (!isHubLookupEnabled) return respond({ txid, state: "off" }, 404);
   if (!TXID_HEX.test(txid)) return respond({ txid, state: "unknown" }, 400);
-  const data = getDataSource();
-  const tx = await nullIfTransient(() => data.getTransaction(txid));
-  if (tx) return respond({ txid, state: "found" });
-  if (tx === null) return respond({ txid, state: "unavailable" });
-  const hub = await nullIfTransientOrUnmounted(() => data.getHubQueue(txid));
+  // One API round trip: the hub route checks our index and node first and answers `found`.
+  const hub = await nullIfTransientOrUnmounted(() => getDataSource().getHubQueue(txid));
   return respond({ txid, state: hub?.state ?? "unavailable" });
 }

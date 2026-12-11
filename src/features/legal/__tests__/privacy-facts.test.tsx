@@ -162,6 +162,7 @@ describe("the zero-indexer hub lookup", () => {
     for (const phrase of [
       "transaction page",
       "public API",
+      "MCP server",
       "API playground",
       "AI agent",
       "never your browser",

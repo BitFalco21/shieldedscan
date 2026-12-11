@@ -59,9 +59,11 @@ export function isBlockedAgent(userAgent: string | null): boolean {
 
 /**
  * The paths whose render costs a backend round trip per identifier: the three detail pages,
- * the paginated lists, search, and the address history. Anything a crawler enumerates.
+ * the paginated lists, search, the address history, and the waiting page's hub poll. Anything a
+ * crawler enumerates.
  */
-const EXPENSIVE_PATH = /^\/(tx|block|address)\/|^\/(blocks|txs|search|cross-chain)(\/|$)/;
+const EXPENSIVE_PATH =
+  /^\/(tx|block|address)\/|^\/(blocks|txs|search|cross-chain)(\/|$)|^\/api\/hub-queue(\/|$)/;
 
 export function isExpensivePath(pathname: string): boolean {
   return EXPENSIVE_PATH.test(pathname);

@@ -56,6 +56,7 @@ describe("isExpensivePath", () => {
       "/search",
       "/cross-chain",
       "/cross-chain/flows",
+      "/api/hub-queue",
     ]) {
       expect(isExpensivePath(p), p).toBe(true);
     }
@@ -65,6 +66,7 @@ describe("isExpensivePath", () => {
       "/analytics",
       "/api/live",
       "/api/stats",
+      "/api/hub-queuex",
       "/api-docs",
       "/privacy",
       "/blocksmith",

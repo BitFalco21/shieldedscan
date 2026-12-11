@@ -59,7 +59,12 @@ export function HubQueueRefresh({ txid, shown }: HubQueueRefreshProps) {
         .then((answer) => {
           const step = hubPollStep(shown, answer, unknownStreak);
           unknownStreak = step.unknownStreak;
-          if (step.reload) router.refresh();
+          if (!step.reload) return;
+          // The marker tells the server this is a waiting page re-rendering, so a hub read that
+          // fails then keeps the panel instead of a 404. `found` goes to the plain URL.
+          const target = answer === "found" ? `/tx/${txid}` : `/tx/${txid}?waiting=1`;
+          if (window.location.pathname + window.location.search === target) router.refresh();
+          else router.replace(target, { scroll: false });
         })
         .finally(() => {
           busy = false;
