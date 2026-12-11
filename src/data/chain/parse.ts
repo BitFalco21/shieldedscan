@@ -13,7 +13,7 @@ import type {
 } from "@/domain";
 import { blockComposition, blockMiner, matchesTxKindFilter, txDirection, txKind } from "@/domain";
 import type { PoolId, RpcBlock, RpcTransaction, RpcValuePool } from "./rpc-types";
-import { decodeCoinbaseTag } from "./coinbase-tag";
+import { decodeCoinbaseData, decodeCoinbaseTag } from "./coinbase-tag";
 
 /**
  * Pure `getblock` → domain translation. No I/O, no storage, no RPC.
@@ -38,14 +38,67 @@ export interface TransparentInputRef {
   ordinal: number;
   prevTxid: string;
   prevVout: number;
+  /**
+   * A post-quantum input (NU8 `pqvin`). Its ordinal follows the legacy inputs (`vin.length + i`),
+   * so `(txid, 'in', ordinal)` stays unique; it resolves against the PQ output it spends by
+   * outpoint, like any input.
+   */
+  pq: boolean;
 }
+
+/** The `script_type` stored for a post-quantum output: no script, a Bonsai lock. */
+export const PQ_SCRIPT_TYPE = "pq-bonsai";
 
 /** A transparent output, with `address` absent when the script names none or several. */
 export interface ParsedOutput {
   ordinal: number;
+  /** Always null on a post-quantum output: it is locked to a commitment, never an address. */
   address: string | null;
   valueZat: number;
   scriptType: string;
+  /**
+   * A post-quantum output's 32-byte lock commitment, hex; null on a legacy output. It is public
+   * and counts as transparent value, but it is not an address and is never shown as one.
+   */
+  pqLock: string | null;
+}
+
+/**
+ * The node gave a transaction a shape this parser does not understand: a v7 transaction without
+ * its `valuePoolDeltas`, an unknown bundle type, deltas that do not balance, or a version above 7.
+ * Parsing refuses rather than storing a guess, the same stance as `reconcilePoolFlows`: an unknown
+ * value flow read as nothing is a wrong fee and a wrong kind that no page would reveal.
+ */
+export class ChainShapeError extends Error {
+  constructor(
+    readonly txid: string,
+    detail: string,
+  ) {
+    super(`transaction ${txid}: ${detail}`);
+    this.name = "ChainShapeError";
+  }
+}
+
+/** The highest transaction version this parser reads (ZIP 248's v7, from NU8). */
+export const MAX_TX_VERSION = 7;
+
+/** ZIP 248 bundle types, as `valuePoolDeltas[].bundleType` numbers them. */
+const BUNDLE = {
+  transparent: 0,
+  coinbase: 1,
+  sapling: 2,
+  orchard: 3,
+  ironwood: 4,
+  fee: 5,
+  nsm: 6,
+} as const;
+
+/** A v7 transaction's deltas, checked, keyed by bundle type. Absent types are 0. */
+interface V7Deltas {
+  transparent: number;
+  coinbase: number;
+  fee: number;
+  nsm: number;
 }
 
 /**
@@ -84,6 +137,28 @@ export interface ParsedTransaction {
    * this is assembled from the JoinSplits. It is still a fee term, and the amount is public.
    */
   rpcSproutVB: number;
+  /**
+   * ZIP 233 value removed into the NSM, in ZIP 248 sign (≤ 0: value leaving the transaction). A
+   * term of the fee equation from v7; 0 on every earlier version, which has no such bundle.
+   */
+  rpcNsmDeltaZat: number;
+  /**
+   * The fee the node states for a v7 transaction (`−valuePoolDeltas[fee]`). Null before v7, whose
+   * fee is derived from the balance equation, and on a coinbase. Authoritative where present: the
+   * ingest layer stores it, and checks the balance equation against it.
+   */
+  nodeFeeZat: number | null;
+  /**
+   * A v7 coinbase's fee bundle: the block's total fees as the node counts them (ZIP 248). Null on
+   * every other transaction, and on a coinbase before v7.
+   */
+  coinbaseFeesZat: number | null;
+  /**
+   * A v7 transaction's transparent bundle delta: its transparent inputs less its transparent
+   * outputs, legacy and post-quantum together. Null before v7. Checked against the resolved inputs
+   * once they are known.
+   */
+  transparentDeltaZat: number | null;
 }
 
 /** Per-block aggregate, cheap to compute at ingest and expensive to recompute later. */
@@ -97,6 +172,13 @@ export interface BlockRollup {
   saplingFlowZat: number;
   orchardFlowZat: number;
   poolTotals: Partial<Record<PoolId, number>>;
+  /**
+   * The node's own change to the transparent pool at this block (domain sign), or null when it
+   * reports none. The transparent invariant holds the stored inputs and outputs to it.
+   */
+  transparentDeltaZat: number | null;
+  /** The node's change to the NSM balance at this block, or null where it reports none. */
+  nsmDeltaZat: number | null;
 }
 
 export interface ParsedBlock {
@@ -160,12 +242,104 @@ function parseIronwood(tx: RpcTransaction): IronwoodBundle | null {
 }
 
 /**
- * Coinbase transactions are identified structurally: their sole input carries a `coinbase`
- * field in place of `txid`/`vout`. Height- or index-based guesses are not equivalent.
+ * Coinbase transactions are identified structurally. Before v7 the sole input carries a
+ * `coinbase` field in place of `txid`/`vout`; a v7 coinbase (ZIP 248) has no input at all and
+ * carries a `coinbase` object instead. Height- or index-based guesses are not equivalent.
  * Coinbase inputs are skipped during resolution, and coinbase is excluded from the rollup.
  */
 function isCoinbase(tx: RpcTransaction): boolean {
-  return tx.vin.length > 0 && tx.vin[0]?.coinbase !== undefined;
+  return tx.coinbase !== undefined || (tx.vin.length > 0 && tx.vin[0]?.coinbase !== undefined);
+}
+
+/** `-0` is "negative nothing", meaningless for an amount: normalised away. */
+const plain = (zat: number): number => (zat === 0 ? 0 : zat);
+
+/**
+ * Reads and checks a v7 transaction's `valuePoolDeltas`; null for every earlier version. Keyed on
+ * the transaction's version, never on height: v6 transactions are still mined after NU8, carry no
+ * deltas, and are read the way they always were.
+ *
+ * Throws `ChainShapeError` on anything it cannot account for: a v7 transaction without deltas
+ * (never read as "no fee"), a type or variant outside ZIP 248, a type twice, deltas that do not
+ * sum to zero, a shielded delta that disagrees with the bundle's own value balance, a coinbase
+ * bundle on a non-coinbase, or a JoinSplit (v7 cannot carry one).
+ */
+function v7DeltasOf(tx: RpcTransaction, coinbase: boolean): V7Deltas | null {
+  if (tx.version > MAX_TX_VERSION) {
+    throw new ChainShapeError(tx.txid, `version ${tx.version} is above ${MAX_TX_VERSION}`);
+  }
+  if (tx.version < 7) {
+    if (
+      tx.valuePoolDeltas !== undefined ||
+      tx.coinbase !== undefined ||
+      tx.pqvin !== undefined ||
+      tx.pqvout !== undefined
+    ) {
+      throw new ChainShapeError(tx.txid, `v7-only fields on a v${tx.version} transaction`);
+    }
+    return null;
+  }
+  const deltas = tx.valuePoolDeltas;
+  if (!Array.isArray(deltas)) {
+    throw new ChainShapeError(tx.txid, "v7 transaction without valuePoolDeltas");
+  }
+  const byType = new Map<number, number>();
+  let sum = 0;
+  for (const d of deltas) {
+    if (
+      !Number.isInteger(d.bundleType) ||
+      d.bundleType < BUNDLE.transparent ||
+      d.bundleType > BUNDLE.nsm ||
+      d.bundleVariant !== 0
+    ) {
+      throw new ChainShapeError(
+        tx.txid,
+        `unknown value pool bundle ${d.bundleType}/${d.bundleVariant}`,
+      );
+    }
+    if (!Number.isSafeInteger(d.valueZat)) {
+      throw new ChainShapeError(tx.txid, `bundle ${d.bundleType} value ${d.valueZat} not exact`);
+    }
+    if (byType.has(d.bundleType)) {
+      throw new ChainShapeError(tx.txid, `bundle ${d.bundleType} listed twice`);
+    }
+    byType.set(d.bundleType, d.valueZat);
+    sum += d.valueZat;
+  }
+  if (sum !== 0) throw new ChainShapeError(tx.txid, `value pool deltas sum to ${sum}, not 0`);
+  const at = (type: number): number => byType.get(type) ?? 0;
+  const shielded: [string, number, number][] = [
+    ["sapling", at(BUNDLE.sapling), tx.valueBalanceZat],
+    ["orchard", at(BUNDLE.orchard), tx.orchard.valueBalanceZat],
+    ["ironwood", at(BUNDLE.ironwood), tx.ironwood?.valueBalanceZat ?? 0],
+  ];
+  for (const [pool, delta, balance] of shielded) {
+    if (delta !== balance) {
+      throw new ChainShapeError(tx.txid, `${pool} delta ${delta} != value balance ${balance}`);
+    }
+  }
+  if (tx.vjoinsplit.length > 0)
+    throw new ChainShapeError(tx.txid, "v7 transaction with JoinSplits");
+  if (coinbase) {
+    if (tx.vin.length > 0 || (tx.pqvin?.length ?? 0) > 0) {
+      throw new ChainShapeError(tx.txid, "v7 coinbase with inputs");
+    }
+    if (at(BUNDLE.fee) < 0) throw new ChainShapeError(tx.txid, "v7 coinbase with a negative fee");
+  } else {
+    if (byType.has(BUNDLE.coinbase)) {
+      throw new ChainShapeError(tx.txid, "coinbase bundle on a non-coinbase transaction");
+    }
+    if (at(BUNDLE.fee) > 0)
+      throw new ChainShapeError(tx.txid, "v7 transaction with a negative fee");
+  }
+  if (at(BUNDLE.nsm) > 0)
+    throw new ChainShapeError(tx.txid, "ZIP 233 bundle paying out of the NSM");
+  return {
+    transparent: at(BUNDLE.transparent),
+    coinbase: at(BUNDLE.coinbase),
+    fee: at(BUNDLE.fee),
+    nsm: at(BUNDLE.nsm),
+  };
 }
 
 export function parseTransaction(
@@ -175,16 +349,31 @@ export function parseTransaction(
   blockHash: string | null = null,
 ): ParsedTransaction {
   const coinbase = isCoinbase(tx);
+  const v7 = v7DeltasOf(tx, coinbase);
+  // A v7 coinbase states its block's height; on the block path it must be this block.
+  if (tx.coinbase !== undefined && blockHash !== null && tx.coinbase.blockHeight !== blockHeight) {
+    throw new ChainShapeError(
+      tx.txid,
+      `v7 coinbase states height ${tx.coinbase.blockHeight}, block is ${blockHeight}`,
+    );
+  }
 
-  const inputRefs: TransparentInputRef[] = coinbase
+  const legacyInputs: TransparentInputRef[] = coinbase
     ? []
     : tx.vin.flatMap((vin, ordinal) =>
         vin.txid === undefined || vin.vout === undefined
           ? []
-          : [{ ordinal, prevTxid: vin.txid, prevVout: vin.vout }],
+          : [{ ordinal, prevTxid: vin.txid, prevVout: vin.vout, pq: false }],
       );
+  const pqInputs: TransparentInputRef[] = (tx.pqvin ?? []).map((vin, i) => ({
+    ordinal: tx.vin.length + i,
+    prevTxid: vin.txid,
+    prevVout: vin.vout,
+    pq: true,
+  }));
+  const inputRefs = [...legacyInputs, ...pqInputs];
 
-  const outputs: ParsedOutput[] = tx.vout.map((out) => {
+  const legacyOutputs: ParsedOutput[] = tx.vout.map((out) => {
     const addresses = out.scriptPubKey.addresses ?? [];
     return {
       ordinal: out.n,
@@ -194,8 +383,23 @@ export function parseTransaction(
       address: addresses.length === 1 ? (addresses[0] ?? null) : (out.scriptPubKey.address ?? null),
       valueZat: out.valueZat,
       scriptType: out.scriptPubKey.type,
+      pqLock: null,
     };
   });
+  // Post-quantum outputs are transparent value (public amount, public lock) with no address:
+  // stored as outputs so the transparent pool, the fee and the kind all count them.
+  const pqOutputs: ParsedOutput[] = (tx.pqvout ?? []).map((out) => ({
+    ordinal: out.n,
+    address: null,
+    valueZat: out.valueZat,
+    scriptType: PQ_SCRIPT_TYPE,
+    pqLock: out.commitment,
+  }));
+  const outputs = [...legacyOutputs, ...pqOutputs];
+  const ordinals = new Set(outputs.map((o) => o.ordinal));
+  if (ordinals.size !== outputs.length) {
+    throw new ChainShapeError(tx.txid, "two outputs share an index");
+  }
 
   return {
     txid: tx.txid,
@@ -220,11 +424,21 @@ export function parseTransaction(
     rpcOrchardVB: tx.orchard.valueBalanceZat,
     rpcIronwoodVB: tx.ironwood?.valueBalanceZat ?? 0,
     rpcSproutVB: rpcSproutValueBalance(tx),
+    rpcNsmDeltaZat: v7 === null ? 0 : plain(v7.nsm),
+    nodeFeeZat: v7 === null || coinbase ? null : plain(-v7.fee),
+    coinbaseFeesZat: v7 !== null && coinbase ? plain(v7.fee) : null,
+    transparentDeltaZat: v7 === null ? null : plain(v7.transparent),
   };
 }
 
 function poolDelta(pools: RpcValuePool[], id: PoolId): number {
   return pools.find((p) => p.id === id)?.valueDeltaZat ?? 0;
+}
+
+/** A pool's delta as the node states it, or null when it states none. */
+function statedDelta(pools: RpcValuePool[], id: PoolId): number | null {
+  const delta = pools.find((p) => p.id === id)?.valueDeltaZat;
+  return typeof delta === "number" ? delta : null;
 }
 
 /**
@@ -276,6 +490,8 @@ function toDomainShape(parsed: ParsedTransaction): Transaction {
     feeZat: null,
     bindingSigValid: null,
     transparentInputs: parsed.inputRefs.map(() => ({ address: "", valueZat: 0 })),
+    // Post-quantum outputs included: they are transparent, and dropping them would call an
+    // unshielding to a PQ output fully shielded.
     transparentOutputs: parsed.outputs.map((o) => ({
       address: o.address ?? "",
       valueZat: o.valueZat,
@@ -379,7 +595,10 @@ export function parseBlock(raw: RpcBlock): ParsedBlock {
       finalOrchardRoot: raw.finalorchardroot ?? null,
 
       miner,
-      coinbaseTag: decodeCoinbaseTag(rawCoinbase?.vin[0]?.coinbase),
+      coinbaseTag:
+        rawCoinbase?.coinbase !== undefined
+          ? decodeCoinbaseData(rawCoinbase.coinbase.coinbaseData)
+          : decodeCoinbaseTag(rawCoinbase?.vin[0]?.coinbase),
       fundingStreams: coinbase ? fundingStreamsOf(coinbase, miner) : [],
       blockRewardZat: coinbase ? blockRewardZatOf(coinbase) : null,
       // Fees need every transaction's inputs resolved, which a single block response cannot
@@ -397,6 +616,11 @@ export function parseBlock(raw: RpcBlock): ParsedBlock {
       saplingFlowZat: poolDelta(raw.valuePools, "sapling"),
       orchardFlowZat: poolDelta(raw.valuePools, "orchard"),
       poolTotals: poolTotals(raw.valuePools),
+      transparentDeltaZat: statedDelta(raw.valuePools, "transparent"),
+      nsmDeltaZat:
+        typeof raw.nsmValueBalance?.valueDeltaZat === "number"
+          ? raw.nsmValueBalance.valueDeltaZat
+          : null,
     },
   };
 }
@@ -479,7 +703,20 @@ export function computeFeeZat(
     rpcSaplingVB: parsed.rpcSaplingVB,
     rpcOrchardVB: parsed.rpcOrchardVB,
     rpcIronwoodVB: parsed.rpcIronwoodVB,
+    rpcNsmDeltaZat: parsed.rpcNsmDeltaZat,
   });
+}
+
+/**
+ * The fee a transaction is stored with: the node's own for a v7 transaction (ZIP 248 states it),
+ * the balance equation's for every earlier one. The ingest layer checks the two agree on v7.
+ */
+export function storedFeeZat(
+  parsed: ParsedTransaction,
+  transparentInZat: number | null,
+): number | null {
+  if (parsed.isCoinbase) return null;
+  return parsed.nodeFeeZat ?? computeFeeZat(parsed, transparentInZat);
 }
 
 /**
@@ -495,11 +732,20 @@ export interface FeeTermsZat {
   rpcSaplingVB: number;
   rpcOrchardVB: number;
   rpcIronwoodVB: number;
+  /**
+   * ZIP 233 value removed into the NSM (NU8, v7), in ZIP 248 sign: ≤ 0, value leaving the
+   * transaction. 0 for every transaction before v7. Without it a removal would read as fee.
+   */
+  rpcNsmDeltaZat: number;
 }
 
 /**
  * The fee equation itself, and the only place it is written. Adding a pool means adding a
  * field here and to `FeeTermsZat`; the compiler then points at every caller.
+ *
+ * Every term is in the sign of value arriving in the transaction's transparent value pool
+ * (ZIP 248), and the fee is what is left there: transparent in, plus each shielded pool's net
+ * outflow, plus the (non-positive) ZIP 233 removal, less transparent out.
  */
 export function feeFromTermsZat(terms: FeeTermsZat): number {
   return (
@@ -507,7 +753,8 @@ export function feeFromTermsZat(terms: FeeTermsZat): number {
     terms.rpcSproutVB +
     terms.rpcSaplingVB +
     terms.rpcOrchardVB +
-    terms.rpcIronwoodVB -
+    terms.rpcIronwoodVB +
+    terms.rpcNsmDeltaZat -
     terms.transparentOutZat
   );
 }

@@ -4,7 +4,7 @@ import { AmountZec } from "@/components/AmountZec";
 import { Panel } from "@/components/Panel";
 import { AddressLink } from "@/components/AddressLink";
 import { VeilPanel } from "@/components/VeilPanel";
-import { capitalise, formatCount, formatZec } from "@/lib/format";
+import { capitalise, formatCount, formatZec, shortHash } from "@/lib/format";
 import { txFlowSides } from "./txFlowSides";
 import { shieldedFacts } from "./shieldedFacts";
 
@@ -39,7 +39,7 @@ function TransparentSide({
   total,
 }: {
   title: string;
-  entries: { address: string; valueZat: number }[];
+  entries: { address: string; valueZat: number; pqLock?: string }[];
   total: number;
 }) {
   // The TOTAL is computed by the caller over every entry, never over the shown subset.
@@ -54,8 +54,16 @@ function TransparentSide({
             className="hairline-b flex items-center justify-between gap-3 py-2 text-sm last:border-0"
           >
             {/* Named where somebody has named it, the address itself otherwise. The copy
-                button carries the address either way — see `AddressLink`. */}
-            <AddressLink address={e.address} edge={6} copyable />
+                button carries the address either way — see `AddressLink`. A post-quantum
+                entry (NU8) names no address: its lock is shown, elided and unlinked, because
+                a lock is not an address and has no page. */}
+            {e.pqLock !== undefined ? (
+              <span className="font-mono text-ink-dim" title={e.pqLock}>
+                lock {shortHash(e.pqLock, 6)}
+              </span>
+            ) : (
+              <AddressLink address={e.address} edge={6} copyable />
+            )}
             <AmountZec zat={e.valueZat} />
           </li>
         ))}

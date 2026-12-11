@@ -1,0 +1,152 @@
+{
+  "hash": "0000192b58c1243a6fc53a41732593296ceee18de4923a0c354697acbad04b6d",
+  "size": 1656,
+  "height": 4726000,
+  "version": 4,
+  "merkleroot": "2cfcd2419b313a995b9200b4842ae35c8845213322ad461f89a2769ebcf85248",
+  "blockcommitments": "877dc96b390f6354be7f41e7621a337c660d737c00523ee88568aa8da4f6dee5",
+  "finalsaplingroot": "001cf48dfe1315374dbf5141b27d00b8414dc4d1d353b16a29cb14ce914825dd",
+  "finalorchardroot": "6dd3515d34ceed43817abb8d4b3d30493c64630faddfdfce3d56d74b19c0ee34",
+  "nTx": 1,
+  "tx": [
+    {
+      "in_active_chain": true,
+      "height": 4726000,
+      "vin": [],
+      "vout": [
+        {
+          "value": 0.26041666,
+          "valueZat": 26041666,
+          "n": 0,
+          "scriptPubKey": {
+            "asm": "OP_DUP OP_HASH160 2dcc231009d1413bddd000ca3a760383a623f31b OP_EQUALVERIFY OP_CHECKSIG",
+            "hex": "76a9142dcc231009d1413bddd000ca3a760383a623f31b88ac",
+            "reqSigs": 1,
+            "type": "pubkeyhash",
+            "addresses": ["tmDtWHVJmEMntzFcS1sErV85NyCeiD5MKxm"]
+          }
+        },
+        {
+          "value": 0.0,
+          "valueZat": 0,
+          "n": 1,
+          "scriptPubKey": {
+            "asm": "OP_RETURN 425001d94d7462609bb5bec9adc084a58d6034ac58d25e79b62b92283684447060f2cc",
+            "hex": "6a23425001d94d7462609bb5bec9adc084a58d6034ac58d25e79b62b92283684447060f2cc",
+            "type": "nulldata"
+          }
+        }
+      ],
+      "vShieldedSpend": [],
+      "vShieldedOutput": [],
+      "vjoinsplit": [],
+      "orchard": { "actions": [], "valueBalance": 0.0, "valueBalanceZat": 0 },
+      "valuePoolDeltas": [
+        { "bundleType": 0, "bundleVariant": 0, "value": -0.26041666, "valueZat": -26041666 },
+        { "bundleType": 1, "bundleVariant": 0, "value": 0.26041666, "valueZat": 26041666 }
+      ],
+      "coinbase": {
+        "blockHeight": 4726000,
+        "blockSubsidy": 0.26041666,
+        "blockSubsidyZat": 26041666,
+        "lockboxDeposits": [],
+        "coinbaseData": "f09f8cb83a2062616e616e617320666f7220626f6e736169"
+      },
+      "valueBalance": 0.0,
+      "valueBalanceZat": 0,
+      "size": 168,
+      "time": 1796969592,
+      "txid": "2cfcd2419b313a995b9200b4842ae35c8845213322ad461f89a2769ebcf85248",
+      "authdigest": "91220e8ae1fb8984cb269ffed543d3997e8fa7fd321bce1a1d0a8e3e681b89a5",
+      "overwintered": true,
+      "version": 7,
+      "versiongroupid": "8787a320",
+      "locktime": 0,
+      "expiryheight": 4726000,
+      "blockhash": "0000192b58c1243a6fc53a41732593296ceee18de4923a0c354697acbad04b6d",
+      "blocktime": 1796969592
+    }
+  ],
+  "time": 1796969592,
+  "nonce": "902b0054000000000000000000010000000000000000000000000000fdffff57",
+  "solution": "00192347b23861b5c85741e41acfe52f87f37d5c9a28fcc5023e591c4ae59c748d5fafea7bef26dfd3911a8fc3ff07de3da10d45e4eea66a0cbd87ee93654e42991b166e274249dfe86884686a9537710a9f3cd501e658d90983be0c814f441c60e28dfac7c796de670d64c0d50e54d97bf48326e29676bae62d55fc9a9d16398f4cd9e6be5dc699a66cb5fb26964da259346a25889eab62dc86c589bc52c0215dbfe70facdf41d10086b46ab593301ca37a01bba93903e2f29db950446ee25f5a63a8a6aba7bd58ffc95a22e277997634be0b3937e1161c560954fad2273872aa1165a0aff40212b8cb027d65e18ffdd054038b30e17d61ba7bc42001b91c19e4de5171b96400fc22e1e5c50391fd918314492bc76d9791c1ce8b932ad974d869123e7b63f0050fd3e8f6a783375bf522ecb028c50f09c69aeea429092ac71d96e307d3c8b44c8d423a72f2f499ce180178eca76c640187bd73c05706b91f7cb3fc6b4ee527832f88050e415074c625d1e6b564ce2bbfd6cda50dd1c8bd53dda0050f9581bbe93f912951c21850be5290cde2ae7a3e07e4965a121ee2a25fdf7c5f069210d1e95dd720931f2f3f628f33acfdfd0020f93bef3b86df604c163b1cd04a38a468c9927ec83636f7cd2a8f7cc6167dbf9ff4b9a8091366af0289ef77b5232be0b5050acf072118067397e2b857f22c8c3e327101ba6ec1bc02c79792943150c4789f84d145911dd709b5f078e41c19b91d81f7af1fc9307a1b545fa29d0396b2e74c139c3aa4687167a0e0e18231aa7f436d3678146717673fe37563d3b745dad4c25ac4b3f1f202b91f2a0213fa27de01e808584c810a26385c52910561c16603b2cc75f5ae014e1a1eaece79e29f30e112f72fb029483957158e81d6db2bacfd7f9b7cf54239ba43dfb5d1a00da8e00d9ce7732863a051ff72c8001e31dfc2f632a1dc9a725bcbb8433e36789caf420039cf38f2796163eda9d1e3f0f6719eca60ff21c41029515a828ee3c506dec7286ff793c6bba798e8a22beb85360639fe1df3f2448770ee3ac93e515d296c01741d6de0d63874ec7a874c0c3caea2404918d8c10200b2da05e3e8f9e85500fc6e7ca950f167285ea40e12f2d5b6107d3e9032231557ab7cca9695f8f723280586b7356a150b6024c3c310fcb03d158c5c11ff005f280753c369a46fc7e0add277b6b98eb1d2baa3332322e666d573aec240052e96c9b5d36b15db87d309855d7ed85143198ddea16cd459765586ae3d379b2a399202032783b9acd056e55668597321917a55da045cb97eccd097588eb5a41cf0ac56058f06b93b141702462e55a3a0ab3cdac36eddc4bb5d807ff07cf90eb8a8d1bf986b18cda7c1bbf5132e69c38ad9ce700fe938ae3a9069afa8aeb62423f57ac390a63f2daf01938d1c104af193d751e4b6d8c30d6ec35a5ce6d20667975598e7f68568a9d3055e6bad4576055bd36529e04406b4d5a2fb2fe7958ab17df019af922e0fa24fe1377c71de197f17c3867e57550bf6c4c05fa5a80810c1f0c19dc45dfea6f39412fca1f1b5e79df928261645b14a8f15387edfc64f74e0e46ec7a0bbd6b80fd456a510d6545cbaae1335b432a14237ddf650ad57a57547f26e929381d9e7a28af9953f34963a0e8d048d3050f7cdb566e7a881f115328e7f16551c46e858bd4db2ddb000c5a5259aa80c7beee746c43a434909a215e7db8a3b5b01c6e1c2b62dc96f1c135c716813a641c4f747c725c18d47b9dbc15f0ae17e3ddaed04d3fd97e593eebbc9f113d258c570da156a5c82a41d8cc1745a1c5c6fe607fab79c7f7a3760625e8add11e8d47e67a6c66782a5f279696c01cd8edafbb5ed14f140da0f07785fb0f463b29b425e9d1da21f2d23",
+  "bits": "1f062819",
+  "difficulty": 332.6488037850605,
+  "chainSupply": {
+    "chainValue": 18433699.92443214,
+    "chainValueZat": 1843369992443214,
+    "monitored": true
+  },
+  "valuePools": [
+    {
+      "id": "transparent",
+      "chainValue": 15656024.98710734,
+      "chainValueZat": 1565602498710734,
+      "monitored": true,
+      "valueDelta": 0.26041666,
+      "valueDeltaZat": 26041666
+    },
+    {
+      "id": "sprout",
+      "chainValue": 428329.83037484,
+      "chainValueZat": 42832983037484,
+      "monitored": true,
+      "valueDelta": 0.0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "sapling",
+      "chainValue": 1530029.282859,
+      "chainValueZat": 153002928285900,
+      "monitored": true,
+      "valueDelta": 0.0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "orchard",
+      "chainValue": 232001.30031665,
+      "chainValueZat": 23200130031665,
+      "monitored": true,
+      "valueDelta": 0.0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "lockbox",
+      "chainValue": 176156.24967078,
+      "chainValueZat": 17615624967078,
+      "monitored": true,
+      "valueDelta": 0.0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "ironwood",
+      "chainValue": 411158.27410353,
+      "chainValueZat": 41115827410353,
+      "monitored": true,
+      "valueDelta": 0.0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "fdldf",
+      "chainValue": 0.0,
+      "chainValueZat": 0,
+      "monitored": false,
+      "valueDelta": 0.0,
+      "valueDeltaZat": 0
+    }
+  ],
+  "nsmValueBalance": {
+    "id": "nsm",
+    "chainValue": 688.8760211,
+    "chainValueZat": 68887602110,
+    "monitored": true,
+    "valueDelta": 0.0,
+    "valueDeltaZat": 0
+  },
+  "trees": {
+    "sapling": { "size": 411151 },
+    "orchard": { "size": 252102 },
+    "ironwood": { "size": 1584003 }
+  },
+  "previousblockhash": "00001b4b6e6176b61c16b12783ef90c3e0133cd62e1d5bfa8fd4b83ed899bec4"
+}
