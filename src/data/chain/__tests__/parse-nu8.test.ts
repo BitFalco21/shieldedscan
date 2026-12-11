@@ -143,10 +143,38 @@ describe("v6 after NU8", () => {
     expect(tx(b4731184, "6f40dd4b").coinbaseFeesZat).toBe(250_000);
   });
 
-  it("refuses v7-only fields on an earlier version", () => {
-    const raw = rawTx(b4731184, "2a242a0e");
-    raw.valuePoolDeltas = [];
-    expect(() => parseTransaction(raw, 4_731_184, 0, "h")).toThrow(ChainShapeError);
+  it("ignores v7-only fields printed on an earlier version, and keeps the balance read", () => {
+    // A node release may print these for every version. Below v7 they mean nothing: a throw here
+    // would stop the follower on a node upgrade, and reading them would replace the fee.
+    const plain = rawTx(b4731184, "2a242a0e");
+    const noisy = rawTx(b4731184, "2a242a0e");
+    noisy.valuePoolDeltas = [{ bundleType: 5, bundleVariant: 0, valueZat: -1 }];
+    noisy.coinbase = {
+      blockHeight: 1,
+      blockSubsidyZat: 1,
+      lockboxDeposits: [],
+      coinbaseData: "61",
+    };
+    noisy.pqvin = [];
+    noisy.pqvout = [];
+    const read = parseTransaction(noisy, 4_731_184, 0, "h");
+    expect(read).toEqual(parseTransaction(plain, 4_731_184, 0, "h"));
+    expect(read.isCoinbase).toBe(false);
+    expect(computeFeeZat(read, 0)).toBe(250_000);
+    expect(zip317TermsOfRpc(noisy)).toEqual(zip317TermsOfRpc(plain));
+  });
+
+  it("reads a pre-v7 coinbase by its input even when a coinbase object is printed", () => {
+    const before = block(b4725999);
+    const noisy = structuredClone(before);
+    noisy.tx[0]!.coinbase = {
+      blockHeight: 1,
+      blockSubsidyZat: 1,
+      lockboxDeposits: [],
+      coinbaseData: "61",
+    };
+    noisy.tx[0]!.valuePoolDeltas = [];
+    expect(parseBlock(noisy)).toEqual(parseBlock(before));
   });
 });
 

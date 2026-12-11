@@ -309,7 +309,7 @@ export const CHAIN_GROUP: ApiGroup = {
       path: "/v1/transactions/{txid}",
       title: "One transaction",
       description:
-        "The full structure: transparent inputs and outputs (`address: null` where a script names no single address), shielded bundles (`valueBalanceZat` is what the pool gained, negative when value left it), and the fee. `summary` says in one sentence what the transaction did, built only from what the chain states, and what it does not record; `crosschain` lists the public swaps it is the Zcash leg of. `lockTime` can be null on index-served rows: not carried in that view.",
+        "The full structure: transparent inputs and outputs (`address: null` where a script names no single address; `pqLock`, otherwise null, holds a post-quantum entry's lock commitment, which is not an address), shielded bundles (`valueBalanceZat` is what the pool gained, negative when value left it), and the fee. `summary` says in one sentence what the transaction did, built only from what the chain states, and what it does not record; `crosschain` lists the public swaps it is the Zcash leg of. `lockTime` can be null on index-served rows: not carried in that view.",
       params: [
         {
           name: "txid",

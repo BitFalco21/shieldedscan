@@ -13,7 +13,7 @@ import type { RpcTransaction } from "./rpc-types";
  * against node bytes.
  */
 export function zip317TermsOfRpc(tx: RpcTransaction): Zip317Terms | null {
-  if (tx.version >= 7 || tx.pqvin !== undefined || tx.pqvout !== undefined) return null;
+  if (tx.version >= 7) return null;
   let inputBytes = 0;
   for (const vin of tx.vin) {
     if (vin.coinbase !== undefined) return null;

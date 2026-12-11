@@ -248,7 +248,34 @@ function parseIronwood(tx: RpcTransaction): IronwoodBundle | null {
  * Coinbase inputs are skipped during resolution, and coinbase is excluded from the rollup.
  */
 function isCoinbase(tx: RpcTransaction): boolean {
-  return tx.coinbase !== undefined || (tx.vin.length > 0 && tx.vin[0]?.coinbase !== undefined);
+  if (tx.version >= 7 && tx.coinbase !== undefined) return true;
+  return tx.vin.length > 0 && tx.vin[0]?.coinbase !== undefined;
+}
+
+let warnedV7FieldsBelowV7 = false;
+
+/**
+ * A transaction below v7 read without the v7-only fields (`valuePoolDeltas`, `coinbase`, `pqvin`,
+ * `pqvout`). A node release may print them for older versions too; they carry nothing such a
+ * transaction can use, so they are ignored and its fee is read from its balances as before. A
+ * throw here would stop the follower on a node upgrade. Said once per process, never per block.
+ */
+function withoutV7Fields(tx: RpcTransaction): RpcTransaction {
+  if (tx.version >= 7) return tx;
+  const { valuePoolDeltas, coinbase, pqvin, pqvout, ...rest } = tx;
+  if (
+    valuePoolDeltas === undefined &&
+    coinbase === undefined &&
+    pqvin === undefined &&
+    pqvout === undefined
+  ) {
+    return tx;
+  }
+  if (!warnedV7FieldsBelowV7) {
+    warnedV7FieldsBelowV7 = true;
+    console.warn(`v7-only fields on a v${tx.version} transaction (${tx.txid}): ignored`);
+  }
+  return rest;
 }
 
 /** `-0` is "negative nothing", meaningless for an amount: normalised away. */
@@ -268,17 +295,7 @@ function v7DeltasOf(tx: RpcTransaction, coinbase: boolean): V7Deltas | null {
   if (tx.version > MAX_TX_VERSION) {
     throw new ChainShapeError(tx.txid, `version ${tx.version} is above ${MAX_TX_VERSION}`);
   }
-  if (tx.version < 7) {
-    if (
-      tx.valuePoolDeltas !== undefined ||
-      tx.coinbase !== undefined ||
-      tx.pqvin !== undefined ||
-      tx.pqvout !== undefined
-    ) {
-      throw new ChainShapeError(tx.txid, `v7-only fields on a v${tx.version} transaction`);
-    }
-    return null;
-  }
+  if (tx.version < 7) return null;
   const deltas = tx.valuePoolDeltas;
   if (!Array.isArray(deltas)) {
     throw new ChainShapeError(tx.txid, "v7 transaction without valuePoolDeltas");
@@ -343,11 +360,12 @@ function v7DeltasOf(tx: RpcTransaction, coinbase: boolean): V7Deltas | null {
 }
 
 export function parseTransaction(
-  tx: RpcTransaction,
+  rawTx: RpcTransaction,
   blockHeight: number,
   blockTime: number,
   blockHash: string | null = null,
 ): ParsedTransaction {
+  const tx = withoutV7Fields(rawTx);
   const coinbase = isCoinbase(tx);
   const v7 = v7DeltasOf(tx, coinbase);
   // A v7 coinbase states its block's height; on the block path it must be this block.
@@ -596,7 +614,7 @@ export function parseBlock(raw: RpcBlock): ParsedBlock {
 
       miner,
       coinbaseTag:
-        rawCoinbase?.coinbase !== undefined
+        rawCoinbase !== undefined && rawCoinbase.version >= 7 && rawCoinbase.coinbase !== undefined
           ? decodeCoinbaseData(rawCoinbase.coinbase.coinbaseData)
           : decodeCoinbaseTag(rawCoinbase?.vin[0]?.coinbase),
       fundingStreams: coinbase ? fundingStreamsOf(coinbase, miner) : [],
