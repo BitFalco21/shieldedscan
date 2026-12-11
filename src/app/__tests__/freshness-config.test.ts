@@ -173,6 +173,19 @@ describe("freshness configuration", () => {
     expect(page?.source).not.toContain("searchParams");
   });
 
+  /**
+   * `/network/attestations` reads no query parameter, so discovery cannot see it. Fresh: it states
+   * a verdict about a live enclave, and a replayed Data Cache entry would show an old check as the
+   * newest one.
+   */
+  it("keeps /network/attestations fresh, with no scan word", () => {
+    const page = pages.find((p) => p.route === "/network/attestations");
+    expect(page, "no page.tsx for /network/attestations").toBeDefined();
+    expect(page?.source).toContain(FRESH);
+    expect(page?.source).toContain(DYNAMIC);
+    expect(page?.source).not.toContain("searchParams");
+  });
+
   it("keeps the ledger's own live endpoints out of every cache", () => {
     // The page may be cached; the endpoints that refresh it may not.
     for (const route of ["live", "window"]) {

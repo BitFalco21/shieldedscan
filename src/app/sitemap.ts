@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { isTestnet } from "@/lib/network";
 import { siteUrl } from "@/lib/site";
 import { isAgentEnabled } from "@/lib/agent";
+import { isHubLookupEnabled } from "@/lib/zero-indexer-hub";
 
 /**
  * The site's own statement of what it publishes. Exported so the agent's page guide is keyed
@@ -49,6 +50,7 @@ export const STATIC_PATHS = [
   "/network/upgrade",
   "/network/health",
   "/network/nodes",
+  "/network/attestations",
   "/zips",
   "/ecosystem",
   // Page one only: 843k addresses at 50 a page is ~17,000 near-identical documents, and
@@ -70,7 +72,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
   // crawlers resolve in the sitemap's favour. This check comes first.
   if (isTestnet) return [];
   // `/ai-agent` is listed only where the flag enables it.
-  const paths = isAgentEnabled ? [...STATIC_PATHS, "/ai-agent"] : [...STATIC_PATHS];
+  // `/network/attestations` only where this site asks the hub; elsewhere it is a 404.
+  const paths = (isAgentEnabled ? [...STATIC_PATHS, "/ai-agent"] : [...STATIC_PATHS]).filter(
+    (path) => isHubLookupEnabled || path !== "/network/attestations",
+  );
   return paths.map((path) => ({
     url: `${siteUrl}${path}`,
     changeFrequency: path === "/" ? "hourly" : "daily",

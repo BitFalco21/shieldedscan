@@ -28,6 +28,7 @@ const TABS = [
   "/network/software/zcashd",
   "/network/health",
   "/network/nodes",
+  ...(process.env.NEXT_PUBLIC_ZERO_INDEXER_HUB === "1" ? ["/network/attestations"] : []),
 ];
 const IPV4 = /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/;
 

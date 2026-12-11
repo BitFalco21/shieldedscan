@@ -184,9 +184,9 @@ export const NETWORK_GROUP: ApiGroup = {
         'The three `*Share` fields exist so no caller has to divide. They were added 2026-08-14 after the four zatoshi figures alone left the question "what share of the block reward goes to funding streams" unanswerable to a consumer forbidden from doing its own arithmetic.',
       ],
       toolNotes: [
-        "`estimatedAt` is an estimate (recent block time until NU7, 25-second blocks after); the halving height (6,132,390) is exact.",
+        "`estimatedAt` is an estimate at 25-second blocks; the halving height (6,132,390) is exact.",
         "`events` lists every subsidy change so far and the next halving. Blossom (653,600) and NU7 (3,543,405) are `block-time-change`, not halvings: issuance per day did not change.",
-        "`nextSubsidy` shows no funding streams because ZIP 214 revision 2's streams end at the halving height, as currently legislated; a future ZIP may set new ones.",
+        "`nextSubsidy` has no funding streams: ZIP 214 revision 2's end at the halving, as currently legislated.",
         "`recipient` and `specification` are the node's own label and ZIP link for a stream, and can name an earlier revision; the amounts are consensus. Use the `*Share` fields rather than dividing.",
       ],
     },

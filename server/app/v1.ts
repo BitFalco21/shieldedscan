@@ -21,6 +21,8 @@ import { V1_MINERS_PATH, v1MinersRoutes } from "../v1/miners";
 import { V1_MINING_POOL_PATHS, v1MiningPoolRoutes } from "../v1/mining-pools";
 import { V1_MINING_PATH, v1MiningRoutes } from "../v1/mining";
 import { V1_NODES_PATHS, v1NodesRoutes } from "../v1/network-nodes";
+import { V1_ATTESTATIONS_PATHS, v1AttestationRoutes } from "../v1/attestations";
+import type { AttestationReader } from "../attestation/routes";
 import { type V1ChainPort, type V1Extension, v1Routes } from "../v1/routes";
 import { V1_TRANSPARENT_PATH, v1TransparentRoutes } from "../v1/transparent-series";
 import { V1_FEE_CONVENTION_PATH, v1FeeConventionRoutes } from "../v1/fee-convention";
@@ -58,6 +60,8 @@ export interface V1AppDeps {
   netmapReader: ReturnType<typeof createNetmapReader> | undefined;
   /** The zero-indexer hub's answer for a transaction 404 (`hub-queue.ts`). */
   hubQueue?: HubQueueReader | undefined;
+  /** The hub enclave's attestation record, shared with the private route. */
+  attestations?: AttestationReader | undefined;
   log: (message: string) => void;
 }
 
@@ -167,6 +171,10 @@ function v1Extensions(
   // The crawler is mainnet-only; the node list reads the snapshot the /network page reads.
   if (deps.netmapReader && !IS_TESTNET) {
     out.push({ routes: v1NodesRoutes(deps.netmapReader), endpoints: V1_NODES_PATHS });
+  }
+  // The hub enclave's attestation record: read from the table the primary's tracker keeps.
+  if (deps.attestations && !IS_TESTNET) {
+    out.push({ routes: v1AttestationRoutes(deps.attestations), endpoints: V1_ATTESTATIONS_PATHS });
   }
   if (deps.publicChainSource) {
     out.push({

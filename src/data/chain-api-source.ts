@@ -1,6 +1,10 @@
 import { COIN_AGE_BANDS, type CoinAgePoint, type CoinAgeSeries } from "@/domain/coin-age";
 import { type HubQueueStatus, isHubQueueStatus } from "@/domain/hub-queue";
 import {
+  type EnclaveAttestationReport,
+  isEnclaveAttestationReport,
+} from "@/domain/enclave-attestation";
+import {
   FEE_CONVENTION_KINDS,
   type FeeConventionCounts,
   type FeeConventionPoint,
@@ -1715,6 +1719,21 @@ export function createChainApiSource(config: ChainApiConfig) {
       assertNoAddressLiterals(body, NETMAP_ADDRESS_GUARD);
       if (!isNetPeers(body)) {
         throw new Error("chain API returned an unrecognised network peers shape");
+      }
+      return body;
+    },
+
+    /**
+     * The hub enclave's attestation record. Never cached here: its staleness is judged against
+     * the record's `asOf`, so a replayed copy would carry an old clock and read as current.
+     */
+    async getEnclaveAttestations(): Promise<EnclaveAttestationReport> {
+      const body = await json<unknown>(
+        await request(config, "/chain/network/attestations", 0),
+        "enclave attestations",
+      );
+      if (!isEnclaveAttestationReport(body)) {
+        throw new Error("chain API returned an unrecognised enclave attestations shape");
       }
       return body;
     },

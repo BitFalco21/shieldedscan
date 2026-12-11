@@ -202,6 +202,13 @@ export const PRIVACY_EGRESS: readonly PrivacyEgressClaim[] = [
     body: "Light wallets can send a transaction through Shielded Labs’ zero-indexer, whose hub holds it for up to about 25 minutes before publishing it in a batch. When a transaction this site has no record of is looked up — on a transaction page, through the public API or its MCP server (the API playground included) or by the AI agent where it is offered — this project’s server, never your browser, asks that hub whether it holds it. Only the transaction ID is sent: never your IP address or anything else about you. Each answer is kept for 5 to 60 seconds, depending on what it was, so repeat lookups do not repeat the question, and nothing about the lookup is stored. While the hub holds the transaction, its page asks this site again every 15 seconds. Shielded Labs is a separate party with its own policy.",
   },
   {
+    id: "hub-attestation",
+    mainnetOnly: true,
+    hubOnly: true,
+    label: "Checking the hub's enclave.",
+    body: "Every 10 minutes this project's server, never your browser, asks that same hub for its enclave's attestation, so [/network/attestations](/network/attestations) can show whether it runs in a real AWS Nitro enclave. The request carries only a random number made up for that check: no transaction ID and nothing about any visitor. The results are stored; nothing about a reader is.",
+  },
+  {
     id: "playground",
     label: "The API playground.",
     body: playgroundBody("Nothing is proxied through a third party and no result is stored."),

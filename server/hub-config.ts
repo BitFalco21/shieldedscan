@@ -6,8 +6,9 @@
  * testnet deployment asking it would send testnet txids to a mainnet service for nothing. Off with
  * the other internet sources under `EXTERNAL_SOURCES=0`.
  *
- * There is no default: Shielded Labs has not published a hub address, and an address taken from
- * anywhere else would send our lookups to a server nobody here has verified.
+ * There is no default: the address is the one Shielded Labs gave us, set in the deployment's
+ * configuration, so a copy of this code asks no hub until its operator names one. The configured
+ * address is public: `/v1/network/attestations` states it.
  */
 export type HubUrl = { url: string } | { off: true } | { invalid: string };
 

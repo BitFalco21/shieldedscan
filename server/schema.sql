@@ -797,3 +797,37 @@ CREATE TABLE IF NOT EXISTS fee_convention_tx_bytes (
 );
 CREATE INDEX IF NOT EXISTS fee_convention_tx_bytes_pending
   ON fee_convention_tx_bytes (day DESC) WHERE status = 'pending';
+
+-- Every attestation check of the zero-indexer hub's enclave, one row each, written by the API's
+-- primary every ten minutes (`server/attestation/`). A failure is stored like a success. Status
+-- and reason are stored together; the reason decides the status (`domain/enclave-attestation.ts`).
+-- PCR0..2 are set only when the evidence verified. `document` (the COSE bytes as received) is kept
+-- for the newest check and for each check whose PCR0..2 changed (`keep_document`); `nonce` is the
+-- base64 we sent, so a kept document can be re-verified by anyone.
+CREATE TABLE IF NOT EXISTS enclave_attestation_check (
+  id                 BIGSERIAL PRIMARY KEY,
+  endpoint           TEXT    NOT NULL,
+  checked_at         BIGINT  NOT NULL,
+  evidence_status    TEXT    NOT NULL CHECK (evidence_status IN ('verified', 'failed', 'unreachable')),
+  evidence_reason    TEXT    NOT NULL,
+  connection_status  TEXT    NOT NULL CHECK (connection_status IN ('bound', 'mismatch', 'not-checked')),
+  connection_reason  TEXT    NOT NULL,
+  release_status     TEXT    NOT NULL CHECK (release_status IN ('not-checked')),
+  release_reason     TEXT    NOT NULL,
+  pcr0               TEXT,
+  pcr1               TEXT,
+  pcr2               TEXT,
+  document_sha256    TEXT,
+  tls_cert_sha256    TEXT,
+  document_timestamp BIGINT,
+  claimed_commit     TEXT,
+  nonce              TEXT    NOT NULL,
+  document           BYTEA,
+  keep_document      BOOLEAN NOT NULL DEFAULT false,
+  -- All three or none, and only on verified evidence.
+  CHECK ((pcr0 IS NULL AND pcr1 IS NULL AND pcr2 IS NULL)
+      OR (pcr0 IS NOT NULL AND pcr1 IS NOT NULL AND pcr2 IS NOT NULL
+          AND evidence_status = 'verified'))
+);
+CREATE INDEX IF NOT EXISTS enclave_attestation_check_endpoint_time
+  ON enclave_attestation_check (endpoint, checked_at DESC);

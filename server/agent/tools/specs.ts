@@ -34,6 +34,7 @@ import {
   FEES_24H_NOTE,
   MARKET_NOTE,
   MINING_TERMS_NOTE,
+  ATTESTATIONS_NOTE,
   NODES_NOTE,
   NODE_HISTORY_NOTE,
   NODE_SOFTWARE_NOTE,
@@ -139,6 +140,9 @@ export const CHAIN_STATUS_FACETS = {
    * `chain_activity`, whose totals cover the kinds but not the directions.
    */
   "tx-counts": { surface: "chain", paths: [TX_COUNTS_PATH] },
+  // The zero-indexer hub's enclave as our own checks found it: what the /network attestations tab
+  // prints, published on /v1.
+  attestations: { surface: "v1", paths: ["/v1/network/attestations"] },
 } as const satisfies Record<string, ChainStatusFacet>;
 
 /** The facet carrying the six pool balances — the one payload that gains a USD valuation. */
@@ -593,6 +597,7 @@ export const MAX_CROSSCHAIN_ROWS = 10;
 export const FACET_AGGREGATES: Readonly<Record<string, AggregateSpec>> = {
   "/v1/analytics/records": { note: RECORDS_NOTE },
   "/v1/network/mining": { note: MINING_TERMS_NOTE },
+  "/v1/network/attestations": { note: ATTESTATIONS_NOTE },
   "/v1/nodes": { note: NODES_NOTE },
   "/v1/nodes/geography": { note: NODES_NOTE, enrich: withoutGeographyCells },
   "/v1/nodes/concentration": { note: NODES_NOTE },

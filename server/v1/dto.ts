@@ -28,7 +28,9 @@ export type V1UnknownReason =
   /** Did not exist at this height or ingestion time. Permanent for this object. */
   | "nonexistent"
   /** Public inputs exist but the answer would require a guess. Permanent. */
-  | "indeterminate";
+  | "indeterminate"
+  /** Measured, but too long ago to speak for now (an attestation verdict). Retry later. */
+  | "stale";
 
 /** Field-path → reason, present on a resource only when something in it is null. */
 export type V1Unknowns = Record<string, V1UnknownReason>;

@@ -185,6 +185,7 @@ function buildUntagged(tipRevalidateSeconds?: number): ExplorerDataSource {
     listNetworkNodes: (query, filters) => chain.listNetworkNodes(query, filters),
     getNetworkCrawls: () => chain.getNetworkCrawls(),
     getNetworkPeers: () => chain.getNetworkPeers(),
+    getEnclaveAttestations: () => chain.getEnclaveAttestations(),
     getNetworkReleases: () => chain.getNetworkReleases(),
     getNodeHosting: () => chain.getNodeHosting(),
     getNodeCountries: () => chain.getNodeCountries(),

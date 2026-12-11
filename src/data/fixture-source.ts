@@ -281,6 +281,9 @@ export const fixtureDataSource: ExplorerDataSource = {
   async getNetworkPeers() {
     return fixtures.getNetworkPeers();
   },
+  async getEnclaveAttestations() {
+    return fixtures.getEnclaveAttestations();
+  },
   async getNetworkReleases() {
     return fixtures.getNetworkReleases();
   },

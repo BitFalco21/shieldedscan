@@ -112,7 +112,14 @@ export function v1DescriptorRoutes(extensionEndpoints: readonly string[]): Hono 
         amounts: "integer zatoshis in *_Zat fields; 1 ZEC = 100,000,000 zat",
         nulls:
           "nullable keys are always present; ambiguous nulls carry a reason in the sibling `unknowns` map",
-        unknownReasons: ["shielded", "unmeasured", "omitted", "nonexistent", "indeterminate"],
+        unknownReasons: [
+          "shielded",
+          "unmeasured",
+          "omitted",
+          "nonexistent",
+          "indeterminate",
+          "stale",
+        ],
         pagination: "opaque keyset cursors (nextCursor/prevCursor); no totals, no page numbers",
         shares: "every percentage is {pct, numerator, denominator}",
       },
