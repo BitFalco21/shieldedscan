@@ -28,6 +28,7 @@ const TABS = [
   "/network/software/zcashd",
   "/network/health",
   "/network/nodes",
+  "/network/attestations",
 ];
 const IPV4 = /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/;
 

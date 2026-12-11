@@ -1,6 +1,7 @@
 import { Tabs, type TabItem } from "@/components/Tabs";
 
-export type NetworkTab = "map" | "software" | "upgrade" | "topology" | "health" | "nodes";
+export type NetworkTab =
+  "map" | "software" | "upgrade" | "topology" | "health" | "nodes" | "attestations";
 
 export interface NetworkTabsProps {
   current: NetworkTab;
@@ -14,6 +15,7 @@ const NETWORK_TABS: readonly TabItem<NetworkTab>[] = [
   { key: "upgrade", href: "/network/upgrade", label: "nu7" },
   { key: "health", href: "/network/health", label: "health" },
   { key: "nodes", href: "/network/nodes", label: "nodes" },
+  { key: "attestations", href: "/network/attestations", label: "attestations" },
 ];
 
 /**

@@ -85,6 +85,7 @@ export const EDGE_CACHE_POLICIES: readonly EdgeCachePolicy[] = [
     "/network/software",
     "/network/software/:client",
     "/network/upgrade",
+    "/network/attestations",
     "/pulse",
     "/quantum",
     // The proxy serves `/shielded?view=shielded` from `/shielded/pools`; the two must agree.

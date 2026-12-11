@@ -49,6 +49,7 @@ export const STATIC_PATHS = [
   "/network/upgrade",
   "/network/health",
   "/network/nodes",
+  "/network/attestations",
   "/zips",
   "/ecosystem",
   // Page one only: 843k addresses at 50 a page is ~17,000 near-identical documents, and

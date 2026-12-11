@@ -1,6 +1,7 @@
 import type { OldCoinsSpent } from "@/domain/awakenings";
 import type { HubQueueStatus } from "@/domain/hub-queue";
 import type {
+  EnclaveAttestationReport,
   BlockSummary,
   ChainMonthPoint,
   FeeKindMonthPoint,
@@ -543,6 +544,11 @@ export interface ExplorerDataSource {
    * read; one node's view, never folded into a crawl figure.
    */
   getPeerSoftware(): Promise<NetPeerSoftware | null>;
+  /**
+   * The zero-indexer hub's enclave as this explorer's own checks found it: the newest check's three
+   * verdicts, the measurement and how often it changed. Its staleness is measured against `asOf`.
+   */
+  getEnclaveAttestations(): Promise<EnclaveAttestationReport>;
 
   /**
    * The transparent rich list — every address holding a positive balance, largest first.

@@ -63,7 +63,7 @@ const VALID_ROUTES: readonly RegExp[] = [
   // The node map's six tabs. The nodes list's query string (filters, cursors) is stripped
   // before matching, like every other list's.
   /^\/network$/,
-  /^\/network\/(map|software|upgrade|health|nodes)$/,
+  /^\/network\/(map|software|upgrade|health|nodes|attestations)$/,
   // A node implementation's own page.
   /^\/network\/software\/(zakura|zebra|zcashd)$/,
   /^\/zips$/,

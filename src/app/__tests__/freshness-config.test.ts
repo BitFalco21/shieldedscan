@@ -204,6 +204,7 @@ describe("freshness configuration", () => {
     "/network/software/[client]",
     "/network/upgrade",
     "/network/health",
+    "/network/attestations",
   ])("keeps %s edge-cached, with no scan word", (route) => {
     const page = pages.find((p) => p.route === route);
     expect(page, `no page.tsx for ${route}`).toBeDefined();

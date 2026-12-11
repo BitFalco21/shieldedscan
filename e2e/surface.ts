@@ -95,7 +95,7 @@ export const ROUTES: readonly string[] = [
   // rows and the newest block's movements, so every sweep here covers it exactly as it covers
   // any other page. `pulse.spec.ts` covers what only a mounted transport can show.
   "/pulse",
-  // The node map's six tabs at rest; `network.spec.ts` covers the lens, the ghost toggle,
+  // The node map's seven tabs at rest; `network.spec.ts` covers the lens, the ghost toggle,
   // the zoom, the sky after mount, the chip surviving a page turn and the no-address sweep.
   "/network",
   "/network/map",
@@ -106,6 +106,7 @@ export const ROUTES: readonly string[] = [
   "/network/upgrade",
   "/network/health",
   "/network/nodes",
+  "/network/attestations",
   "/rich-list",
   "/charts",
   "/charts/median-fee",

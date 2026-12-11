@@ -176,6 +176,15 @@ describe("the zero-indexer hub lookup", () => {
       /sends anything to a third party/,
     );
     expect(hubOn.find((c) => c.id === "playground")?.body).toMatch(/transaction lookup above/);
-    expect(hubOn).toHaveLength(hubOff.length + 1);
+    // The lookup and the attestation check: both exist only where a hub is asked.
+    expect(hubOn).toHaveLength(hubOff.length + 2);
+  });
+
+  it("says the attestation check runs from the server, on a timer, and sends nothing about a reader", () => {
+    const check = hubOn.find((c) => c.id === "hub-attestation");
+    for (const phrase of ["Every 10 minutes", "never your browser", "nothing about any visitor"]) {
+      expect(check?.body).toContain(phrase);
+    }
+    expect(hubOff.find((c) => c.id === "hub-attestation")).toBeUndefined();
   });
 });

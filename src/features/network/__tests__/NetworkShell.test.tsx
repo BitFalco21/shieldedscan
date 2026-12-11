@@ -67,7 +67,7 @@ describe("NetworkShell", () => {
     expect(strip.textContent).toMatch(/still finding/);
   });
 
-  it("renders the six tabs as links and marks the current one", () => {
+  it("renders the seven tabs as links and marks the current one", () => {
     renderShell();
     const nav = screen.getByRole("navigation", { name: "Network" });
     const links = within(nav).getAllByRole("link");
@@ -78,6 +78,7 @@ describe("NetworkShell", () => {
       "/network/upgrade",
       "/network/health",
       "/network/nodes",
+      "/network/attestations",
     ]);
     expect(links.find((l) => l.getAttribute("aria-current") === "page")?.textContent).toBe(
       "software",
