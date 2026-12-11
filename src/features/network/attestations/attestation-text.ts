@@ -66,6 +66,13 @@ export const RELEASE_TEXT =
 const EVIDENCE_LABEL = { verified: "verified", failed: "failed", unreachable: "unreachable" };
 const CONNECTION_LABEL = { bound: "bound", mismatch: "mismatch", "not-checked": "not checked" };
 
+/**
+ * A good result shows a step back from the accent while the code is not checked: the enclave is
+ * real and our connection reaches it, but what it runs has not been rebuilt and compared. Move to
+ * `accent` when the code row can say checked.
+ */
+const GOOD_TONE: BadgeTone = "dim";
+
 /** A row's badge. A stale check speaks for nothing now, so it is never green. */
 export function evidenceBadge(
   check: EnclaveCheck,
@@ -74,7 +81,7 @@ export function evidenceBadge(
   const status = check.evidence.status;
   return {
     label: EVIDENCE_LABEL[status],
-    tone: stale ? "faint" : status === "verified" ? "accent" : "warn",
+    tone: stale ? "faint" : status === "verified" ? GOOD_TONE : "warn",
   };
 }
 
@@ -88,7 +95,7 @@ export function connectionBadge(
     tone: stale
       ? "faint"
       : status === "bound"
-        ? "accent"
+        ? GOOD_TONE
         : status === "mismatch"
           ? "warn"
           : "neutral",

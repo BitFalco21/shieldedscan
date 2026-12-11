@@ -18,6 +18,17 @@ describe("AttestationsPage", () => {
     expect(container.textContent).toMatch(/not checked: we have not rebuilt/i);
   });
 
+  it("shows good results a step back from the accent while the code is not checked", () => {
+    const { container } = render(<AttestationsPage report={checked} />);
+    const verified = screen.getByText("verified");
+    const bound = screen.getByText("bound");
+    for (const badge of [verified, bound]) {
+      expect(badge.className).toMatch(/\btext-green-dim\b/);
+      expect(badge.className).not.toMatch(/\btext-green(?!-)/);
+    }
+    expect(container.textContent).toMatch(/not checked: we have not rebuilt/i);
+  });
+
   it("folds PCR1 into PCR0 only where this document shows them equal", () => {
     const { container } = render(<AttestationsPage report={checked} />);
     const names = () =>
