@@ -255,8 +255,10 @@ describe("the protocol", () => {
       method: "resources/read",
       params: { uri: "shieldedscan://reference/roadmap" },
     });
-    expect(JSON.parse(resource.body.result.contents[0].text)).toEqual(
-      tool.body.result.structuredContent,
+    // Two reads can straddle a second, so compare them without their read time.
+    const withoutAsOf = ({ asOf: _asOf, ...rest }: Record<string, unknown>) => rest;
+    expect(withoutAsOf(JSON.parse(resource.body.result.contents[0].text))).toEqual(
+      withoutAsOf(tool.body.result.structuredContent),
     );
   });
 
