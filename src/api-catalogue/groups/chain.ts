@@ -371,7 +371,7 @@ export const CHAIN_GROUP: ApiGroup = {
       ],
       // The tool does not offer include=raw (MCP_EXCLUDED_PARAMS), so it carries no note about it.
       toolNotes: [
-        "A 404 carries `hubQueue`; state `queued` = held by a zero-indexer hub until its next batch, around `nextFlushHeight` (estimate).",
+        "A 404 carries `hubQueue`: `queued` = a zero-indexer hub holds it until about `nextFlushHeight`.",
       ],
     },
     {
