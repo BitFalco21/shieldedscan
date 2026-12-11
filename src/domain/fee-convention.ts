@@ -216,6 +216,7 @@ export const PUBLISH_EXCESS_TOTALS = false;
 export const FEE_CONVENTION_ERA_NOTES = [
   "Before ZIP 317 wallets (zcashd 5.5.0, 2023), fees followed ZIP 313's flat 1,000 zat and older defaults of 10,000; those fall into these buckets by coincidence, so a pre-2023 share at the convention is not evidence of following ZIP 317.",
   "ZIP 2009's 1,000 zat per action (Proposed) is named from block 3,590,000; a fee at 1,000 per action before that block is not evidence of following it either.",
+  "Transparent inputs count 150 bytes per action, as ZIP 317 says. Zakura's relay and mining policy counts 160 from 1.9.3: one node's policy, not the ZIP.",
 ] as const;
 
 /** One kind's transactions in a period, against the convention. Unmeasured sits beside, never in. */

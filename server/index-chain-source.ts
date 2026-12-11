@@ -15,7 +15,7 @@ import {
   type UpgradeNetwork,
   type ValuePoolName,
 } from "@/domain";
-import { unspendablePools } from "@/domain/consensus";
+import { nu8ActiveAt, unspendablePools } from "@/domain/consensus";
 import { POOL_NAMES, VALUE_POOL_NAMES } from "@/domain/pool";
 import type { CursorPage, CursorQuery, Paginated } from "@/data/source";
 import type { ChainIndexStore } from "./chain-index-store";
@@ -60,14 +60,19 @@ export type IndexChainReader = Pick<
 
 /**
  * The pools the node stated at a block, in one fixed order. NULL is a pool the node did not monitor
- * there (before its activation): omitted, never zero.
+ * there (before its activation): omitted, never zero. The FDLDF lockbox is zero by consensus before
+ * NU8, which the index fills in; it is omitted there too, as the node omits it.
  */
 function stated(
   pools: Readonly<Record<ValuePoolName, number | null>>,
+  network: UpgradeNetwork,
+  height: number,
 ): { pool: ValuePoolName; balanceZat: number }[] {
   return VALUE_POOL_NAMES.flatMap((pool) => {
     const zat = pools[pool];
-    return zat === null ? [] : [{ pool, balanceZat: zat }];
+    if (zat === null) return [];
+    if (pool === "fdldf" && !nu8ActiveAt(network, height)) return [];
+    return [{ pool, balanceZat: zat }];
   });
 }
 
@@ -105,7 +110,7 @@ export class IndexChainSource {
     const tip = await this.#tipBlock();
     const unspendable = unspendablePools(this.network, tip.height);
     let circulating = 0;
-    for (const { pool, balanceZat } of stated(tip.pools)) {
+    for (const { pool, balanceZat } of stated(tip.pools, this.network, tip.height)) {
       if (!unspendable.includes(pool)) circulating += balanceZat;
     }
     return {
@@ -119,7 +124,7 @@ export class IndexChainSource {
   async getPools(): Promise<ShieldedPool[]> {
     const tip = await this.#tipBlock();
     const shielded: readonly ValuePoolName[] = POOL_NAMES;
-    return stated(tip.pools).flatMap(({ pool, balanceZat }) =>
+    return stated(tip.pools, this.network, tip.height).flatMap(({ pool, balanceZat }) =>
       shielded.includes(pool) ? [{ pool: pool as PoolName, balanceZat }] : [],
     );
   }
@@ -127,7 +132,7 @@ export class IndexChainSource {
   /** `nsmZat` is not stored by the follower, so it is unknown here. */
   async getSupplyBreakdown(): Promise<SupplyBreakdown> {
     const tip = await this.#tipBlock();
-    return { height: tip.height, pools: stated(tip.pools), nsmZat: null };
+    return { height: tip.height, pools: stated(tip.pools, this.network, tip.height), nsmZat: null };
   }
 
   /** The dataset starts at genesis. */

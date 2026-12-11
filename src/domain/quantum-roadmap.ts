@@ -129,7 +129,7 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     what: "Hash-based signatures, a SPHINCS+ variant, 7,812 bytes each as read. Its authors: no security proof or outside review yet.",
     covers: "Transparent funds moved to new post-quantum outputs",
     not: "Funds left at today's addresses",
-    when: "No date · its authors proposed post-quantum transparent opcodes for NU8, target late January 2027 · not scheduled, no ZIP submitted",
+    when: "Live on testnet from NU8 at block 4,726,000 (2026-12-11) · for mainnet its authors target NU8 in late January 2027 · not scheduled on mainnet, no ZIP submitted",
     who: "Valar Group",
     sources: [
       {
@@ -144,7 +144,8 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
       },
       NU8_PROPOSAL,
     ],
-    verifiedOn: CHECKED,
+    // Its testnet activation read off our testnet node's block 4,726,000 on its own day.
+    verifiedOn: "2026-12-11",
   },
   {
     id: "transparent-recovery",

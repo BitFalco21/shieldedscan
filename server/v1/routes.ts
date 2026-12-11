@@ -19,6 +19,8 @@ import {
   classifyZcashAddress,
   decodeUnifiedAddress,
   nextHalvingHeight,
+  fdldfZeroByConsensusAt,
+  VALUE_POOL_NAMES,
   ADDRESS_LABELS,
   MINING_POOL_LABELS,
   type AddressInfo,
@@ -363,10 +365,20 @@ export function v1Routes(deps: V1Deps): Hono {
     rejectUnknownParams(c, []);
     if (!deps.chain) return upstreamDown(c, "the chain source");
     const breakdown = await deps.chain.getSupplyBreakdown();
-    // Six value pools partition the supply; fewer reported means the node withheld some
-    // and the partition cannot claim to sum.
+    // The value pools partition the supply; one not reported means the node withheld it and the
+    // partition cannot claim to sum. The exception is NU8's FDLDF lockbox, which the node reports
+    // unmonitored while empty: absent there is zero by consensus outside a ZIP 1018 stream window.
+    const network = deps.network ?? "mainnet";
+    const reported = new Set(breakdown.pools.map((p) => p.pool));
+    const complete =
+      reported.size === breakdown.pools.length &&
+      VALUE_POOL_NAMES.every(
+        (pool) =>
+          reported.has(pool) ||
+          (pool === "fdldf" && fdldfZeroByConsensusAt(network, breakdown.height)),
+      );
     setCache(c, "tip");
-    return c.json(toSupply(breakdown, breakdown.pools.length === 6, deps.network ?? "mainnet"));
+    return c.json(toSupply(breakdown, complete, network));
   });
 
   // The aggregator feed: CoinGecko-style consumers want a bare decimal over plain text.

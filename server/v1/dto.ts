@@ -115,10 +115,10 @@ export interface V1Status {
 }
 
 export interface V1PoolBalance {
-  pool: "transparent" | "sprout" | "sapling" | "orchard" | "ironwood" | "lockbox";
+  pool: "transparent" | "sprout" | "sapling" | "orchard" | "ironwood" | "lockbox" | "fdldf";
   balanceZat: number;
   shielded: boolean;
-  /** False only for the lockbox: the NU6 deferred subsidy no transaction can spend. */
+  /** False for the two lockboxes (NU6 deferred subsidy, NU8 FDLDF) and Sprout from NU7. */
   spendable: boolean;
   shareOfShielded: V1Share | null;
 }
@@ -168,14 +168,14 @@ export interface V1Fees {
 /**
  * One consensus funding or lockbox stream at a height, exactly as the node reports it.
  *
- * `recipient` is the node's own label, which can lag the ZIP's current recipient name (e.g.
- * "Major Grants" for the stream ZIP 214 revision 2 directs to the Financial Privacy
- * Foundation). It is passed through rather than rewritten, since consensus publishes no such
- * mapping; `specification` is the authority.
+ * `recipient` and `specification` are the node's own label and ZIP link, which can name an
+ * earlier revision than the one in force and change with a node release while the amounts stay
+ * the same. Both are passed through rather than rewritten, since consensus publishes no such
+ * mapping.
  */
 export interface V1SubsidyStream {
   recipient: string;
-  /** The ZIP defining this stream — published by the node beside the amount, not chosen here. */
+  /** The node's own ZIP link for this stream, published beside the amount, not chosen here. */
   specification: string;
   valueZat: number;
   /** The consensus-fixed payout address, or null for a stream paid into a pool. */
@@ -372,6 +372,15 @@ export interface V1TxSide {
   valueZat: number;
 }
 
+/**
+ * A transaction's transparent input or output. `pqLock` is the 32-byte lock commitment (hex) of a
+ * post-quantum one (NU8, testnet so far): it names no address, so `address` is null, and the lock
+ * is not an address. Null on every legacy entry.
+ */
+export interface V1TxIoSide extends V1TxSide {
+  pqLock: string | null;
+}
+
 /** The full single transaction. `rawHex` rides only when explicitly asked for. */
 export interface V1TransactionDetail {
   txid: string;
@@ -392,8 +401,8 @@ export interface V1TransactionDetail {
    * ALWAYS read the counts rather than these arrays' lengths when you need to know how many
    * inputs or outputs a transaction has. The arrays are a window; the counts are the fact.
    */
-  transparentInputs: V1TxSide[];
-  transparentOutputs: V1TxSide[];
+  transparentInputs: V1TxIoSide[];
+  transparentOutputs: V1TxIoSide[];
   /**
    * The true number of transparent inputs and outputs, always emitted, never capped, so a
    * capped array can never masquerade as a complete one. The count is the authority and the

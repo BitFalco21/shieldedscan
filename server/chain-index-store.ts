@@ -9,7 +9,8 @@ import type {
   TxKindFilter,
 } from "@/domain";
 import { blockRewardZatOf, fundingStreamsOf, type CoinbaseTerms } from "@/data/chain/parse";
-import { isMixedDirectionFilter } from "@/domain";
+import { fdldfFallbackZat, isMixedDirectionFilter, nu8Height } from "@/domain";
+import { CHAIN_NETWORK } from "./chain-network";
 import type { CursorPage, CursorQuery } from "@/data/source";
 import {
   decodeCursorForColumn,
@@ -131,6 +132,10 @@ interface PulseBlockSqlRow {
  * Every pool passes through unchanged, null included: a pool the node did not report is absent,
  * not zero. `issuanceZatBetween` and `lockboxLegForBlocks` both refuse on a null, which only works
  * if the null survives the mapping.
+ *
+ * The FDLDF lockbox (NU8) is not read from the row: it is zero by consensus outside a ZIP 1018
+ * stream window, which covers every block before NU8, and unknown (null) inside one until the
+ * index stores it.
  */
 function toPulseBlockRow(r: PulseBlockSqlRow): PulseBlockRow {
   return {
@@ -147,6 +152,7 @@ function toPulseBlockRow(r: PulseBlockSqlRow): PulseBlockRow {
         orchard: r.orchard_pool_zat,
         ironwood: r.ironwood_pool_zat,
         lockbox: r.lockbox_pool_zat,
+        fdldf: fdldfFallbackZat(CHAIN_NETWORK, r.height),
       },
     },
     txCount: r.tx_count,
@@ -159,13 +165,28 @@ interface IoRow {
   io: "in" | "out";
   address: string | null;
   value_zat: number | null;
+  /** A post-quantum lock commitment (NU8); NULL on every legacy row. */
+  pq_lock: string | null;
 }
 
+/**
+ * The io column list `#hydrateRows` reads. `pq_lock` exists only where the follower has applied
+ * NU8's schema, and only a network with an NU8 height can hold a post-quantum row, so the column
+ * is named only there (`nu8Height`): an API deployed before the follower on Mainnet reads exactly
+ * what it read before.
+ */
+const IO_COLUMNS =
+  nu8Height(CHAIN_NETWORK) === null
+    ? "txid, io, address, value_zat, NULL::text AS pq_lock"
+    : "txid, io, address, value_zat, pq_lock";
+
 /** An io row as a domain input/output, refusing to fabricate a value it does not have. */
-function toSide(txid: string, r: IoRow): { address: string; valueZat: number } {
+function toSide(txid: string, r: IoRow): { address: string; valueZat: number; pqLock?: string } {
   if (r.value_zat === null) {
     throw new Error(`unresolved ${r.io} on ${txid} — the index invariant is broken; repair fees`);
   }
+  // A post-quantum side names no address; its lock is carried instead, never dressed as one.
+  if (r.pq_lock !== null) return { address: "", valueZat: r.value_zat, pqLock: r.pq_lock };
   return { address: r.address ?? "", valueZat: r.value_zat };
 }
 
@@ -909,7 +930,7 @@ export class ChainIndexStore {
         [txids],
       ),
       this.pool.query<IoRow>(
-        `SELECT txid, io, address, value_zat
+        `SELECT ${IO_COLUMNS}
            FROM tx_transparent_io
           WHERE txid = ANY($1::text[])
           ORDER BY txid, io, ordinal`,

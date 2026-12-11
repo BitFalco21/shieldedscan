@@ -1,5 +1,5 @@
 import type { Client } from "pg";
-import { nu7ActiveAt } from "@/domain/consensus";
+import { nu7ActiveAt, nu8ActiveAt } from "@/domain/consensus";
 import { blockSubsidyZat } from "@/domain/halving";
 import { Findings } from "./checks";
 import { checkLedgerStrings, LEDGER_TEXT_COLUMNS, type LedgerTextColumns } from "./ledger-strings";
@@ -158,7 +158,9 @@ export class LedgerChecker {
         if (ins.length > 0) this.failures.add("coinbase with transparent inputs", tx.txid);
         coinbaseOut += outZat;
         coinbaseShielded += bundles;
-      } else if (tx.fee_zat !== null) {
+      } else if (tx.fee_zat !== null && !nu8ActiveAt("mainnet", b.height)) {
+        // Not from NU8: a v7 transaction's ZIP 233 removal is a fee term this ledger does not
+        // carry, and its fee is the node's own, checked against the balance at ingest.
         // Bundle balances are domain sign (positive = into the pool); Sprout's public value is the
         // node's sign (positive = out of it), and 0 for a transaction without JoinSplits.
         const sprout = (tx.sprout_joinsplits ?? 0) > 0 ? orZero(tx.sprout_vpub_net_zat) : 0n;
@@ -182,7 +184,9 @@ export class LedgerChecker {
     }
 
     // What the coinbase claimed against what the protocol allowed it.
-    if (b.total_fee_zat === null) {
+    // From NU8 the NSM takes ZIP 233 removals as well as 60% of fees, and FDLDF deposits leave the
+    // coinbase, so the claim below would misread; such a block is skipped, never guessed.
+    if (b.total_fee_zat === null || nu8ActiveAt("mainnet", b.height)) {
       const unclaimed = underclaimFromPools(prev, b);
       if (unclaimed === null) this.skippedBlocks++;
       else if (unclaimed < 0n) this.failures.add("pools grew by more than the subsidy", h);

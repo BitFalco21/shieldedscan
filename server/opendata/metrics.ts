@@ -1,5 +1,5 @@
 import { blockSubsidyZat } from "@/domain/halving";
-import { minerFeeShareZat, nu7ActiveAt } from "@/domain/consensus";
+import { nsmInflowFromFeesZat, nu7ActiveAt } from "@/domain/consensus";
 import { SOLUTIONS_PER_DIFFICULTY } from "@/domain/mining";
 import { byCodePoint, utcDay, type BlockRow, type SupplyAtRelease } from "./checks";
 
@@ -183,8 +183,10 @@ export class DailyHashrate {
 
 /**
  * What a block moved into the NSM (ZIP 235): its fees less the miner's share, through the site's
- * one formula (`minerFeeShareZat`), so the dataset and the site can never split a fee two ways.
- * Zero before NU7; unknown from NU7 when the block's fee total is.
+ * one formula (`nsmInflowFromFeesZat`, over `minerFeeShareZat`), so the dataset and the site can
+ * never split a fee two ways. Zero before NU7; unknown from NU7 when the block's fee total is, and
+ * from NU8, where ZIP 233 removals also enter the NSM and the fee share is no longer its whole
+ * intake. Mainnet has no NU8 height, so nothing is withheld today.
  */
 export function nsmShareZat(height: number, feeZat: bigint | null): bigint | null {
   if (!nu7ActiveAt("mainnet", height)) return 0n;
@@ -192,7 +194,8 @@ export function nsmShareZat(height: number, feeZat: bigint | null): bigint | nul
   const fee = Number(feeZat);
   // A block's fees are far below 2^53 zat; a value that is not is a corrupt row, never rounded.
   if (!Number.isSafeInteger(fee)) throw new Error(`block ${height}: fee ${feeZat} out of range`);
-  return feeZat - BigInt(minerFeeShareZat("mainnet", height, fee));
+  const share = nsmInflowFromFeesZat("mainnet", height, fee);
+  return share === null ? null : BigInt(share);
 }
 
 /**

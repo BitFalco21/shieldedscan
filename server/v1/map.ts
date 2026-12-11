@@ -1,5 +1,7 @@
 import {
   estimateSecondsBetween,
+  isOneOf,
+  POOL_NAMES,
   MAX_SUPPLY_ZAT,
   minerRewardZat,
   type ChainMonthPoint,
@@ -89,6 +91,7 @@ import type {
   V1TransactionListItem,
   V1Block,
   V1TransactionDetail,
+  V1TxIoSide,
   V1TxSide,
   V1RichListEntry,
   V1RichListDistribution,
@@ -143,7 +146,7 @@ export function toSupply(
   const shielded = shieldedZat(breakdown);
   const unspendable = unspendablePools(network, breakdown.height);
   const pools: V1PoolBalance[] = breakdown.pools.map((p) => {
-    const isShielded = p.pool !== "transparent" && p.pool !== "lockbox";
+    const isShielded = isOneOf(POOL_NAMES, p.pool);
     return {
       pool: p.pool,
       balanceZat: p.balanceZat,
@@ -238,6 +241,12 @@ const toV1Side = (s: { address: string; valueZat: number }): V1TxSide => ({
   valueZat: s.valueZat,
 });
 
+/** A transaction side, with a post-quantum one's lock beside a null address. */
+const toV1IoSide = (s: { address: string; valueZat: number; pqLock?: string }): V1TxIoSide => ({
+  ...toV1Side(s),
+  pqLock: s.pqLock ?? null,
+});
+
 /**
  * How many transparent entries one response carries per side. The widest mainnet transaction
  * has 13,538 inputs (~900 KB serialised), too much for a keyless endpoint without a cap.
@@ -289,8 +298,8 @@ export function toTransactionDetail(
       direction: txDirection(tx),
       pools: txPools(tx),
       feeZat: tx.feeZat,
-      transparentInputs: inputs.map(toV1Side),
-      transparentOutputs: outputs.map(toV1Side),
+      transparentInputs: inputs.map(toV1IoSide),
+      transparentOutputs: outputs.map(toV1IoSide),
       // Never capped, never omitted: the count is the fact, the array is a window onto it.
       transparentInputCount: tx.transparentInputs.length,
       transparentOutputCount: tx.transparentOutputs.length,

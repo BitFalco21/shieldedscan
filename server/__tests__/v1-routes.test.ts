@@ -110,13 +110,13 @@ function chainPort(overrides: Partial<V1ChainPort> = {}): V1ChainPort {
               fundingstreamstotal: 0.125,
               lockboxtotal: 0.1875,
               totalblocksubsidy: 1.5625,
-              // Verbatim from the live node, labels included: it reports the older "Major Grants" /
-              // "Lockbox NU6" names for the slots ZIP 214 revision 2 directs to the FPF and the
-              // lockbox. Kept untidied so the stub reproduces the discrepancy the DTO documents.
+              // The labels Zakura 1.9.3 reports for these slots (read on testnet at height 3,600,000):
+              // the node's own strings, which name ZIP 1015 for a stream ZIP 214 revision 2 now
+              // defines. Passed through untouched, so a node release that renames them changes nothing.
               fundingstreams: [
                 {
-                  recipient: "Major Grants",
-                  specification: "https://zips.z.cash/zip-0214",
+                  recipient: "Zcash Community Grants NU6",
+                  specification: "https://zips.z.cash/zip-1015",
                   value: 0.125,
                   valueZat: 12_500_000,
                   address: "t3cFfPt1Bcvgez9ZbMBFWeZsskxTkPzGCow",
@@ -125,7 +125,7 @@ function chainPort(overrides: Partial<V1ChainPort> = {}): V1ChainPort {
               lockboxstreams: [
                 {
                   recipient: "Lockbox NU6",
-                  specification: "https://zips.z.cash/zip-0214",
+                  specification: "https://zips.z.cash/zip-1015",
                   value: 0.1875,
                   valueZat: 18_750_000,
                 },
@@ -1611,16 +1611,16 @@ describe("/v1/network/halving", () => {
     });
   });
 
-  it("names each stream, its own share, and the ZIP that defines it", async () => {
+  it("names each stream, its own share, and the node's own label and ZIP link", async () => {
     const app = appWith();
     const body = await (await app.request("/v1/network/halving")).json();
 
     expect(body.currentSubsidy.fundingStreams).toHaveLength(1);
     const [fs] = body.currentSubsidy.fundingStreams;
-    // The node's OWN label, passed through — see V1SubsidyStream. It lags the ZIP's recipient
-    // name, and correcting it here would assert a mapping consensus does not publish.
-    expect(fs.recipient).toBe("Major Grants");
-    expect(fs.specification).toBe("https://zips.z.cash/zip-0214");
+    // The node's OWN label and ZIP link, passed through — see V1SubsidyStream. They can lag the
+    // revision in force, and correcting them here would assert a mapping consensus does not publish.
+    expect(fs.recipient).toBe("Zcash Community Grants NU6");
+    expect(fs.specification).toBe("https://zips.z.cash/zip-1015");
     expect(fs.valueZat).toBe(12_500_000);
     expect(fs.address).toBe("t3cFfPt1Bcvgez9ZbMBFWeZsskxTkPzGCow");
     expect(fs.share.pct).toBe(8);
