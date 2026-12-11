@@ -180,7 +180,8 @@ describe("the MCP tools are the /api-docs catalogue", () => {
     // for by trimming another. Raised once, 45 KB to 46 KB, for the five Nov 2026 chart datasets
     // (anonymity set, Orchard→Ironwood, NSM issuance, mining majority, cross-chain by chain; exchange
     // reserves, coin age, block arrival and node history follow), each a view or field of an
-    // existing tool, no new tool.
+    // existing tool, no new tool. The hub-attestation view (Dec 2026) was paid for by shorter
+    // node and halving tool notes.
     const bytes = new TextEncoder().encode(
       JSON.stringify({ tools: tools.map((t) => t.tool) }),
     ).length;

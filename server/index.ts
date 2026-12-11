@@ -53,6 +53,9 @@ import { createChainIndexStores, createCrossChainStore } from "./app/stores";
 import { createV1App } from "./app/v1";
 import { type HubQueueReader, hubQueueReader, hubQueueRoutes } from "./hub-queue";
 import { ZeroIndexerHub } from "./zero-indexer-hub";
+import { PostgresAttestationStore } from "./attestation/store";
+import { attestationReader, attestationRoutes } from "./attestation/routes";
+import { AttestationTracker } from "./attestation/tracker";
 
 /**
  * The read-only explorer API.
@@ -311,6 +314,26 @@ const publicHubQueue =
     ? hubReaderFor(zeroIndexerHub, live.publicChainSource, publicChainIndex)
     : undefined;
 
+/**
+ * The hub enclave's attestation record (`attestation/`). Every role serves it from the table; only
+ * the primary checks the hub, every ten minutes, and only where a hub is configured (mainnet, the
+ * internet sources on). On a pool of its own, so a slow read never holds a request-path connection.
+ */
+const attestations =
+  USE_POSTGRES && !IS_TESTNET
+    ? (() => {
+        const store = new PostgresAttestationStore(
+          createPool(DATABASE_URL, { max: 2, statement_timeout: 5_000 }),
+        );
+        if (IS_PRIMARY && ZERO_INDEXER_HUB_URL) {
+          new AttestationTracker({ endpoint: ZERO_INDEXER_HUB_URL, store, log }).start();
+          log("hub attestation tracker started");
+        }
+        return attestationReader(store, ZERO_INDEXER_HUB_URL ?? null);
+      })()
+    : undefined;
+if (attestations) app.route("/", attestationRoutes(attestations));
+
 // Chain reads from the node.
 if (live) {
   mountNodeRoutes(app, { live, chainIndex, store, netmapReader, log });
@@ -351,6 +374,7 @@ const v1App = createV1App({
   stats24h: live?.stats24h,
   netmapReader,
   hubQueue: publicHubQueue,
+  attestations,
   log,
 });
 

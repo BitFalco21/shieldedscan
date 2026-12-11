@@ -34,7 +34,8 @@ import { NETWORK_PEERS_PATH, NETWORK_PEER_SOFTWARE_PATH } from "../../network-pe
 import { ORPHAN_RATE_PATH, REORG_WEEKS_PATH } from "../../reorg-routes";
 import { getBlockMarks, getNodeSoftwareProfile, getPeerSoftware } from "@/fixtures/node-software";
 import { getOrphanRate, getReorgWeeks } from "@/fixtures/chart-series";
-import { getFees24h } from "@/fixtures";
+import { getEnclaveAttestations, getFees24h } from "@/fixtures";
+import { V1_ATTESTATIONS_PATHS, v1AttestationRoutes } from "../../v1/attestations";
 import { MemoryStorePort } from "../../crosschain-store";
 import type { AnalyticsData } from "../../v1/windowed/data";
 import { WINDOWED_ANALYTICS_PATHS, windowedAnalyticsRoutes } from "../../v1/windowed/routes";
@@ -618,6 +619,15 @@ export function makeV1(
       },
       // The published series the records, mining, nodes and pool facets read.
       { routes: publishedSeriesRoutes(), endpoints: [...PUBLISHED_SERIES_PATHS] },
+      // The hub enclave's attestation record the 'attestations' facet reads, through its real route.
+      {
+        routes: v1AttestationRoutes({
+          endpoint: getEnclaveAttestations().endpoint,
+          report: async () => getEnclaveAttestations(),
+          latestDocument: async () => null,
+        }),
+        endpoints: [...V1_ATTESTATIONS_PATHS],
+      },
       // The windowed analytics, as the agent container mounts them, over the same store.
       {
         routes: windowedAnalyticsRoutes({

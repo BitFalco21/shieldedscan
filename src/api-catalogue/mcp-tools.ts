@@ -53,6 +53,8 @@ export const MCP_EXCLUDED_ENDPOINTS: Readonly<Record<string, string>> = {
     "a bare decimal for price aggregators; `supply` carries the same figure with its context",
   "address-export":
     "a file for a person to save; the address tool's transactions view pages the same history",
+  "attestation-document":
+    "a file for a person to verify with their own tools; the nodes tool's attestations view states every verdict",
 };
 
 export interface McpViewTool {
@@ -151,7 +153,7 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
   },
   {
     name: "nodes",
-    title: "Network nodes: summary, list, geography, concentration, history",
+    title: "Network nodes, and the hub enclave",
     summary: "Zcash nodes our crawler reached in the last day.",
     views: {
       summary: "nodes-summary",
@@ -159,6 +161,7 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
       geography: "nodes-geography",
       concentration: "nodes-concentration",
       history: "nodes-history",
+      attestations: "attestations",
     },
   },
   {

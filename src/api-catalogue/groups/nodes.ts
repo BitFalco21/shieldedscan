@@ -216,9 +216,7 @@ export const NODES_GROUP: ApiGroup = {
         "`crawlsAnswered` mostly reflects whether the node accepted our crawler's connection; it is not a reliability score.",
         "`pingMs` is measured from our crawler in Vienna and describes that path, not the node.",
       ],
-      toolNotes: [
-        "`crawlsAnswered` is not a reliability score; `pingMs` describes our crawler's path.",
-      ],
+      toolNotes: ["`crawlsAnswered` is not a reliability score."],
     },
     {
       id: "nodes-geography",
@@ -295,7 +293,7 @@ export const NODES_GROUP: ApiGroup = {
       notes: [
         "A location is GeoIP's claim about an address, never a measurement. Nodes GeoIP could not place are counted in `unplaced` and drawn nowhere.",
       ],
-      toolNotes: ["A location is GeoIP's claim; unplaced nodes are counted in `unplaced`."],
+      toolNotes: ["A location is GeoIP's claim, never a measurement."],
     },
     {
       id: "nodes-concentration",
@@ -368,7 +366,7 @@ export const NODES_GROUP: ApiGroup = {
         "Grouped by autonomous system, never clustered into companies, so the real concentration can only be higher.",
         "A subnet is written a.b.c.x: the last octet is never published.",
       ],
-      toolNotes: ["By autonomous system, never by company, so concentration is a lower bound."],
+      toolNotes: ["By autonomous system, never by company: a lower bound."],
     },
     {
       id: "nodes-history",
@@ -506,6 +504,80 @@ export const NODES_GROUP: ApiGroup = {
         "At most `maxDays` trailing days; `daysRecorded` counts every recorded day. Each record began on its own `recordingSince`: hosting after software, countries after both.",
       ],
       toolNotes: ["Networks and countries under minNodes that day are in other."],
+    },
+    {
+      id: "attestations",
+      method: "GET",
+      path: "/v1/network/attestations",
+      title: "The zero-indexer hub's enclave, as we check it",
+      description:
+        "The zero-indexer hub's AWS Nitro attestation, checked by us every 10 minutes. `enclave-verified`: a real enclave, code NOT checked. `connection` proves ours only.",
+      params: [],
+      exampleResponse: `{
+  "source": {
+    "name": "ShieldedScan",
+    "url": "https://shieldedscan.xyz/network/attestations"
+  },
+  "data": {
+    "endpoint": "https://hub.zcash.caution.co",
+    "status": "enclave-verified",
+    "stale": false,
+    "checkedAt": 1797014446,
+    "evidence": { "status": "verified", "reason": "valid" },
+    "connection": { "status": "bound", "reason": "certificate-matches" },
+    "release": { "status": "not-checked", "reason": "no-reproduced-measurement" },
+    "measurement": {
+      "pcr0": "5931e7e2d758ce832e2fbd369289ae58e69bb95c6db63dafd137ddea1f7fb231a5c79b70154a667dbe56b6721856d6b7",
+      "unchangedSince": 1797010846,
+      "changes": 0,
+      "recordingSince": 1797010846
+    },
+    "lastVerifiedAt": 1797014446,
+    "documentTimestamp": 1797014447,
+    "documentSha256": "58a370f9aa91d429e00b9c99dde47286baaa86d5c4ee3a481063ae49820eac74",
+    "tlsCertSha256": "f9694c3936b656c3fc01daf33b7c421303cda560ab8402b49c06def0efa77285",
+    "claimedCommit": "717f6848f5a4403f6fb7255580b9368e80a77fdc",
+    "documentUrl": "/v1/network/attestations/document",
+    "rootSha256": "641a0321a3e244efe456463195d606317ed7cdcc3c1756e09893f3c68f79bb5b",
+    "last24h": { "checks": 7, "verified": 7 },
+    "intervalSeconds": 600,
+    "staleAfterSeconds": 1800
+  },
+  "unknowns": {},
+  "notes": ["…"],
+  "asOf": 1797014470
+}`,
+      notes: [
+        '`status` sums up the three verdicts: `enclave-verified` (a real Nitro enclave, its code not checked), `connection-mismatch`, `failed`, `unreachable`, `stale` (the newest check is older than `staleAfterSeconds`), `never-checked` or `off`. It is never a plain "verified" while `release` is not checked.',
+        "`evidence.reason` names the first check that failed: `malformed-response`, `malformed-document`, `unsupported-algorithm`, `untrusted-root`, `broken-chain`, `certificate-not-valid`, `bad-signature`, `nonce-mismatch`, `stale-document` or `debug-enclave`; `timeout`, `connection-error` and `http-error` are `unreachable`.",
+        "`connection` proves only that the certificate we were served is the one the enclave names. The operator controls DNS, so another reader's connection may reach another server; the TLS proxy in front is outside the measurement.",
+        "`release` is `not-checked` until a measurement reproduced from a named release exists. `claimedCommit` is what the endpoint's unsigned manifest says and is compared with nothing.",
+        "`pcr0` is the one measurement: PCR1 equals it, and PCR2 is a constant shared with other enclaves of the platform. `changes` counts how often it differed between our verified checks since `recordingSince`.",
+        "This explorer's own lookups of a missing transaction do not check the attestation on each connection; this record is a separate check every ten minutes.",
+      ],
+      // The description carries the caveats a model needs; the notes are for a developer.
+      toolNotes: [],
+    },
+    {
+      id: "attestation-document",
+      method: "GET",
+      path: "/v1/network/attestations/document",
+      title: "The newest attestation document, to verify yourself",
+      description:
+        "The newest raw attestation document the hub returned to our check, base64 as received, with the nonce we sent, the TLS certificate we were served and the AWS root it must chain to. Served as a file.",
+      params: [],
+      exampleResponse: `{
+  "endpoint": "https://hub.zcash.caution.co",
+  "checkedAt": 1797014446,
+  "nonce": "…",
+  "tlsCertSha256": "f9694c3936b656c3fc01daf33b7c421303cda560ab8402b49c06def0efa77285",
+  "rootSha256": "641a0321a3e244efe456463195d606317ed7cdcc3c1756e09893f3c68f79bb5b",
+  "document": "hEShATgioFkRsb9pbW9kdWxlX2lk…",
+  "notes": ["…"]
+}`,
+      notes: [
+        "A 404 when no document is held yet. The `nonce` is the base64 string we sent; the document's `nonce` field carries its decoded bytes.",
+      ],
     },
   ],
 };
