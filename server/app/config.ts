@@ -81,3 +81,33 @@ export const EXTERNAL_SOURCES = process.env.EXTERNAL_SOURCES !== "0";
 export const MIDGARD_VENUES = IS_TESTNET || !EXTERNAL_SOURCES ? {} : midgardVenuesFromEnv();
 export const INTENTS_JWT =
   IS_TESTNET || !EXTERNAL_SOURCES ? undefined : process.env.NEAR_INTENTS_API_KEY;
+
+/**
+ * A zero-indexer hub to ask about transactions this explorer has no record of (`hub-queue.ts`).
+ * Empty means off. There is no default: Shielded Labs has not published a hub address, and an
+ * address taken from anywhere else would send our lookups to a server nobody here has verified.
+ * Set it to the endpoint Shielded Labs gives. Off with the other internet sources under
+ * `EXTERNAL_SOURCES=0`.
+ */
+export const ZERO_INDEXER_HUB_URL = EXTERNAL_SOURCES
+  ? parseHubUrl(process.env.ZERO_INDEXER_HUB_URL ?? "")
+  : undefined;
+
+function parseHubUrl(raw: string): string | undefined {
+  const value = raw.trim();
+  if (value === "") return undefined;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    console.error("ZERO_INDEXER_HUB_URL is not a URL — refusing to start");
+    process.exit(1);
+  }
+  // HTTPS only: the certificate is what proves the hub's name, and a txid sent in the clear
+  // would tell every hop what was asked.
+  if (url.protocol !== "https:" || url.search !== "" || url.hash !== "") {
+    console.error("ZERO_INDEXER_HUB_URL must be an https:// URL — refusing to start");
+    process.exit(1);
+  }
+  return url.origin + url.pathname.replace(/\/+$/, "");
+}

@@ -983,3 +983,38 @@ describe("getNsmOverview", () => {
     await expect(createChainApiSource(config).getNsmOverview()).rejects.toThrow(/unrecognised/);
   });
 });
+
+describe("getHubQueue", () => {
+  const txid = "ab".repeat(32);
+  const answer = {
+    txid,
+    state: "queued",
+    nextFlushHeight: 120,
+    blocksToFlush: 20,
+    tipHeight: 100,
+    checkedAt: 1,
+  };
+
+  it("asks uncached and returns the API's answer", async () => {
+    const fetchMock = stub(200, answer);
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await createChainApiSource(config).getHubQueue(txid.toUpperCase())).toEqual(answer);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      `/chain/hub-queue/${txid.toUpperCase()}`,
+    );
+    expect(initFor(fetchMock, "/chain/hub-queue/").next?.revalidate).toBe(0);
+  });
+
+  it("refuses an answer about another txid, or a batch on a state that has none", async () => {
+    for (const body of [
+      { ...answer, txid: "cd".repeat(32) },
+      { ...answer, state: "unknown" },
+      { ...answer, state: "maybe" },
+    ]) {
+      vi.stubGlobal("fetch", stub(200, body));
+      await expect(createChainApiSource(config).getHubQueue(txid)).rejects.toThrow(
+        /unrecognised hub queue shape/,
+      );
+    }
+  });
+});

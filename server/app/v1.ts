@@ -4,6 +4,7 @@ import { IRONWOOD_ACTIVATION_HEIGHT_BY_NETWORK } from "../analytics-routes";
 import type { NodeChainSource } from "../chain-source";
 import type { ChainIndexStore } from "../chain-index-store";
 import type { CrossChainStorePort } from "../crosschain-store";
+import type { HubQueueReader } from "../hub-queue";
 import { FOLLOW_IDLE_MS } from "../follow";
 import { PostgresFxRates } from "../fx-rates";
 import type { createNetmapReader } from "../netmap/snapshot";
@@ -55,6 +56,8 @@ export interface V1AppDeps {
   price: LivePrice | undefined;
   stats24h: LiveStats24h | undefined;
   netmapReader: ReturnType<typeof createNetmapReader> | undefined;
+  /** The zero-indexer hub's answer for a transaction 404 (`hub-queue.ts`). */
+  hubQueue?: HubQueueReader | undefined;
   log: (message: string) => void;
 }
 
@@ -275,6 +278,7 @@ export function createV1App(deps: V1AppDeps): Hono | undefined {
     },
     reorgPollSeconds: FOLLOW_IDLE_MS / 1000,
     ...(publicChainIndex ? { chainIndex: publicChainIndex } : {}),
+    ...(deps.hubQueue ? { hubQueue: deps.hubQueue } : {}),
     extensions: v1Extensions(deps, analytics, v1Pool),
   });
 }

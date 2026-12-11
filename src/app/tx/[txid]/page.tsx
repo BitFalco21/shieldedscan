@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import type { ZcashTxCrossings } from "@/domain";
+import { cache } from "react";
+import { type HubQueueStatus, TXID_HEX, type ZcashTxCrossings } from "@/domain";
 import { getDataSource } from "@/data";
 import type { ExplorerDataSource } from "@/data/source";
 import { SubjectUnavailable } from "@/components/SubjectUnavailable";
+import { HubQueuedPage } from "@/features/transactions/HubQueuedPage";
 import { TxDetailPage } from "@/features/transactions/TxDetailPage";
 import { nowSeconds } from "@/lib/clock";
 import { shortHash, usdAtDay } from "@/lib/format";
@@ -17,8 +19,26 @@ export async function generateMetadata({
   params: Promise<{ txid: string }>;
 }): Promise<Metadata> {
   const { txid } = await params;
-  return { title: `Transaction ${shortHash(txid, 8)}` };
+  const title = `Transaction ${shortHash(txid, 8)}`;
+  // A hub's queue is a moment, not a page: never indexed, whatever a crawler gets past.
+  return (await waiting(txid)) ? { title, robots: { index: false } } : { title };
 }
+
+/** The transaction, read once per request: the metadata and the page both ask. */
+const readTransaction = cache((txid: string) =>
+  nullIfTransient(() => getDataSource().getTransaction(txid)),
+);
+
+/**
+ * What a zero-indexer hub says about a txid this explorer has no record of, or null when there
+ * is nothing to show: the transaction is here, the id is not a txid, the hub does not hold it, or
+ * the answer could not be read. Read once per request, like the transaction.
+ */
+const waiting = cache(async (txid: string): Promise<HubQueueStatus | null> => {
+  if (!TXID_HEX.test(txid) || (await readTransaction(txid)) !== undefined) return null;
+  const hub = await nullIfTransient(() => getDataSource().getHubQueue(txid));
+  return hub?.state === "queued" || hub?.state === "published" ? hub : null;
+});
 
 /**
  * The transaction is the page's subject; the tip (confirmations), the swap lookup and the price
@@ -30,7 +50,7 @@ export default async function Page({ params }: { params: Promise<{ txid: string 
   // All at once: the chain facts and the swap lookup do not depend on whether the transaction
   // exists. A swap lookup for an absent transaction is simply discarded.
   const [tx, chain, crossings, dailyUsd] = await Promise.all([
-    nullIfTransient(() => data.getTransaction(txid)),
+    readTransaction(txid),
     nullIfTransient(() => data.getChainInfo()),
     nullIfTransient(() => swapLegs(data, txid)),
     // No price history degrades to no dollar figures; the ZEC amounts stand alone.
@@ -45,7 +65,16 @@ export default async function Page({ params }: { params: Promise<{ txid: string 
       />
     );
   }
-  if (tx === undefined) notFound();
+  if (tx === undefined) {
+    /*
+     * Not here yet is not the same as not anywhere: a migration a zero-indexer hub holds for its
+     * next batch is in no node's mempool. That renders as a page (200, unindexed) that refreshes
+     * itself until the transaction lands; anything else stays a real 404.
+     */
+    const hub = await waiting(txid);
+    if (hub !== null) return <HubQueuedPage txid={txid.toLowerCase()} status={hub} />;
+    notFound();
+  }
   // A pending transaction has no block time yet: it is valued as of now, at the current price.
   const now = nowSeconds();
   const at = tx.blockHeight === null ? now : tx.timestamp;

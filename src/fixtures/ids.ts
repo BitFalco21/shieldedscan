@@ -18,6 +18,12 @@ export const TIP_HEIGHT = 2_481_032;
 export const TIP_TIME = 1_783_875_480; // 2026-07-12 ~17:38 UTC
 
 /**
+ * A txid the fixture hub holds in its queue, so the `/tx` page's queued state renders in preview
+ * builds and the end-to-end suites. No fixture transaction has it.
+ */
+export const HUB_QUEUED_TXID = "5ea1ed0000000000000000000000000000000000000000000000000000c0ffee";
+
+/**
  * Coinbase payees. Three pools take turns mining the fixture chain, and each block also
  * pays the three Canopy funding streams — the era `TIP_HEIGHT` sits in. Streams are `t3`
  * (P2SH) because that is what they are on mainnet.

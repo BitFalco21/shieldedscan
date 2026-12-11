@@ -62,6 +62,9 @@ export const fixtureDataSource: ExplorerDataSource = {
   async getTransaction(txid) {
     return fixtures.getTransaction(txid);
   },
+  async getHubQueue(txid) {
+    return fixtures.getHubQueue(txid);
+  },
   async getAddress(address) {
     return fixtures.getAddress(address);
   },

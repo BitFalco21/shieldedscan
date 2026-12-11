@@ -53,6 +53,7 @@ import {
   txPools,
 } from "@/domain";
 import { cursorSlice } from "../data/cursor";
+import { type HubQueueStatus, nextHubFlushHeight } from "../domain/hub-queue";
 import { activitySeries } from "./analytics";
 import { addresses } from "./addresses";
 import { blocks } from "./blocks";
@@ -70,7 +71,7 @@ import { crossChainById, crossChainTransfers } from "./crosschain";
 import { mempoolEntries, mempoolStats, mempoolTransactions } from "./mempool";
 import { reorgEvents, reorgSummary } from "./reorgs";
 import { transactions, transactionsById } from "./transactions";
-import { TIP_HEIGHT, TIP_TIME } from "./ids";
+import { HUB_QUEUED_TXID, TIP_HEIGHT, TIP_TIME } from "./ids";
 import { exchangeMemberAddresses } from "./exchange-reserves";
 import { richListAddresses } from "./rich-list";
 // Re-exported rather than wrapped: these already return the port's payload shapes, built
@@ -176,6 +177,21 @@ function withoutRawHex(tx: Transaction): Transaction {
 export function getTransaction(txid: string): Transaction | undefined {
   const id = txid.toLowerCase();
   return transactionsById.get(id) ?? mempoolById.get(id);
+}
+
+/** The fixture hub: it holds `HUB_QUEUED_TXID` and nothing else; what the chain has is published. */
+export function getHubQueue(txid: string): HubQueueStatus {
+  const id = txid.toLowerCase();
+  const state = getTransaction(id) ? "published" : id === HUB_QUEUED_TXID ? "queued" : "unknown";
+  const flush = state === "queued" ? nextHubFlushHeight(TIP_HEIGHT) : null;
+  return {
+    txid: id,
+    state,
+    nextFlushHeight: flush,
+    blocksToFlush: flush === null ? null : flush - TIP_HEIGHT,
+    tipHeight: TIP_HEIGHT,
+    checkedAt: TIP_TIME,
+  };
 }
 
 export function getBlockTransactions(block: BlockDetail): Transaction[] {

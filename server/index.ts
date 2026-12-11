@@ -43,6 +43,7 @@ import {
   ROLE,
   TOKEN,
   USE_POSTGRES,
+  ZERO_INDEXER_HUB_URL,
 } from "./app/config";
 import { startChainTrackers, startMempoolRecorder } from "./app/jobs";
 import { createLiveSources } from "./app/live";
@@ -50,6 +51,8 @@ import { mountIndexOnlyRoutes, mountNodeRoutes, notConfigured } from "./app/node
 import { IndexChainSource } from "./index-chain-source";
 import { createChainIndexStores, createCrossChainStore } from "./app/stores";
 import { createV1App } from "./app/v1";
+import { type HubQueueReader, hubQueueReader, hubQueueRoutes } from "./hub-queue";
+import { ZeroIndexerHub } from "./zero-indexer-hub";
 
 /**
  * The read-only explorer API.
@@ -282,9 +285,32 @@ const indexOnly =
       }
     : undefined;
 
+/**
+ * The zero-indexer hub, asked only about a transaction neither the index nor the node knows. One
+ * client per process, so the site's reader and the public one share its cache and budget; each
+ * reader checks existence on its own surface's pools.
+ */
+const zeroIndexerHub = ZERO_INDEXER_HUB_URL
+  ? new ZeroIndexerHub({ url: ZERO_INDEXER_HUB_URL })
+  : undefined;
+log(zeroIndexerHub ? "zero-indexer hub configured" : "ZERO_INDEXER_HUB_URL unset — no hub asked");
+const hubReaderFor = (
+  node: NonNullable<typeof live>["chainSource"],
+  index: typeof chainIndex,
+): HubQueueReader =>
+  hubQueueReader({
+    hub: zeroIndexerHub,
+    known: async (txid) =>
+      ((await index?.txBlocks([txid]))?.has(txid) ?? false) ||
+      (await node.getRawTransactionHex(txid)) !== undefined,
+    tipHeight: () => node.getTipHeight(),
+  });
+const publicHubQueue = live ? hubReaderFor(live.publicChainSource, publicChainIndex) : undefined;
+
 // Chain reads from the node.
 if (live) {
   mountNodeRoutes(app, { live, chainIndex, store, netmapReader, log });
+  app.route("/", hubQueueRoutes(hubReaderFor(live.chainSource, chainIndex)));
 } else if (indexOnly) {
   // Read once: without a node nothing is added, so the newest stored block stays the newest.
   const tip = await indexOnly.chainIndex.tipHeight();
@@ -318,6 +344,7 @@ const v1App = createV1App({
   price: live?.price,
   stats24h: live?.stats24h,
   netmapReader,
+  hubQueue: publicHubQueue,
   log,
 });
 

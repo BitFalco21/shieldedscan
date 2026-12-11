@@ -175,6 +175,12 @@ export const PRIVACY_EGRESS: readonly PrivacyEgressClaim[] = [
     body: "On [/learn](/learn), checking a transaction ID asks this site’s own server what that transaction is, so the page can show what the blockchain shows about it. That request goes to this domain and nowhere else, and neither the ID nor the result is stored. It is optional: every step works without it, the practice simulator sends nothing at all, and the address check on the same page runs entirely in your browser.",
   },
   {
+    id: "hub-check",
+    mainnetOnly: true,
+    label: "A transaction this site cannot find.",
+    body: "Light wallets can send a transaction through Shielded Labs’ zero-indexer, whose hub holds it for up to about 25 minutes before publishing it in a batch. When a transaction page names one this site has no record of, this project’s server — never your browser — may ask that hub whether it holds it. Only the transaction ID is sent: never your IP address or anything else about you. The answer is kept for a few seconds so repeat visits do not repeat the question, and nothing about the lookup is stored. Shielded Labs is a separate party with its own policy.",
+  },
+  {
     id: "playground",
     label: "The API playground.",
     body: `On the API reference page, the “try it” control sends a request from your browser directly to \`${apiBaseUrl}\`. That is this project’s own keyless public API on the server described above, subject to the same no-logging rule. Nothing is proxied through a third party and no result is stored.`,
@@ -183,7 +189,7 @@ export const PRIVACY_EGRESS: readonly PrivacyEgressClaim[] = [
     id: "agent",
     agentOnly: true,
     label: "The AI agent.",
-    body: `This is the only feature on the site that sends anything to a third party, and it is the most consequential entry on this page. If you use [/ai-agent](/ai-agent), ask Zeno on the learning page, or ask him from the Zeno button in the corner of other pages, the text of your question — and any earlier turns in that conversation — is sent from your browser to this project’s API, and from there to *${AGENT_ROUTER_LABEL}*, which runs the *${AGENT_MODEL_LABEL}* model ${
+    body: `This is the only feature on the site that sends what you write to a third party, and it is the most consequential entry on this page. If you use [/ai-agent](/ai-agent), ask Zeno on the learning page, or ask him from the Zeno button in the corner of other pages, the text of your question — and any earlier turns in that conversation — is sent from your browser to this project’s API, and from there to *${AGENT_ROUTER_LABEL}*, which runs the *${AGENT_MODEL_LABEL}* model ${
       AGENT_IS_ATTESTED
         ? "inside a hardware trusted execution environment — an enclave the host itself is not supposed to be able to read into, and which publishes a signed attestation that anyone can check. That is a stronger arrangement than a promise not to retain your question, and it is why this site uses them. It is still *someone else’s computer*: they are a *separate controller*, the guarantee is theirs to keep, and this project can verify the attestation but not audit their operations on your behalf."
         : "in its *Incognito* tier. That means the model runs at an *external provider* outside NEAR’s trusted execution environment and publishes *no attestation*: NEAR AI states it retains nothing, and the external provider’s own terms govern what it receives. This is a *promise, not a proof*, and it is weaker than the attested arrangement this site last used until 2026-09-30, when it moved off it because NEAR’s enclave answered questions too slowly. Both NEAR AI and the external provider are *separate controllers*; this project can verify neither on your behalf, and it will move back to an attested model when one answers in reasonable time."
