@@ -81,6 +81,11 @@ const MAINNET_ONLY_PREFIXES = [
   "/learn",
 ] as const;
 
+/** Whether `pathname` is served on `target`'s deployment, so no link leads to a 404 there. */
+export function routeExistsOn(pathname: string, target: ZcashNetwork): boolean {
+  return target === "mainnet" || !MAINNET_ONLY_PREFIXES.some((p) => pathname.startsWith(p));
+}
+
 /**
  * The URL for `target`'s deployment showing the same page, where that page exists there. One
  * function so every switcher agrees on where "the same page" is.
@@ -92,9 +97,7 @@ export function siblingUrl(pathname: string, target: ZcashNetwork): string {
   // Next reports an internal pathname (`/_not-found`) on a not-found render. Any `/_` path is
   // Next's, never a route on either deployment, so it resolves to the homepage.
   const isInternal = pathname.startsWith("/_");
-  const targetHasRoute =
-    target === "mainnet" || !MAINNET_ONLY_PREFIXES.some((p) => pathname.startsWith(p));
-  const path = targetHasRoute && !isInternal && pathname !== "/" ? pathname : "";
+  const path = routeExistsOn(pathname, target) && !isInternal && pathname !== "/" ? pathname : "";
   return `${SITE_URL[target]}${path}`;
 }
 

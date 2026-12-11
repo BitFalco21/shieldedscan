@@ -1,7 +1,8 @@
 import type { ChainMonthPoint } from "./analytics";
+import { requireActivationHeight } from "./upgrade-activations";
 
 /**
- * Network upgrade activation heights, read from the live node's `getblockchaininfo`.
+ * Network upgrade activation heights on mainnet, from the activation table.
  *
  * These are consensus facts — a height at which the rules changed — which is what makes them
  * the one annotation these charts may assert. The shapes are unreadable without them: the
@@ -18,10 +19,10 @@ export interface ShieldedUpgrade {
 }
 
 export const SHIELDED_UPGRADES: ShieldedUpgrade[] = [
-  { height: 419_200, label: "Sapling" },
-  { height: 1_046_400, label: "Canopy" },
-  { height: 1_687_104, label: "NU5 · Orchard" },
-  { height: 3_428_143, label: "NU6.3 · Ironwood" },
+  { height: requireActivationHeight("sapling", "mainnet"), label: "Sapling" },
+  { height: requireActivationHeight("canopy", "mainnet"), label: "Canopy" },
+  { height: requireActivationHeight("nu5", "mainnet"), label: "NU5 · Orchard" },
+  { height: requireActivationHeight("nu6.3", "mainnet"), label: "NU6.3 · Ironwood" },
 ];
 
 /**

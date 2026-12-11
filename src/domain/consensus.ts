@@ -1,6 +1,6 @@
-import { BLOSSOM_HEIGHT } from "./halving";
 import { NU7, NU8, type UpgradeNetwork } from "./network-upgrade";
 import type { ValuePoolName } from "./pool";
+import { requireActivationHeight } from "./upgrade-activations";
 
 /**
  * Consensus facts that change with height: the block target spacing and whether NU7's rules
@@ -12,13 +12,10 @@ import type { ValuePoolName } from "./pool";
  * assigns it (`network-upgrade.ts`), so mainnet answers are unchanged until then.
  */
 
-/**
- * Blossom (150 s → 75 s), per network. Mainnet's is the halving schedule's own constant;
- * testnet's was read from our testnet node's `getblockchaininfo.upgrades` on 2026-10-04.
- */
+/** Blossom (150 s → 75 s), per network, from the activation table. */
 const BLOSSOM_ACTIVATION: Record<UpgradeNetwork, number> = {
-  mainnet: BLOSSOM_HEIGHT,
-  testnet: 584_000,
+  mainnet: requireActivationHeight("blossom", "mainnet"),
+  testnet: requireActivationHeight("blossom", "testnet"),
 };
 
 /** Whether NU7's consensus rules apply at `height` on `network`. False while the height is unset. */

@@ -53,6 +53,7 @@ export * from "./time";
 export * from "./closed-set";
 export * from "./tx-action";
 export * from "./shielded-upgrades";
+export * from "./upgrade-activations";
 export * from "./plot-series";
 export * from "./plottable";
 export * from "./plot-resample";
