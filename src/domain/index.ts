@@ -70,3 +70,4 @@ export * from "./zip317";
 export * from "./tx-layout";
 export * from "./fee-convention";
 export * from "./hub-queue";
+export * from "./enclave-attestation";
