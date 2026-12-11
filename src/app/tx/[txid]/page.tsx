@@ -11,7 +11,7 @@ import { nowSeconds } from "@/lib/clock";
 import { shortHash, usdAtDay } from "@/lib/format";
 import { priceBasisLabel } from "@/lib/usd-then-now";
 import { isTestnet } from "@/lib/network";
-import { nullIfTransient } from "@/lib/transient-upstream";
+import { nullIfTransient, nullIfTransientOrUnmounted } from "@/lib/transient-upstream";
 
 export async function generateMetadata({
   params,
@@ -32,11 +32,13 @@ const readTransaction = cache((txid: string) =>
 /**
  * What a zero-indexer hub says about a txid this explorer has no record of, or null when there
  * is nothing to show: the transaction is here, the id is not a txid, the hub does not hold it, or
- * the answer could not be read. Read once per request, like the transaction.
+ * the answer could not be read. Read once per request, like the transaction. An API that does not
+ * mount `/chain/hub-queue` yet (older than this frontend) answers 404, which reads as "no answer"
+ * and leaves the plain 404 page; a malformed answer from a mounted route still throws.
  */
 const waiting = cache(async (txid: string): Promise<HubQueueStatus | null> => {
   if (!TXID_HEX.test(txid) || (await readTransaction(txid)) !== undefined) return null;
-  const hub = await nullIfTransient(() => getDataSource().getHubQueue(txid));
+  const hub = await nullIfTransientOrUnmounted(() => getDataSource().getHubQueue(txid));
   return hub?.state === "queued" || hub?.state === "published" ? hub : null;
 });
 

@@ -1005,6 +1005,11 @@ describe("getHubQueue", () => {
     expect(initFor(fetchMock, "/chain/hub-queue/").next?.revalidate).toBe(0);
   });
 
+  it("rejects a 404 (a route this API does not mount) with the status in the message", async () => {
+    vi.stubGlobal("fetch", stub(404, { error: "not found" }));
+    await expect(createChainApiSource(config).getHubQueue(txid)).rejects.toThrow(/returned 404\b/);
+  });
+
   it("refuses an answer about another txid, or a batch on a state that has none", async () => {
     for (const body of [
       { ...answer, txid: "cd".repeat(32) },

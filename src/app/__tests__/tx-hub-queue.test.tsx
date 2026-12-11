@@ -134,6 +134,17 @@ describe("everything else stays a 404", () => {
     expect(await digestOf(loadPage(UNKNOWN_TXID))).toMatch(NOT_FOUND);
   });
 
+  it("an API that does not mount the hub route yet (deploy skew)", async () => {
+    hubAnswer = () => Promise.reject(new Error("chain API returned 404 for hub queue"));
+    expect(await digestOf(loadPage(HUB_QUEUED_TXID))).toMatch(NOT_FOUND);
+  });
+
+  it("but a malformed answer from a mounted route still throws", async () => {
+    hubAnswer = () =>
+      Promise.reject(new Error("chain API returned an unrecognised hub queue shape"));
+    expect(await digestOf(loadPage(HUB_QUEUED_TXID))).toMatch(/unrecognised hub queue shape/);
+  });
+
   it("an id that is not a txid, without asking", async () => {
     expect(await digestOf(loadPage("not-a-txid"))).toMatch(NOT_FOUND);
     expect(hubCalls).toEqual([]);
