@@ -97,6 +97,23 @@ describe("netlify deploy contexts", () => {
     expect(buildEnv).not.toMatch(/NEXT_PUBLIC_AGENT_ENABLED\s*=/);
   });
 
+  /**
+   * The zero-indexer hub lookup. It must agree with the API's `ZERO_INDEXER_HUB_URL`, so it is on
+   * in production alone: a preview has no API asking the hub, and `/privacy` would then describe
+   * a lookup that never happens.
+   */
+  it("enables the hub lookup in production and nowhere else", () => {
+    expect(contextBlock("production")).toMatch(/NEXT_PUBLIC_ZERO_INDEXER_HUB\s*=\s*"1"/);
+    for (const name of PREVIEW_CONTEXTS) {
+      expect(contextBlock(name)).not.toMatch(/NEXT_PUBLIC_ZERO_INDEXER_HUB\s*=/);
+    }
+    const buildEnv = (toml.split("[build.environment]")[1]?.split("\n[")[0] ?? "")
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("#"))
+      .join("\n");
+    expect(buildEnv).not.toMatch(/NEXT_PUBLIC_ZERO_INDEXER_HUB\s*=/);
+  });
+
   it("only falls back to localhost when nothing set the variable", () => {
     // The fallback is correct for local dev; the contexts above exist to displace it in
     // deployed builds.
