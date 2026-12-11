@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import {
   NU7_HEIGHT,
+  nu8ActiveAt,
   REISSUANCE_START_HEIGHT,
   nextSubsidyChangeHeight,
   scheduledSubsidyZat,
@@ -20,6 +21,10 @@ import "./pg-types";
  * The NSM's share is `floor(6 × fees / 10)` on each block's own total, summed per day, the rounding
  * `minerFeeShareZat` and the miners rollup (`mining-daily.ts`) use; the day of a block is the UTC
  * day of its timestamp, as `nsm_daily` in the open dataset has it, so the two agree day by day.
+ *
+ * Only until NU8: from there ZIP 233 removals also enter the NSM, so the fee share is no longer its
+ * whole intake (`nsmInflowFromFeesZat`). A day or span reaching NU8 is unknown here, never short.
+ * Mainnet has no NU8 height, so nothing is withheld today.
  */
 
 /** The trailing days served: `1y`'s 365 and one, so a year's window is whole whatever the hour. */
@@ -79,7 +84,12 @@ export function nsmDaysOf(
   contiguous: boolean,
 ): NsmDay[] {
   return rows.map((r) => {
-    const known = contiguous && r.fee_blocks === r.blocks && r.fees !== null && r.nsm !== null;
+    const known =
+      contiguous &&
+      r.fee_blocks === r.blocks &&
+      r.fees !== null &&
+      r.nsm !== null &&
+      !nu8ActiveAt("mainnet", r.hi);
     const partial = r.day === today;
     return {
       day: r.day,
@@ -157,6 +167,8 @@ async function nsmSpanZat(
   after: number,
   upTo: number,
 ): Promise<number | null> {
+  // From NU8 the fee share is not the NSM's whole intake: unknown rather than short.
+  if (nu8ActiveAt("mainnet", upTo)) return null;
   const r = (
     await pool.query<{ n: number; known: number; nsm: string }>(NSM_SPAN_SQL, [after, upTo])
   ).rows[0];

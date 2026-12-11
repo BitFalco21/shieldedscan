@@ -67,6 +67,13 @@ ALTER TABLE block ADD COLUMN IF NOT EXISTS miner_reward_zat BIGINT;
 -- because header timestamps can lag a block's real arrival by tens of seconds, and this column is
 -- the only way to tell those two clocks apart.
 ALTER TABLE block ADD COLUMN IF NOT EXISTS received_at      BIGINT;
+-- NU8 (see the note on NU8 columns below). The FDLDF lockbox's balance as the node reports it
+-- (ZIP 1018), NULL while it reports the pool unmonitored, which it does while the pool is empty.
+ALTER TABLE block ADD COLUMN IF NOT EXISTS fdldf_pool_zat   BIGINT;
+-- The node's own change to the NSM balance at this block (`nsmValueBalance.valueDeltaZat`), NULL
+-- where it reports none. From NU7 it is 60% of the fees; from NU8 ZIP 233 removals add to it, so it
+-- is the one figure the NSM's intake can be read from exactly once those exist.
+ALTER TABLE block ADD COLUMN IF NOT EXISTS nsm_delta_zat    BIGINT;
 
 DO $$
 BEGIN
@@ -167,6 +174,16 @@ ALTER TABLE tx ADD COLUMN IF NOT EXISTS ironwood_value_balance_zat BIGINT;
 -- Sprout's fee term. NULL means "not yet derived", a different statement from 0 ("derived, and
 -- this transaction has no joinsplit"); the fee repair relies on telling them apart.
 ALTER TABLE tx ADD COLUMN IF NOT EXISTS sprout_vpub_net_zat        BIGINT;
+-- NU8. ZIP 233 value removed into the NSM, in ZIP 248 sign (<= 0), a term of the fee equation the
+-- fee repair reads. NULL on every transaction before v7, which cannot carry one; 0 on a v7
+-- transaction that removed nothing.
+--
+-- On NU8 columns, here and on `block` and `tx_transparent_io`: nullable with no default, so each
+-- ADD COLUMN is a catalogue change with no rewrite. It still takes a brief exclusive lock on a
+-- table the API reads, so on a live database whose API is under load add them by hand first, one
+-- at a time with a `lock_timeout`, and these lines are then no-ops. The API reads none of them on
+-- a network without an NU8 height (`nu8Height`), so it may deploy before them there.
+ALTER TABLE tx ADD COLUMN IF NOT EXISTS nsm_delta_zat              BIGINT;
 -- `direction`: see the column definition above. Never add a `DROP COLUMN direction` to this file:
 -- the follower and the backfiller re-apply it on every start, so it would silently destroy the
 -- column and its backfill on the next restart.
@@ -249,6 +266,10 @@ CREATE TABLE IF NOT EXISTS tx_transparent_io (
   block_height INTEGER,
   PRIMARY KEY (txid, io, ordinal)
 );
+-- NU8 (see the note on NU8 columns above). A post-quantum output's 32-byte lock commitment, hex,
+-- copied onto the input that spends it at resolution. NULL on every legacy row. A PQ row has a
+-- NULL address and a `pq-bonsai` script type: it is transparent value, never an address.
+ALTER TABLE tx_transparent_io ADD COLUMN IF NOT EXISTS pq_lock TEXT;
 
 -- The address-page index; without it every address query scans the whole table.
 --

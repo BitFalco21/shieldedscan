@@ -165,12 +165,15 @@ export function poolMigration(tx: Transaction): PoolMigration | null {
 }
 
 /**
- * Every value pool the chain tracks — the six that together hold every ZEC in existence.
+ * Every value pool the chain tracks — the seven that, with the NSM balance, hold every ZEC issued.
  *
- * Wider than `PoolName` (the shielded four): `transparent` and `lockbox` do not belong in "which
- * cryptography carried this", but a supply accounting does not add up without them.
+ * Wider than `PoolName` (the shielded four): `transparent` and the two lockboxes do not belong in
+ * "which cryptography carried this", but a supply accounting does not add up without them.
+ * `fdldf` is NU8's Future Dev and Legal Defense Fund lockbox (ZIP 1018): zero by consensus outside
+ * a stream window (`fdldfZeroByConsensusAt`), which is how an older API that never names it is
+ * still read exactly.
  */
-export const VALUE_POOL_NAMES = [...POOL_NAMES, "transparent", "lockbox"] as const;
+export const VALUE_POOL_NAMES = [...POOL_NAMES, "transparent", "lockbox", "fdldf"] as const;
 
 /** Derived from `VALUE_POOL_NAMES`, the same way `PoolName` is, so the two cannot drift. */
 export type ValuePoolName = (typeof VALUE_POOL_NAMES)[number];

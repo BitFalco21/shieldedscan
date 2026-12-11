@@ -1,0 +1,196 @@
+{
+  "hash": "0000010d4f4ecb9619931189a9b23121dd030908fb7ba522c366a64a6aa33157",
+  "size": 9666,
+  "height": 4727561,
+  "version": 4,
+  "merkleroot": "e286db9887bbdebdfc4d27671dcf505cc0de6a84aa7083c385af46fbdb34386c",
+  "blockcommitments": "6bc9e432af7d30d8265d4056fb79d09da2c9a4f0260483ef6844fbde02b110bc",
+  "finalsaplingroot": "001cf48dfe1315374dbf5141b27d00b8414dc4d1d353b16a29cb14ce914825dd",
+  "finalorchardroot": "6dd3515d34ceed43817abb8d4b3d30493c64630faddfdfce3d56d74b19c0ee34",
+  "nTx": 2,
+  "tx": [
+    {
+      "in_active_chain": true,
+      "height": 4727561,
+      "vin": [],
+      "vout": [
+        {
+          "value": 0.26141666,
+          "valueZat": 26141666,
+          "n": 0,
+          "scriptPubKey": {
+            "hex": "76a9142dcc231009d1413bddd000ca3a760383a623f31b88ac",
+            "reqSigs": 1,
+            "type": "pubkeyhash",
+            "addresses": ["tmDtWHVJmEMntzFcS1sErV85NyCeiD5MKxm"]
+          }
+        },
+        {
+          "value": 0,
+          "valueZat": 0,
+          "n": 1,
+          "scriptPubKey": {
+            "hex": "6a23425001a1f53574a548755f043bc4986a96b209cf5357ee8676629c7ef7be42fc89329c",
+            "type": "nulldata"
+          }
+        }
+      ],
+      "vShieldedSpend": [],
+      "vShieldedOutput": [],
+      "vjoinsplit": [],
+      "orchard": { "actions": [], "valueBalance": 0, "valueBalanceZat": 0 },
+      "valuePoolDeltas": [
+        { "bundleType": 0, "bundleVariant": 0, "value": -0.26141666, "valueZat": -26141666 },
+        { "bundleType": 1, "bundleVariant": 0, "value": 0.25891666, "valueZat": 25891666 },
+        { "bundleType": 5, "bundleVariant": 0, "value": 0.0025, "valueZat": 250000 }
+      ],
+      "coinbase": {
+        "blockHeight": 4727561,
+        "blockSubsidy": 0.26041666,
+        "blockSubsidyZat": 26041666,
+        "lockboxDeposits": [],
+        "coinbaseData": "f09f8cb83a2062616e616e617320666f7220626f6e736169"
+      },
+      "valueBalance": 0,
+      "valueBalanceZat": 0,
+      "size": 178,
+      "time": 1796970760,
+      "txid": "1473ebb86a511beeddeb3aba2269a8a2512acc467234d225835ae49c556663c7",
+      "authdigest": "91220e8ae1fb8984cb269ffed543d3997e8fa7fd321bce1a1d0a8e3e681b89a5",
+      "overwintered": true,
+      "version": 7,
+      "versiongroupid": "8787a320",
+      "locktime": 0,
+      "expiryheight": 4727561,
+      "blockhash": "0000010d4f4ecb9619931189a9b23121dd030908fb7ba522c366a64a6aa33157",
+      "blocktime": 1796970760
+    },
+    {
+      "in_active_chain": true,
+      "height": 4727561,
+      "vin": [],
+      "vout": [],
+      "pqvin": [
+        {
+          "txid": "2eb05529db9d84762662c0d8b6473b1b0def9569302e447c689c8768c3b4cb8f",
+          "vout": 0,
+          "scriptSig": { "hexLen": 15716 },
+          "sequence": 4294967295
+        }
+      ],
+      "pqvout": [
+        {
+          "value": 0.25246666,
+          "valueZat": 25246666,
+          "n": 0,
+          "parameterSet": "bonsai",
+          "format": 0,
+          "scheme": 1,
+          "commitment": "bb5481ede617e8c7bd633e15ec9890f0364cce034b3e4f71e5749dd806a26473"
+        }
+      ],
+      "vShieldedSpend": [],
+      "vShieldedOutput": [],
+      "vjoinsplit": [],
+      "orchard": { "actions": [], "valueBalance": 0, "valueBalanceZat": 0 },
+      "valuePoolDeltas": [
+        { "bundleType": 0, "bundleVariant": 0, "value": 0.0025, "valueZat": 250000 },
+        { "bundleType": 5, "bundleVariant": 0, "value": -0.0025, "valueZat": -250000 }
+      ],
+      "valueBalance": 0,
+      "valueBalanceZat": 0,
+      "size": 8000,
+      "time": 1796970760,
+      "txid": "5d79100801cc43041ed1b58991ec09f14b27850b50346a4519d83395cb112ed5",
+      "authdigest": "45e356e460b3806fb10a26af0f639c74c300dda3bba14d50fb9573a52a697a68",
+      "overwintered": true,
+      "version": 7,
+      "versiongroupid": "8787a320",
+      "locktime": 0,
+      "expiryheight": 4727760,
+      "blockhash": "0000010d4f4ecb9619931189a9b23121dd030908fb7ba522c366a64a6aa33157",
+      "blocktime": 1796970760
+    }
+  ],
+  "time": 1796970760,
+  "nonce": "bf070040000000000000000000010000000000000000000000000000faffff57",
+  "bits": "1e0935cb",
+  "difficulty": 56925.04548911108,
+  "chainSupply": {
+    "chainValue": 18434106.4300684,
+    "chainValueZat": 1843410643006840,
+    "monitored": true
+  },
+  "valuePools": [
+    {
+      "id": "transparent",
+      "chainValue": 15656431.4927436,
+      "chainValueZat": 1565643149274360,
+      "monitored": true,
+      "valueDelta": 0.25891666,
+      "valueDeltaZat": 25891666
+    },
+    {
+      "id": "sprout",
+      "chainValue": 428329.83037484,
+      "chainValueZat": 42832983037484,
+      "monitored": true,
+      "valueDelta": 0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "sapling",
+      "chainValue": 1530029.282859,
+      "chainValueZat": 153002928285900,
+      "monitored": true,
+      "valueDelta": 0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "orchard",
+      "chainValue": 232001.30031665,
+      "chainValueZat": 23200130031665,
+      "monitored": true,
+      "valueDelta": 0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "lockbox",
+      "chainValue": 176156.24967078,
+      "chainValueZat": 17615624967078,
+      "monitored": true,
+      "valueDelta": 0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "ironwood",
+      "chainValue": 411158.27410353,
+      "chainValueZat": 41115827410353,
+      "monitored": true,
+      "valueDelta": 0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "fdldf",
+      "chainValue": 0,
+      "chainValueZat": 0,
+      "monitored": false,
+      "valueDelta": 0,
+      "valueDeltaZat": 0
+    }
+  ],
+  "nsmValueBalance": {
+    "id": "nsm",
+    "chainValue": 688.8807911,
+    "chainValueZat": 68888079110,
+    "monitored": true,
+    "valueDelta": 0.0015,
+    "valueDeltaZat": 150000
+  },
+  "trees": {
+    "sapling": { "size": 411151 },
+    "orchard": { "size": 252102 },
+    "ironwood": { "size": 1584007 }
+  },
+  "previousblockhash": "0000055eb8cb8b89cfd97c96d5e5df197aa8c9ff3305e612c0bb419f735c677c"
+}

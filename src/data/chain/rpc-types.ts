@@ -87,6 +87,68 @@ export interface RpcJoinSplit {
   vpub_newZat: number;
 }
 
+/**
+ * A post-quantum transparent input (NU8, ZIP 273 "Bonsai"), from a v7 transaction's `pqvin`.
+ * Shaped like a legacy input: a reference to the output it spends, resolved the same way. Its
+ * script is not carried in the verbose body (`scriptSig.hex` is empty, with only a length).
+ */
+export interface RpcPqVin {
+  txid: string;
+  vout: number;
+  sequence?: number;
+}
+
+/**
+ * A post-quantum transparent output, from `pqvout`. It names no address and has no
+ * `scriptPubKey`: it is locked to a 32-byte `commitment`. Its `n` continues after the legacy
+ * `vout` (legacy 0 and 1, then PQ 2 and 3), so `(txid, n)` stays a unique outpoint.
+ */
+export interface RpcPqVout {
+  n: number;
+  valueZat: number;
+  /** `"bonsai"` on every output observed on testnet from 4,726,000. */
+  parameterSet: string;
+  format: number;
+  scheme: number;
+  commitment: string;
+}
+
+/**
+ * One entry of a v7 transaction's `valuePoolDeltas` (ZIP 248). Sign: positive is value into the
+ * transaction's transparent value pool, so every entry of a transaction sums to zero. For a
+ * shielded bundle the delta equals the RPC `valueBalanceZat` (positive = leaving the pool).
+ *
+ * Bundle types observed: 0 transparent (legacy and PQ: inputs − outputs), 1 coinbase (issuance
+ * the coinbase claims), 2 Sapling, 3 Orchard, 4 Ironwood, 5 fee (negative on a payer, the block's
+ * total fees positive on the coinbase), 6 ZIP 233 NSM removal (≤ 0). Any other type is a value
+ * flow this indexer does not understand, and parsing refuses it.
+ */
+export interface RpcValuePoolDelta {
+  bundleType: number;
+  bundleVariant: number;
+  valueZat: number;
+}
+
+/** A deposit a v7 coinbase states into a lockbox: id 0 the NU6 lockbox, 1 the FDLDF (ZIP 1018). */
+export interface RpcLockboxDeposit {
+  lockboxId: number;
+  valueZat: number;
+}
+
+/**
+ * The `coinbase` object a v7 coinbase carries in place of a coinbase input (its `vin` is empty).
+ * It is how a v7 coinbase is recognised.
+ */
+export interface RpcV7Coinbase {
+  blockHeight: number;
+  blockSubsidyZat: number;
+  lockboxDeposits: RpcLockboxDeposit[];
+  /** The miner's data, hex, with no height push in front (the height is `blockHeight`). */
+  coinbaseData: string;
+  /** A coinholder poll answer, omitted when the miner gives none. Not read. */
+  minerPoll?: unknown;
+}
+
 export interface RpcTransaction {
   txid: string;
   size: number;
@@ -115,11 +177,17 @@ export interface RpcTransaction {
    * ignoring the second term makes the fee equation treat the migrated value as a fee.
    */
   ironwood?: RpcOrchardBundle;
+  /** v7 only (NU8). Absent, not empty, on every earlier version. */
+  pqvin?: RpcPqVin[];
+  pqvout?: RpcPqVout[];
+  valuePoolDeltas?: RpcValuePoolDelta[];
+  coinbase?: RpcV7Coinbase;
 }
 
 /**
- * One entry of `getblock().valuePools`. Six pools exist: transparent, sprout, sapling,
- * orchard, lockbox, ironwood.
+ * One entry of `getblock().valuePools`. Seven pools exist: transparent, sprout, sapling,
+ * orchard, lockbox, ironwood, and from Zakura 1.9.2 `fdldf` (NU8's lockbox, reported
+ * `monitored: false` while empty).
  *
  * `valueDeltaZat` is the node's own per-block change for the pool, and it is already in
  * the domain sign convention (positive = value entering the pool) — the inverse of the
@@ -163,6 +231,11 @@ export interface RpcBlock {
    */
   finalsaplingroot?: string;
   finalorchardroot?: string;
+  /**
+   * The NSM balance and this block's change to it (Zakura 1.7.0 and later). From NU7 the change is
+   * 60% of the block's fees (ZIP 235); from NU8 ZIP 233 removals add to it.
+   */
+  nsmValueBalance?: { valueDeltaZat?: number | null };
 }
 
 /**
@@ -189,4 +262,5 @@ export interface RpcBlockHeader {
  */
 export type RpcBlockSummary = Omit<RpcBlock, "tx"> & { tx: string[] };
 
-export type PoolId = "transparent" | "sprout" | "sapling" | "orchard" | "lockbox" | "ironwood";
+export type PoolId =
+  "transparent" | "sprout" | "sapling" | "orchard" | "lockbox" | "ironwood" | "fdldf";

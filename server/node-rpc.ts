@@ -381,6 +381,8 @@ export interface RpcMempoolEntry {
 
 /** `getblockchaininfo`, narrowed to what the explorer reads. */
 export interface RpcChainInfo {
+  /** `main` or `test`: which chain the node follows. */
+  chain?: string;
   blocks: number;
   bestblockhash: string;
   valuePools: Array<{

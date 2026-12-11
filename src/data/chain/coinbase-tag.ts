@@ -48,13 +48,29 @@ function skipHeightPush(bytes: Buffer): Buffer {
  * printable survives — which is the common case, since most miners write no message at all.
  */
 export function decodeCoinbaseTag(scriptHex: string | undefined): string | null {
-  if (scriptHex === undefined || scriptHex.length === 0) return null;
-  if (!/^[0-9a-fA-F]*$/.test(scriptHex) || scriptHex.length % 2 !== 0) return null;
+  const bytes = hexBytes(scriptHex);
+  return bytes === null ? null : tagOf(skipHeightPush(bytes));
+}
 
-  const bytes = Buffer.from(scriptHex, "hex");
-  if (bytes.length === 0) return null;
+/**
+ * The miner's data in a v7 coinbase (ZIP 248), as the node's `coinbase.coinbaseData` gives it.
+ * Same sanitiser, but no height push to skip: a v7 coinbase states its height in its own field,
+ * so a first byte of 0x01–0x04 here is the miner's message, not structure.
+ */
+export function decodeCoinbaseData(dataHex: string | undefined): string | null {
+  const bytes = hexBytes(dataHex);
+  return bytes === null ? null : tagOf(bytes);
+}
 
-  const tag = printableOnly(skipHeightPush(bytes).toString("utf8"))
+function hexBytes(hex: string | undefined): Buffer | null {
+  if (hex === undefined || hex.length === 0) return null;
+  if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) return null;
+  const bytes = Buffer.from(hex, "hex");
+  return bytes.length === 0 ? null : bytes;
+}
+
+function tagOf(bytes: Buffer): string | null {
+  const tag = printableOnly(bytes.toString("utf8"))
     // Runs of whitespace collapse: a tag is a label, not layout, and padding a name out
     // to a column width is a cheap way to shove the rest of a table sideways.
     .replace(/\s+/g, " ")

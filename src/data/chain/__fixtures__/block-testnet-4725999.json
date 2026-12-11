@@ -1,0 +1,143 @@
+{
+  "hash": "00001b4b6e6176b61c16b12783ef90c3e0133cd62e1d5bfa8fd4b83ed899bec4",
+  "size": 1664,
+  "height": 4725999,
+  "version": 4,
+  "merkleroot": "ccfd5130296be69c25488e6bc21eeee86e0fc9f9878c73605ab8d7881ac66a1b",
+  "blockcommitments": "0014893e81afd1d071067a11f8df242b9b96175f42f3d52713aa9212b0544a10",
+  "finalsaplingroot": "001cf48dfe1315374dbf5141b27d00b8414dc4d1d353b16a29cb14ce914825dd",
+  "finalorchardroot": "6dd3515d34ceed43817abb8d4b3d30493c64630faddfdfce3d56d74b19c0ee34",
+  "nTx": 1,
+  "tx": [
+    {
+      "in_active_chain": true,
+      "height": 4725999,
+      "vin": [
+        {
+          "coinbase": "03ef1c4818f09f8cb83a2062616e616e617320666f7220626f6e736169",
+          "sequence": 4294967295
+        }
+      ],
+      "vout": [
+        {
+          "value": 0.26041666,
+          "valueZat": 26041666,
+          "n": 0,
+          "scriptPubKey": {
+            "hex": "76a9142dcc231009d1413bddd000ca3a760383a623f31b88ac",
+            "reqSigs": 1,
+            "type": "pubkeyhash",
+            "addresses": ["tmDtWHVJmEMntzFcS1sErV85NyCeiD5MKxm"]
+          }
+        },
+        {
+          "value": 0,
+          "valueZat": 0,
+          "n": 1,
+          "scriptPubKey": {
+            "hex": "6a23425001d94d7462609bb5bec9adc084a58d6034ac58d25e79b62b92283684447060f2cc",
+            "type": "nulldata"
+          }
+        }
+      ],
+      "vShieldedSpend": [],
+      "vShieldedOutput": [],
+      "vjoinsplit": [],
+      "orchard": { "actions": [], "valueBalance": 0, "valueBalanceZat": 0 },
+      "valueBalance": 0,
+      "valueBalanceZat": 0,
+      "size": 176,
+      "time": 1796969592,
+      "txid": "ccfd5130296be69c25488e6bc21eeee86e0fc9f9878c73605ab8d7881ac66a1b",
+      "authdigest": "3b48a85fdc4f31001aed993079487f9e9966e0ffe26a6c4543ee04cb1d263800",
+      "overwintered": true,
+      "version": 6,
+      "versiongroupid": "d884b698",
+      "locktime": 0,
+      "expiryheight": 4725999,
+      "blockhash": "00001b4b6e6176b61c16b12783ef90c3e0133cd62e1d5bfa8fd4b83ed899bec4",
+      "blocktime": 1796969592
+    }
+  ],
+  "time": 1796969592,
+  "nonce": "7117002a000000000000000000010000000000000000000000000000fdffff57",
+  "bits": "1f062d4c",
+  "difficulty": 331.5550724780886,
+  "chainSupply": {
+    "chainValue": 18433699.66401548,
+    "chainValueZat": 1843369966401548,
+    "monitored": true
+  },
+  "valuePools": [
+    {
+      "id": "transparent",
+      "chainValue": 15656024.72669068,
+      "chainValueZat": 1565602472669068,
+      "monitored": true,
+      "valueDelta": 0.26041666,
+      "valueDeltaZat": 26041666
+    },
+    {
+      "id": "sprout",
+      "chainValue": 428329.83037484,
+      "chainValueZat": 42832983037484,
+      "monitored": true,
+      "valueDelta": 0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "sapling",
+      "chainValue": 1530029.282859,
+      "chainValueZat": 153002928285900,
+      "monitored": true,
+      "valueDelta": 0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "orchard",
+      "chainValue": 232001.30031665,
+      "chainValueZat": 23200130031665,
+      "monitored": true,
+      "valueDelta": 0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "lockbox",
+      "chainValue": 176156.24967078,
+      "chainValueZat": 17615624967078,
+      "monitored": true,
+      "valueDelta": 0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "ironwood",
+      "chainValue": 411158.27410353,
+      "chainValueZat": 41115827410353,
+      "monitored": true,
+      "valueDelta": 0,
+      "valueDeltaZat": 0
+    },
+    {
+      "id": "fdldf",
+      "chainValue": 0,
+      "chainValueZat": 0,
+      "monitored": false,
+      "valueDelta": 0,
+      "valueDeltaZat": 0
+    }
+  ],
+  "nsmValueBalance": {
+    "id": "nsm",
+    "chainValue": 688.8760211,
+    "chainValueZat": 68887602110,
+    "monitored": true,
+    "valueDelta": 0,
+    "valueDeltaZat": 0
+  },
+  "trees": {
+    "sapling": { "size": 411151 },
+    "orchard": { "size": 252102 },
+    "ironwood": { "size": 1584003 }
+  },
+  "previousblockhash": "0000114faf40fa0f522394b82b867ec855fee89a88761e26cc21f30961503a4d"
+}

@@ -1,11 +1,22 @@
+/**
+ * A transparent input. `pqLock` marks a post-quantum one (NU8): it spent an output locked to a
+ * commitment rather than an address, so `address` is `""` and the lock is carried instead. Absent
+ * on every legacy input, and on wire data from an API that predates NU8.
+ */
 export interface TransparentInput {
   address: string;
   valueZat: number;
+  pqLock?: string;
 }
 
+/**
+ * A transparent output. A post-quantum output (NU8) has `address` `""` and its 32-byte lock
+ * commitment in `pqLock`: public, counted as transparent value, never shown as an address.
+ */
 export interface TransparentOutput {
   address: string;
   valueZat: number;
+  pqLock?: string;
 }
 
 /** Zatoshi per ZEC. Every amount in `domain/` is an integer in zatoshi; convert only here. */

@@ -62,6 +62,8 @@ interface StoredTerms {
   sapling_value_balance_zat: string | null;
   orchard_value_balance_zat: string | null;
   ironwood_value_balance_zat: string | null;
+  /** ZIP 233 removal, ZIP 248 sign. NULL on every transaction before v7, which has none. */
+  nsm_delta_zat: string | null;
 }
 
 /**
@@ -198,7 +200,7 @@ async function recomputeFees(deps: RepairFeesDeps, end: number): Promise<number>
     const { rows } = await deps.pool.query<StoredTerms>(
       `SELECT t.txid, t.is_coinbase,
               t.sprout_vpub_net_zat, t.sapling_value_balance_zat,
-              t.orchard_value_balance_zat, t.ironwood_value_balance_zat,
+              t.orchard_value_balance_zat, t.ironwood_value_balance_zat, t.nsm_delta_zat,
               io.transparent_in, io.transparent_out,
               COALESCE(io.unresolved_inputs, 0) AS unresolved_inputs,
               (io.txid IS NOT NULL) AS has_io_rows
@@ -255,6 +257,8 @@ export function feeForStoredRow(row: StoredTerms): number | null {
     rpcSaplingVB: -num(row.sapling_value_balance_zat),
     rpcOrchardVB: -num(row.orchard_value_balance_zat),
     rpcIronwoodVB: -num(row.ironwood_value_balance_zat),
+    // Already ZIP 248 sign; NULL (read as 0) before v7, where no transaction can remove value.
+    rpcNsmDeltaZat: num(row.nsm_delta_zat),
   });
 }
 

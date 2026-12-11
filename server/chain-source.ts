@@ -20,7 +20,7 @@ import { decodeCursor, encodeCursor } from "@/data/cursor";
 import { clampPageSize } from "./page-size";
 import {
   classifyTxKind,
-  computeFeeZat,
+  storedFeeZat,
   parseBlock,
   parseTransaction,
   parsedMatchesTxKindFilter,
@@ -794,6 +794,13 @@ export class NodeChainSource {
       let transparentInZat: number | null = 0;
       const transparentInputs = tx.inputRefs.map((ref) => {
         const source = sources.get(ref.prevTxid);
+        // A post-quantum input spends a PQ output, which the node lists in `pqvout` with an `n`
+        // that continues after `vout`: looked up by outpoint either way.
+        const pqOut = ref.pq ? source?.pqvout?.find((o) => o.n === ref.prevVout) : undefined;
+        if (pqOut !== undefined) {
+          if (transparentInZat !== null) transparentInZat += pqOut.valueZat;
+          return { address: "", valueZat: pqOut.valueZat, pqLock: pqOut.commitment };
+        }
         const out = source?.vout.find((o) => o.n === ref.prevVout);
         if (out === undefined) {
           // Unreachable unless the node contradicts itself (a spent output's transaction always
@@ -823,11 +830,16 @@ export class NodeChainSource {
         expiryHeight: tx.expiryHeight,
         // Never on a many-transaction path — see the domain note on Transaction.rawHex.
         rawHex: null,
-        feeZat: computeFeeZat(tx, transparentInZat),
+        // The node's own fee on a v7 transaction (ZIP 248), the balance equation's before it.
+        feeZat: storedFeeZat(tx, transparentInZat),
         bindingSigValid: null,
         transparentInputs,
         transparentOutputs: tx.outputs.flatMap((o) =>
-          o.address === null ? [] : [{ address: o.address, valueZat: o.valueZat }],
+          o.pqLock !== null
+            ? [{ address: "", valueZat: o.valueZat, pqLock: o.pqLock }]
+            : o.address === null
+              ? []
+              : [{ address: o.address, valueZat: o.valueZat }],
         ),
         sprout: tx.sprout,
         sapling: tx.sapling,

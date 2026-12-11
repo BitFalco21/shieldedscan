@@ -1,6 +1,7 @@
-import { parseBlock, reconcilePoolFlows } from "@/data/chain/parse";
+import { ChainShapeError, parseBlock, reconcilePoolFlows } from "@/data/chain/parse";
 import type { RpcBlock } from "@/data/chain/rpc-types";
 import type { ChainStorePort, ChainSyncState } from "./chain-store";
+import { IngestCheckError } from "./ingest-checks";
 
 /**
  * The chain follower: the same code path for the initial backfill and for steady-state following,
@@ -201,10 +202,11 @@ export interface FollowLoopOptions extends FollowDeps {
 /**
  * Runs `followOnce` until stopped. Returns a stop handle.
  *
- * A `ReconciliationError` or `DeepReorgError` stops the loop rather than retrying: both mean
- * the follower's understanding of the chain is wrong, and retrying would either spin or
- * compound the damage. Transient faults (a node restart, an RPC timeout) are retried after
- * `errorMs`.
+ * A `ReconciliationError`, `DeepReorgError`, `ChainShapeError` (a transaction shape the parser
+ * refuses) or `IngestCheckError` (a failed ingest check under the `throw` policy, testnet only)
+ * stops the loop rather than retrying: each means the follower's understanding of the chain is
+ * wrong, and retrying would either spin or compound the damage. Transient faults (a node restart,
+ * an RPC timeout) are retried after `errorMs`.
  */
 export function startFollowing(options: FollowLoopOptions): () => void {
   const idleMs = options.idleMs ?? FOLLOW_IDLE_MS;
@@ -230,7 +232,12 @@ export function startFollowing(options: FollowLoopOptions): () => void {
         // Only sleep once caught up: mid-backfill there is no reason to idle.
         if (result.caughtUp) await wait(idleMs);
       } catch (error) {
-        if (error instanceof ReconciliationError || error instanceof DeepReorgError) {
+        if (
+          error instanceof ReconciliationError ||
+          error instanceof DeepReorgError ||
+          error instanceof ChainShapeError ||
+          error instanceof IngestCheckError
+        ) {
           options.log(`FATAL ${error.message} — follower stopped`);
           return;
         }

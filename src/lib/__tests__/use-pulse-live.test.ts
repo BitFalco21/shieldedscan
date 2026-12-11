@@ -23,6 +23,7 @@ const stocks = (height: number, hash: string): PulseBlockPools => ({
   receivedAt: 1_756_000_003 + height,
   pools: {
     transparent: 10 * ZEC,
+    fdldf: 0,
     lockbox: 1 * ZEC,
     sprout: 1 * ZEC,
     sapling: 1 * ZEC,

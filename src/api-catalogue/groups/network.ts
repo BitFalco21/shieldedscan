@@ -92,7 +92,7 @@ export const NETWORK_GROUP: ApiGroup = {
       path: "/v1/network/halving",
       title: "Next halving and the subsidy split",
       description:
-        "Blocks and estimated time to the next halving, and the block subsidy now and after it: split between the miner, the funding streams and the lockbox, each share with both its terms, and every stream named with the ZIP that defines it. The subsidies come from the node's own `getblocksubsidy`.",
+        "Blocks and estimated time to the next halving, and the block subsidy now and after it: split between the miner, the funding streams and the lockbox, each share with both its terms, and every stream with the node's own label and ZIP link for it. The subsidies come from the node's own `getblocksubsidy`.",
       params: [],
       exampleResponse: `{
   "height": 3533753,
@@ -110,8 +110,8 @@ export const NETWORK_GROUP: ApiGroup = {
     "lockboxShare": { "pct": 12, "numerator": 18750000, "denominator": 156250000 },
     "fundingStreams": [
       {
-        "recipient": "Major Grants",
-        "specification": "https://zips.z.cash/zip-0214",
+        "recipient": "Zcash Community Grants NU6",
+        "specification": "https://zips.z.cash/zip-1015",
         "valueZat": 12500000,
         "address": "t3cFfPt1Bcvgez9ZbMBFWeZsskxTkPzGCow",
         "share": { "pct": 8, "numerator": 12500000, "denominator": 156250000 }
@@ -120,7 +120,7 @@ export const NETWORK_GROUP: ApiGroup = {
     "lockboxStreams": [
       {
         "recipient": "Lockbox NU6",
-        "specification": "https://zips.z.cash/zip-0214",
+        "specification": "https://zips.z.cash/zip-1015",
         "valueZat": 18750000,
         "address": null,
         "share": { "pct": 12, "numerator": 18750000, "denominator": 156250000 }
@@ -179,7 +179,7 @@ export const NETWORK_GROUP: ApiGroup = {
         "`estimatedAt` runs the recent observed block time until NU7 (block 3,543,405) and NU7's 25-second target after it, and is labelled an estimate — real block times wander.",
         "`events` lists every subsidy change so far and the next halving, oldest first, each with the block's own timestamp. Blossom (653,600) and, once activated, NU7 (3,543,405) are `block-time-change`: the per-block subsidy fell with the block interval, so issuance per day did not move — neither is a halving.",
         "**`nextSubsidy` shows no streams because ZIP 214 revision 2's funding streams end at block 6,132,390 — the same height as the halving.** That means the streams as currently legislated run out there, not that miners keep the whole subsidy permanently; whatever follows would be set by a future ZIP.",
-        "`recipient` is the **node's own label** for a stream and can lag the ZIP's current recipient name: at height 3,447,900 the node reports `Major Grants` for the stream ZIP 214 revision 2 directs to the Financial Privacy Foundation for Zcash Community Grants, and `Lockbox NU6` while revision 2 — the NU6.1 revision — is active. The payout address matches ZIP 214's own table. It is passed through rather than corrected, because rewriting it would assert a mapping consensus does not publish; `specification` is the authority.",
+        "`recipient` and `specification` are the **node's own label and ZIP link** for a stream, passed through unchanged: they can name an earlier revision than the one in force, and a node release can change them with no change to consensus. The amounts, shares and addresses are consensus and do not change with them. Nothing here rewrites them, because a mapping of our own would assert one consensus does not publish.",
         "`address` is null on a lockbox stream: it is paid into a value pool rather than to an address, which is why no transaction can spend it.",
         'The three `*Share` fields exist so no caller has to divide. They were added 2026-08-14 after the four zatoshi figures alone left the question "what share of the block reward goes to funding streams" unanswerable to a consumer forbidden from doing its own arithmetic.',
       ],
@@ -187,7 +187,7 @@ export const NETWORK_GROUP: ApiGroup = {
         "`estimatedAt` is an estimate (recent block time until NU7, 25-second blocks after); the halving height (6,132,390) is exact.",
         "`events` lists every subsidy change so far and the next halving. Blossom (653,600) and NU7 (3,543,405) are `block-time-change`, not halvings: issuance per day did not change.",
         "`nextSubsidy` shows no funding streams because ZIP 214 revision 2's streams end at the halving height, as currently legislated; a future ZIP may set new ones.",
-        "`recipient` is the node's own label for a stream and can lag the ZIP's name for the recipient; `specification` is the authority. Use the `*Share` fields rather than dividing.",
+        "`recipient` and `specification` are the node's own label and ZIP link for a stream, and can name an earlier revision; the amounts are consensus. Use the `*Share` fields rather than dividing.",
       ],
     },
     {

@@ -8,7 +8,14 @@ import type {
   PulseRibbonWindow,
   PulseRibbonWindowName,
 } from "@/domain";
-import { issuanceZatBetween, POOL_NAMES, pulseChainNode, pulseZcashEnd } from "@/domain";
+import {
+  fdldfFallbackZat,
+  issuanceZatBetween,
+  POOL_NAMES,
+  pulseChainNode,
+  pulseZcashEnd,
+} from "@/domain";
+import { CHAIN_NETWORK } from "./chain-network";
 import type { CrossChainEdgeRow } from "./crosschain-store";
 import { DAY_MS, utcDayFromMs } from "@/domain/time";
 
@@ -99,6 +106,9 @@ function toClose(r: CloseRow): PulseBlockPools {
       orchard: poolOrNull(r.orchard_pool_zat),
       ironwood: poolOrNull(r.ironwood_pool_zat),
       lockbox: poolOrNull(r.lockbox_pool_zat),
+      // Not stored per day: zero by consensus outside a ZIP 1018 stream window (every day before
+      // NU8), unknown inside one.
+      fdldf: fdldfFallbackZat(CHAIN_NETWORK, r.top_height),
     },
   };
 }
@@ -124,6 +134,7 @@ const GENESIS_CLOSE: PulseBlockPools = {
     orchard: 0,
     ironwood: 0,
     lockbox: 0,
+    fdldf: 0,
   },
 };
 

@@ -16,6 +16,7 @@ import { NodeRpcError } from "../node-rpc";
 const HEIGHT = 3_500_000;
 const POOLS: Record<ValuePoolName, number | null> = {
   transparent: 500,
+  fdldf: 0,
   sprout: 20,
   sapling: 300,
   orchard: 400,

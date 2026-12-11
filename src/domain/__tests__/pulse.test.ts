@@ -513,6 +513,7 @@ describe("pairSwapsWithTxs", () => {
 
 const pools = (lockboxZat: number | null): PulseBlockPools["pools"] => ({
   transparent: 1,
+  fdldf: 0,
   sprout: 1,
   sapling: 1,
   orchard: 1,
@@ -621,6 +622,7 @@ describe("issuanceZatBetween", () => {
     receivedAt: null,
     pools: {
       transparent: 100,
+      fdldf: 0,
       sprout: 10,
       sapling: 20,
       orchard: 30,

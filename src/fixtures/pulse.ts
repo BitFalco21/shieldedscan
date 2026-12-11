@@ -101,6 +101,9 @@ function poolDelta(height: number, pool: ValuePoolName): number {
       return txs.reduce((d, t) => d + sum(t.transparentOutputs) - sum(t.transparentInputs), 0);
     case "lockbox":
       return LOCKBOX_ACCRUAL_ZAT;
+    case "fdldf":
+      // NU8's lockbox; the fixture chain is pre-NU8, where it is empty by consensus.
+      return 0;
     case "sprout":
       return txs.reduce((d, t) => d + (sproutNetOf(t.txid) ?? 0), 0);
     case "sapling":
@@ -119,6 +122,7 @@ const POOL_TOTALS: Record<ValuePoolName, number> = {
   sapling: pools.find((p) => p.pool === "sapling")?.balanceZat ?? 0,
   orchard: pools.find((p) => p.pool === "orchard")?.balanceZat ?? 0,
   ironwood: pools.find((p) => p.pool === "ironwood")?.balanceZat ?? 0,
+  fdldf: 0,
 };
 
 /**

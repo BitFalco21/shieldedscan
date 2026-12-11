@@ -1,5 +1,5 @@
 import { isOneOf } from "./closed-set";
-import { nu7ActiveAt, unspendablePools } from "./consensus";
+import { fdldfFallbackZat, nu7ActiveAt, nu8ActiveAt, unspendablePools } from "./consensus";
 import type { UpgradeNetwork } from "./network-upgrade";
 import {
   MAX_SUPPLY_ZAT,
@@ -13,7 +13,7 @@ import {
 } from "./pool";
 
 /**
- * Every place a ZEC of the 21M can be, in display order: the six value pools, the NSM balance,
+ * Every place a ZEC of the 21M can be, in display order: the seven value pools, the NSM balance,
  * and what is not yet mined. Together they partition the cap exactly.
  */
 export const SUPPLY_PART_IDS = [
@@ -23,6 +23,7 @@ export const SUPPLY_PART_IDS = [
   "sapling",
   "sprout",
   "lockbox",
+  "fdldf",
   "nsm",
   "unmined",
 ] as const;
@@ -85,12 +86,19 @@ export function allPoolsSupply(s: SupplyBreakdown, network: UpgradeNetwork): All
   const balances = new Map<string, number>(
     s.pools.filter((p) => seen.get(p.pool) === 1).map((p) => [p.pool, p.balanceZat]),
   );
+  // NU8's lockbox is resolved once, here: a breakdown that does not name it (an API older than it,
+  // or a node reporting it unmonitored while empty) reads it from consensus, zero outside a ZIP
+  // 1018 stream window, and unknown where that cannot be said.
+  if (!ambiguous && !balances.has("fdldf")) {
+    const fallback = fdldfFallbackZat(network, s.height);
+    if (fallback !== null) balances.set("fdldf", fallback);
+  }
   const has = (pool: ValuePoolName) => !ambiguous && balances.has(pool);
   const nsm = nsmBalanceZat(s, network);
 
   const issued =
     VALUE_POOL_NAMES.every(has) && nsm !== null
-      ? s.pools.reduce((sum, p) => sum + p.balanceZat, 0) + nsm
+      ? [...balances.values()].reduce((sum, zat) => sum + zat, 0) + nsm
       : null;
   const unmined = issued === null || issued > MAX_SUPPLY_ZAT ? null : MAX_SUPPLY_ZAT - issued;
 
@@ -104,7 +112,10 @@ export function allPoolsSupply(s: SupplyBreakdown, network: UpgradeNetwork): All
     .filter((pool) => !isOneOf(VALUE_POOL_NAMES, pool))
     .map((pool) => ({ pool, balanceZat: balances.get(pool) ?? null }));
   const parts: SupplyPart[] = [
-    ...POOL_PART_IDS.map((id) => ({ key: id, id, name: id, zat: balances.get(id) ?? null })),
+    // No FDLDF card before NU8 unless the node names the pool: it does not exist yet.
+    ...POOL_PART_IDS.filter(
+      (id) => id !== "fdldf" || seen.has(id) || nu8ActiveAt(network, s.height),
+    ).map((id) => ({ key: id, id, name: id, zat: balances.get(id) ?? null })),
     { key: "nsm", id: "nsm", name: "nsm", zat: nsm },
     // Issued ZEC like any other pool, so it is shown rather than left out of the sum it is in.
     ...unknownPools.map((p) => ({

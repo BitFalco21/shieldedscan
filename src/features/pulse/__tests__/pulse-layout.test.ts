@@ -18,6 +18,7 @@ const poolsAt = (overrides: Partial<PulseBlockPools["pools"]> = {}): PulseBlockP
   receivedAt: 1_756_000_003,
   pools: {
     transparent: 11_990_724 * ZEC,
+    fdldf: 0,
     lockbox: 61_067 * ZEC,
     sprout: 22_591 * ZEC,
     sapling: 521_147 * ZEC,

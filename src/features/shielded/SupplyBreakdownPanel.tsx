@@ -38,6 +38,7 @@ const ORDER: ValuePoolName[] = [
   "sapling",
   "ironwood",
   "lockbox",
+  "fdldf",
   "sprout",
 ];
 
@@ -47,6 +48,7 @@ const DESCRIPTION: Record<ValuePoolName, string> = {
   sapling: "shielded · 2018",
   ironwood: "shielded · NU6.3, turnstile-guarded",
   lockbox: "NU6 deferred subsidy — unspendable so far",
+  fdldf: "NU8 lockbox (ZIP 1018) — unspendable",
   sprout: "shielded · 2016, legacy",
 };
 

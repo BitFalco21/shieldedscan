@@ -184,6 +184,7 @@ export function PulseStage({ frame, ribbons, serverNow, ledgerPanel }: PulseStag
       pools: {
         transparent: null,
         lockbox: null,
+        fdldf: null,
         sprout: null,
         sapling: null,
         orchard: null,

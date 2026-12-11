@@ -29,10 +29,14 @@ export const MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
 export const CRAWLER_USER_AGENT = "/shieldedscan-crawler:0.1.0/";
 
 /**
- * NU7's mainnet minimum (ZIP 259). From activation, NU7 nodes disconnect a peer announcing less,
- * and a node still on NU6.3 accepts a newer version, so announcing it early loses no one.
+ * NU8's testnet minimum, the version Zakura v1.9.3 itself advertises on every network
+ * (`CURRENT_NETWORK_PROTOCOL_VERSION` in crates/zakura-network/src/constants.rs, and
+ * `Version::min_specified_for_upgrade`, which assigns NU8 170,200 on testnet and 170,210 on
+ * mainnet). Testnet NU8 nodes have disconnected a peer announcing less since 4,726,000. It is
+ * above NU7's mainnet minimum of 170,190, and a node accepts a newer version, so mainnet loses no
+ * one; when mainnet NU8 gets a height this must rise to 170,210 before it activates.
  */
-export const CRAWLER_PROTOCOL_VERSION = 170_190;
+export const CRAWLER_PROTOCOL_VERSION = 170_200;
 
 export class CodecError extends Error {}
 
