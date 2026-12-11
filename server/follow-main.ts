@@ -1,7 +1,8 @@
 import { startFollowing } from "./follow";
 import { HttpNodeRpc } from "./node-rpc";
 import { PostgresChainStore } from "./postgres-chain-store";
-import { log, requirePostgres } from "./entrypoint";
+import { envNumber, log, requirePostgres } from "./entrypoint";
+import { ingestNetworkWhenReachable } from "./ingest-network";
 import { createRefreshQueue, type RefreshJob } from "./refresh-queue";
 import { DEFAULT_PASS_BUDGET_MS } from "./rollup/run";
 
@@ -26,6 +27,16 @@ requirePostgres("the follower has no in-memory mode");
 /** "rollup" writes only the per-block row; "full" adds transactions and transparent I/O. */
 const MODE = process.env.CHAIN_INGEST_MODE === "full" ? "full" : "rollup";
 
+const rpc = new HttpNodeRpc(NODE_RPC_URL);
+const { network, checkPolicy } = await ingestNetworkWhenReachable(rpc, log);
+
+/**
+ * `received_at` is stamped only from this height up. For a repair that rolls a range back and
+ * re-ingests it: those blocks were stored once already, so writing them again is not an arrival,
+ * and their stamp is left NULL rather than set to the re-ingest time. Unset stamps every block.
+ */
+const RECEIVED_AT_FROM = envNumber("RECEIVED_AT_FROM_HEIGHT");
+
 const store = new PostgresChainStore(process.env.DATABASE_URL, {
   rollupOnly: MODE === "rollup",
   // The follower owns the rich-list running totals: it is the only writer that advances strictly
@@ -35,9 +46,15 @@ const store = new PostgresChainStore(process.env.DATABASE_URL, {
   // The follower's write time is an arrival observation (see `#stampReceivedAt`); the backfiller
   // must never set this.
   stampReceivedAt: true,
+  ...(RECEIVED_AT_FROM !== undefined ? { stampReceivedAtFrom: RECEIVED_AT_FROM } : {}),
+  checkPolicy,
+  log,
 });
 await store.applySchema(SCHEMA_PATH);
-log(`schema applied, mode=${MODE}, following ${NODE_RPC_URL} in batches of ${BATCH}`);
+log(
+  `schema applied, mode=${MODE}, following ${network} at ${NODE_RPC_URL} in batches of ${BATCH}, ` +
+    `failed ingest checks ${checkPolicy === "throw" ? "stop ingest" : "are logged"}`,
+);
 
 // Before following, not alongside it. The balances are a running total whose watermark only moves
 // up, so if ingest applied the tip while a gap below it was still being walked, every block in the
@@ -48,7 +65,7 @@ if (MODE === "full") {
 }
 
 const stop = startFollowing({
-  rpc: new HttpNodeRpc(NODE_RPC_URL),
+  rpc,
   store,
   log,
   batch: BATCH,

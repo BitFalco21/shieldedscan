@@ -37,6 +37,7 @@ function storedRowFor(block: RpcBlock, prefix: string) {
       sapling_value_balance_zat: tx.sapling ? String(tx.sapling.valueBalanceZat) : null,
       orchard_value_balance_zat: tx.orchard ? String(tx.orchard.valueBalanceZat) : null,
       ironwood_value_balance_zat: tx.ironwood ? String(tx.ironwood.valueBalanceZat) : null,
+      nsm_delta_zat: tx.version >= 7 ? String(tx.rpcNsmDeltaZat) : null,
     },
     tx,
   };
@@ -116,9 +117,16 @@ describe("feeFromTermsZat", () => {
       rpcSaplingVB: 0,
       rpcOrchardVB: 0,
       rpcIronwoodVB: 0,
+      rpcNsmDeltaZat: 0,
     };
     expect(feeFromTermsZat(base)).toBe(0);
-    for (const pool of ["rpcSproutVB", "rpcSaplingVB", "rpcOrchardVB", "rpcIronwoodVB"] as const) {
+    for (const pool of [
+      "rpcSproutVB",
+      "rpcSaplingVB",
+      "rpcOrchardVB",
+      "rpcIronwoodVB",
+      "rpcNsmDeltaZat",
+    ] as const) {
       expect(feeFromTermsZat({ ...base, [pool]: 7_000 }), pool).toBe(7_000);
     }
     expect(feeFromTermsZat({ ...base, transparentInZat: 5_000 })).toBe(5_000);

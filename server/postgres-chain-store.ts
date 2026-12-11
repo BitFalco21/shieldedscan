@@ -4,8 +4,14 @@ import {
   type ParsedBlock,
   type ParsedTransaction,
   blockTotalFeeZat,
-  computeFeeZat,
+  storedFeeZat,
 } from "@/data/chain/parse";
+import {
+  blockIngestFindings,
+  describeFindings,
+  IngestCheckError,
+  type IngestCheckPolicy,
+} from "./ingest-checks";
 import { classifyTxDirection, classifyTxKind } from "@/data/chain/parse";
 import { txDirectionColumn } from "./tx-direction-column";
 import { REORG_DEPTH } from "./follow";
@@ -30,7 +36,8 @@ import "./pg-types";
  */
 export const RESOLVE_INPUTS_JOIN = `
   UPDATE tx_transparent_io i
-     SET address = o.address, value_zat = o.value_zat, script_type = o.script_type
+     SET address = o.address, value_zat = o.value_zat, script_type = o.script_type,
+         pq_lock = o.pq_lock
     FROM tx_transparent_io o
    WHERE i.io = 'in'
      AND i.value_zat IS NULL
@@ -128,6 +135,17 @@ export class PostgresChainStore implements ChainStorePort {
   readonly #stampReceivedAt: boolean;
 
   /**
+   * The lowest height `received_at` is stamped at; below it a block is written with NULL even by
+   * the follower. For a repair that rolls a range back and re-ingests it: those blocks were not
+   * arriving, so their write time is not an arrival time. Absent stamps every height.
+   */
+  readonly #stampReceivedAtFrom: number;
+
+  /** What a failed ingest check does (`ingest-checks.ts`); logged with `log`. */
+  readonly #checkPolicy: IngestCheckPolicy;
+  readonly #log: (message: string) => void;
+
+  /**
    * Pass an existing `Pool` to share connections with the cross-chain store, preferable on a
    * single host. A connection string creates a small dedicated pool instead.
    */
@@ -138,6 +156,13 @@ export class PostgresChainStore implements ChainStorePort {
       trackSyncState?: boolean;
       maintainRichList?: boolean;
       stampReceivedAt?: boolean;
+      stampReceivedAtFrom?: number;
+      /**
+       * `throw` (testnet) rolls the block back and stops ingest on a failed check; `log` (mainnet,
+       * and the default) keeps the block and logs the failure, so ingestion never stops for one.
+       */
+      checkPolicy?: IngestCheckPolicy;
+      log?: (message: string) => void;
     } = {},
   ) {
     if (source instanceof Pool) {
@@ -151,6 +176,9 @@ export class PostgresChainStore implements ChainStorePort {
     this.#trackSyncState = options.trackSyncState ?? true;
     this.#maintainRichList = options.maintainRichList ?? false;
     this.#stampReceivedAt = options.stampReceivedAt ?? false;
+    this.#stampReceivedAtFrom = options.stampReceivedAtFrom ?? 0;
+    this.#checkPolicy = options.checkPolicy ?? "log";
+    this.#log = options.log ?? ((message) => console.log(message));
   }
 
   async applySchema(schemaPath = "./schema-chain.sql"): Promise<void> {
@@ -1017,9 +1045,9 @@ export class PostgresChainStore implements ChainStorePort {
          transparent_pool_zat, sprout_pool_zat, sapling_pool_zat,
          orchard_pool_zat, lockbox_pool_zat, ironwood_pool_zat,
          miner_kind, miner_address, coinbase_tag, difficulty, miner_reward_zat,
-         received_at
+         received_at, fdldf_pool_zat, nsm_delta_zat
        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,
-                 $18,$19,$20,$21,$22,$23)
+                 $18,$19,$20,$21,$22,$23,$24,$25)
        ON CONFLICT (height) DO UPDATE SET
          hash = EXCLUDED.hash, prev_hash = EXCLUDED.prev_hash,
          timestamp = EXCLUDED.timestamp, size_bytes = EXCLUDED.size_bytes,
@@ -1040,6 +1068,8 @@ export class PostgresChainStore implements ChainStorePort {
          coinbase_tag = EXCLUDED.coinbase_tag,
          difficulty = EXCLUDED.difficulty,
          miner_reward_zat = EXCLUDED.miner_reward_zat,
+         fdldf_pool_zat = EXCLUDED.fdldf_pool_zat,
+         nsm_delta_zat = EXCLUDED.nsm_delta_zat,
          -- First-seen is the observation, so a re-upsert of the SAME block never moves or
          -- erases it (the backfiller closing the seam over follower-stamped rows sends NULL,
          -- which must not win). A DIFFERENT hash at this height means the row now describes
@@ -1071,7 +1101,11 @@ export class PostgresChainStore implements ChainStorePort {
         block.coinbaseTag,
         block.difficulty,
         minerRewardZat(block),
-        this.#stampReceivedAt ? Math.floor(Date.now() / 1000) : null,
+        this.#stampReceivedAt && block.height >= this.#stampReceivedAtFrom
+          ? Math.floor(Date.now() / 1000)
+          : null,
+        pools.fdldf ?? null,
+        rollup.nsmDeltaZat,
       ],
     );
   }
@@ -1090,12 +1124,13 @@ export class PostgresChainStore implements ChainStorePort {
          kind, sprout_joinsplits, sprout_vpub_net_zat, sapling_spends,
          sapling_outputs,
          sapling_value_balance_zat, orchard_actions, orchard_value_balance_zat,
-         ironwood_actions, ironwood_value_balance_zat, direction
+         ironwood_actions, ironwood_value_balance_zat, direction, nsm_delta_zat
        )
        SELECT * FROM UNNEST(
          $1::text[], $2::int[], $3::bigint[], $4::boolean[], $5::int[], $6::int[], $7::int[],
          $8::text[], $9::int[], $10::bigint[], $11::int[], $12::int[],
-         $13::bigint[], $14::int[], $15::bigint[], $16::int[], $17::bigint[], $18::text[]
+         $13::bigint[], $14::int[], $15::bigint[], $16::int[], $17::bigint[], $18::text[],
+         $19::bigint[]
        )
        ON CONFLICT (txid) DO UPDATE SET
          block_height = EXCLUDED.block_height, timestamp = EXCLUDED.timestamp,
@@ -1109,7 +1144,8 @@ export class PostgresChainStore implements ChainStorePort {
          orchard_actions = EXCLUDED.orchard_actions,
          orchard_value_balance_zat = EXCLUDED.orchard_value_balance_zat,
          ironwood_actions = EXCLUDED.ironwood_actions,
-         ironwood_value_balance_zat = EXCLUDED.ironwood_value_balance_zat`,
+         ironwood_value_balance_zat = EXCLUDED.ironwood_value_balance_zat,
+         nsm_delta_zat = EXCLUDED.nsm_delta_zat`,
       [
         classified.map((c) => c.tx.txid),
         classified.map((c) => c.tx.blockHeight),
@@ -1137,6 +1173,9 @@ export class PostgresChainStore implements ChainStorePort {
         // `txDirectionColumn`), which lets `repair-direction` find its remaining work as `kind =
         // 'mixed' AND direction IS NULL`.
         classified.map((c) => c.direction),
+        // The ZIP 233 term of the fee equation, for the fee repair. NULL before v7, where no
+        // transaction can carry one; 0 on a v7 transaction that removed nothing.
+        classified.map((c) => (c.tx.version >= 7 ? c.tx.rpcNsmDeltaZat : null)),
       ],
     );
   }
@@ -1153,6 +1192,7 @@ export class PostgresChainStore implements ChainStorePort {
     const scriptTypes: (string | null)[] = [];
     const prevTxids: (string | null)[] = [];
     const prevVouts: (number | null)[] = [];
+    const pqLocks: (string | null)[] = [];
 
     for (const tx of transactions) {
       for (const out of tx.outputs) {
@@ -1164,6 +1204,7 @@ export class PostgresChainStore implements ChainStorePort {
         scriptTypes.push(out.scriptType);
         prevTxids.push(null);
         prevVouts.push(null);
+        pqLocks.push(out.pqLock);
       }
       // Inputs go in unresolved: address and value are filled by #resolveInputs.
       for (const ref of tx.inputRefs) {
@@ -1175,19 +1216,33 @@ export class PostgresChainStore implements ChainStorePort {
         scriptTypes.push(null);
         prevTxids.push(ref.prevTxid);
         prevVouts.push(ref.prevVout);
+        // Filled from the output it spends by `#resolveInputs`, like the address and value.
+        pqLocks.push(null);
       }
     }
     if (txids.length === 0) return;
 
     await client.query(
       `INSERT INTO tx_transparent_io
-         (txid, io, ordinal, address, value_zat, script_type, prev_txid, prev_vout, block_height)
-       SELECT *, $9::int FROM UNNEST(
+         (txid, io, ordinal, address, value_zat, script_type, prev_txid, prev_vout, pq_lock,
+          block_height)
+       SELECT *, $10::int FROM UNNEST(
          $1::text[], $2::text[], $3::int[], $4::text[], $5::bigint[], $6::text[],
-         $7::text[], $8::int[]
+         $7::text[], $8::int[], $9::text[]
        )
        ON CONFLICT (txid, io, ordinal) DO NOTHING`,
-      [txids, ios, ordinals, addresses, values, scriptTypes, prevTxids, prevVouts, block.height],
+      [
+        txids,
+        ios,
+        ordinals,
+        addresses,
+        values,
+        scriptTypes,
+        prevTxids,
+        prevVouts,
+        pqLocks,
+        block.height,
+      ],
     );
   }
 
@@ -1213,7 +1268,8 @@ export class PostgresChainStore implements ChainStorePort {
    * Coinbase fees are NULL by design and excluded from that test, otherwise every block
    * would report an unknown total.
    */
-  async #deriveFees(client: PoolClient, { transactions, block }: ParsedBlock): Promise<void> {
+  async #deriveFees(client: PoolClient, parsed: ParsedBlock): Promise<void> {
+    const { transactions, block } = parsed;
     const byTxid = new Map<string, ParsedTransaction>(transactions.map((t) => [t.txid, t]));
     const txids = [...byTxid.keys()];
     if (txids.length === 0) return;
@@ -1235,7 +1291,8 @@ export class PostgresChainStore implements ChainStorePort {
 
     const feeTxids: string[] = [];
     const fees: (number | null)[] = [];
-    for (const [txid, parsed] of byTxid) {
+    const inputSums = new Map<string, number | null>();
+    for (const [txid, tx] of byTxid) {
       const row = sums.get(txid);
       // Only an unresolved input makes the total unknown. A transaction with no `tx_transparent_io`
       // rows is fully shielded, so its transparent input total is exactly 0 and the whole value
@@ -1244,8 +1301,18 @@ export class PostgresChainStore implements ChainStorePort {
       // `row.in_sum ?? 0` covers a transaction with 'out' rows but no 'in' rows (z→t): the FILTER
       // yields NULL over zero rows, and 0 is the true total.
       const transparentIn = row === undefined ? 0 : row.unresolved > 0 ? null : (row.in_sum ?? 0);
+      if (row !== undefined)
+        inputSums.set(txid, transparentIn === null ? null : Number(transparentIn));
       feeTxids.push(txid);
-      fees.push(computeFeeZat(parsed, transparentIn));
+      // The node's own fee on a v7 transaction, the balance equation's before it; the checks
+      // below hold the two to each other.
+      fees.push(storedFeeZat(tx, transparentIn));
+    }
+
+    const findings = blockIngestFindings(parsed, inputSums);
+    if (findings.length > 0) {
+      if (this.#checkPolicy === "throw") throw new IngestCheckError(block.height, findings);
+      this.#log(`ingest check FAILED at block ${block.height}: ${describeFindings(findings)}`);
     }
 
     await client.query(

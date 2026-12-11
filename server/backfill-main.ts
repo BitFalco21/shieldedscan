@@ -2,6 +2,7 @@ import { runBackfill } from "./backfill-chain";
 import { HttpNodeRpc } from "./node-rpc";
 import { PostgresChainStore } from "./postgres-chain-store";
 import { log, requirePostgres } from "./entrypoint";
+import { ingestNetworkWhenReachable } from "./ingest-network";
 
 /**
  * The one-shot backfiller, as its own container from the follower's image:
@@ -34,9 +35,14 @@ const END = process.env.BACKFILL_END ? Number(process.env.BACKFILL_END) : undefi
 
 requirePostgres("the backfiller has no in-memory mode");
 
+const rpc = new HttpNodeRpc(NODE_RPC_URL);
+const { checkPolicy } = await ingestNetworkWhenReachable(rpc, log);
+
 const store = new PostgresChainStore(process.env.DATABASE_URL, {
   rollupOnly: false,
   trackSyncState: false,
+  checkPolicy,
+  log,
 });
 await store.applySchema(SCHEMA_PATH);
 log(
@@ -61,7 +67,7 @@ process.on("SIGINT", () => shutdown("SIGINT"));
 
 try {
   const result = await runBackfill({
-    rpc: new HttpNodeRpc(NODE_RPC_URL),
+    rpc,
     store,
     log,
     batch: BATCH,
