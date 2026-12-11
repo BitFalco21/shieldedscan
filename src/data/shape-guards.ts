@@ -1,4 +1,5 @@
 import { isFiniteNumber, isFiniteOrNull } from "@/lib/finite";
+import { network } from "@/lib/network";
 import type {
   Block,
   BlockSummary,
@@ -28,6 +29,7 @@ import type {
 } from "@/domain";
 import {
   blockSummaryOf,
+  fdldfFallbackZat,
   NET_PROBE_FAILURES,
   PULSE_EVENT_KINDS,
   PULSE_SHAPES,
@@ -207,26 +209,38 @@ export function isPulseEvent(value: unknown): value is PulseEvent {
 }
 
 /**
- * The six closes at one height.
+ * The value-pool closes at one height.
  *
  * Every value pool must be present, `null` or a number. A null is a measurement gap drawn
  * as an outlined `unavailable` box; an absent key is an API that does not know the pool
  * exists, which would draw five pools as though they were six. The list comes from
  * `VALUE_POOL_NAMES`.
+ *
+ * One exception, resolved here once: `fdldf` (NU8's lockbox) may be absent or null, because an
+ * API older than it never names it and the node reports it unmonitored while empty. It is then
+ * filled from consensus (`fdldfFallbackZat`): zero outside a ZIP 1018 stream window, which covers
+ * every height before NU8, and null (a gap) where that cannot be said.
  */
 export function isPulseBlockPools(value: unknown): value is PulseBlockPools {
   if (typeof value !== "object" || value === null) return false;
   const p = value as Record<string, unknown>;
   if (typeof p.pools !== "object" || p.pools === null) return false;
   const balances = p.pools as Record<string, unknown>;
-  return (
+  const ok =
     isFiniteNumber(p.height) &&
     typeof p.hash === "string" &&
     typeof p.prevHash === "string" &&
     isFiniteNumber(p.timestamp) &&
     isFiniteOrNull(p.receivedAt) &&
-    VALUE_POOL_NAMES.every((pool) => pool in balances && isFiniteOrNull(balances[pool]))
-  );
+    VALUE_POOL_NAMES.every(
+      (pool) =>
+        (pool === "fdldf" && balances[pool] === undefined) ||
+        (pool in balances && isFiniteOrNull(balances[pool])),
+    );
+  if (ok && (balances.fdldf === undefined || balances.fdldf === null)) {
+    balances.fdldf = fdldfFallbackZat(network, p.height as number);
+  }
+  return ok;
 }
 
 /**

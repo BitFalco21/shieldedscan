@@ -1,5 +1,5 @@
 import type { PoolName, SupplyPart, SupplyPartId } from "@/domain";
-import { NU7 } from "@/domain";
+import { NU7, nu8Height } from "@/domain";
 import { formatCount } from "@/lib/format";
 import { network } from "@/lib/network";
 import { POOL_CLASSES } from "@/lib/pool-palette";
@@ -22,6 +22,8 @@ export interface SupplyPartMeta {
 
 const nu7Height = NU7.activationHeight[network];
 const nu7At = nu7Height === null ? "NU7" : `NU7 (block ${formatCount(nu7Height)})`;
+/** ZIP 219 closes Sapling to new deposits from NU8; only Testnet has that height so far. */
+const saplingClosed = nu8Height(network) !== null;
 
 /** Every transaction that used the pool, newest first. */
 const poolList = (pool: PoolName, label: string) => ({
@@ -65,8 +67,10 @@ function table(nu7Active: boolean): Record<SupplyPartId, SupplyPartMeta> {
     },
     sapling: {
       label: "Sapling",
-      tag: "open",
-      detail: "Shielded since 2018, still open to deposits.",
+      tag: saplingClosed ? "exits only since NU8" : "open",
+      detail: saplingClosed
+        ? "Shielded since 2018. Since NU8 (ZIP 219) it takes no new deposits; its funds can still leave."
+        : "Shielded since 2018, still open to deposits.",
       ink: POOL_CLASSES.sapling,
       privacy: "shielded",
       denominator: "issued",
@@ -89,6 +93,16 @@ function table(nu7Active: boolean): Record<SupplyPartId, SupplyPartMeta> {
       detail:
         "No transactions: 12% of each block subsidy is added to it directly, and only a network upgrade can release it. Not circulating.",
       ink: "text-ink-faint",
+      privacy: null,
+      denominator: "issued",
+      link: null,
+    },
+    fdldf: {
+      label: "FDLDF",
+      tag: "NU8 lockbox",
+      detail:
+        "The Future Dev and Legal Defense Fund lockbox (ZIP 1018): a share of each block subsidy while its stream runs, and nothing moves value out. Not circulating.",
+      ink: "text-line-3",
       privacy: null,
       denominator: "issued",
       link: null,

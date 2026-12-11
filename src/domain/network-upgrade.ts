@@ -60,6 +60,27 @@ export const NU7: NetworkUpgrade = {
   },
 };
 
+/**
+ * NU8: v7 transactions (ZIP 248), post-quantum transparent inputs and outputs, ZIP 219's Sapling
+ * restrictions, ZIP 233 value removal and the FDLDF lockbox (ZIP 1018). Active on Testnet from
+ * 4,726,000; Mainnet has no height. The branch id and Testnet height were read from our testnet
+ * node's `getblockchaininfo.upgrades`, the minimum protocol versions from Zakura v1.9.3's
+ * `Version::min_specified_for_upgrade`, both on 2026-12-11. No deployment ZIP is final yet, so
+ * this is not a `NetworkUpgrade` the readiness page can classify against.
+ */
+export const NU8: Omit<NetworkUpgrade, "zip"> = {
+  id: "nu8",
+  name: "NU8",
+  branchId: "0x42E13092",
+  minProtocolVersion: { mainnet: 170_210, testnet: 170_200 },
+  activationHeight: { mainnet: null, testnet: 4_726_000 },
+  source: {
+    title: "Zakura v1.9.3, crates/zakura-network/src/protocol/external/types.rs",
+    href: "https://github.com/zakura-core/zakura/blob/v1.9.3/crates/zakura-network/src/protocol/external/types.rs",
+    verifiedOn: "2026-12-11",
+  },
+};
+
 /** A release line whose own notes set the upgrade's activation height on a network. */
 export interface UpgradeRelease {
   client: string;

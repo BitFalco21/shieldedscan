@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { minerFeeShareZat, unspendablePools } from "../consensus";
+import {
+  fdldfFallbackZat,
+  minerFeeShareZat,
+  nsmInflowFromFeesZat,
+  nu8ActiveAt,
+  unspendablePools,
+} from "../consensus";
 import { NU7_HEIGHT } from "../halving";
 
 describe("minerFeeShareZat", () => {
@@ -21,8 +27,30 @@ describe("minerFeeShareZat", () => {
 });
 
 describe("unspendablePools", () => {
-  it("is the lockbox, and Sprout too from NU7", () => {
+  it("is the NU6 lockbox, Sprout from NU7, and the FDLDF lockbox from NU8", () => {
     expect(unspendablePools("mainnet", NU7_HEIGHT - 1)).toEqual(["lockbox"]);
     expect(unspendablePools("mainnet", NU7_HEIGHT)).toEqual(["lockbox", "sprout"]);
+    expect(unspendablePools("testnet", 4_725_999)).toEqual(["lockbox", "sprout"]);
+    expect(unspendablePools("testnet", 4_726_000)).toEqual(["lockbox", "fdldf", "sprout"]);
+  });
+});
+
+describe("NU8", () => {
+  it("has a testnet height and none on mainnet", () => {
+    expect(nu8ActiveAt("testnet", 4_725_999)).toBe(false);
+    expect(nu8ActiveAt("testnet", 4_726_000)).toBe(true);
+    expect(nu8ActiveAt("mainnet", Number.MAX_SAFE_INTEGER)).toBe(false);
+  });
+
+  it("leaves the FDLDF lockbox at zero by consensus wherever no stream can fill it", () => {
+    expect(fdldfFallbackZat("mainnet", 3_700_000)).toBe(0);
+    expect(fdldfFallbackZat("testnet", 4_726_000)).toBe(0);
+  });
+
+  it("stops reading the NSM's intake from fees alone at NU8, where ZIP 233 adds to it", () => {
+    expect(nsmInflowFromFeesZat("testnet", 4_725_999, 250_000)).toBe(150_000);
+    expect(nsmInflowFromFeesZat("testnet", 4_726_000, 250_000)).toBeNull();
+    expect(nsmInflowFromFeesZat("mainnet", NU7_HEIGHT, 250_000)).toBe(150_000);
+    expect(nsmInflowFromFeesZat("mainnet", NU7_HEIGHT - 1, 250_000)).toBe(0);
   });
 });

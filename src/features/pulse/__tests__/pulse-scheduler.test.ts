@@ -48,6 +48,7 @@ function block(
       receivedAt,
       pools: {
         transparent: height * ZEC,
+        fdldf: 0,
         lockbox: 1 * ZEC,
         sprout: 1 * ZEC,
         sapling: 1 * ZEC,

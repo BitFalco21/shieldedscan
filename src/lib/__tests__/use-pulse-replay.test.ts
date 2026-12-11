@@ -27,6 +27,7 @@ function block(height: number, timestamp: number): PulseBlock {
       receivedAt: timestamp,
       pools: {
         transparent: 1 * ZEC,
+        fdldf: 0,
         lockbox: 1 * ZEC,
         sprout: 1 * ZEC,
         sapling: 1 * ZEC,

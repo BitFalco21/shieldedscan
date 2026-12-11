@@ -6,7 +6,7 @@ import {
   supplyBarSegments,
   SUPPLY_PART_IDS,
 } from "../all-pools";
-import { NU7 } from "../network-upgrade";
+import { NU7, NU8 } from "../network-upgrade";
 import { MAX_SUPPLY_ZAT, type SupplyBreakdown, type ValuePoolName } from "../pool";
 
 const NU7_MAINNET = NU7.activationHeight.mainnet!;
@@ -48,7 +48,8 @@ describe("nsmBalanceZat", () => {
 describe("allPoolsSupply", () => {
   it("lists every part in display order and partitions the cap exactly", () => {
     const all = allPoolsSupply(breakdown({ nsmZat: 3 * ZEC, height: NU7_MAINNET }), "mainnet");
-    expect(all.parts.map((p) => p.id)).toEqual([...SUPPLY_PART_IDS]);
+    // No FDLDF card before NU8: the pool does not exist yet.
+    expect(all.parts.map((p) => p.id)).toEqual(SUPPLY_PART_IDS.filter((id) => id !== "fdldf"));
     const sum = all.parts.reduce((s, p) => s + (p.zat as number), 0);
     expect(sum).toBe(MAX_SUPPLY_ZAT);
     expect(all.issuedZat).toBe(17_000_003 * ZEC);
@@ -153,5 +154,28 @@ describe("supplyBarSegments", () => {
   it("draws nothing rather than a bar with a gap", () => {
     const all = allPoolsSupply(breakdown({ pools: without("orchard") }), "mainnet");
     expect(supplyBarSegments(all)).toBeNull();
+  });
+});
+
+describe("the FDLDF lockbox (NU8)", () => {
+  const NU8_TESTNET = NU8.activationHeight.testnet!;
+
+  it("is zero by consensus where the node does not name it, before NU8 and on testnet after", () => {
+    const before = allPoolsSupply(breakdown(), "mainnet");
+    expect(before.issuedZat).toBe(17_000_000 * ZEC);
+    const after = allPoolsSupply(breakdown({ height: NU8_TESTNET, nsmZat: 0 }), "testnet");
+    // Testnet's ZCG stream ended before NU8, so the pool exists, empty: a card reading zero.
+    expect(after.parts.find((p) => p.id === "fdldf")?.zat).toBe(0);
+    expect(after.issuedZat).toBe(17_000_000 * ZEC);
+  });
+
+  it("counts as issued and never as circulating when the node reports it", () => {
+    const pools = [...breakdown().pools, { pool: "fdldf" as const, balanceZat: 7 * ZEC }];
+    const all = allPoolsSupply(breakdown({ pools, height: NU8_TESTNET, nsmZat: 0 }), "testnet");
+    expect(all.issuedZat).toBe(17_000_007 * ZEC);
+    expect(all.parts.find((p) => p.id === "fdldf")?.zat).toBe(7 * ZEC);
+    expect(all.parts.some((p) => p.id === null)).toBe(false);
+    const without = allPoolsSupply(breakdown({ height: NU8_TESTNET, nsmZat: 0 }), "testnet");
+    expect(all.circulatingZat).toBe(without.circulatingZat);
   });
 });
