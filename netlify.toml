@@ -30,6 +30,10 @@
 # NEXT_PUBLIC_AGENT_ENABLED: absent means off (`src/lib/agent.ts`). `isAgentEnabled` also
 # requires mainnet, because the testnet site builds in this same production context. The API
 # host has its own independent `AGENT_ENABLED`.
+#
+# NEXT_PUBLIC_ZERO_INDEXER_HUB: absent means off (`src/lib/zero-indexer-hub.ts`). Set it to "1"
+# only together with the API's `ZERO_INDEXER_HUB_URL`; it adds the `/tx` waiting page and the
+# lookup's entry on `/privacy`. Mainnet only.
 
 [context.production.environment]
   NEXT_PUBLIC_STAGE = "public"

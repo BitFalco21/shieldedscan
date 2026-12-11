@@ -12,6 +12,7 @@ import { shortHash, usdAtDay } from "@/lib/format";
 import { priceBasisLabel } from "@/lib/usd-then-now";
 import { isTestnet } from "@/lib/network";
 import { nullIfTransient, nullIfTransientOrUnmounted } from "@/lib/transient-upstream";
+import { isHubLookupEnabled } from "@/lib/zero-indexer-hub";
 
 export async function generateMetadata({
   params,
@@ -21,7 +22,8 @@ export async function generateMetadata({
   const { txid } = await params;
   const title = `Transaction ${shortHash(txid, 8)}`;
   // A hub's queue is a moment, not a page: never indexed, whatever a crawler gets past.
-  return (await waiting(txid)) ? { title, robots: { index: false } } : { title };
+  const hub = await waiting(txid);
+  return hub && hub.state !== "found" ? { title, robots: { index: false } } : { title };
 }
 
 /** The transaction, read once per request: the metadata and the page both ask. */
@@ -31,15 +33,19 @@ const readTransaction = cache((txid: string) =>
 
 /**
  * What a zero-indexer hub says about a txid this explorer has no record of, or null when there
- * is nothing to show: the transaction is here, the id is not a txid, the hub does not hold it, or
- * the answer could not be read. Read once per request, like the transaction. An API that does not
+ * is nothing to show: no hub is asked here, the transaction is here, the id is not a txid, the hub
+ * does not hold it, or the answer could not be read. `found` (the transaction arrived between our
+ * two reads) is passed through so the page reads it again. Read once per request, like the transaction. An API that does not
  * mount `/chain/hub-queue` yet (older than this frontend) answers 404, which reads as "no answer"
  * and leaves the plain 404 page; a malformed answer from a mounted route still throws.
  */
 const waiting = cache(async (txid: string): Promise<HubQueueStatus | null> => {
-  if (!TXID_HEX.test(txid) || (await readTransaction(txid)) !== undefined) return null;
+  if (!isHubLookupEnabled || !TXID_HEX.test(txid)) return null;
+  if ((await readTransaction(txid)) !== undefined) return null;
   const hub = await nullIfTransientOrUnmounted(() => getDataSource().getHubQueue(txid));
-  return hub?.state === "queued" || hub?.state === "published" ? hub : null;
+  return hub?.state === "queued" || hub?.state === "published" || hub?.state === "found"
+    ? hub
+    : null;
 });
 
 /**
@@ -51,13 +57,27 @@ export default async function Page({ params }: { params: Promise<{ txid: string 
   const data = getDataSource();
   // All at once: the chain facts and the swap lookup do not depend on whether the transaction
   // exists. A swap lookup for an absent transaction is simply discarded.
-  const [tx, chain, crossings, dailyUsd] = await Promise.all([
+  const [first, chain, crossings, dailyUsd] = await Promise.all([
     readTransaction(txid),
     nullIfTransient(() => data.getChainInfo()),
     nullIfTransient(() => swapLegs(data, txid)),
     // No price history degrades to no dollar figures; the ZEC amounts stand alone.
     nullIfTransient(() => data.getDailyPriceMap()),
   ]);
+  let tx = first;
+  if (tx === undefined) {
+    /*
+     * Not here yet is not the same as not anywhere: a migration a zero-indexer hub holds for its
+     * next batch is in no node's mempool. That renders as a page (200, unindexed) that waits for
+     * the transaction; anything else stays a real 404. `found` means it arrived meanwhile.
+     */
+    const hub = await waiting(txid);
+    if (hub?.state === "found") {
+      tx = await nullIfTransient(() => data.getTransaction(txid));
+    } else if (hub !== null) {
+      return <HubQueuedPage txid={txid.toLowerCase()} status={hub} />;
+    }
+  }
   if (tx === null) {
     return (
       <SubjectUnavailable
@@ -67,16 +87,7 @@ export default async function Page({ params }: { params: Promise<{ txid: string 
       />
     );
   }
-  if (tx === undefined) {
-    /*
-     * Not here yet is not the same as not anywhere: a migration a zero-indexer hub holds for its
-     * next batch is in no node's mempool. That renders as a page (200, unindexed) that refreshes
-     * itself until the transaction lands; anything else stays a real 404.
-     */
-    const hub = await waiting(txid);
-    if (hub !== null) return <HubQueuedPage txid={txid.toLowerCase()} status={hub} />;
-    notFound();
-  }
+  if (tx === undefined) notFound();
   // A pending transaction has no block time yet: it is valued as of now, at the current price.
   const now = nowSeconds();
   const at = tx.blockHeight === null ? now : tx.timestamp;

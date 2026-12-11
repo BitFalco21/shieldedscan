@@ -11,9 +11,9 @@ import type { ZeroIndexerHub } from "./zero-indexer-hub";
  * Whether a zero-indexer hub holds a transaction this explorer has no record of.
  *
  * The hub is asked only on the not-found path: when neither the index nor the node (its mempool
- * included) knows the txid. A transaction we hold is `published` without a hub request, and a read
- * of ours that fails is `unavailable` without one too, so a node outage cannot turn every lookup
- * into a request to the hub. Shared by `/chain/hub-queue/:txid` (the `/tx` page) and the `/v1`
+ * included) knows the txid. A transaction we hold is `found` without a hub request, and a read of
+ * ours that fails is `unavailable` without one too, so a node outage cannot turn every lookup into
+ * a request to the hub. With no hub configured the answer is `off` before anything is read. Shared by `/chain/hub-queue/:txid` (the `/tx` page) and the `/v1`
  * transaction 404, so both draw on one hub budget and one cache per process.
  */
 
@@ -45,6 +45,8 @@ export function hubQueueReader(deps: HubQueueDeps): HubQueueReader {
         checkedAt: Math.floor(atMs / 1000),
       };
     };
+    if (!deps.hub) return answer("off", now(), null);
+    const hub = deps.hub;
     const tipPromise = deps.tipHeight().catch(() => null);
     let known: boolean;
     try {
@@ -52,9 +54,8 @@ export function hubQueueReader(deps: HubQueueDeps): HubQueueReader {
     } catch {
       return answer("unavailable", now(), await tipPromise);
     }
-    if (known) return answer("published", now(), await tipPromise);
-    if (!deps.hub) return answer("off", now(), await tipPromise);
-    const [{ answer: state, at }, tip] = await Promise.all([deps.hub.lookup(txid), tipPromise]);
+    if (known) return answer("found", now(), await tipPromise);
+    const [{ answer: state, at }, tip] = await Promise.all([hub.lookup(txid), tipPromise]);
     return answer(state, at, tip);
   };
 }

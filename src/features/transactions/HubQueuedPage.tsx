@@ -50,7 +50,7 @@ export function HubQueuedPage({ txid, status }: HubQueuedPageProps) {
             ]}
           />
         ) : null}
-        <HubQueueRefresh />
+        <HubQueueRefresh txid={txid} shown={status.state} />
       </Panel>
     </>
   );

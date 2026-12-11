@@ -84,6 +84,8 @@ jobs:
     # `e2e/agent.spec.ts`, so the page is covered by the same sweeps as production.
     env:
       NEXT_PUBLIC_AGENT_ENABLED: "1"
+      # The zero-indexer hub lookup is flag-gated too; the fixture hub holds one txid.
+      NEXT_PUBLIC_ZERO_INDEXER_HUB: "1"
       # The crawl guard's per-address throttle would 429 the suite's own sweeps; see
       # `clientId` in `src/proxy.ts`. The agent block stays on.
       CRAWL_GUARD_DISABLED: "1"

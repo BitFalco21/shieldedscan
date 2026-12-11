@@ -16,15 +16,18 @@
 /**
  * What the hub said about a txid.
  *
+ * - `found`: this explorer has it now (it arrived between our first read and this one): no hub was
+ *   asked.
  * - `queued`: the hub holds it and will publish it in its next batch.
- * - `published`: it is out of the queue and public — the hub's indexer, or this explorer, has it.
+ * - `published`: it is out of the queue: the hub's own indexer has it, this explorer not yet.
  * - `unknown`: the hub does not hold it.
  * - `unavailable`: the hub could not be asked just now (busy, down, over our own budget).
  * - `off`: this deployment asks no hub.
  */
-export type HubQueueState = "queued" | "published" | "unknown" | "unavailable" | "off";
+export type HubQueueState = "found" | "queued" | "published" | "unknown" | "unavailable" | "off";
 
 export const HUB_QUEUE_STATES: readonly HubQueueState[] = [
+  "found",
   "queued",
   "published",
   "unknown",

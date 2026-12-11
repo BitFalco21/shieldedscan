@@ -68,14 +68,15 @@ export interface V1Error {
 }
 
 /**
- * What a zero-indexer hub said about a txid this API has no record of. `queued`: the hub holds it
+ * What a zero-indexer hub said about a txid this API has no record of. `found`: it arrived here
+ * while being looked up; ask again. `queued`: the hub holds it
  * for its next batch, so it is in no node's mempool yet. `published`: it is public now; ask again.
  * `unknown`: the hub does not hold it either. `unavailable`: the hub could not be asked.
  * `off`: this deployment asks no hub. The batch fields are an estimate and are null unless queued.
  */
 export interface V1HubQueue {
   txid: string;
-  state: "queued" | "published" | "unknown" | "unavailable" | "off";
+  state: "found" | "queued" | "published" | "unknown" | "unavailable" | "off";
   nextFlushHeight: number | null;
   blocksToFlush: number | null;
   tipHeight: number | null;

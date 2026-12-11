@@ -288,29 +288,35 @@ const indexOnly =
 /**
  * The zero-indexer hub, asked only about a transaction neither the index nor the node knows. One
  * client per process, so the site's reader and the public one share its cache and budget; each
- * reader checks existence on its own surface's pools.
+ * reader checks existence on its own surface's pools. Unconfigured, nothing is built or mounted:
+ * no route, no `/v1` lookup, no work.
  */
-const zeroIndexerHub = ZERO_INDEXER_HUB_URL
-  ? new ZeroIndexerHub({ url: ZERO_INDEXER_HUB_URL })
-  : undefined;
-log(zeroIndexerHub ? "zero-indexer hub configured" : "ZERO_INDEXER_HUB_URL unset — no hub asked");
+const zeroIndexerHub =
+  ZERO_INDEXER_HUB_URL && live ? new ZeroIndexerHub({ url: ZERO_INDEXER_HUB_URL }) : undefined;
+log(zeroIndexerHub ? "zero-indexer hub configured" : "no zero-indexer hub asked");
 const hubReaderFor = (
+  hub: ZeroIndexerHub,
   node: NonNullable<typeof live>["chainSource"],
   index: typeof chainIndex,
 ): HubQueueReader =>
   hubQueueReader({
-    hub: zeroIndexerHub,
+    hub,
     known: async (txid) =>
       ((await index?.txBlocks([txid]))?.has(txid) ?? false) ||
       (await node.getRawTransactionHex(txid)) !== undefined,
     tipHeight: () => node.getTipHeight(),
   });
-const publicHubQueue = live ? hubReaderFor(live.publicChainSource, publicChainIndex) : undefined;
+const publicHubQueue =
+  zeroIndexerHub && live
+    ? hubReaderFor(zeroIndexerHub, live.publicChainSource, publicChainIndex)
+    : undefined;
 
 // Chain reads from the node.
 if (live) {
   mountNodeRoutes(app, { live, chainIndex, store, netmapReader, log });
-  app.route("/", hubQueueRoutes(hubReaderFor(live.chainSource, chainIndex)));
+  if (zeroIndexerHub) {
+    app.route("/", hubQueueRoutes(hubReaderFor(zeroIndexerHub, live.chainSource, chainIndex)));
+  }
 } else if (indexOnly) {
   // Read once: without a node nothing is added, so the newest stored block stays the newest.
   const tip = await indexOnly.chainIndex.tipHeight();

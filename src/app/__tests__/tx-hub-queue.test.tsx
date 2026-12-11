@@ -32,6 +32,13 @@ vi.mock("@/data", async (importOriginal) => ({
   getCachedDataSource: () => source,
 }));
 
+const hubFlag = vi.hoisted(() => ({ on: true }));
+vi.mock("@/lib/zero-indexer-hub", () => ({
+  get isHubLookupEnabled() {
+    return hubFlag.on;
+  },
+}));
+
 const refresh = vi.fn();
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
@@ -59,6 +66,7 @@ const digestOf = async (p: Promise<unknown>) =>
   );
 
 beforeEach(() => {
+  hubFlag.on = true;
   hubAnswer = null;
   hubCalls.length = 0;
   vi.stubGlobal(
@@ -106,6 +114,39 @@ describe("a transaction a hub holds", () => {
     render(await loadPage(UNKNOWN_TXID));
     expect(screen.getByText("Published, on its way here")).toBeTruthy();
     expect(screen.queryByText("NEXT BATCH")).toBeNull();
+  });
+});
+
+describe("with no hub asked", () => {
+  it("makes no extra read and answers the plain 404", async () => {
+    hubFlag.on = false;
+    expect(await digestOf(loadPage(HUB_QUEUED_TXID))).toMatch(NOT_FOUND);
+    expect((await loadMetadata(HUB_QUEUED_TXID)).robots).toBeUndefined();
+    expect(hubCalls).toEqual([]);
+  });
+});
+
+describe("a transaction that arrives between the two reads", () => {
+  it("is read again and rendered, never shown as waiting", async () => {
+    let reads = 0;
+    const getTransaction = fixtureDataSource.getTransaction.bind(fixtureDataSource);
+    const spy = vi.spyOn(fixtureDataSource, "getTransaction").mockImplementation(async (id) => {
+      reads += 1;
+      // Absent for the page's reads before the hub answers (one per request in production).
+      return reads <= 2 ? undefined : getTransaction(id);
+    });
+    hubAnswer = async (txid) => ({
+      txid,
+      state: "found",
+      nextFlushHeight: null,
+      blocksToFlush: null,
+      tipHeight: TIP_HEIGHT,
+      checkedAt: 1,
+    });
+    render(await loadPage(KNOWN_TXID));
+    expect(screen.queryByText(/Published, on its way here|Queued for batched/)).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(KNOWN_TXID.slice(0, 8));
+    spy.mockRestore();
   });
 });
 

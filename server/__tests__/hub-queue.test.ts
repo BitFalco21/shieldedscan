@@ -53,10 +53,10 @@ describe("the reader asks the hub only on the not-found path", () => {
     }
   });
 
-  it("never asks about a transaction we hold", async () => {
+  it("never asks about a transaction we hold, and says it is found here", async () => {
     const hub = hubSaying("queued");
     const read = hubQueueReader({ hub, known: async () => true, tipHeight: async () => 10 });
-    expect((await read(TXID)).state).toBe("published");
+    expect((await read(TXID)).state).toBe("found");
     expect(hub.lookup).not.toHaveBeenCalled();
   });
 
@@ -71,13 +71,16 @@ describe("the reader asks the hub only on the not-found path", () => {
     expect(hub.lookup).not.toHaveBeenCalled();
   });
 
-  it("is off without a hub, and keeps a queued answer without a tip", async () => {
-    const off = hubQueueReader({
-      hub: undefined,
-      known: async () => false,
-      tipHeight: async () => 1,
-    });
-    expect((await off(TXID)).state).toBe("off");
+  it("is off without a hub, before reading anything of ours", async () => {
+    const known = vi.fn(async () => false);
+    const tipHeight = vi.fn(async () => 1);
+    const off = hubQueueReader({ hub: undefined, known, tipHeight });
+    expect(await off(TXID)).toMatchObject({ state: "off", tipHeight: null });
+    expect(known).not.toHaveBeenCalled();
+    expect(tipHeight).not.toHaveBeenCalled();
+  });
+
+  it("keeps a queued answer without a tip", async () => {
     const noTip = hubQueueReader({
       hub: hubSaying("queued"),
       known: async () => false,

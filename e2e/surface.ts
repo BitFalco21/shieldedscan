@@ -41,8 +41,9 @@ export const ROUTES: readonly string[] = [
   `/tx/${SHIELDED_TXID}`,
   `/tx/${SPROUT_TXID}`,
   `/tx/${MEMPOOL_TXID}`,
-  // Queued at a zero-indexer hub: in no node's mempool, so the page stands in for the transaction.
-  `/tx/${HUB_QUEUED_TXID}`,
+  // Queued at a zero-indexer hub: in no node's mempool, so the page stands in for the
+  // transaction. Only on a build that asks a hub; elsewhere it is a 404.
+  ...(process.env.NEXT_PUBLIC_ZERO_INDEXER_HUB === "1" ? [`/tx/${HUB_QUEUED_TXID}`] : []),
   `/address/${TRANSPARENT_ADDR}`,
   // A mining pool's payout address: the name-tag chip with a logo in it.
   `/address/${POOL_PAYOUT_ADDR}`,

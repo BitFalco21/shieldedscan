@@ -179,10 +179,10 @@ export function getTransaction(txid: string): Transaction | undefined {
   return transactionsById.get(id) ?? mempoolById.get(id);
 }
 
-/** The fixture hub: it holds `HUB_QUEUED_TXID` and nothing else; what the chain has is published. */
+/** The fixture hub: it holds `HUB_QUEUED_TXID` and nothing else; what the chain has is found. */
 export function getHubQueue(txid: string): HubQueueStatus {
   const id = txid.toLowerCase();
-  const state = getTransaction(id) ? "published" : id === HUB_QUEUED_TXID ? "queued" : "unknown";
+  const state = getTransaction(id) ? "found" : id === HUB_QUEUED_TXID ? "queued" : "unknown";
   const flush = state === "queued" ? nextHubFlushHeight(TIP_HEIGHT) : null;
   return {
     txid: id,

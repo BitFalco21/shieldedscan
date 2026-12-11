@@ -8,6 +8,9 @@
 import { expect, test } from "@playwright/test";
 import { HUB_QUEUED_TXID, settleLayout, TIP_HEIGHT } from "./surface";
 
+const HUB_ON = process.env.NEXT_PUBLIC_ZERO_INDEXER_HUB === "1";
+test.skip(!HUB_ON, "NEXT_PUBLIC_ZERO_INDEXER_HUB is not set for this build");
+
 const NEXT_BATCH = (Math.floor(TIP_HEIGHT / 60) + 1) * 60;
 
 test("a queued transaction renders the queued panel, unindexed", async ({ page }) => {
@@ -22,17 +25,19 @@ test("a queued transaction renders the queued panel, unindexed", async ({ page }
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 });
 
-test("it re-asks this site, and only this site, every 15 seconds", async ({ page, baseURL }) => {
+test("it polls this site, and only this site, every 15 seconds", async ({ page, baseURL }) => {
   await page.clock.install();
   const origins = new Set<string>();
   page.on("request", (r) => origins.add(new URL(r.url()).origin));
   await page.goto(`/tx/${HUB_QUEUED_TXID}`);
   await expect(page.getByText("This page checks again every 15 seconds.")).toBeVisible();
-  const refreshed = page.waitForRequest(
-    (r) => r.url().includes(`/tx/${HUB_QUEUED_TXID}`) && r.headers()["rsc"] === "1",
+  const polled = page.waitForResponse((r) =>
+    r.url().endsWith(`/api/hub-queue?txid=${HUB_QUEUED_TXID}`),
   );
   await page.clock.runFor(15_000);
-  await refreshed;
+  expect(await (await polled).json()).toEqual({ txid: HUB_QUEUED_TXID, state: "queued" });
+  // Still queued: the panel stays, nothing re-renders into a 404.
+  await expect(page.getByText("Queued for batched publication")).toBeVisible();
   expect([...origins]).toEqual([new URL(baseURL ?? page.url()).origin]);
 });
 
