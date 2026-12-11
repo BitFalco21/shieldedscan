@@ -40,6 +40,7 @@
   # Apex, not www: www 301s here, so this is the canonical origin.
   NEXT_PUBLIC_SITE_URL = "https://shieldedscan.xyz"
   NEXT_PUBLIC_AGENT_ENABLED = "1"
+  NEXT_PUBLIC_ZERO_INDEXER_HUB = "1"
 
 [context.deploy-preview]
   command = "NEXT_PUBLIC_SITE_URL=$DEPLOY_PRIME_URL npm run build"
