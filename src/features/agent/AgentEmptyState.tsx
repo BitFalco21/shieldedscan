@@ -23,7 +23,7 @@ export function AgentEmptyState({ onPick, disabled }: AgentEmptyStateProps) {
       <div className="flex flex-col items-center text-center lg:hidden">
         <Zeno className="w-[136px]" />
         <div className="microlabel mt-1.5">AI AGENT</div>
-        <p aria-hidden className="zeno-wordmark zeno-crt mt-0.5 text-[52px]">
+        <p aria-hidden translate="no" className="zeno-wordmark zeno-crt mt-0.5 text-[52px]">
           ZENO
         </p>
         <p className="mt-2.5 text-[15px] font-bold text-ink-bright">ask the chain.</p>

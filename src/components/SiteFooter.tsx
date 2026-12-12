@@ -36,7 +36,9 @@ export function SiteFooter() {
   return (
     <footer className="border-t border-edge-faint bg-bg/90">
       <div className="mx-auto w-full max-w-6xl px-6 py-10">
-        <div className="text-[15px] font-bold text-green">./shieldedscan</div>
+        <div translate="no" className="text-[15px] font-bold text-green">
+          ./shieldedscan
+        </div>
         <p className="mt-3 max-w-md text-sm text-ink-dim">
           A privacy-first Zcash block explorer. Shielded activity is a first-class citizen, never an
           empty cell.

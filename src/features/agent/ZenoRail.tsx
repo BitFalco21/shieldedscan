@@ -50,7 +50,9 @@ export function ZenoRail({ turn, children }: ZenoRailProps) {
           <ZenoLive turn={turn} stage className="zeno-rail-figure" />
         </div>
         <div className="microlabel mt-1.5 hidden lg:block">AI AGENT</div>
-        <h1 className="zeno-wordmark w-fit text-sm lg:mt-1 lg:text-[80px]">ZENO</h1>
+        <h1 translate="no" className="zeno-wordmark w-fit text-sm lg:mt-1 lg:text-[80px]">
+          ZENO
+        </h1>
         <p className="mt-3.5 hidden text-[17px] font-bold text-ink-bright lg:block">
           ask the chain.
         </p>
