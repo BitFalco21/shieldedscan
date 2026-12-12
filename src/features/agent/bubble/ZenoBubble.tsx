@@ -93,6 +93,7 @@ export function ZenoBubble({ head }: ZenoBubbleProps) {
         {head}
         <span
           aria-hidden
+          translate="no"
           className="hidden text-lg leading-none font-extrabold tracking-[0.07em] text-green sm:inline"
         >
           ZENO

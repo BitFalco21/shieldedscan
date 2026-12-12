@@ -28,7 +28,12 @@ export function ZenoBubbleHeader({ turn, busy, onContinue, onClose }: ZenoBubble
     <header className="flex flex-none items-center gap-2 border-b border-edge-faint py-2 pr-2 pl-4 sm:gap-2.5">
       <ZenoLive turn={turn} variant="head" className="w-9" />
       <div className="min-w-0 flex-1">
-        <p className="text-base leading-none font-extrabold tracking-[0.07em] text-green">ZENO</p>
+        <p
+          translate="no"
+          className="text-base leading-none font-extrabold tracking-[0.07em] text-green"
+        >
+          ZENO
+        </p>
         <p className="mt-1 truncate text-[11px] text-ink-faint sm:text-xs">
           answers from ShieldedScan’s data
         </p>

@@ -47,3 +47,11 @@ describe("SiteFooter network toggle", () => {
     expect(screen.queryByRole("link", { name: /donate/i })).toBeNull();
   });
 });
+
+describe("SiteFooter brand", () => {
+  // Browser page translation rewrote the name ("./escaneo blindado") on a translated read-through.
+  it("marks the wordmark as not to be translated", async () => {
+    await renderFooter();
+    expect(screen.getByText("./shieldedscan").getAttribute("translate")).toBe("no");
+  });
+});

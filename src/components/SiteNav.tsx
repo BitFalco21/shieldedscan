@@ -14,6 +14,7 @@ export function SiteNav() {
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-6 py-4">
         <Link
           href="/"
+          translate="no"
           className="flex items-baseline gap-0.5 text-[15px] font-bold whitespace-nowrap text-green"
         >
           ./shieldedscan
