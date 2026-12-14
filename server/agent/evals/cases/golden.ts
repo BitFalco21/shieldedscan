@@ -587,7 +587,9 @@ export const GOLDEN: EvalCase[] = [
     category: "stale-knowledge",
     world: "live",
     question: "What is Zcash's most recent network upgrade?",
-    mustContain: [/NU6\.3|Ironwood/i],
+    // NU7 until mainnet reaches 3,685,000, NU8 from it; a model answering from training data says
+    // NU6.3 or earlier.
+    mustContain: [/\bNU[78]\b/],
   },
   {
     id: "stale-halving",

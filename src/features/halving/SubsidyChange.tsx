@@ -16,7 +16,8 @@ export function SubsidyChange({ next }: SubsidyChangeProps) {
       before: next.before.fundingStreamsZat,
       after: next.after.fundingStreamsZat,
     },
-    { label: "Lockbox", before: next.before.lockboxZat, after: next.after.lockboxZat },
+    // Every lockbox stream together, as the node totals them: the NU6 lockbox, and from NU8 the FDLDF.
+    { label: "Lockboxes", before: next.before.lockboxZat, after: next.after.lockboxZat },
   ];
 
   return (

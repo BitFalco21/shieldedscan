@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { SupplyBreakdown } from "@/domain";
-import { allPoolsSupply, nu7ActiveAt, shareOfIssuedPct, shareOfMaxSupplyPct } from "@/domain";
+import { allPoolsSupply, shareOfIssuedPct, shareOfMaxSupplyPct } from "@/domain";
 import { Panel } from "@/components/Panel";
 import { network } from "@/lib/network";
 import { SupplyLiveStatus } from "./SupplyLiveStatus";
@@ -28,9 +28,8 @@ export function AllPoolsLive({ initial }: AllPoolsLiveProps) {
   const { supply: breakdown, status } = useLiveSupply(initial);
   // Ironwood first, as the pool most readers come for.
   const [selected, setSelected] = useState("ironwood");
-  const nu7Active = nu7ActiveAt(network, breakdown.height);
   const supply = allPoolsSupply(breakdown, network);
-  const cards = supply.parts.map((part) => ({ part, meta: supplyPartMeta(part, nu7Active) }));
+  const cards = supply.parts.map((part) => ({ part, meta: supplyPartMeta(part, supply.height) }));
   const shown = cards.find((c) => c.part.key === selected) ?? cards[0]!;
 
   return (
@@ -40,7 +39,7 @@ export function AllPoolsLive({ initial }: AllPoolsLiveProps) {
         <SupplyOverview supply={supply} />
       </div>
       <Panel title="THE 21M ZEC, BY POOL" className="mt-3">
-        <SupplySplitBar supply={supply} nu7Active={nu7Active} />
+        <SupplySplitBar supply={supply} />
       </Panel>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map(({ part, meta }) => (

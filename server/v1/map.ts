@@ -777,8 +777,9 @@ export function toSubsidyBreakdown(s: NodeSubsidy): V1SubsidyBreakdown {
     minerShare: share(zat(s.miner), totalZat),
     fundingStreamsShare: share(zat(s.fundingstreamstotal), totalZat),
     lockboxShare: share(zat(s.lockboxtotal), totalZat),
-    // Absent arrays are an absence of streams at this height, not an unknown: the node omits
-    // them precisely when none is active. `[]` is the measurement, so no `unknowns` entry.
+    // Absent or empty arrays are an absence of streams at this height, not an unknown: older
+    // nodes omit them when none is active, Zakura 1.10.0 sends `[]`. Either way `[]` is the
+    // measurement, so no `unknowns` entry.
     fundingStreams: (s.fundingstreams ?? []).map(stream),
     lockboxStreams: (s.lockboxstreams ?? []).map(stream),
   };

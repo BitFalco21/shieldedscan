@@ -48,7 +48,10 @@ export interface RpcBlockSubsidy {
   fundingstreamstotal: number;
   lockboxtotal: number;
   totalblocksubsidy: number;
-  /** Omitted by the node when no such stream is active at that height, not empty. */
+  /**
+   * No stream active at that height: omitted by Zakura before 1.10.0, an empty list from 1.10.0
+   * (its release notes). Both mean the same and are read the same.
+   */
   fundingstreams?: RpcSubsidyStream[];
   lockboxstreams?: RpcSubsidyStream[];
 }

@@ -12,7 +12,8 @@ import { GLOSSARY, REFERENCE_TOPIC_LIST, v1ReferenceRoutes } from "../v1/referen
  */
 
 // After every in-flight reading, so each age is a real, positive count of days.
-const NOW = Date.UTC(2026, 11, 10, 12);
+// After every committed reading day, so no in-flight fact is read "in the future".
+const NOW = Date.UTC(2026, 11, 20, 12);
 const app = () => v1ReferenceRoutes(() => NOW);
 const get = async (q = "") => {
   const res = await app().request(`/v1/reference${q}`);

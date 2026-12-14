@@ -8,6 +8,8 @@ import {
   REISSUANCE_START_HEIGHT,
   estimateSecondsBetween,
   issuancePerDayZat,
+  nu8ActiveAt,
+  requireActivationHeight,
   scheduledSubsidyZat,
   subsidyDelta,
   subsidyTail,
@@ -41,6 +43,19 @@ export interface HalvingPageProps {
   issuance?: IssuanceSnapshot | null;
 }
 
+/** NU8's mainnet height, the block ZIP 1018 ends the ZCG funding stream at. */
+const NU8_MAINNET_HEIGHT = requireActivationHeight("nu8", "mainnet");
+
+/** Which claims on the subsidy end at the halving, as one clause. */
+function endingClaims(streamsEnd: boolean, lockboxEnds: boolean, fdldfRuns: boolean): string {
+  const lockboxes = fdldfRuns
+    ? "the deposits into the NU6 and FDLDF lockboxes"
+    : "the NU6 lockbox's deposits";
+  if (streamsEnd && lockboxEnds) return `the ZIP 214 funding stream and ${lockboxes} all expire`;
+  if (streamsEnd) return "the ZIP 214 funding stream expires";
+  return `${lockboxes} expire`;
+}
+
 export function HalvingPage({ schedule, dailyUsd, now, issuance = null }: HalvingPageProps) {
   const next = schedule.events[schedule.events.length - 1]!;
   const past = schedule.events.slice(0, -1);
@@ -61,6 +76,9 @@ export function HalvingPage({ schedule, dailyUsd, now, issuance = null }: Halvin
   const finalHeight = tail.zeroHeight;
   // Derived from the per-recipient split, so a literal "80%" cannot outlive its regime.
   const minerSharePct = (next.before.minerZat / next.before.totalZat) * 100;
+  // The block before the halving is under NU8's rules (ZIP 1018's lockbox stream) once NU8 has a
+  // mainnet height below it.
+  const fdldfRuns = nu8ActiveAt("mainnet", next.height - 1);
   const finalYear = new Date(
     (now + estimateSecondsBetween(schedule.height, finalHeight, schedule.observedIntervalSeconds)) *
       1000,
@@ -126,20 +144,21 @@ export function HalvingPage({ schedule, dailyUsd, now, issuance = null }: Halvin
         {/*
          * The page's central finding, and the reason the subsidy is carried per recipient.
          *
-         * Rendered only while both streams and lockbox expire at the next halving: every
-         * sentence below is about that one event. Past it, the miner's cut does halve, and a
-         * panel that goes quiet is the safe failure. If consensus ever ends one and keeps the
-         * other, write the other copy rather than render this one.
+         * Rendered only while every other claim on the subsidy expires at the next halving: each
+         * sentence below is about that one event. Past it, the miner's cut does halve, and a panel
+         * that goes quiet is the safe failure. Which claims end is read from the data, so the
+         * sentence names the ones that do.
          */}
-        {delta.fundingStreamsEnd && delta.lockboxEnds ? (
+        {delta.othersEnd ? (
           <Panel title="WHY THE MINER'S CUT DOES NOT HALVE">
             <p className="text-sm leading-relaxed text-ink-dim">
               The total block subsidy halves — that part is the schedule. What a miner receives does
-              not, because the two other claims on the subsidy end at the same height: the ZIP 214
-              funding stream and the NU6 lockbox both expire at block {formatCount(next.height)}.
-              The miner goes from {formatZecAmount(next.before.minerZat)} —{" "}
-              {formatSharePct(minerSharePct, 0)} of a larger subsidy — to{" "}
-              {formatZecAmount(next.after.minerZat)}, which is all of a smaller one.
+              not, because the other claims on the subsidy end at the same height:{" "}
+              {endingClaims(delta.fundingStreamsEnd, delta.lockboxEnds, fdldfRuns)} at block{" "}
+              {formatCount(next.height)}. The miner goes from{" "}
+              {formatZecAmount(next.before.minerZat)} — {formatSharePct(minerSharePct, 0)} of a
+              larger subsidy — to {formatZecAmount(next.after.minerZat)}, which is all of a smaller
+              one.
             </p>
             <p className="mt-3 text-sm leading-relaxed text-ink-dim">
               So the miner&apos;s share falls by {formatDeltaPct(delta.minerPct * 100)} where the
@@ -149,15 +168,18 @@ export function HalvingPage({ schedule, dailyUsd, now, issuance = null }: Halvin
             </p>
             {/*
              * The page's one conditional claim. "The miner takes 100%" is true of the rules in
-             * force, and those rules were rewritten once already at this boundary, so the
-             * precedent is named. The in-flight proposals are not listed; see
-             * FUNDING_EXPIRY_BEFORE_NU61's doc.
+             * force, and those rules were rewritten at this boundary before, so the precedent is
+             * named. The in-flight proposals are not listed; see FUNDING_EXPIRY_BEFORE_NU61's doc.
              */}
             <p className="mt-3 text-xs leading-relaxed text-ink-faint">
-              That is today&apos;s consensus rather than a promise: both were scheduled to end at
-              block {formatCount(FUNDING_EXPIRY_BEFORE_NU61)} until NU6.1 moved them to the next
-              halving, and NU7&apos;s faster blocks moved that halving here. A later upgrade could
-              move them again.
+              That is today&apos;s consensus rather than a promise: the ZIP 214 funding stream and
+              the NU6 lockbox were scheduled to end at block{" "}
+              {formatCount(FUNDING_EXPIRY_BEFORE_NU61)} until NU6.1 moved them to the next halving,
+              and NU7&apos;s faster blocks moved that halving here.
+              {fdldfRuns
+                ? ` NU8 ends the funding stream at block ${formatCount(NU8_MAINNET_HEIGHT)} and sends its 8% to the FDLDF lockbox (ZIP 1018).`
+                : ""}{" "}
+              A later upgrade could move them again.
             </p>
           </Panel>
         ) : null}

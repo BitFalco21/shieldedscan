@@ -2,17 +2,20 @@
  * Zcash's road to quantum security, step by step: the one source for `/quantum` and for Zeno's
  * `zcash_reference` 'quantum' topic, so the page and the agent cannot disagree.
  *
- * Every step was checked against its sources on `verifiedOn`. A step past the first is research
- * or a proposal: none is scheduled, and the page says so above the list. When a status moves,
- * re-read the sources and edit the step and its day together.
+ * Every step was checked against its sources on `verifiedOn`. A step is live, scheduled (it names
+ * the mainnet height), a proposal or research, and the page says which above the list. When a
+ * status moves, re-read the sources and edit the step and its day together.
  */
 
 /** Where a step stands, in the order a change reaches the chain. */
 export const QUANTUM_STAGES = ["research", "proposed", "zip", "testnet", "mainnet"] as const;
 export type QuantumStage = (typeof QUANTUM_STAGES)[number];
 
-/** The badge: shipped, proposed for an upgrade, or still being researched. */
-export type QuantumStatus = "live" | "proposed" | "research";
+/**
+ * The badge: shipped, scheduled for a mainnet height, proposed for an upgrade, or still being
+ * researched.
+ */
+export type QuantumStatus = "live" | "scheduled" | "proposed" | "research";
 
 export interface QuantumSource {
   /** How the page names it. */
@@ -47,6 +50,26 @@ export interface QuantumStep {
   sources: readonly [QuantumSource, ...QuantumSource[]];
   /** The UTC day the sources were read. */
   verifiedOn: string;
+  /** A scheduled step's mainnet activation height: from it the step is live on mainnet. */
+  mainnetHeight?: number;
+}
+
+/**
+ * A step's status and stage at mainnet `height`: a scheduled step is live, at the mainnet stage,
+ * once the chain reaches its height. Null (no height read) keeps the committed status.
+ */
+export function quantumStepAt(
+  step: QuantumStep,
+  height: number | null,
+): { status: QuantumStatus; stage: QuantumStage } {
+  const reached =
+    step.status === "scheduled" &&
+    step.mainnetHeight !== undefined &&
+    height !== null &&
+    height >= step.mainnetHeight;
+  return reached
+    ? { status: "live", stage: "mainnet" }
+    : { status: step.status, stage: step.stage };
 }
 
 /**
@@ -64,6 +87,7 @@ export const QUANTUM_SOURCE_HOSTS: readonly string[] = [
   "https://shieldedlabs.net/",
   "https://zcash.github.io/ironwood/",
   "https://github.com/valargroup/",
+  "https://github.com/zakura-core/",
 ];
 
 const CHECKED = "2026-12-03";
@@ -123,13 +147,13 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
   },
   {
     id: "bonsai-transparent-signatures",
-    status: "research",
-    stage: "research",
+    status: "scheduled",
+    stage: "testnet",
     title: "Post-quantum signatures for transparent spends (Bonsai)",
     what: "Hash-based signatures, a SPHINCS+ variant, 7,812 bytes each as read. Its authors: no security proof or outside review yet.",
     covers: "Transparent funds moved to new post-quantum outputs",
     not: "Funds left at today's addresses",
-    when: "Live on testnet from NU8 at block 4,726,000 (2026-12-11) · for mainnet its authors target NU8 in late January 2027 · not scheduled on mainnet, no ZIP submitted",
+    when: "Live on testnet from NU8 at block 4,726,000 (2026-12-11) · on mainnet with NU8 at block 3,685,000, set in Zakura v1.10.0 · no ZIP submitted",
     who: "Valar Group",
     sources: [
       {
@@ -142,10 +166,17 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
         href: "https://github.com/valargroup/bonsai",
         prose: "the Bonsai repository's README by Valar Group",
       },
+      {
+        label: "Zakura v1.10.0 release notes",
+        href: "https://github.com/zakura-core/zakura/releases/tag/v1.10.0",
+        prose: "Zakura v1.10.0's release notes",
+      },
       NU8_PROPOSAL,
     ],
-    // Its testnet activation read off our testnet node's block 4,726,000 on its own day.
-    verifiedOn: "2026-12-11",
+    // Testnet's activation read off our testnet node's block 4,726,000 on 2026-12-11; the mainnet
+    // height from Zakura v1.10.0's notes on 2026-12-14. NU8 carries the same rules on both.
+    verifiedOn: "2026-12-14",
+    mainnetHeight: 3_685_000,
   },
   {
     id: "transparent-recovery",
@@ -174,7 +205,7 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     what: "A new shielded pool. The payment protocol it targets sends notes under keys agreed with ML-KEM.",
     covers: "Encryption of new Tachyon notes",
     not: "Ciphertexts already on chain, signatures, proofs",
-    when: "No date on z.cash's Project Tachyon page · proposed on the forum for NU8, target late January 2027 · not scheduled, no ZIP submitted",
+    when: "No date on z.cash's Project Tachyon page · proposed on the forum for NU8, target late January 2027, but NU8 as set for mainnet adds no new pool · not scheduled, no ZIP submitted",
     who: "Project Tachyon",
     sources: [
       TACHYON_BOOK,

@@ -77,13 +77,13 @@ export function QuantumPage({ supply, shareSeries }: QuantumPageProps) {
         title="The plan, step by step"
         action={
           <span className="text-right text-xs text-ink-faint">
-            nothing past the first row is scheduled
+            only live and scheduled rows have a mainnet height
           </span>
         }
       >
         <ol className="-my-5">
           {QUANTUM_ROADMAP.map((step) => (
-            <RoadmapStep key={step.id} step={step} />
+            <RoadmapStep key={step.id} step={step} height={supply?.height ?? null} />
           ))}
         </ol>
       </Panel>

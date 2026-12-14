@@ -4,6 +4,7 @@ import {
   POOL_NAMES,
   minedZat,
   nu7ActiveAt,
+  nu8ActiveAt,
   shieldedZat,
   unminedZat,
 } from "@/domain";
@@ -60,12 +61,18 @@ export function SupplyBreakdownPanel({ supply }: SupplyBreakdownPanelProps) {
   const byPool = new Map(supply.pools.map((p) => [p.pool, p.balanceZat]));
   const share = (zat: number) => (mined === 0 ? 0 : (zat / mined) * 100);
   const frozenSprout = nu7ActiveAt(network, supply.height);
+  // ZIP 219: Sapling takes no new deposits from NU8, at the read's own height.
+  const closedSapling = nu8ActiveAt(network, supply.height);
   const rows: { key: string; zat: number; description: string; shielded: boolean }[] = [
     ...ORDER.filter((pool) => byPool.has(pool)).map((pool) => ({
       key: pool,
       zat: byPool.get(pool) ?? 0,
       description:
-        pool === "sprout" && frozenSprout ? "shielded · 2016, frozen since NU7" : DESCRIPTION[pool],
+        pool === "sprout" && frozenSprout
+          ? "shielded · 2016, frozen since NU7"
+          : pool === "sapling" && closedSapling
+            ? "shielded · 2018, exits only since NU8"
+            : DESCRIPTION[pool],
       shielded: SHIELDED_POOLS.has(pool),
     })),
     // In no pool, and nothing before NU7 puts ZEC there, so a zero is left out rather than shown.

@@ -17,10 +17,10 @@ import { networkShareMetadata } from "@/features/network/net-share";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "NU7 readiness",
+  title: "NU8 readiness",
   description:
-    "How many of the Zcash network's answering nodes run a release that can activate NU7 on mainnet, which protocol versions they declare, and which have fallen behind the tip, day by day.",
-  ...networkShareMetadata("NU7 readiness"),
+    "How many of the Zcash network's answering nodes run a release that can activate NU8 on mainnet, which protocol versions they declare, and which have fallen behind the tip, day by day.",
+  ...networkShareMetadata("NU8 readiness"),
 };
 
 export default async function Page() {

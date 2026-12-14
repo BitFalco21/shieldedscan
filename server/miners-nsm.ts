@@ -24,7 +24,7 @@ import "./pg-types";
  *
  * Only until NU8: from there ZIP 233 removals also enter the NSM, so the fee share is no longer its
  * whole intake (`nsmInflowFromFeesZat`). A day or span reaching NU8 is unknown here, never short.
- * Mainnet has no NU8 height, so nothing is withheld today.
+ * Mainnet's NU8 is block 3,685,000 (`nu8Height`): days and spans reaching it are withheld.
  */
 
 /** The trailing days served: `1y`'s 365 and one, so a year's window is whole whatever the hour. */

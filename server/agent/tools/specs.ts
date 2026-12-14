@@ -128,7 +128,7 @@ export const CHAIN_STATUS_FACETS = {
   /*
    * What the per-software pages (/network/software/zakura, /zebra, /zcashd) and the NU7 tab print:
    * the last week's blocks by coinbase mark per pool, each client's nodes and releases, Zakura's stop
-   * heights against the tip, NU7 readiness and our own node's peers. Private: `/v1/nodes` withholds
+   * heights against the tip, upgrade readiness and our own node's peers. Private: `/v1/nodes` withholds
    * per-release tip lag and the marks. One facet over every read, because the countdown needs the
    * block tip beside Zakura's releases.
    */

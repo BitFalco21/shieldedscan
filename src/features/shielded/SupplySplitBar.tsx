@@ -11,7 +11,6 @@ import { SupplyPartKey } from "./SupplyPartKey";
 
 export interface SupplySplitBarProps {
   supply: AllPoolsSupply;
-  nu7Active: boolean;
 }
 
 /**
@@ -30,7 +29,7 @@ const isMouse = (event: PointerEvent) => event.pointerType === "mouse";
  * selected and drives the panel, so linking them would dim the bar on load or move the panel
  * when a reader only wanted to find a sliver. The shared colour key already joins the two.
  */
-export function SupplySplitBar({ supply, nu7Active }: SupplySplitBarProps) {
+export function SupplySplitBar({ supply }: SupplySplitBarProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const segments = supplyBarSegments(supply);
@@ -41,7 +40,7 @@ export function SupplySplitBar({ supply, nu7Active }: SupplySplitBarProps) {
       </p>
     );
   }
-  const drawn = segments.map((s) => ({ ...s, meta: supplyPartMeta(s.part, nu7Active) }));
+  const drawn = segments.map((s) => ({ ...s, meta: supplyPartMeta(s.part, supply.height) }));
   // SVG positions, not inline styles: each segment starts where the previous one ended.
   const starts = drawn.map((_, i) => drawn.slice(0, i).reduce((sum, s) => sum + s.pct, 0));
   const label = `21 million ZEC by pool: ${drawn

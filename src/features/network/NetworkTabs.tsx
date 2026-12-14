@@ -13,7 +13,7 @@ const NETWORK_TABS: readonly TabItem<NetworkTab>[] = [
   { key: "topology", href: "/network", label: "topology" },
   { key: "map", href: "/network/map", label: "map" },
   { key: "software", href: "/network/software", label: "software" },
-  { key: "upgrade", href: "/network/upgrade", label: "nu7" },
+  { key: "upgrade", href: "/network/upgrade", label: "nu8" },
   { key: "health", href: "/network/health", label: "health" },
   { key: "nodes", href: "/network/nodes", label: "nodes" },
   // Only where this site asks the hub: the tab describes the enclave it asks.

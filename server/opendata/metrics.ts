@@ -186,7 +186,7 @@ export class DailyHashrate {
  * one formula (`nsmInflowFromFeesZat`, over `minerFeeShareZat`), so the dataset and the site can
  * never split a fee two ways. Zero before NU7; unknown from NU7 when the block's fee total is, and
  * from NU8, where ZIP 233 removals also enter the NSM and the fee share is no longer its whole
- * intake. Mainnet has no NU8 height, so nothing is withheld today.
+ * intake. Mainnet's NU8 is block 3,685,000 (`nu8Height`), so blocks from it read unknown here.
  */
 export function nsmShareZat(height: number, feeZat: bigint | null): bigint | null {
   if (!nu7ActiveAt("mainnet", height)) return 0n;

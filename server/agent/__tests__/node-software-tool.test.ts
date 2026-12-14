@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateStop, NU7, upgradeCountdown, utcDayFromSeconds } from "@/domain";
+import { estimateStop, NU8, upgradeCountdown, utcDayFromSeconds } from "@/domain";
 import { getBlockMarks, getNodeSoftwareProfile, getPeerSoftware } from "@/fixtures/node-software";
 import { getNetworkReleases } from "@/fixtures/netmap";
 import { BLOCK_MARKS_PATH } from "../../block-marks";
@@ -146,8 +146,8 @@ describe("the per-software payloads", () => {
     expect(out.basis).toBe("ours");
   });
 
-  it("says NU7 is live once the tip is past its height, and when each release was read", () => {
-    const height = NU7.activationHeight.mainnet!;
+  it("says NU8 is live once the tip is past its height, and when each release was read", () => {
+    const height = NU8.activationHeight.mainnet!;
     const live = enrichNodeReleases(
       getNetworkReleases(),
       undefined,
@@ -155,9 +155,9 @@ describe("the per-software payloads", () => {
     ) as Record<string, unknown>;
     expect(live.activatedOnMainnet).toBe(true);
     expect(live.activation).toMatch(
-      /activation height is block 3,543,405, and the chain passed it/,
+      /activation height is block 3,685,000, and the chain passed it/,
     );
-    expect(live.activation).toMatch(/not whether NU7 can still be missed/);
+    expect(live.activation).toMatch(/not whether NU8 can still be missed/);
     expect(live.releasesThatCarryTheHeight).toMatch(
       /\(its release notes, read \d{4}-\d{2}-\d{2}\)/,
     );
@@ -174,7 +174,7 @@ describe("the per-software payloads", () => {
   });
 
   it("takes the tip from the readiness read itself, so a failed block read cannot hide activation", async () => {
-    const height = NU7.activationHeight.mainnet!;
+    const height = NU8.activationHeight.mainnet!;
     const { content } = await run({
       [BLOCK_MARKS_PATH]: null,
       [NETMAP_PATHS.releases]: { ...getNetworkReleases(), tipHeight: height + 5 },
@@ -190,7 +190,7 @@ describe("the per-software payloads", () => {
     expect(content).not.toMatch(/"ready": "/);
     expect(content).not.toMatch(/"declaresOnly": "/);
     expect(content).toMatch(
-      /activation height is block 3,543,405; whether the chain has passed it/,
+      /activation height is block 3,685,000; whether the chain has passed it/,
     );
   });
 

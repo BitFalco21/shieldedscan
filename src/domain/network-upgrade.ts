@@ -27,7 +27,7 @@ export type UpgradeNetwork = "mainnet" | "testnet";
 export interface NetworkUpgrade {
   id: string;
   name: string;
-  /** The deployment ZIP that defines the constants below. */
+  /** The ZIP that sets the minimum protocol versions: the deployment ZIP where there is one. */
   zip: number;
   branchId: string;
   minProtocolVersion: Record<UpgradeNetwork, number>;
@@ -62,22 +62,23 @@ export const NU7: NetworkUpgrade = {
 
 /**
  * NU8: v7 transactions (ZIP 248), post-quantum transparent inputs and outputs, ZIP 219's Sapling
- * restrictions, ZIP 233 value removal and the FDLDF lockbox (ZIP 1018). Active on Testnet from
- * 4,726,000; Mainnet has no height. The branch id and Testnet height were read from our testnet
- * node's `getblockchaininfo.upgrades`, the minimum protocol versions from Zakura v1.9.3's
- * `Version::min_specified_for_upgrade`, both on 2026-12-11. No deployment ZIP is final yet, so
- * this is not a `NetworkUpgrade` the readiness page can classify against.
+ * restrictions, ZIP 233 value removal and the FDLDF lockbox (ZIP 1018). Testnet from 4,726,000,
+ * Mainnet from 3,685,000. The branch id and Testnet height were read from our testnet node's
+ * `getblockchaininfo.upgrades` on 2026-12-11; the Mainnet height and the Mainnet minimum protocol
+ * version (ZIP 204's 170,210) from Zakura v1.10.0's release notes on 2026-12-14. No deployment ZIP
+ * is final, so the ZIP named here is 204, the one that numbers the protocol versions.
  */
-export const NU8: Omit<NetworkUpgrade, "zip"> = {
+export const NU8: NetworkUpgrade = {
   id: "nu8",
   name: "NU8",
+  zip: 204,
   branchId: "0x42E13092",
   minProtocolVersion: { mainnet: 170_210, testnet: 170_200 },
-  activationHeight: { mainnet: null, testnet: 4_726_000 },
+  activationHeight: { mainnet: 3_685_000, testnet: 4_726_000 },
   source: {
-    title: "Zakura v1.9.3, crates/zakura-network/src/protocol/external/types.rs",
-    href: "https://github.com/zakura-core/zakura/blob/v1.9.3/crates/zakura-network/src/protocol/external/types.rs",
-    verifiedOn: "2026-12-11",
+    title: "Zakura v1.10.0 release notes",
+    href: "https://github.com/zakura-core/zakura/releases/tag/v1.10.0",
+    verifiedOn: "2026-12-14",
   },
 };
 
@@ -119,6 +120,20 @@ export const NU7_RELEASES: readonly UpgradeRelease[] = [
     network: "mainnet",
     source: "https://github.com/zakura-core/zakura/releases/tag/v1.7.0-rc2",
     verifiedOn: "2026-10-21",
+  },
+];
+
+/**
+ * Releases that can activate NU8 on Mainnet. Zakura v1.10.0's notes set the Mainnet height
+ * (3,685,000) and advertise 170,210. Other clients are added only from their own release notes.
+ */
+export const NU8_RELEASES: readonly UpgradeRelease[] = [
+  {
+    client: "Zakura",
+    firstVersion: "1.10.0",
+    network: "mainnet",
+    source: "https://github.com/zakura-core/zakura/releases/tag/v1.10.0",
+    verifiedOn: "2026-12-14",
   },
 ];
 

@@ -1,7 +1,7 @@
 import {
-  NU7,
+  NU8,
   NET_UNIDENTIFIED_CLIENT,
-  NU7_RELEASES,
+  NU8_RELEASES,
   compareVersionsDesc,
   summarizeUpgradeReadiness,
   type ClassifiedRelease,
@@ -29,18 +29,18 @@ export interface UpgradePageProps {
 }
 
 /**
- * The upgrade tab: whether the nodes the crawler reaches run software that can follow NU7 on
- * mainnet. Every verdict is drawn here, from `domain/network-upgrade.ts`, over the raw groups
+ * The upgrade tab: whether the nodes the crawler reaches run software that can follow the latest
+ * upgrade (NU8) on mainnet. Every verdict is drawn here, from `domain/network-upgrade.ts`, over the raw groups
  * the API sent — so the release table can grow without an API deploy.
  *
  * The headline is the strict figure (a release that carries the activation height), never the
- * protocol version alone: a node can declare the new protocol version while no release can yet
- * activate NU7 on mainnet.
+ * protocol version alone: a node can declare the new protocol version while its release does not
+ * carry the mainnet height (Zakura 1.5.0 and 1.6.0 did so for NU7).
  */
 export function UpgradePage({
   releases,
-  upgrade = NU7,
-  upgradeReleases = NU7_RELEASES,
+  upgrade = NU8,
+  upgradeReleases = NU8_RELEASES,
 }: UpgradePageProps) {
   const s = summarizeUpgradeReadiness(releases.groups, upgrade, "mainnet", upgradeReleases);
   const minProtocol = upgrade.minProtocolVersion.mainnet;
@@ -111,7 +111,7 @@ export function UpgradePage({
         {carrying.length === 0
           ? " — none does yet."
           : `: ${carrying.map((r) => `${r.client} ${r.firstVersion}+`).join(", ")}.`}{" "}
-        {`The protocol version alone is not readiness: Zakura 1.5.0 and 1.6.0 declared ${minProtocol} while their notes left ${upgrade.name} unscheduled on mainnet. Both are what a node says about itself. “Behind” is the one measurement: the height a node declared, against the height our own node had when it answered. `}
+        {`The protocol version alone is not readiness: Zakura 1.5.0 and 1.6.0 declared NU7's minimum while their notes left NU7 unscheduled on mainnet. Both are what a node says about itself. “Behind” is the one measurement: the height a node declared, against the height our own node had when it answered. `}
         Rules from{" "}
         <a
           href={upgrade.source.href}

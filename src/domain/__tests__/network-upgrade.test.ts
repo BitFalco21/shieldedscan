@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   NU7,
   NU7_RELEASES,
+  NU8,
+  NU8_RELEASES,
   classifyUpgradeReadiness,
   readinessHistory,
   releaseCarriesUpgrade,
@@ -50,6 +52,22 @@ describe("NU7 constants", () => {
     expect(releaseCarriesUpgrade("Zebra", "7.2.0", "mainnet", NU7_RELEASES)).toBe(true);
     expect(releaseCarriesUpgrade("Zebra", "7.0.0-rc.0", "mainnet", NU7_RELEASES)).toBe(false);
     expect(releaseCarriesUpgrade("Zebra", "7.0.0-rc.0", "testnet", NU7_RELEASES)).toBe(true);
+  });
+});
+
+describe("NU8 constants", () => {
+  /** Zakura v1.10.0's notes, read 2026-12-14: height 3,685,000 and ZIP 204's 170,210. */
+  it("carry the mainnet height and minimum Zakura v1.10.0 states", () => {
+    expect(NU8.activationHeight).toEqual({ mainnet: 3_685_000, testnet: 4_726_000 });
+    expect(NU8.minProtocolVersion).toEqual({ mainnet: 170_210, testnet: 170_200 });
+    expect(NU8.zip).toBe(204);
+  });
+
+  it("count Zakura 1.10.0 and later on mainnet, and no 1.9 release", () => {
+    expect(releaseCarriesUpgrade("Zakura", "1.10.0", "mainnet", NU8_RELEASES)).toBe(true);
+    expect(releaseCarriesUpgrade("Zakura", "1.10.2", "mainnet", NU8_RELEASES)).toBe(true);
+    expect(releaseCarriesUpgrade("Zakura", "1.9.3", "mainnet", NU8_RELEASES)).toBe(false);
+    expect(releaseCarriesUpgrade("Zebra", "7.2.0", "mainnet", NU8_RELEASES)).toBe(false);
   });
 });
 

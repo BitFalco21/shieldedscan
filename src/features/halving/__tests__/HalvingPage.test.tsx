@@ -126,10 +126,18 @@ describe("what changes", () => {
     expect(screen.queryByRole("columnheader", { name: "NOW" })).toBeNull();
   });
 
-  it("marks the streams and the lockbox as ending rather than as falling to zero", () => {
-    // "−100%" would be arithmetically true and would read as a cut. They stop existing.
+  it("marks the lockboxes as ending rather than as falling to zero", () => {
+    // "−100%" would be arithmetically true and would read as a cut. They stop existing. Under
+    // NU8's rules the funding stream is already zero before the halving, so only one row ends.
     renderAt();
-    expect(screen.getAllByText("ends")).toHaveLength(2);
+    expect(screen.getAllByText("ends")).toHaveLength(1);
+  });
+
+  it("names both lockboxes as what ends, and NU8 as where the funding stream stopped", () => {
+    const { container } = renderAt();
+    expect(container.textContent).toMatch(/deposits into the NU6 and FDLDF lockboxes expire/);
+    expect(container.textContent).toMatch(/NU8 ends the funding stream at block 3,685,000/);
+    expect(container.textContent).toMatch(/miner revenue halves.*is wrong/s);
   });
 
   it("gives daily issuance in whole coins, as an estimate", () => {

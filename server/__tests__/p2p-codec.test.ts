@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { NU8 } from "@/domain";
 import {
+  CRAWLER_PROTOCOL_VERSION,
   MAX_PAYLOAD_BYTES,
   MessageReader,
   NETWORK_MAGIC,
@@ -282,5 +284,13 @@ describe("small builders", () => {
     const nonce = Buffer.from("aabbccddeeff0011", "hex");
     const pong = buildPong(MAGIC, nonce);
     expect(pong.subarray(24).toString("hex")).toBe("aabbccddeeff0011");
+  });
+});
+
+describe("the crawler's protocol version", () => {
+  /** A node drops a peer below the upgrade's minimum once the upgrade is active. */
+  it("meets NU8's minimum on both networks", () => {
+    expect(CRAWLER_PROTOCOL_VERSION).toBeGreaterThanOrEqual(NU8.minProtocolVersion.mainnet);
+    expect(CRAWLER_PROTOCOL_VERSION).toBeGreaterThanOrEqual(NU8.minProtocolVersion.testnet);
   });
 });

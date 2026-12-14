@@ -74,6 +74,6 @@ export const MCP_DEMO: McpExchange[] = [
   ]
 }`,
     answer:
-      "At block 6,132,390, expected in late November 2028. The block subsidy halves from 0.52083333 to 0.26041666 ZEC, but the funding streams and the lockbox end there too, so the miner's share only falls from 0.41666668 to 0.26041666 ZEC.",
+      "At block 6,132,390, expected in late November 2028. The block subsidy halves from 0.52083333 to 0.26041666 ZEC, but the lockbox streams end there too, so the miner's share only falls from 0.41666668 to 0.26041666 ZEC.",
   },
 ];

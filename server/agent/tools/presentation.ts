@@ -396,7 +396,7 @@ export function sourceLinkFor(endpoint: string): SourceLink | null {
   if (base === BLOCK_MARKS_PATH) {
     return { label: "blocks by node software", href: "/network/software/zakura" };
   }
-  if (base === NETMAP_PATHS.releases) return { label: "NU7 readiness", href: "/network/upgrade" };
+  if (base === NETMAP_PATHS.releases) return { label: "NU8 readiness", href: "/network/upgrade" };
   // Each software page prints our node's peers by software beside its own figures.
   if (base === NETWORK_PEERS_PATH || base === NETWORK_PEER_SOFTWARE_PATH) {
     return { label: "our node's peers by software", href: "/network/software/zakura" };

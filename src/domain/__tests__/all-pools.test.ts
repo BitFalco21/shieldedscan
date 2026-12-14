@@ -178,4 +178,35 @@ describe("the FDLDF lockbox (NU8)", () => {
     const without = allPoolsSupply(breakdown({ height: NU8_TESTNET, nsmZat: 0 }), "testnet");
     expect(all.circulatingZat).toBe(without.circulatingZat);
   });
+
+  describe("on mainnet, where ZIP 1018's stream pays in from 3,685,000", () => {
+    const NU8_MAINNET = NU8.activationHeight.mainnet!;
+    const fdldf = (zat: number) => [
+      ...breakdown().pools,
+      { pool: "fdldf" as const, balanceZat: zat },
+    ];
+
+    it("has no card and a zero term the block before NU8", () => {
+      const all = allPoolsSupply(breakdown({ height: NU8_MAINNET - 1, nsmZat: 0 }), "mainnet");
+      expect(all.parts.some((p) => p.id === "fdldf")).toBe(false);
+      expect(all.issuedZat).toBe(17_000_000 * ZEC);
+    });
+
+    it("reads the node's balance from NU8, issued but not circulating", () => {
+      const pools = fdldf(4_166_666);
+      const all = allPoolsSupply(breakdown({ pools, height: NU8_MAINNET, nsmZat: 0 }), "mainnet");
+      expect(all.parts.find((p) => p.id === "fdldf")?.zat).toBe(4_166_666);
+      expect(all.issuedZat).toBe(17_000_000 * ZEC + 4_166_666);
+      const before = allPoolsSupply(breakdown({ height: NU8_MAINNET - 1, nsmZat: 0 }), "mainnet");
+      expect(all.circulatingZat).toBe(before.circulatingZat);
+    });
+
+    /** Once the stream runs a missing balance is a gap: never a zero that shortens issuance. */
+    it("leaves issued supply unknown from NU8 when the node does not state the balance", () => {
+      const all = allPoolsSupply(breakdown({ height: NU8_MAINNET, nsmZat: 0 }), "mainnet");
+      expect(all.parts.find((p) => p.id === "fdldf")?.zat).toBeNull();
+      expect(all.issuedZat).toBeNull();
+      expect(all.circulatingZat).not.toBeNull();
+    });
+  });
 });

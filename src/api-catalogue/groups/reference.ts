@@ -71,7 +71,7 @@ export const REFERENCE_GROUP: ApiGroup = {
     {
       "name": "roadmap",
       "entries": 8,
-      "about": "What Zcash is proposing rather than running: NU7, the coinholder vote on its scope, the issuance proposals and Project Tachyon."
+      "about": "What Zcash is proposing rather than running: NU7's record, NU8's mainnet height, the coinholder vote on NU7's scope, the issuance proposals and Project Tachyon."
     },
     {
       "name": "quantum",

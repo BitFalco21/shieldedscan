@@ -1,14 +1,25 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { fixtureDataSource } from "@/data/fixture-source";
-import { NU7 } from "@/domain";
+import { NU7, NU7_RELEASES } from "@/domain";
 import { UpgradePage } from "../upgrade/UpgradePage";
 
 const releases = await fixtureDataSource.getNetworkReleases();
 
 describe("UpgradePage", () => {
-  it("leads with the strict figure: declaring the protocol is not running a carrying release", () => {
+  it("judges NU8 by default, at its mainnet height and ZIP 204's minimum", () => {
     const { container } = render(<UpgradePage releases={releases} />);
+    const headline = container.querySelector("[data-upgrade-headline]")!.textContent!;
+    expect(headline).toMatch(/^0 of 40 answering nodes run a release that can activate NU8/);
+    expect(container.textContent).toContain("The mainnet activation height is 3,685,000.");
+    expect(container.textContent).toContain("declare 170210+");
+    expect(container.textContent).toContain("Zakura 1.10.0+");
+  });
+
+  it("leads with the strict figure: declaring the protocol is not running a carrying release", () => {
+    const { container } = render(
+      <UpgradePage releases={releases} upgrade={NU7} upgradeReleases={NU7_RELEASES} />,
+    );
     const headline = container.querySelector("[data-upgrade-headline]")!.textContent!;
     expect(headline).toMatch(/^0 of 40 answering nodes run a release that can activate NU7/);
     expect(container.textContent).toContain("The mainnet activation height is 3,543,405.");
@@ -18,7 +29,9 @@ describe("UpgradePage", () => {
   });
 
   it("states the protocol-version count separately and never as readiness", () => {
-    const { container } = render(<UpgradePage releases={releases} />);
+    const { container } = render(
+      <UpgradePage releases={releases} upgrade={NU7} upgradeReleases={NU7_RELEASES} />,
+    );
     expect(container.textContent).toContain("declare 170190+");
     expect(container.textContent).toContain("The protocol version alone is not readiness");
     expect(container.textContent).not.toMatch(/\d+% ready/);
