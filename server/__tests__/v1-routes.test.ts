@@ -15,7 +15,7 @@ import { V1_ADDRESS_WINDOW_REGEXP } from "../v1/address-windows";
 import { V1_ADDRESS_EXPORT_REGEXP } from "../v1/export/address-route";
 import { type V1ChainPort, v1Routes } from "../v1/routes";
 import { ByteBudget } from "../v1/byte-budget";
-import { LABELS_NOTICE } from "../v1/map";
+import { LABELS_NOTICE, toSubsidyBreakdown } from "../v1/map";
 import type { V1Destinations, V1Labels } from "../v1/dto";
 import { ADDRESS_LABELS, MINING_POOL_LABELS, MINING_POOLS } from "@/domain";
 
@@ -1647,6 +1647,66 @@ describe("/v1/network/halving", () => {
     // would leave a consumer unable to tell "none active" from "this API does not say".
     expect(body.nextSubsidy.fundingStreams).toEqual([]);
     expect(body.nextSubsidy.lockboxStreams).toEqual([]);
+  });
+
+  /**
+   * NU8 on mainnet (3,685,000), as our node answered on 2026-12-14 under Zakura 1.10.0: the ZCG
+   * funding stream ends (an empty list, which 1.10.0 now always sends) and ZIP 1018's FDLDF
+   * lockbox stream joins the NU6 lockbox's. The block before still pays the funding stream.
+   */
+  it("reads the mainnet NU8 split: no funding stream, two lockbox streams", () => {
+    const nu6Lockbox = {
+      recipient: "Lockbox NU6",
+      specification: "https://zips.z.cash/zip-1015",
+      value: 0.06249999,
+      valueZat: 6_249_999,
+    };
+    const before = toSubsidyBreakdown({
+      miner: 0.41666668,
+      fundingstreamstotal: 0.04166666,
+      lockboxtotal: 0.06249999,
+      totalblocksubsidy: 0.52083333,
+      fundingstreams: [
+        {
+          recipient: "Zcash Community Grants NU6",
+          specification: "https://zips.z.cash/zip-1015",
+          value: 0.04166666,
+          valueZat: 4_166_666,
+          address: "t3cFfPt1Bcvgez9ZbMBFWeZsskxTkPzGCow",
+        },
+      ],
+      lockboxstreams: [nu6Lockbox],
+    });
+    expect(before.fundingStreamsZat).toBe(4_166_666);
+    expect(before.lockboxStreams).toHaveLength(1);
+
+    const after = toSubsidyBreakdown({
+      miner: 0.41666668,
+      fundingstreamstotal: 0,
+      lockboxtotal: 0.10416665,
+      totalblocksubsidy: 0.52083333,
+      fundingstreams: [],
+      lockboxstreams: [
+        nu6Lockbox,
+        {
+          recipient: "Future Dev and Legal Defense Fund Lockbox",
+          specification: "https://zips.z.cash/zip-1018",
+          value: 0.04166666,
+          valueZat: 4_166_666,
+        },
+      ],
+    });
+    expect(after.fundingStreams).toEqual([]);
+    expect(after.fundingStreamsZat).toBe(0);
+    expect(after.minerZat).toBe(41_666_668);
+    expect(after.lockboxZat).toBe(10_416_665);
+    expect(after.minerZat + after.fundingStreamsZat + after.lockboxZat).toBe(after.totalZat);
+    const fdldf = after.lockboxStreams[1]!;
+    expect(fdldf.recipient).toBe("Future Dev and Legal Defense Fund Lockbox");
+    expect(fdldf.specification).toBe("https://zips.z.cash/zip-1018");
+    expect(fdldf.address).toBeNull();
+    expect(fdldf.share!.pct).toBe(8);
+    expect(after.lockboxShare!.pct).toBe(20);
   });
 
   it("is a 503 when the chain source is absent, never a 404", async () => {

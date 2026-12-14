@@ -155,10 +155,28 @@ describe.skipIf(!ADMIN_URL)("self-host import", () => {
       n: 1,
     });
 
-    // A second run finds the import done and changes nothing.
+    // A second run finds the import done and changes nothing, except that a column the chain
+    // schema added since (NU8's, here dropped to stand for an older release) is added back.
+    const NU8_COLUMNS = [
+      ["block", "fdldf_pool_zat"],
+      ["block", "nsm_delta_zat"],
+      ["tx", "nsm_delta_zat"],
+      ["tx_transparent_io", "pq_lock"],
+    ] as const;
+    for (const [table, column] of NU8_COLUMNS) {
+      await pool.query(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+    }
     const again = await runImport(options(pool, hub.endpoint, join(work, "data")));
     expect(again.failures).toEqual([]);
     expect(lines.at(-1)).toMatch(/already imported/);
+    for (const [table, column] of NU8_COLUMNS) {
+      expect(
+        await one(
+          `SELECT count(*)::int AS n FROM information_schema.columns
+            WHERE table_name = '${table}' AND column_name = '${column}'`,
+        ),
+      ).toEqual({ n: 1 });
+    }
   }, 120_000);
 
   it("serves the imported database through the API, without a node", async () => {

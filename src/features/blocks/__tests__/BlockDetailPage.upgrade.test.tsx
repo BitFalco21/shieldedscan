@@ -94,7 +94,20 @@ describe("BlockDetailPage upgrade banner", () => {
     expect(within(banner()!).queryByRole("link")).toBeNull();
   });
 
-  it("names NU8 at testnet's activation height and nowhere on mainnet", () => {
+  it("names NU8 at mainnet's activation height, with the quantum and upgrade pages", () => {
+    renderAt(3_685_000);
+    const region = banner()!;
+    expect(
+      within(region).getByRole("heading", { name: "NU8 activated at this block" }),
+    ).toBeDefined();
+    expect(
+      within(region)
+        .getAllByRole("link")
+        .map((a) => a.getAttribute("href")),
+    ).toEqual(["/quantum", "/network/upgrade"]);
+  });
+
+  it("names NU8 at testnet's activation height", () => {
     net.name = "testnet";
     renderAt(4_726_000);
     const region = banner()!;

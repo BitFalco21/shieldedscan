@@ -202,7 +202,7 @@ export interface SupplyBreakdown {
 const SHIELDED: ValuePoolName[] = [...POOL_NAMES];
 
 /**
- * Every ZEC the issuance schedule has paid out so far: the six pools plus the NSM balance, which
+ * Every ZEC the issuance schedule has paid out so far: the value pools plus the NSM balance, which
  * holds what left every pool (fees) or never reached one (unclaimed rewards).
  */
 export function minedZat(s: SupplyBreakdown): number {

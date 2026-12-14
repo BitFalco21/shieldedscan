@@ -1,7 +1,7 @@
 import {
   MINING_POOLS,
-  NU7,
-  NU7_RELEASES,
+  CURRENT_UPGRADE,
+  CURRENT_UPGRADE_RELEASES,
   estimateStop,
   halfwayTimes,
   newestRelease,
@@ -30,8 +30,15 @@ import { CLIENT_SHAPE, PEER_OTHER_CLIENT, VERSION_SHAPE } from "../../network-pe
 import { asRecord } from "./json";
 
 /**
+ * The upgrade the readiness read is judged against: the one the upgrade tab draws (`CURRENT_UPGRADE`), so an
+ * answer and the page share one rule and one release table.
+ */
+const UPGRADE = CURRENT_UPGRADE;
+const UPGRADE_RELEASES = CURRENT_UPGRADE_RELEASES;
+
+/**
  * The per-software pages' figures, sized for the model: who built last week's blocks by coinbase
- * mark, each client's nodes and releases, Zakura's stop heights against the tip, NU7 readiness and
+ * mark, each client's nodes and releases, Zakura's stop heights against the tip, upgrade readiness and
  * our own node's peers. Shares arrive as text with both terms, and estimated stops as a day and a
  * number of days after the read, as the pages print them. Rows are one line each, because these
  * reads travel together and pretty-printed objects would make the facet several times larger.
@@ -362,7 +369,7 @@ function isReleases(value: unknown): value is NetReleases {
 
 /** The readiness read must be its route's shape and hold an answering node, as a profile must. */
 export function verifyNodeReleases(payload: unknown): string | null {
-  if (!isReleases(payload)) return NOT_SHAPED("NU7 readiness");
+  if (!isReleases(payload)) return NOT_SHAPED(`${UPGRADE.name} readiness`);
   return payload.answering === 0 ? CRAWL_EMPTY : null;
 }
 
@@ -389,11 +396,11 @@ function weeklyByDate(history: readonly ReadinessDay[]) {
 }
 
 /**
- * NU7 readiness, as the upgrade tab draws it: today's verdict over the answering nodes, by client
+ * Upgrade readiness, as the upgrade tab draws it: today's verdict over the answering nodes, by client
  * and by release, and the same verdict once a week since recording began. Computed here from the
  * committed release table, never sent by the API, so the answer and the page share one rule.
  *
- * Whether NU7 has activated is stated outright, from the tip the readiness read measured its lags
+ * Whether the upgrade has activated is stated outright, from the tip the readiness read measured its lags
  * against (or the block read's, from an API older than that field): after activation the question
  * is not whether nodes are "ready" for an upgrade already live. With no tip at all the verdict
  * fields are withheld, so a count of "not ready" nodes can never stand in for an upgrade that may
@@ -405,10 +412,12 @@ export function enrichNodeReleases(
   _valuation?: unknown,
   siblings: ReadonlyMap<string, unknown> = new Map(),
 ): unknown {
-  if (!isReleases(payload)) return { unavailable: NOT_SHAPED("NU7 readiness") };
-  const s = summarizeUpgradeReadiness(payload.groups, NU7, "mainnet", NU7_RELEASES);
-  const weekly = weeklyByDate(readinessHistory(payload.history, NU7, "mainnet", NU7_RELEASES));
-  const height = NU7.activationHeight.mainnet;
+  if (!isReleases(payload)) return { unavailable: NOT_SHAPED(`${UPGRADE.name} readiness`) };
+  const s = summarizeUpgradeReadiness(payload.groups, UPGRADE, "mainnet", UPGRADE_RELEASES);
+  const weekly = weeklyByDate(
+    readinessHistory(payload.history, UPGRADE, "mainnet", UPGRADE_RELEASES),
+  );
+  const height = UPGRADE.activationHeight.mainnet;
   const marks = siblings.get(BLOCK_MARKS_PATH);
   const tip =
     typeof payload.tipHeight === "number"
@@ -456,8 +465,7 @@ export function enrichNodeReleases(
   const verdict =
     activated === null
       ? {
-          readinessWithheld:
-            "no tip could be read, so whether NU7 has already activated is not known; the ready, declares-only, older and undeclared counts are withheld rather than read as nodes that could still miss it",
+          readinessWithheld: `no tip could be read, so whether ${UPGRADE.name} has already activated is not known; the ready, declares-only, older and undeclared counts are withheld rather than read as nodes that could still miss it`,
         }
       : {
           ready: of(s.ready),
@@ -467,18 +475,18 @@ export function enrichNodeReleases(
         };
   return {
     basis: payload.basis,
-    upgrade: NU7.name,
-    zip: NU7.zip,
+    upgrade: UPGRADE.name,
+    zip: UPGRADE.zip,
     activationHeight: height,
     activatedOnMainnet: activated,
     activation:
       activated === null
-        ? `NU7's mainnet activation height is block ${formatCount(height ?? 0)}; whether the chain has passed it could not be read here, because no tip was readable.`
+        ? `${UPGRADE.name}'s mainnet activation height is block ${formatCount(height ?? 0)}; whether the chain has passed it could not be read here, because no tip was readable.`
         : activated
-          ? `NU7's mainnet activation height is block ${formatCount(height!)}, and the chain passed it: our tip is ${formatCount(tip!)}. NU7 is ACTIVE. The readiness counts describe which software versions nodes run, not whether NU7 can still be missed; nodes following the chain are on NU7 rules.`
-          : `NU7's mainnet activation height is block ${formatCount(height!)}, ${formatCount(height! - tip!)} blocks after our tip of ${formatCount(tip!)}: it has not activated yet.`,
-    minProtocolVersion: NU7.minProtocolVersion.mainnet,
-    releasesThatCarryTheHeight: NU7_RELEASES.filter((r) => r.network === "mainnet")
+          ? `${UPGRADE.name}'s mainnet activation height is block ${formatCount(height!)}, and the chain passed it: our tip is ${formatCount(tip!)}. ${UPGRADE.name} is ACTIVE. The readiness counts describe which software versions nodes run, not whether ${UPGRADE.name} can still be missed; nodes following the chain are on ${UPGRADE.name} rules.`
+          : `${UPGRADE.name}'s mainnet activation height is block ${formatCount(height!)}, ${formatCount(height! - tip!)} blocks after our tip of ${formatCount(tip!)}: it has not activated yet.`,
+    minProtocolVersion: UPGRADE.minProtocolVersion.mainnet,
+    releasesThatCarryTheHeight: UPGRADE_RELEASES.filter((r) => r.network === "mainnet")
       .map(
         (r) => `${r.client} ${r.firstVersion} and later (its release notes, read ${r.verifiedOn})`,
       )

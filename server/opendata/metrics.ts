@@ -1,5 +1,5 @@
 import { blockSubsidyZat } from "@/domain/halving";
-import { nsmInflowFromFeesZat, nu7ActiveAt } from "@/domain/consensus";
+import { nsmFeeShareZat, nu7ActiveAt, nu8ActiveAt } from "@/domain/consensus";
 import { SOLUTIONS_PER_DIFFICULTY } from "@/domain/mining";
 import { byCodePoint, utcDay, type BlockRow, type SupplyAtRelease } from "./checks";
 
@@ -182,11 +182,11 @@ export class DailyHashrate {
 }
 
 /**
- * What a block moved into the NSM (ZIP 235): its fees less the miner's share, through the site's
- * one formula (`nsmInflowFromFeesZat`, over `minerFeeShareZat`), so the dataset and the site can
- * never split a fee two ways. Zero before NU7; unknown from NU7 when the block's fee total is, and
- * from NU8, where ZIP 233 removals also enter the NSM and the fee share is no longer its whole
- * intake. Mainnet has no NU8 height, so nothing is withheld today.
+ * The share of a block's fees moved into the NSM (ZIP 235): its fees less the miner's share,
+ * through the site's one formula (`nsmFeeShareZat`, over `minerFeeShareZat`), so the dataset and
+ * the site can never split a fee two ways. Zero before NU7; unknown from NU7 when the block's fee
+ * total is. Exact from NU8 too, where it stops being the NSM's whole intake: ZIP 233 removals are
+ * not part of the fee, and `DailySupply` stops stating the supply there.
  */
 export function nsmShareZat(height: number, feeZat: bigint | null): bigint | null {
   if (!nu7ActiveAt("mainnet", height)) return 0n;
@@ -194,8 +194,7 @@ export function nsmShareZat(height: number, feeZat: bigint | null): bigint | nul
   const fee = Number(feeZat);
   // A block's fees are far below 2^53 zat; a value that is not is a corrupt row, never rounded.
   if (!Number.isSafeInteger(fee)) throw new Error(`block ${height}: fee ${feeZat} out of range`);
-  const share = nsmInflowFromFeesZat("mainnet", height, fee);
-  return share === null ? null : BigInt(share);
+  return BigInt(nsmFeeShareZat("mainnet", height, fee));
 }
 
 /**
@@ -243,6 +242,9 @@ export class DailyNsm {
  * whatever the miner claims. A pool's NULL counts as zero only before its first reported value;
  * a NULL after that leaves the day's supply unknown, never estimated. A post-NU7 block with an
  * unknown fee total makes the NSM unknown from then on, and with it every later issued figure.
+ * So does NU8 (block 3,685,000 on mainnet): from it ZIP 233 removals enter the NSM and the FDLDF
+ * lockbox holds ZEC, neither counted here, so `issued_zat` and `unclaimed_zat` are NULL from that
+ * block on while the fee figures (`nsm_zat`, `nsm_total_zat`) stay exact.
  */
 export class DailySupply {
   private readonly days = new Map<
@@ -252,7 +254,7 @@ export class DailySupply {
   private schedule = 0n;
   private nsmTotal: bigint | null = 0n;
   private readonly started = new Set<string>();
-  private last: SupplyAtRelease = { unclaimedZat: null, unknownFeeFrom: null, poolsKnown: false };
+  private last: SupplyAtRelease = { unclaimedZat: null, nsmUnknownFrom: null, poolsKnown: false };
 
   /** The supply at the last block pushed (the release height), for the ledger's cross-check. */
   get atRelease(): SupplyAtRelease {
@@ -267,7 +269,9 @@ export class DailySupply {
   push(row: BlockRow): void {
     this.schedule += BigInt(blockSubsidyZat(row.height));
     const nsm = nsmShareZat(row.height, row.total_fee_zat);
-    const unknownFeeFrom = this.last.unknownFeeFrom ?? (nsm === null ? row.height : null);
+    const nsmUnknownFrom =
+      this.last.nsmUnknownFrom ??
+      (nsm === null || nu8ActiveAt("mainnet", row.height) ? row.height : null);
     this.nsmTotal = this.nsmTotal === null || nsm === null ? null : this.nsmTotal + nsm;
 
     let poolsKnown = true;
@@ -288,11 +292,14 @@ export class DailySupply {
         poolsKnown = false;
       }
     }
-    const issued = poolsKnown && this.nsmTotal !== null ? this.nsmTotal + pooled : null;
+    const issued =
+      poolsKnown && this.nsmTotal !== null && nsmUnknownFrom === null
+        ? this.nsmTotal + pooled
+        : null;
 
     this.last = {
       unclaimedZat: issued === null ? null : this.schedule - issued,
-      unknownFeeFrom,
+      nsmUnknownFrom,
       poolsKnown,
     };
 

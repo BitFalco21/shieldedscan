@@ -5,28 +5,47 @@ import {
   QUANTUM_ROADMAP,
   QUANTUM_SOURCE_HOSTS,
   QUANTUM_STAGES,
+  NU8,
+  quantumStepAt,
 } from "@/domain";
+import { formatCount } from "@/lib/format";
 
 const onAllowedHost = (href: string) => QUANTUM_SOURCE_HOSTS.some((host) => href.startsWith(host));
 
 describe("the quantum roadmap", () => {
-  it("has six steps, and only the first is live", () => {
+  it("has six steps: the first live, Bonsai scheduled with NU8, the rest unscheduled", () => {
     expect(QUANTUM_ROADMAP).toHaveLength(6);
     expect(QUANTUM_ROADMAP.map((s) => s.status)).toEqual([
       "live",
       "research",
-      "research",
+      "scheduled",
       "research",
       "proposed",
       "research",
     ]);
-    // The page's header note says nothing past the first row is scheduled: only a live step may
-    // be at mainnet, and every other step's `when` says it is not scheduled or has no date.
+    // The page's header note says only live and scheduled rows have a mainnet height: a scheduled
+    // step names its height (NU8's), and every other step's `when` says it has none.
     for (const step of QUANTUM_ROADMAP.slice(1)) {
       expect(step.stage).not.toBe("mainnet");
-      expect(step.when, step.id).toMatch(/not scheduled|No date|no draft|possible upgrade/);
+      if (step.status === "scheduled") {
+        expect(step.mainnetHeight, step.id).toBe(NU8.activationHeight.mainnet);
+        expect(step.when, step.id).toContain(formatCount(step.mainnetHeight!));
+      } else {
+        expect(step.mainnetHeight, step.id).toBeUndefined();
+        expect(step.when, step.id).toMatch(/not scheduled|No date|no draft|possible upgrade/);
+      }
     }
     expect(QUANTUM_ROADMAP[0]!.stage).toBe("mainnet");
+  });
+
+  /** A scheduled step is live once mainnet reaches its height, and not one block before. */
+  it("turns a scheduled step live at its mainnet height", () => {
+    const bonsai = QUANTUM_ROADMAP.find((s) => s.id === "bonsai-transparent-signatures")!;
+    expect(quantumStepAt(bonsai, 3_684_999)).toEqual({ status: "scheduled", stage: "testnet" });
+    expect(quantumStepAt(bonsai, 3_685_000)).toEqual({ status: "live", stage: "mainnet" });
+    expect(quantumStepAt(bonsai, null)).toEqual({ status: "scheduled", stage: "testnet" });
+    const research = QUANTUM_ROADMAP[1]!;
+    expect(quantumStepAt(research, 9_999_999).status).toBe("research");
   });
 
   it("gives every step and exposure a source on an allowed host and the day it was read", () => {

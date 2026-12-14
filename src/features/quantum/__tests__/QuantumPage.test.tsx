@@ -98,7 +98,7 @@ describe("QuantumPage", () => {
 
   it("renders every step with a badge, a five-stage track, its sources and the day checked", () => {
     render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
-    expect(text()).toContain("nothing past the first row is scheduled");
+    expect(text()).toContain("only live and scheduled rows have a mainnet height");
     const steps = document.querySelectorAll("li[data-step]");
     expect(steps).toHaveLength(QUANTUM_ROADMAP.length);
     steps.forEach((li, i) => {
@@ -172,5 +172,26 @@ describe("the fixture's daily closes", () => {
     expect(pcts[0]).toBeLessThan(pcts.at(-1)!);
     const card = quantumSupply(getSupplyBreakdown(), "mainnet")!.ironwoodShareOfIosPct!;
     expect(pcts.at(-1)).toBeCloseTo(card, 6);
+  });
+
+  /** Mainnet from NU8 (3,685,000): Bonsai is live there, and the FDLDF lockbox is left out too. */
+  it("shows Bonsai live and names the FDLDF lockbox once mainnet passes NU8", () => {
+    const postNu8: SupplyBreakdown = {
+      ...postNu7,
+      height: 3_685_100,
+      pools: [...postNu7.pools, { pool: "fdldf", balanceZat: 101 * 4_166_666 }],
+    };
+    render(<QuantumPage supply={quantumSupply(postNu8, "mainnet")} shareSeries={series} />);
+    const bonsai = document.querySelector('li[data-step="bonsai-transparent-signatures"]')!;
+    expect(bonsai.querySelector('[aria-current="step"]')!.textContent).toBe("mainnet");
+    expect(bonsai.textContent).toContain("live");
+    expect(text()).toMatch(/the FDLDF lockbox \(4 ZEC\)/);
+  });
+
+  it("shows Bonsai scheduled before NU8", () => {
+    render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
+    const bonsai = document.querySelector('li[data-step="bonsai-transparent-signatures"]')!;
+    expect(bonsai.textContent).toContain("scheduled");
+    expect(text()).not.toMatch(/FDLDF/);
   });
 });

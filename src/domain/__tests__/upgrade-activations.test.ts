@@ -14,9 +14,10 @@ import {
 
 /**
  * Each node's `getblockchaininfo.upgrades`, read 2026-12-11 (mainnet Zakura `main` at 3,665,716,
- * testnet at 4,731,469). Mainnet reports no NU8.
+ * testnet at 4,731,469). Mainnet's NU8 height is from Zakura v1.10.0's release notes, read
+ * 2026-12-14; the node reported none before that release.
  */
-const NODE: Record<UpgradeActivationId, { mainnet: number | null; testnet: number }> = {
+const NODE: Record<UpgradeActivationId, { mainnet: number; testnet: number }> = {
   overwinter: { mainnet: 347_500, testnet: 207_500 },
   sapling: { mainnet: 419_200, testnet: 280_000 },
   blossom: { mainnet: 653_600, testnet: 584_000 },
@@ -28,7 +29,7 @@ const NODE: Record<UpgradeActivationId, { mainnet: number | null; testnet: numbe
   "nu6.2": { mainnet: 3_364_600, testnet: 4_052_000 },
   "nu6.3": { mainnet: 3_428_143, testnet: 4_134_000 },
   nu7: { mainnet: 3_543_405, testnet: 4_465_026 },
-  nu8: { mainnet: null, testnet: 4_726_000 },
+  nu8: { mainnet: 3_685_000, testnet: 4_726_000 },
 };
 
 describe("UPGRADE_ACTIVATIONS", () => {
@@ -70,8 +71,8 @@ describe("UPGRADE_ACTIVATIONS", () => {
     ]);
   });
 
-  it("refuses a height an upgrade does not have", () => {
-    expect(() => requireActivationHeight("nu8", "mainnet")).toThrow(/no mainnet height/);
+  it("has every upgrade's height on both networks", () => {
+    expect(requireActivationHeight("nu8", "mainnet")).toBe(3_685_000);
   });
 });
 
@@ -80,7 +81,6 @@ describe("upgradeActivatedAt", () => {
     for (const network of ["mainnet", "testnet"] as const) {
       for (const [id, heights] of Object.entries(NODE)) {
         const h = heights[network];
-        if (h === null) continue;
         expect(upgradeActivatedAt(network, h)?.id).toBe(id);
         expect(upgradeActivatedAt(network, h - 1)).toBeNull();
         expect(upgradeActivatedAt(network, h + 1)).toBeNull();

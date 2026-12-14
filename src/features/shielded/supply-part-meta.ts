@@ -1,5 +1,5 @@
 import type { PoolName, SupplyPart, SupplyPartId } from "@/domain";
-import { NU7, nu8Height } from "@/domain";
+import { NU7, fdldfStreamRange, nu7ActiveAt, nu8ActiveAt, nu8Height } from "@/domain";
 import { formatCount } from "@/lib/format";
 import { network } from "@/lib/network";
 import { POOL_CLASSES } from "@/lib/pool-palette";
@@ -22,8 +22,13 @@ export interface SupplyPartMeta {
 
 const nu7Height = NU7.activationHeight[network];
 const nu7At = nu7Height === null ? "NU7" : `NU7 (block ${formatCount(nu7Height)})`;
-/** ZIP 219 closes Sapling to new deposits from NU8; only Testnet has that height so far. */
-const saplingClosed = nu8Height(network) !== null;
+const nu8Block = nu8Height(network);
+const nu8At = nu8Block === null ? "NU8" : `NU8 (block ${formatCount(nu8Block)})`;
+/** Testnet's grants stream ended before NU8, so no stream ever pays its FDLDF lockbox. */
+const fdldfDetail =
+  fdldfStreamRange(network) === null
+    ? "The Future Dev and Legal Defense Fund lockbox (ZIP 1018). No stream pays into it on this network, so it stays empty. Not circulating."
+    : "The Future Dev and Legal Defense Fund lockbox (ZIP 1018): 8% of each block subsidy from NU8 to the next halving, in place of the Zcash Community Grants stream. Nothing moves value out. Not circulating.";
 
 /** Every transaction that used the pool, newest first. */
 const poolList = (pool: PoolName, label: string) => ({
@@ -36,7 +41,7 @@ const poolList = (pool: PoolName, label: string) => ({
  * until it is described. The four shielded pools keep the site's own pool colours; the rest take
  * neutral inks that differ in lightness, so no two neighbours in the bar share one.
  */
-function table(nu7Active: boolean): Record<SupplyPartId, SupplyPartMeta> {
+function table(nu7Active: boolean, nu8Active: boolean): Record<SupplyPartId, SupplyPartMeta> {
   return {
     transparent: {
       label: "Transparent",
@@ -67,10 +72,11 @@ function table(nu7Active: boolean): Record<SupplyPartId, SupplyPartMeta> {
     },
     sapling: {
       label: "Sapling",
-      tag: saplingClosed ? "exits only since NU8" : "open",
-      detail: saplingClosed
+      // ZIP 219 closes Sapling to new deposits from NU8, decided on the read's own height.
+      tag: nu8Active ? "exits only since NU8" : "open",
+      detail: nu8Active
         ? "Shielded since 2018. Since NU8 (ZIP 219) it takes no new deposits; its funds can still leave."
-        : "Shielded since 2018, still open to deposits.",
+        : `Shielded since 2018, still open to deposits${nu8Block === null ? "" : ` until ${nu8At}`}.`,
       ink: POOL_CLASSES.sapling,
       privacy: "shielded",
       denominator: "issued",
@@ -100,8 +106,7 @@ function table(nu7Active: boolean): Record<SupplyPartId, SupplyPartMeta> {
     fdldf: {
       label: "FDLDF",
       tag: "NU8 lockbox",
-      detail:
-        "The Future Dev and Legal Defense Fund lockbox (ZIP 1018): a share of each block subsidy while its stream runs, and nothing moves value out. Not circulating.",
+      detail: fdldfDetail,
       ink: "text-line-3",
       privacy: null,
       denominator: "issued",
@@ -110,7 +115,7 @@ function table(nu7Active: boolean): Record<SupplyPartId, SupplyPartMeta> {
     nsm: {
       label: "NSM",
       tag: nu7Active ? "since NU7" : `from ${nu7At}`,
-      detail: `${nu7Active ? "" : `Starts at ${nu7At}. `}Block rewards miners never claimed since 2016, carried in at NU7, plus 60% of each block's fees since. Held out of circulation until reissued in later block rewards. No transactions.`,
+      detail: `${nu7Active ? "" : `Starts at ${nu7At}. `}Block rewards miners never claimed since 2016, carried in at NU7, plus 60% of each block's fees since${nu8Active ? ", and from NU8 what transactions remove (ZIP 233)" : ""}. Held out of circulation until reissued in later block rewards. No transactions.`,
       // Not a green: green means privacy here, and the NSM is no pool.
       ink: "text-line-4",
       privacy: null,
@@ -145,10 +150,20 @@ function unknownPool(name: string): SupplyPartMeta {
   };
 }
 
-/** Built once per NU7 state rather than per card per render. */
-const TABLES = { before: table(false), after: table(true) };
+/** Built once per upgrade state rather than per card per render. */
+const TABLES = {
+  beforeNu7: table(false, false),
+  nu7: table(true, false),
+  nu8: table(true, true),
+};
 
-export function supplyPartMeta(part: SupplyPart, nu7Active: boolean): SupplyPartMeta {
+/** A part's words at `height`, the read's own block, so a figure and its rule come from one block. */
+export function supplyPartMeta(part: SupplyPart, height: number): SupplyPartMeta {
   if (part.id === null) return unknownPool(part.name);
-  return (nu7Active ? TABLES.after : TABLES.before)[part.id];
+  const tables = nu8ActiveAt(network, height)
+    ? TABLES.nu8
+    : nu7ActiveAt(network, height)
+      ? TABLES.nu7
+      : TABLES.beforeNu7;
+  return tables[part.id];
 }

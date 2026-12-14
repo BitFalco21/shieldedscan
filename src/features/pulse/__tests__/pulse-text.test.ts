@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PulseEvent, PulseLeg } from "@/domain";
+import type { PulseEvent, PulseLeg, PulseRibbonWindow } from "@/domain";
 import {
   collapsedHubTitle,
   collapsedTitle,
@@ -7,6 +7,7 @@ import {
   coverageNote,
   eventTitle,
   isCrossing,
+  minedFlowsNote,
   pulseLogLine,
 } from "../pulse-text";
 
@@ -174,5 +175,30 @@ describe("a hub states its signed legs and stops", () => {
     expect(title).toContain("direction not settled by the chain");
     expect(title).not.toMatch(/→/);
     expect(pulseLogLine(event).text).not.toMatch(/→/);
+  });
+});
+
+describe("minedFlowsNote", () => {
+  const window = (edges: { from: string; to: string }[]) =>
+    ({
+      window: { fromSeconds: 0, toSeconds: 1 },
+      edges: edges.map((e) => ({ ...e, totalZat: 1, events: 1 })),
+      unpaired: { hubZat: 0, hubTxs: 0, multiMigrationZat: 0, multiMigrationTxs: 0 },
+    }) as unknown as PulseRibbonWindow;
+
+  it("says why the mined ribbons are absent from NU8, and only then", () => {
+    // A shielded coinbase's `mined → ironwood` does not depend on issuance, so it must not hide the note.
+    const none = window([
+      { from: "transparent", to: "sapling" },
+      { from: "mined", to: "ironwood" },
+    ]);
+    expect(minedFlowsNote(none, 3_685_000, "mainnet")).toBe(
+      "mined → transparent and mined → lockbox unavailable from NU8",
+    );
+    expect(minedFlowsNote(none, 3_684_999, "mainnet")).toBeNull();
+    expect(
+      minedFlowsNote(window([{ from: "mined", to: "transparent" }]), 3_690_000, "mainnet"),
+    ).toBeNull();
+    expect(minedFlowsNote(null, 3_690_000, "mainnet")).toBeNull();
   });
 });

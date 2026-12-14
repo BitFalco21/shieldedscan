@@ -10,7 +10,9 @@ import { requireActivationHeight } from "./upgrade-activations";
  * NU7 (ZIP 218, activated by ZIP 259) changes the schedule without changing its timing: blocks go
  * from 75 to 25 seconds and the per-block subsidy is divided by 3, so a halving still comes every
  * 126,000,000 target seconds, now 5,040,000 blocks. The next halving moves from 4,406,400 to
- * 6,132,390 and the funding stream and lockbox move with it (ZIP 1016 as amended by zips#1370).
+ * 6,132,390 and the lockbox stream moves with it (ZIP 1016 as amended by zips#1370). NU8 (block
+ * 3,685,000) ends the ZCG funding stream and sends its 8% to the FDLDF lockbox until that same
+ * halving (ZIP 1018).
  * From `REISSUANCE_START_HEIGHT` each block also pays a reissuance bonus on top of the scheduled
  * subsidy (ZIP 237), which depends on how much ZEC has been removed from circulation and so cannot
  * be known in advance.
@@ -62,8 +64,8 @@ export const PAST_HALVING_HEIGHTS: readonly number[] = [1_046_400, 2_726_400];
  *
  * Precedent for the one conditional claim `/halving` makes ("the miner takes 100% after the
  * next halving"): ZIP 1015's dev fund ran to this height until ZIP 214 revision 2 and ZIP 271
- * moved the expiry to the next halving, and NU7 then moved that halving. The streams ending is a
- * property of current consensus, not of Zcash.
+ * moved the expiry to the next halving, NU7 then moved that halving, and NU8 ended the funding
+ * stream early (ZIP 1018). The streams ending is a property of current consensus, not of Zcash.
  *
  * Unlike the other heights here this is not node-verifiable: the expiry moved before the
  * chain arrived, so `getblocksubsidy` at this height reports the replacement rules. Its source
@@ -210,8 +212,9 @@ export function scheduledSubsidyZat(height: number): number {
 
 /**
  * The miner's part of the scheduled subsidy between NU6 (2,726,400) and the next halving, where
- * consensus sends 8% to the FPF stream and 12% to the lockbox, each floored, and the remainder to
- * the miner (ZIP 1015 as amended). Pinned in tests to `getblocksubsidy` either side of NU7:
+ * consensus sends 8% to the FPF stream (from NU8, to the FDLDF lockbox instead, ZIP 1018) and 12%
+ * to the lockbox, each floored, and the remainder to the miner (ZIP 1015 as amended). NU8 moves
+ * the 8% without changing it: our node answers 41,666,668 at both 3,684,999 and 3,685,000. Pinned in tests to `getblocksubsidy` either side of NU7:
  * 125,000,000 at 3,543,404 and 41,666,668 at 3,543,405. Throws outside that era, whose split differs.
  */
 export function nu6MinerSubsidyZat(height: number): number {
@@ -293,14 +296,17 @@ export interface SubsidyDelta {
   /** True when a recipient's stream stops entirely at this halving. */
   fundingStreamsEnd: boolean;
   lockboxEnds: boolean;
+  /** True when something besides the miner was paid before and nothing is after: all to the miner. */
+  othersEnd: boolean;
 }
 
 /**
  * What changes across a halving, per recipient.
  *
- * "The subsidy halves" is true of the total but not of the miner at 6,132,390: with the
- * funding stream and lockbox expiring, the miner goes from 0.41666668 (80% of 0.52083333) to
- * 0.26041666 (100% of 0.26041666), a fall of 37.5%. A recipient that was already zero returns 0.
+ * "The subsidy halves" is true of the total but not of the miner at 6,132,390: with the lockbox
+ * streams expiring (from NU8 the NU6 lockbox's 12% and the FDLDF's 8%; the ZCG funding stream
+ * ends at NU8 itself), the miner goes from 0.41666668 (80% of 0.52083333) to 0.26041666 (100% of
+ * 0.26041666), a fall of 37.5%. A recipient that was already zero returns 0.
  */
 export function subsidyDelta(before: SubsidySplit, after: SubsidySplit): SubsidyDelta {
   const pct = (from: number, to: number) => (from === 0 ? 0 : to / from - 1);
@@ -309,6 +315,10 @@ export function subsidyDelta(before: SubsidySplit, after: SubsidySplit): Subsidy
     minerPct: pct(before.minerZat, after.minerZat),
     fundingStreamsEnd: before.fundingStreamsZat > 0 && after.fundingStreamsZat === 0,
     lockboxEnds: before.lockboxZat > 0 && after.lockboxZat === 0,
+    othersEnd:
+      before.fundingStreamsZat + before.lockboxZat > 0 &&
+      after.fundingStreamsZat === 0 &&
+      after.lockboxZat === 0,
   };
 }
 

@@ -21,6 +21,11 @@ const PART_LABEL: Record<QuantumPart["id"], readonly [string, string]> = {
 function leftOut(supply: QuantumSupply): string {
   const items = [
     `the NU6 lockbox (${formatZecWhole(supply.lockboxZat)})`,
+    ...(supply.fdldfZat === undefined
+      ? []
+      : [
+          `the FDLDF lockbox (${supply.fdldfZat === null ? "unavailable" : formatZecWhole(supply.fdldfZat)})`,
+        ]),
     `the NSM balance (${supply.nsmZat === null ? "unavailable" : formatZecWhole(supply.nsmZat)})`,
     ...(supply.sproutSpendable ? [] : ["Sprout (below)"]),
   ];

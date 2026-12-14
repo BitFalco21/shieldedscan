@@ -19,8 +19,16 @@ export interface NsmDay {
   blocks: number;
   /** The day's fee total; null when any block's is unknown, never a partial sum. */
   feeZat: number | null;
-  /** What ZIP 235 moved into the NSM, block by block on each block's total. Null when `feeZat` is. */
+  /**
+   * What ZIP 235 moved into the NSM, block by block on each block's total. Null when `feeZat` is.
+   * Only the fee share: from NU8 the NSM also takes ZIP 233 removals, which are `removedZat`.
+   */
   nsmZat: number | null;
+  /**
+   * ZIP 233 removals into the NSM over the day: 0 before NU8, null from it, where this explorer
+   * does not count them yet. Absent from an API that predates NU8, where it is 0.
+   */
+  removedZat?: number | null;
   /**
    * The scheduled subsidy the day's blocks issued (`scheduledSubsidyZat`, block by block): new ZEC,
    * funding streams included. Null when the index does not hold every block the day spans.
@@ -41,9 +49,15 @@ export interface NsmBalance {
    * What the balance held beyond fees: the balance less every block's fee share from NU7 to
    * `height`. The node opened the NSM at NU7 with the subsidy miners never claimed since
    * genesis, and no reissuance has left it yet. Null unless the index holds every one of those blocks,
-   * with its fee, up to the very block the balance was read at.
+   * with its fee, up to the very block the balance was read at, and null from NU8, where the
+   * balance also holds ZIP 233 removals this explorer does not count yet.
    */
   carriedInZat: number | null;
+  /**
+   * Every block's fee share from NU7 to `height`, from the index: exact from NU8 too. Absent from an
+   * API that predates it, where it is the balance less `carriedInZat`.
+   */
+  fromFeesZat?: number | null;
 }
 
 export interface NsmOverview {
@@ -68,7 +82,10 @@ export interface NsmWindow {
   minerZat: number | null;
   /** The scheduled subsidy the window's blocks issued. */
   issuedZat: number | null;
-  /** Issued less what the NSM removed: the window's change in circulating ZEC from the schedule and ZIP 235. */
+  /**
+   * Issued less everything the NSM took: the window's change in circulating ZEC. Null for a
+   * window reaching NU8, whose ZIP 233 removals are not counted yet.
+   */
   netIssuedZat: number | null;
   nsmUsd: MinerUsdParts;
   minerUsd: MinerUsdParts;
@@ -105,6 +122,9 @@ export function nsmWindow(o: NsmOverview, fromDay: string, toDay: string): NsmWi
   const feeZat = covered ? sumOrNull(days.map((d) => d.feeZat)) : null;
   const nsmZat = covered ? sumOrNull(days.map((d) => d.nsmZat)) : null;
   const issuedZat = covered ? sumOrNull(days.map((d) => d.issuedZat)) : null;
+  const removedZat = covered
+    ? sumOrNull(days.map((d) => (d.removedZat === undefined ? 0 : d.removedZat)))
+    : null;
   const minerOf = (d: NsmDay) =>
     d.feeZat === null || d.nsmZat === null ? null : d.feeZat - d.nsmZat;
   return {
@@ -115,12 +135,22 @@ export function nsmWindow(o: NsmOverview, fromDay: string, toDay: string): NsmWi
     nsmZat,
     minerZat: feeZat === null || nsmZat === null ? null : feeZat - nsmZat,
     issuedZat,
-    netIssuedZat: issuedZat === null || nsmZat === null ? null : issuedZat - nsmZat,
+    netIssuedZat:
+      issuedZat === null || nsmZat === null || removedZat === null
+        ? null
+        : issuedZat - nsmZat - removedZat,
     nsmUsd: usdParts(days, (d) => d.nsmZat),
     minerUsd: usdParts(days, minerOf),
   };
 }
 
-/** A day's issuance net of ZIP 235's removal; null when either term is unknown. */
-export const netIssuedZat = (d: Pick<NsmDay, "issuedZat" | "nsmZat">): number | null =>
-  d.issuedZat === null || d.nsmZat === null ? null : d.issuedZat - d.nsmZat;
+/** A day's issuance net of everything the NSM took; null when any term is unknown. */
+export const netIssuedZat = (
+  d: Pick<NsmDay, "issuedZat" | "nsmZat" | "removedZat">,
+): number | null => {
+  // `??` would turn an unknown (null, from NU8) into 0; only an absent field (an older API) is 0.
+  const removed = d.removedZat === undefined ? 0 : d.removedZat;
+  return d.issuedZat === null || d.nsmZat === null || removed === null
+    ? null
+    : d.issuedZat - d.nsmZat - removed;
+};

@@ -129,7 +129,7 @@ export function NsmSection({ nsm, fromDay, toDay, livePriceUsd }: NsmSectionProp
         </Panel>
       )}
       {nsm.days.filter((d) => !d.partial).length < 2 ? null : (
-        <Panel title="ISSUED VS REMOVED INTO THE NSM" className="mt-3">
+        <Panel title="ISSUED VS FEES INTO THE NSM" className="mt-3">
           <ChartFigure slug="issuance-vs-nsm" data={chartData({ nsm })} />
         </Panel>
       )}

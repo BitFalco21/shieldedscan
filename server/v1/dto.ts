@@ -219,10 +219,11 @@ export interface V1SubsidyBreakdown {
   fundingStreamsShare: V1Share | null;
   lockboxShare: V1Share | null;
   /**
-   * Every active stream, named. `[]` means the node reported none at this height: true before
-   * Canopy and again at or past 6,132,390, where ZIP 214 revision 2's streams end. An empty array
-   * there means the streams as currently legislated have run out, not that the miner keeps the
-   * whole subsidy for good.
+   * Every active stream, named. `[]` means the node reported none at this height: funding streams
+   * before Canopy and from NU8 (3,685,000), where ZIP 1018 ends the ZCG stream and adds the FDLDF
+   * lockbox stream; lockbox streams before NU6 and at or past 6,132,390, where both end. An empty
+   * array there means the streams as currently legislated have run out, not that the miner keeps
+   * the whole subsidy for good.
    */
   fundingStreams: V1SubsidyStream[];
   lockboxStreams: V1SubsidyStream[];
@@ -397,7 +398,7 @@ export interface V1TxSide {
 
 /**
  * A transaction's transparent input or output. `pqLock` is the 32-byte lock commitment (hex) of a
- * post-quantum one (NU8, testnet so far): it names no address, so `address` is null, and the lock
+ * post-quantum one (NU8): it names no address, so `address` is null, and the lock
  * is not an address. Null on every legacy entry.
  */
 export interface V1TxIoSide extends V1TxSide {

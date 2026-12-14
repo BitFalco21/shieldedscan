@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SYSTEM_PROMPT, SYSTEM_PROMPT_VERSION, turnContext } from "../prompt";
 import { PROVIDERS, resolveProvider } from "../provider";
 import { SHIELDED_UPGRADES } from "@/domain";
-import { NEXT_HALVING_HEIGHT, NU7_HEIGHT } from "@/domain";
+import { NEXT_HALVING_HEIGHT, NU7_HEIGHT, NU8 } from "@/domain";
 import { REFERENCE_TOPICS } from "../reference";
 import { decodeUnifiedAddress } from "@/domain/unified";
 import { DONATION_ADDRESS } from "@/lib/donation";
@@ -77,6 +77,7 @@ describe("the ground-truth digest", () => {
       ...SHIELDED_UPGRADES.map((u) => u.height.toLocaleString("en-US")),
       NEXT_HALVING_HEIGHT.toLocaleString("en-US"),
       NU7_HEIGHT.toLocaleString("en-US"),
+      NU8.activationHeight.mainnet!.toLocaleString("en-US"),
       (100_000_000).toLocaleString("en-US"), // zatoshis per ZEC
       (5_000).toLocaleString("en-US"), // ZIP-317 marginal fee per logical action
     ]);
@@ -450,7 +451,7 @@ describe("versioning", () => {
     // Bump the version on any change to the prompt or the tool definitions (a definition sits in
     // the fixed prefix on every turn). The corpus records this number, so a change that leaves it
     // alone makes past runs unattributable to the prompt that produced them.
-    expect(SYSTEM_PROMPT_VERSION).toBe(66);
+    expect(SYSTEM_PROMPT_VERSION).toBe(67);
   });
 });
 

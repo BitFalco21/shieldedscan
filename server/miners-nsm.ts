@@ -22,9 +22,10 @@ import "./pg-types";
  * `minerFeeShareZat` and the miners rollup (`mining-daily.ts`) use; the day of a block is the UTC
  * day of its timestamp, as `nsm_daily` in the open dataset has it, so the two agree day by day.
  *
- * Only until NU8: from there ZIP 233 removals also enter the NSM, so the fee share is no longer its
- * whole intake (`nsmInflowFromFeesZat`). A day or span reaching NU8 is unknown here, never short.
- * Mainnet has no NU8 height, so nothing is withheld today.
+ * The fee share stays exact from NU8 (a ZIP 233 removal is not part of the fee), but it stops being
+ * the NSM's whole intake: a day reaching NU8 (block 3,685,000 on mainnet) carries `removedZat:
+ * null`, since this explorer does not count removals yet, and so does every figure that needs the
+ * whole intake (net issuance, the carried-in part of the balance). Fees and both shares stay.
  */
 
 /** The trailing days served: `1y`'s 365 and one, so a year's window is whole whatever the hour. */
@@ -84,18 +85,14 @@ export function nsmDaysOf(
   contiguous: boolean,
 ): NsmDay[] {
   return rows.map((r) => {
-    const known =
-      contiguous &&
-      r.fee_blocks === r.blocks &&
-      r.fees !== null &&
-      r.nsm !== null &&
-      !nu8ActiveAt("mainnet", r.hi);
+    const known = contiguous && r.fee_blocks === r.blocks && r.fees !== null && r.nsm !== null;
     const partial = r.day === today;
     return {
       day: r.day,
       blocks: r.blocks,
       feeZat: known ? Number(r.fees) : null,
       nsmZat: known ? Number(r.nsm) : null,
+      removedZat: nu8ActiveAt("mainnet", r.hi) ? null : 0,
       issuedZat: contiguous && r.issued !== null ? Number(r.issued) : null,
       closeUsd: partial ? null : (closes.get(r.day) ?? null),
       partial,
@@ -167,8 +164,6 @@ async function nsmSpanZat(
   after: number,
   upTo: number,
 ): Promise<number | null> {
-  // From NU8 the fee share is not the NSM's whole intake: unknown rather than short.
-  if (nu8ActiveAt("mainnet", upTo)) return null;
   const r = (
     await pool.query<{ n: number; known: number; nsm: string }>(NSM_SPAN_SQL, [after, upTo])
   ).rows[0];
@@ -189,27 +184,41 @@ export async function loadNsmPrefix(pool: Pick<Pool, "query">): Promise<NsmPrefi
   return { height, nsmZat: await nsmSpanZat(pool, NU7_HEIGHT - 1, height) };
 }
 
+/** The two parts of the node's NSM balance this explorer can state, each null when it cannot. */
+export interface NsmBalanceParts {
+  /** Every fee share from NU7 to the block the balance was read at. */
+  fromFeesZat: number | null;
+  /** The balance less those shares: what the node carried in at NU7. */
+  carriedInZat: number | null;
+}
+
 /**
- * The balance less every fee share from NU7 to the block it was read at: the cached prefix plus
- * the few blocks after it, read now. Null unless the index holds that very block (same hash, so
- * not a branch the node has left) and every block before it with its fee: an index a block behind
- * the node answers null, never a figure short by that block's share. Null too from ZIP 237's
- * reissuance height, where ZEC also leaves the balance, and for a negative result, which only a
- * misreading can produce.
+ * Every fee share from NU7 to the block the balance was read at: the cached prefix plus the few
+ * blocks after it, read now. Null unless the index holds that very block (same hash, so not a
+ * branch the node has left) and every block before it with its fee: an index a block behind the
+ * node answers null, never a figure short by that block's share.
+ *
+ * The carried-in part is the balance less those shares, and null where the balance holds anything
+ * else: from NU8, ZIP 233 removals this explorer does not count yet; from ZIP 237's reissuance
+ * height, ZEC leaving it. Null too for a negative result, which only a misreading can produce.
  */
-export async function nsmCarriedInZat(
+export async function nsmBalanceParts(
   pool: Pick<Pool, "query">,
   prefix: NsmPrefix,
   tip: { height: number; hash: string; nsmZat: number | null },
-): Promise<number | null> {
-  if (tip.nsmZat === null || prefix.nsmZat === null) return null;
-  if (tip.height < NU7_HEIGHT || tip.height >= REISSUANCE_START_HEIGHT) return null;
-  if (tip.height < prefix.height) return null;
+): Promise<NsmBalanceParts> {
+  const none = { fromFeesZat: null, carriedInZat: null };
+  if (prefix.nsmZat === null) return none;
+  if (tip.height < NU7_HEIGHT || tip.height < prefix.height) return none;
   const [tail, held] = await Promise.all([
     nsmSpanZat(pool, prefix.height, tip.height),
     pool.query<{ hash: string }>("SELECT hash FROM block WHERE height = $1", [tip.height]),
   ]);
-  if (tail === null || held.rows[0]?.hash !== tip.hash) return null;
-  const carried = tip.nsmZat - prefix.nsmZat - tail;
-  return carried >= 0 ? carried : null;
+  if (tail === null || held.rows[0]?.hash !== tip.hash) return none;
+  const fromFeesZat = prefix.nsmZat + tail;
+  const balanceIsFeesAndCarried =
+    !nu8ActiveAt("mainnet", tip.height) && tip.height < REISSUANCE_START_HEIGHT;
+  if (tip.nsmZat === null || !balanceIsFeesAndCarried) return { fromFeesZat, carriedInZat: null };
+  const carried = tip.nsmZat - fromFeesZat;
+  return { fromFeesZat, carriedInZat: carried >= 0 ? carried : null };
 }

@@ -1,5 +1,5 @@
-import type { PulseEnd, PulseEvent, PulseLeg } from "@/domain";
-import { assetTickerIsKnown, isPulsePool, pulseChainTicker } from "@/domain";
+import type { PulseEnd, PulseEvent, PulseLeg, PulseRibbonWindow, UpgradeNetwork } from "@/domain";
+import { assetTickerIsKnown, isPulsePool, nu8ActiveAt, pulseChainTicker } from "@/domain";
 import { formatCount, formatZecAmount } from "@/lib/format";
 
 /**
@@ -18,6 +18,26 @@ import { formatCount, formatZecAmount } from "@/lib/format";
  */
 
 const ZEC = (zat: number): string => `${formatZecAmount(Math.abs(zat))} ZEC`;
+
+/**
+ * Why a window draws no mined ribbon, when the reason is NU8: issuance is differenced from the
+ * value-pool closes, and the stored closes carry no FDLDF lockbox (ZIP 1018), so a window ending
+ * past NU8 has no issuance to draw. Null otherwise, so a quiet window says nothing.
+ */
+export function minedFlowsNote(
+  window: PulseRibbonWindow | null,
+  height: number,
+  network: UpgradeNetwork,
+): string | null {
+  // Only the issuance edges: a shielded coinbase draws `mined → <pool>` from its own bundle,
+  // which does not depend on the pool closes.
+  const issuance = (e: PulseRibbonWindow["edges"][number]) =>
+    e.from === "mined" && (e.to === "transparent" || e.to === "lockbox");
+  if (window === null || window.edges.some(issuance)) return null;
+  return nu8ActiveAt(network, height)
+    ? "mined → transparent and mined → lockbox unavailable from NU8"
+    : null;
+}
 
 /**
  * True when a movement crossed a swap venue, however it is drawn.

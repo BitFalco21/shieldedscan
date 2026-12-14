@@ -218,12 +218,23 @@ describe("subsidyDelta", () => {
     expect(d.lockboxEnds).toBe(true);
   });
 
+  /** Under NU8 the 8% is a lockbox stream, so only lockboxes end and the miner still takes all. */
+  it("still has the miner take everything at the halving once NU8 moved the 8% into a lockbox", () => {
+    const underNu8 = split(52_083_333, 41_666_668, 0, 10_416_665);
+    const d = subsidyDelta(underNu8, AFTER_THIRD);
+    expect(d.fundingStreamsEnd).toBe(false);
+    expect(d.lockboxEnds).toBe(true);
+    expect(d.othersEnd).toBe(true);
+    expect(d.minerPct).toBeCloseTo(-0.375, 6);
+  });
+
   it("reports no change for a recipient that was already zero", () => {
     const before = split(625_000_000, 500_000_000, 125_000_000, 0);
     const after = split(312_500_000, 250_000_000, 62_500_000, 0);
     const d = subsidyDelta(before, after);
     expect(d.minerPct).toBeCloseTo(-0.5, 10);
     expect(d.lockboxEnds).toBe(false);
+    expect(d.othersEnd).toBe(false);
   });
 });
 

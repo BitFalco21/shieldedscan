@@ -83,8 +83,8 @@ describe("the committed reference corpus", () => {
    * host `guard.ts` deliberately does not let an answer link — the same reasoning by which
    * `sourceLinkFor` returns null for `wrapped_zec_pools` and `zec_price_history`.
    */
-  // Zebra's NU7 release notes: github.com/ZcashFoundation is not on the allowlist (it admits named
-  // Zcash repositories only), and one citation is not reason enough to add another organisation's.
+  // Zebra's NU7 and Zakura's NU8 release notes: neither organisation is on the allowlist (it admits
+  // named Zcash repositories only), and one citation is not reason enough to add another's.
   it("lets exactly the enumerated named entries carry no linkable document", () => {
     const unlinked = entries()
       .filter((e) => e.href === undefined)
@@ -93,6 +93,7 @@ describe("the committed reference corpus", () => {
     // shieldedlabs.net, none of which an answer may link. Named in the fact, as /quantum links them.
     expect(unlinked).toEqual([
       "nu7-zebra-release",
+      "nu8-mainnet-height",
       "nu7-coinholder-vote",
       "bonsai-transparent-signatures",
       "epoch-pq-shielded-pool",
@@ -602,8 +603,9 @@ describe("the 'quantum' topic", () => {
         checked += 1;
       }
     }
-    // Bonsai and Tachyon's NU8 target, Epoch's choice and its implementation.
-    expect(checked).toBeGreaterThanOrEqual(4);
+    // Tachyon's NU8 target, Epoch's choice and its implementation. Bonsai's has gone: NU8 now has
+    // a mainnet height, which its step states as a block, not a target.
+    expect(checked).toBeGreaterThanOrEqual(3);
   });
 
   it("cites the one document it links, by that document's own name", async () => {

@@ -129,7 +129,9 @@ function quantumStepEntry(step: QuantumStep): ReferenceEntry {
   const status =
     step.status === "live"
       ? `Live on mainnet (stage: ${step.stage})`
-      : `As read on ${step.verifiedOn}, ${step.status === "proposed" ? "proposed" : "in research"} (stage: ${step.stage}), not scheduled on mainnet`;
+      : step.status === "scheduled"
+        ? `As read on ${step.verifiedOn}, scheduled for mainnet at block ${(step.mainnetHeight ?? 0).toLocaleString("en-US")} (stage: ${step.stage}); whether mainnet has passed that block is the chain tip's to say, never this entry's`
+        : `As read on ${step.verifiedOn}, ${step.status === "proposed" ? "proposed" : "in research"} (stage: ${step.stage}), not scheduled on mainnet`;
   return {
     id: step.id,
     fact: `${step.title}. ${status}. ${step.what}${step.caveat === undefined ? "" : ` ${step.caveat}`} Covers: ${step.covers}. Does not cover: ${step.not}. When: ${step.when}. Who: ${step.who}.`,
@@ -298,7 +300,7 @@ export const REFERENCE_TOPICS = {
       },
       {
         id: "nu61-exists",
-        fact: "NU6.1 is a real mainnet upgrade and is easy to omit after NU6: ZIP 214's revision 2 takes effect at block 3,146,400, which is the NU6.1 activation. The full upgrade order is Overwinter, Sapling, Blossom, Heartwood, Canopy, NU5, NU6, NU6.1, NU6.2, NU6.3, NU7 — NU6.2 being the 2026 Orchard fix, the other one easily dropped, and NU7 the most recent, at block 3,543,405 on 2026-11-06.",
+        fact: "NU6.1 is a real mainnet upgrade and is easy to omit after NU6: ZIP 214's revision 2 takes effect at block 3,146,400, which is the NU6.1 activation. The full upgrade order is Overwinter, Sapling, Blossom, Heartwood, Canopy, NU5, NU6, NU6.1, NU6.2, NU6.3, NU7 — NU6.2 being the 2026 Orchard fix, the other one easily dropped, and NU7 at block 3,543,405 on 2026-11-06.",
         source: `${ZIPS}, ZIP 214 for NU6.1's height, ZIP 257 for NU6.2's place in the order, and ZIP 259 and the index for NU7`,
         href: "https://zips.z.cash/zip-0214",
         verifiedOn: "2026-12-04",
@@ -417,7 +419,7 @@ export const REFERENCE_TOPICS = {
     ],
   },
   economics: {
-    note: `How Zcash's block subsidy is split, as defined by consensus rather than by policy. These are ZIP 214 funding streams: fractions of the block subsidy fixed in the consensus rules over stated block ranges, not discretionary spending. Quote a range with its percentages — a percentage without the block range it applies to is a claim about the wrong era, and there are four. THE MINER'S SHARE IS A TERM IN THE SAME SPLIT: every entry here states it, because "what percentage goes to funding streams" and "what does the miner get" are one question asked from two ends, and answering only the half that was worded is how a reader is left to subtract. For the CURRENT era use chain_status 'halving', which reads the split live from the node with every share already computed and each stream's recipient named; these entries are the legislated history, and the ranges are what say which one applies.`,
+    note: `How Zcash's block subsidy is split, as defined by consensus rather than by policy. These are ZIP 214 funding streams: fractions of the block subsidy fixed in the consensus rules over stated block ranges, not discretionary spending. Quote a range with its percentages — a percentage without the block range it applies to is a claim about the wrong era, and there are five. THE MINER'S SHARE IS A TERM IN THE SAME SPLIT: every entry here states it, because "what percentage goes to funding streams" and "what does the miner get" are one question asked from two ends, and answering only the half that was worded is how a reader is left to subtract. For the CURRENT era use chain_status 'halving', which reads the split live from the node with every share already computed and each stream's recipient named; these entries are the legislated history, and the ranges are what say which one applies.`,
     entries: [
       {
         id: "dev-fund-founders-reward",
@@ -435,17 +437,29 @@ export const REFERENCE_TOPICS = {
       },
       {
         id: "dev-fund-nu6",
-        fact: "ZIP 214 revision 1, from block 2,726,400 to 3,146,400 (NU6), directed 8% of the block subsidy to the Financial Privacy Foundation for Zcash Community Grants and 12% to a deferred pool, leaving 80% to the miner. Revision 2, from block 3,146,400 (NU6.1) to the third halving, keeps that same 8% / 12% / 80% split; NU7 divides the amounts by 3 with the block time and leaves the shares alone. The deferred 12% is the lockbox: mined but not circulating, and no transaction can spend from it.",
+        fact: "ZIP 214 revision 1, from block 2,726,400 to 3,146,400 (NU6), directed 8% of the block subsidy to the Financial Privacy Foundation for Zcash Community Grants and 12% to a deferred pool, leaving 80% to the miner. Revision 2, from block 3,146,400 (NU6.1), keeps that same 8% / 12% / 80% split, and ZIP 214 sets both streams to run to the third halving; NU7 divides the amounts by 3 with the block time and leaves the shares alone. On mainnet ZIP 1018 ends the direct 8% at NU8 (block 3,685,000) and sends it to a second lockbox instead: see the NU8 entry. The deferred 12% is the lockbox: mined but not circulating, and no transaction can spend from it.",
         source: `${ZIPS}, ZIP 214`,
         href: "https://zips.z.cash/zip-0214",
         verifiedOn: "2026-08-12",
       },
       {
         id: "dev-fund-expiry",
-        fact: "ZIP 214 revision 2's funding streams and the NU6 lockbox end at the third halving. ZIP 214 set that at block 4,406,400; NU7's 25-second blocks move both the halving and the end height to block 6,132,390, the same moment in time (ZIP 1016 as amended by zips#1370, which moves each end height h to A + 3 × (h − A), A being NU7's activation at 3,543,405). The node agrees: a subsidy read at 6,132,389 still pays both, at 6,132,390 neither. That means the streams as currently legislated run out there — NOT that miners keep the whole subsidy permanently. Whatever follows would be set by a future ZIP; none is committed here, and an accepted ZIP would not be a shipped one.",
+        fact: "ZIP 214 revision 2's funding streams and the NU6 lockbox end at the third halving. ZIP 214 set that at block 4,406,400; NU7's 25-second blocks move both the halving and the end height to block 6,132,390, the same moment in time (ZIP 1016 as amended by zips#1370, which moves each end height h to A + 3 × (h − A), A being NU7's activation at 3,543,405). That means the streams as currently legislated run out there — NOT that miners keep the whole subsidy permanently. Whatever follows would be set by a future ZIP; none is committed here, and an accepted ZIP would not be a shipped one. NU8 changes the funding stream's end: see the NU8 entry.",
         source: `${ZIPS}, ZIP 214 and ZIP 1016`,
         href: "https://zips.z.cash/zip-1016",
         verifiedOn: "2026-10-28",
+      },
+      {
+        /*
+         * In flight: ZIP 1018 was a Draft when read, and NU8 had a Mainnet height but had not
+         * activated. The amounts are our node's `getblocksubsidy` either side of the height.
+         */
+        id: "dev-fund-nu8",
+        fact: "As read on 2026-12-14, ZIP 1018 (Draft) ends the Zcash Community Grants funding stream at NU8 and from NU8 sends the same 8% of each block subsidy to a new lockbox, the Future Dev and Legal Defense Fund (FDLDF), until the third halving at block 6,132,390: mined, not circulating, and nothing moves value out of it. NU8 is set for Mainnet at block 3,685,000. This explorer's node, read that day, reports at 3,684,999 a ZCG stream of 0.04166666 ZEC and the NU6 lockbox's 0.06249999 ZEC, and at 3,685,000 no funding stream and two lockbox streams, the NU6 lockbox's 0.06249999 and the FDLDF's 0.04166666 ZEC; the miner's 0.41666668 ZEC is unchanged. The NU6 lockbox's 12% still runs to 6,132,390.",
+        source: `${ZIPS}, ZIP 1018, with the split from this explorer's own node`,
+        href: "https://zips.z.cash/zip-1018",
+        verifiedOn: "2026-12-14",
+        inFlight: true,
       },
     ],
   },
@@ -484,7 +498,7 @@ export const REFERENCE_TOPICS = {
    * `inFlight` (see that field). The vote's tally and its snapshot block are settled too.
    */
   roadmap: {
-    note: `What Zcash is PROPOSING, and the record of NU7, the most recent upgrade to go from proposal to consensus. NU7 IS NO LONGER A PROPOSAL: it activated on mainnet at block 3,543,405 on 2026-11-06, its deployment ZIP 259 is Final, and the entries on its activation, the ZIPs it deployed, Zebra's release for it and the coinholder vote on its scope are settled — state them plainly. What is still proposed — Project Tachyon, and the Network Sustainability Mechanism ZIPs still in Draft — is marked IN FLIGHT, and EVERYTHING MARKED IN FLIGHT CAN HAVE CHANGED SINCE IT WAS READ, which is the one thing no other bucket has to say — a ceremony's participant count is the same today as it was in 2016, while a Draft ZIP's status is a fact about a process still running. So each in-flight entry states the day it was read inside its own sentence, and the payload says how long ago that was: GIVE BOTH. "ZIP 234 is a Draft" is a claim about today that nobody here has checked today; "as read on 2026-12-04 ZIP 234 was a Draft" is what was actually read. For a ZIP's CURRENT status, call zip_index with every ZIP number the question involves in ONE call — it is re-read every six hours, and where it disagrees with a status here, it is newer. THREE THINGS ARE NEVER SAID FROM THIS BUCKET. Never give a MAINNET activation height or date for anything still proposed: none has one, a date invented here is worse than one invented anywhere else on this site because a reader can act on it, and a team's target is not a date. A TESTNET height that a deployment ZIP states may be given as that ZIP states it, with the day it was read. Never say a proposal will happen, will be included or will pass: a Draft ZIP is not a Final one, and a poll result is not consensus. And never let a proposal describe the chain as it is — the block subsidy, the halving schedule and the funding streams in force are chain_status 'halving' and zcash_reference 'economics'. ZIP 200 activation is by block height: a coinholder vote decides what gets proposed, not what consensus does. Give no Mainnet activation height and no date for anything whose Mainnet height has not been set.`,
+    note: `What Zcash is PROPOSING, the record of NU7, and NU8's mainnet height. NU8 HAS A MAINNET HEIGHT, block 3,685,000, set by a node release as read on 2026-12-14 (its entry says what NU8 carries); whether the chain has reached that block is the chain tip's to say, never this bucket's. NU7 IS NO LONGER A PROPOSAL: it activated on mainnet at block 3,543,405 on 2026-11-06, its deployment ZIP 259 is Final, and the entries on its activation, the ZIPs it deployed, Zebra's release for it and the coinholder vote on its scope are settled — state them plainly. What is still proposed — Project Tachyon, and the Network Sustainability Mechanism ZIPs still in Draft — is marked IN FLIGHT, and EVERYTHING MARKED IN FLIGHT CAN HAVE CHANGED SINCE IT WAS READ, which is the one thing no other bucket has to say — a ceremony's participant count is the same today as it was in 2016, while a Draft ZIP's status is a fact about a process still running. So each in-flight entry states the day it was read inside its own sentence, and the payload says how long ago that was: GIVE BOTH. "ZIP 234 is a Draft" is a claim about today that nobody here has checked today; "as read on 2026-12-04 ZIP 234 was a Draft" is what was actually read. For a ZIP's CURRENT status, call zip_index with every ZIP number the question involves in ONE call — it is re-read every six hours, and where it disagrees with a status here, it is newer. THREE THINGS ARE NEVER SAID FROM THIS BUCKET. Never give a MAINNET activation height or date for anything still proposed: none has one, a date invented here is worse than one invented anywhere else on this site because a reader can act on it, and a team's target is not a date. A TESTNET height that a deployment ZIP states may be given as that ZIP states it, with the day it was read. Never say a proposal will happen, will be included or will pass: a Draft ZIP is not a Final one, and a poll result is not consensus. And never let a proposal describe the chain as it is — the block subsidy, the halving schedule and the funding streams in force are chain_status 'halving' and zcash_reference 'economics'. ZIP 200 activation is by block height: a coinholder vote decides what gets proposed, not what consensus does. Give no Mainnet activation height and no date for anything whose Mainnet height has not been set.`,
     entries: [
       {
         /*
@@ -523,6 +537,21 @@ export const REFERENCE_TOPICS = {
       },
       {
         /*
+         * In flight until the chain reaches the height: a schedule a node release sets, not yet a
+         * settled activation. No `href`: github.com/zakura-core is not on `guard.ts`'s allowlist.
+         * What NU8 carries was read off this explorer's testnet node from 4,726,000 (2026-12-11),
+         * the same branch id the mainnet height applies to. The release's own "activates" wording
+         * is paraphrased: an in-flight fact never states an activation.
+         */
+        id: "nu8-mainnet-height",
+        fact: "As read on 2026-12-14, Zakura v1.10.0's release notes set NU8 for Mainnet at block 3,685,000, which they expect around 03:15 UTC on 2026-12-17, and say its nodes advertise protocol version 170210, ZIP 204's NU8 Mainnet minimum. NU8 has run on Testnet since block 4,726,000 (2026-12-11). As this explorer's testnet node shows it, NU8 brings version 7 transactions (ZIP 248), post-quantum transparent inputs and outputs (Bonsai), no new deposits into Sapling (ZIP 219), ZIP 233 removals into the NSM, and the FDLDF lockbox (ZIP 1018), which takes the 8% the Zcash Community Grants stream received until NU8. No Final deployment ZIP for NU8 had been read here on that day.",
+        source:
+          "Zakura v1.10.0's release notes on GitHub, with NU8's testnet rules as this explorer's testnet node reports them",
+        verifiedOn: "2026-12-14",
+        inFlight: true,
+      },
+      {
+        /*
          * Settled: NU7's scope is what ZIP 259 (Final) deployed. The index's old "NU7 ZIPs" section,
          * which listed them as "planned for deployment", is gone now that NU7 is settled. ZIPs dropped
          * from an earlier candidate list are stated rather than silently removed, because a reader who
@@ -537,7 +566,7 @@ export const REFERENCE_TOPICS = {
       },
       {
         id: "nsm-proposals",
-        fact: 'Five proposals concern how Zcash issues ZEC and removes it from circulation. As read on 2026-12-04: ZIP 235 "Remove 60% of Transaction Fees From Circulation" and ZIP 237 "Network Sustainability Mechanism: Halving-Preserving Issuance" are Final and were deployed by NU7, which activated at block 3,543,405 on 2026-11-06: from that block 60% of each block\'s transaction fees is removed from circulation into the NSM balance while, in ZIP 235\'s words, "the remaining 40% is directed as before", and, under the rules NU7 deployed, from block 8,939,664, the Mainnet NSM_REISSUANCE_HEIGHT ZIP 259 states, every block also issues a fixed portion of that balance on top of the halving schedule, whose step function ZIP 237 says "is retained unchanged". ZIP 233 "Network Sustainability Mechanism: Removing Funds From Circulation" and ZIP 234 "Network Sustainability Mechanism: Issuance Smoothing" are Draft and were not deployed — ZIP 259 says NU7 "does not deploy ZIP 233 or ZIP 234" — so the halving schedule was kept rather than replaced by a smooth curve, matching the coinholder poll. ZIP 1016 "Community and Coinholder Funding Model" is Active. A Draft ZIP is a proposal, not consensus: what is in force at a height is what the node enforces there.',
+        fact: 'Five proposals concern how Zcash issues ZEC and removes it from circulation. As read on 2026-12-04: ZIP 235 "Remove 60% of Transaction Fees From Circulation" and ZIP 237 "Network Sustainability Mechanism: Halving-Preserving Issuance" are Final and were deployed by NU7, which activated at block 3,543,405 on 2026-11-06: from that block 60% of each block\'s transaction fees is removed from circulation into the NSM balance while, in ZIP 235\'s words, "the remaining 40% is directed as before", and, under the rules NU7 deployed, from block 8,939,664, the Mainnet NSM_REISSUANCE_HEIGHT ZIP 259 states, every block also issues a fixed portion of that balance on top of the halving schedule, whose step function ZIP 237 says "is retained unchanged". ZIP 233 "Network Sustainability Mechanism: Removing Funds From Circulation" and ZIP 234 "Network Sustainability Mechanism: Issuance Smoothing" are Draft and were not deployed by NU7 — ZIP 259 says NU7 "does not deploy ZIP 233 or ZIP 234" — so the halving schedule was kept rather than replaced by a smooth curve, matching the coinholder poll; NU8 brings ZIP 233\'s removals (the NU8 entry). ZIP 1016 "Community and Coinholder Funding Model" is Active. A Draft ZIP is a proposal, not consensus: what is in force at a height is what the node enforces there.',
         source: `${ZIPS}, the headers of ZIPs 233, 234, 235, 237 and 1016, and ZIP 259`,
         href: "https://zips.z.cash/",
         verifiedOn: "2026-12-04",
@@ -625,7 +654,7 @@ export const REFERENCE_TOPICS = {
    * renders whole.
    */
   quantum: {
-    note: `Zcash's QUANTUM READINESS, as /quantum states it: what is built, what is still exposed, and the main planned steps, each with its sources. ZCASH IS NOT QUANTUM-SECURE TODAY. Ironwood notes (NU6.3) carry what a future RECOVERY PROTOCOL would need to check them; that protocol does not exist yet, so never say Ironwood funds are safe from or recoverable after a quantum attack — say they are built so a future recovery protocol can return them, if today's cryptography is switched off before quantum attacks are practical. Nothing past the Ironwood note format is scheduled on mainnet: Bonsai, Tachyon's ML-KEM, ZIP 2007 and Epoch are research or proposals there, and a team's target is not a date. Bonsai's post-quantum transparent spends are live on testnet since NU8 at block 4,726,000 (2026-12-11), with no mainnet height: say testnet, never that Zcash has them. A target the page prints (an NU8 proposal's late January 2027, Epoch's end of January and end of 2027) may be quoted, always AS A TARGET with who set it, never as a schedule or an activation date. Never turn a step into a promise. Ironwood's balance is an UPPER BOUND on what a recovery could return: wallets build and check notes in the recoverable format, but the spend proof does not, so a note made by other software might not be recoverable. How much ZEC is in Ironwood, Orchard, Sapling and Sprout is a LIVE figure: chain_status 'supply', never from here.`,
+    note: `Zcash's QUANTUM READINESS, as /quantum states it: what is built, what is still exposed, and the main planned steps, each with its sources. ZCASH IS NOT QUANTUM-SECURE TODAY. Ironwood notes (NU6.3) carry what a future RECOVERY PROTOCOL would need to check them; that protocol does not exist yet, so never say Ironwood funds are safe from or recoverable after a quantum attack — say they are built so a future recovery protocol can return them, if today's cryptography is switched off before quantum attacks are practical. Bonsai's post-quantum transparent spends are live on testnet since NU8 at block 4,726,000 (2026-12-11) and scheduled for mainnet with NU8 at block 3,685,000: before the tip reaches that block say scheduled, never that Zcash has them, and even then they protect only funds moved to new post-quantum outputs. Nothing else past the Ironwood note format is scheduled on mainnet: Tachyon's ML-KEM, ZIP 2007 and Epoch are research or proposals, and a team's target is not a date. A target the page prints (Epoch's end of January and end of 2027) may be quoted, always AS A TARGET with who set it, never as a schedule or an activation date. Never turn a step into a promise. Ironwood's balance is an UPPER BOUND on what a recovery could return: wallets build and check notes in the recoverable format, but the spend proof does not, so a note made by other software might not be recoverable. How much ZEC is in Ironwood, Orchard, Sapling and Sprout is a LIVE figure: chain_status 'supply', never from here.`,
     entries: [
       ...QUANTUM_ROADMAP.map(quantumStepEntry),
       ...QUANTUM_EXPOSURES.map(quantumExposureEntry),

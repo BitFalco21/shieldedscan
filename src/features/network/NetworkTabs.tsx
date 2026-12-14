@@ -1,4 +1,5 @@
 import { Tabs, type TabItem } from "@/components/Tabs";
+import { CURRENT_UPGRADE } from "@/domain";
 import { isHubLookupEnabled } from "@/lib/zero-indexer-hub";
 
 export type NetworkTab =
@@ -13,7 +14,7 @@ const NETWORK_TABS: readonly TabItem<NetworkTab>[] = [
   { key: "topology", href: "/network", label: "topology" },
   { key: "map", href: "/network/map", label: "map" },
   { key: "software", href: "/network/software", label: "software" },
-  { key: "upgrade", href: "/network/upgrade", label: "nu7" },
+  { key: "upgrade", href: "/network/upgrade", label: CURRENT_UPGRADE.name.toLowerCase() },
   { key: "health", href: "/network/health", label: "health" },
   { key: "nodes", href: "/network/nodes", label: "nodes" },
   // Only where this site asks the hub: the tab describes the enclave it asks.

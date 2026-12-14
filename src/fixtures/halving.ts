@@ -57,12 +57,13 @@ export function getHalvingSchedule(): HalvingSchedule {
       },
       {
         kind: "halving" as const,
-        // The next one, where NU7 moves it. Streams and lockbox both expire, so the miner takes
-        // all of it — which is why the miner's fall is 37.5% where the total's is 50%. "Before"
-        // is already NU7's third of today's subsidy.
+        // The next one, where NU7 moves it. "Before" is under NU8's rules, as our node answered
+        // `getblocksubsidy` from 3,685,000 on 2026-12-14: no funding stream (ZCG's ends at NU8)
+        // and two lockbox streams, the NU6 lockbox's 6,249,999 and the FDLDF's 4,166,666. Both
+        // expire here, so the miner takes all of it — a 37.5% fall where the total's is 50%.
         height: 6_132_390,
         at: null,
-        before: split(52_083_333, 41_666_668, 4_166_666, 6_249_999),
+        before: split(52_083_333, 41_666_668, 0, 10_416_665),
         after: split(26_041_666, 26_041_666),
       },
     ],

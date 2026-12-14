@@ -81,7 +81,7 @@ describe("the builder and the release, on which ranges are closed", () => {
 describe("the underclaim cross-check", () => {
   const known = (unclaimedZat: bigint) => ({
     unclaimedZat,
-    unknownFeeFrom: null,
+    nsmUnknownFrom: null,
     poolsKnown: true,
   });
 
@@ -132,15 +132,25 @@ describe("the underclaim cross-check", () => {
           `${NU7_HEIGHT + 1}, a post-NU7 block whose fee is unknown`,
       ],
     });
+    // From NU8 the reason is the uncounted ZIP 233 removals, never a fee.
+    expect(
+      checkUnderclaim(0n, { unclaimedZat: null, nsmUnknownFrom: 3_685_000, poolsKnown: true }),
+    ).toEqual({
+      failures: [],
+      alerts: [
+        "ledger underclaim not cross-checked: the supply is unknown from 3685000, NU8's first " +
+          "block, from which ZIP 233 removals into the NSM are not counted",
+      ],
+    });
     // Unknown for any other reason, it still stops the release.
     expect(
-      checkUnderclaim(0n, { unclaimedZat: null, unknownFeeFrom: NU7_HEIGHT, poolsKnown: false }),
+      checkUnderclaim(0n, { unclaimedZat: null, nsmUnknownFrom: NU7_HEIGHT, poolsKnown: false }),
     ).toEqual({
       failures: ["ledger underclaim: the supply at the release height is unknown"],
       alerts: [],
     });
     expect(
-      checkUnderclaim(0n, { unclaimedZat: null, unknownFeeFrom: null, poolsKnown: false }),
+      checkUnderclaim(0n, { unclaimedZat: null, nsmUnknownFrom: null, poolsKnown: false }),
     ).toMatchObject({ failures: [expect.stringMatching(/unknown/)] });
   });
 });
@@ -470,7 +480,7 @@ describe.skipIf(!ADMIN_URL)("the ledger in a release", () => {
     writeFileSync(sidecar, JSON.stringify({ ...s, underclaimZat: "8" }));
     const o = published((await release(10_150, cache)).outcome);
     expect(o.underclaimZat).toBe(8n);
-    const supply = { unclaimedZat: UNDER, unknownFeeFrom: null, poolsKnown: true };
+    const supply = { unclaimedZat: UNDER, nsmUnknownFrom: null, poolsKnown: true };
     expect(checkUnderclaim(o.underclaimZat, supply).failures).toHaveLength(1);
   });
 

@@ -82,6 +82,11 @@ export interface QuantumSupply {
   /** Ironwood ÷ (Ironwood + Orchard + Sapling), in percent. */
   ironwoodShareOfIosPct: number | null;
   lockboxZat: number;
+  /**
+   * The FDLDF lockbox (NU8, ZIP 1018), left out of circulating like the NU6 lockbox. Undefined
+   * before NU8, where the pool does not exist; null from NU8 when it could not be read.
+   */
+  fdldfZat?: number | null;
   /** The NSM balance; null when the node does not report it after NU7 (unknown, never zero). */
   nsmZat: number | null;
 }
@@ -160,6 +165,7 @@ export function quantumSupply(s: SupplyBreakdown, network: UpgradeNetwork): Quan
     saplingWholeZec,
     ironwoodShareOfIosPct: ios > 0 ? (ironwood / ios) * 100 : null,
     lockboxZat: lockbox,
+    ...(unspendablePools(network, s.height).includes("fdldf") ? { fdldfZat: zat("fdldf") } : {}),
     nsmZat: nsmBalanceZat(s, network),
   };
 }

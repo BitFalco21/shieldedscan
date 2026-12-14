@@ -26,8 +26,8 @@ import {
   notesAdded,
   orchardDrainSeries,
   shieldedSplits,
-  NU7,
-  NU7_RELEASES,
+  CURRENT_UPGRADE,
+  CURRENT_UPGRADE_RELEASES,
   readinessHistory,
   sliceRange,
   sliceTail,
@@ -573,9 +573,12 @@ export function chartTable(
     }
     case "upgrade-readiness": {
       if (!data.releases) return null;
-      const days = readinessHistory(data.releases.history, NU7, "mainnet", NU7_RELEASES).map(
-        (d) => ({ ...d, timestamp: Date.parse(`${d.day}T00:00:00Z`) / 1000 }),
-      );
+      const days = readinessHistory(
+        data.releases.history,
+        CURRENT_UPGRADE,
+        "mainnet",
+        CURRENT_UPGRADE_RELEASES,
+      ).map((d) => ({ ...d, timestamp: Date.parse(`${d.day}T00:00:00Z`) / 1000 }));
       return table(
         "day",
         sliceRange(days, (p) => p.timestamp, range),

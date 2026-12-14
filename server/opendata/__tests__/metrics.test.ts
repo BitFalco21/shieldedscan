@@ -163,9 +163,25 @@ describe("unknown inputs stay unknown", () => {
     // What the ledger's cross-check reads: unknown, and from which height.
     expect(m.atRelease).toEqual({
       unclaimedZat: null,
-      unknownFeeFrom: NU7_HEIGHT + 1,
+      nsmUnknownFrom: NU7_HEIGHT + 1,
       poolsKnown: true,
     });
+  });
+
+  it("keeps the fee shares exact from NU8 and withholds only the supply", () => {
+    const nu8 = 3_685_000;
+    const m = new DailySupply();
+    m.push(block({ height: nu8 - 1, total_fee_zat: 10n, transparent_pool_zat: 0n }));
+    m.push(
+      block({ height: nu8, timestamp: T0 + DAY, total_fee_zat: 10n, transparent_pool_zat: 0n }),
+    );
+    const [before, reaching] = m.rows(day(1));
+    expect(before).toMatchObject({ nsm_zat: 6n });
+    expect(before!.issued_zat).not.toBeNull();
+    // ZIP 233 removals and the FDLDF lockbox are not counted: issued is withheld, fees are not.
+    expect(reaching).toMatchObject({ nsm_zat: 6n, issued_zat: null, unclaimed_zat: null });
+    expect(reaching!.nsm_total_zat).toBe((before!.nsm_total_zat as bigint) + 6n);
+    expect(m.atRelease.nsmUnknownFrom).toBe(nu8);
   });
 });
 
@@ -193,7 +209,7 @@ describe("DailySupply", () => {
     m.push(block({ height: 1, transparent_pool_zat: 62_500n, sprout_pool_zat: 0n }));
     m.push(block({ height: 2, transparent_pool_zat: 187_500n, sprout_pool_zat: null }));
     expect(m.rows(day(0))[0]).toMatchObject({ issued_zat: null, unclaimed_zat: null });
-    expect(m.atRelease).toEqual({ unclaimedZat: null, unknownFeeFrom: null, poolsKnown: false });
+    expect(m.atRelease).toEqual({ unclaimedZat: null, nsmUnknownFrom: null, poolsKnown: false });
   });
 
   it("moves six tenths of fees, rounded down, into the NSM from NU7 and counts it as issued", () => {

@@ -181,8 +181,8 @@ ALTER TABLE tx ADD COLUMN IF NOT EXISTS sprout_vpub_net_zat        BIGINT;
 -- On NU8 columns, here and on `block` and `tx_transparent_io`: nullable with no default, so each
 -- ADD COLUMN is a catalogue change with no rewrite. It still takes a brief exclusive lock on a
 -- table the API reads, so on a live database whose API is under load add them by hand first, one
--- at a time with a `lock_timeout`, and these lines are then no-ops. The API reads none of them on
--- a network without an NU8 height (`nu8Height`), so it may deploy before them there.
+-- at a time with a `lock_timeout`, and these lines are then no-ops. The self-host importer runs
+-- them too, without a timeout: an install of its own has no API traffic to queue behind.
 ALTER TABLE tx ADD COLUMN IF NOT EXISTS nsm_delta_zat              BIGINT;
 -- `direction`: see the column definition above. Never add a `DROP COLUMN direction` to this file:
 -- the follower and the backfiller re-apply it on every start, so it would silently destroy the

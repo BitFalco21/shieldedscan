@@ -168,7 +168,7 @@ export const NETWORK_GROUP: ApiGroup = {
       "height": 6132390,
       "at": null,
       "atUtc": null,
-      "before": { "totalZat": 52083333, "minerZat": 41666668, "fundingStreamsZat": 4166666, "lockboxZat": 6249999 },
+      "before": { "totalZat": 52083333, "minerZat": 41666668, "fundingStreamsZat": 0, "lockboxZat": 10416665 },
       "after": { "totalZat": 26041666, "minerZat": 26041666, "fundingStreamsZat": 0, "lockboxZat": 0 }
     }
   ],
@@ -178,15 +178,15 @@ export const NETWORK_GROUP: ApiGroup = {
         "The halving height is a consensus constant, boundary-verified against the live node: `getblocksubsidy(6132389)` = 0.52083333 ZEC, `getblocksubsidy(6132390)` = 0.26041666 ZEC. NU7's 25-second blocks moved it from 4,406,400 without moving its date.",
         "`estimatedAt` runs the recent observed block time until NU7 (block 3,543,405) and NU7's 25-second target after it, and is labelled an estimate — real block times wander.",
         "`events` lists every subsidy change so far and the next halving, oldest first, each with the block's own timestamp. Blossom (653,600) and, once activated, NU7 (3,543,405) are `block-time-change`: the per-block subsidy fell with the block interval, so issuance per day did not move — neither is a halving.",
-        "**`nextSubsidy` shows no streams because ZIP 214 revision 2's funding streams end at block 6,132,390 — the same height as the halving.** That means the streams as currently legislated run out there, not that miners keep the whole subsidy permanently; whatever follows would be set by a future ZIP.",
+        "**`nextSubsidy` shows no streams because both lockbox streams end at block 6,132,390, the halving, and the ZIP 214 funding stream ends earlier, at NU8 (block 3,685,000), which sends its 8% to the FDLDF lockbox instead (ZIP 1018).** That means the streams as currently legislated run out there, not that miners keep the whole subsidy permanently; whatever follows would be set by a future ZIP.",
         "`recipient` and `specification` are the **node's own label and ZIP link** for a stream, passed through unchanged: they can name an earlier revision than the one in force, and a node release can change them with no change to consensus. The amounts, shares and addresses are consensus and do not change with them. Nothing here rewrites them, because a mapping of our own would assert one consensus does not publish.",
-        "`address` is null on a lockbox stream: it is paid into a value pool rather than to an address, which is why no transaction can spend it.",
+        "`address` is null on a lockbox stream: it is paid into a value pool rather than to an address, which is why no transaction can spend it. From NU8 there are two: the NU6 lockbox and the FDLDF lockbox (ZIP 1018).",
         'The three `*Share` fields exist so no caller has to divide. They were added 2026-08-14 after the four zatoshi figures alone left the question "what share of the block reward goes to funding streams" unanswerable to a consumer forbidden from doing its own arithmetic.',
       ],
       toolNotes: [
         "`estimatedAt` is an estimate at 25-second blocks; the halving height (6,132,390) is exact.",
         "`events` lists every subsidy change so far and the next halving. Blossom (653,600) and NU7 (3,543,405) are `block-time-change`, not halvings: issuance per day did not change.",
-        "`nextSubsidy` has no funding streams: ZIP 214 revision 2's end at the halving, as currently legislated.",
+        "`nextSubsidy` has no streams: grants end at NU8 (3,685,000), both lockboxes at the halving.",
         "`recipient` and `specification` are the node's own label and ZIP link for a stream, and can name an earlier revision; the amounts are consensus. Use the `*Share` fields rather than dividing.",
       ],
     },

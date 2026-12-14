@@ -3,13 +3,13 @@ import type { ValuePoolName } from "./pool";
 import { requireActivationHeight } from "./upgrade-activations";
 
 /**
- * Consensus facts that change with height: the block target spacing and whether NU7's rules
- * apply. Kept in one place so a spacing figure is never hardcoded elsewhere (NU7 took testnet
+ * Consensus facts that change with height: the block target spacing and whether NU7's and NU8's
+ * rules apply. Kept in one place so a spacing figure is never hardcoded elsewhere (NU7 took testnet
  * to 25-second blocks on 2026-10-04).
  *
  * Every function takes the network and the height in question, never "now": a block mined
- * under the 75-second rules keeps them after NU7. Mainnet's NU7 height is `null` until ZIP 259
- * assigns it (`network-upgrade.ts`), so mainnet answers are unchanged until then.
+ * under the 75-second rules keeps them after NU7. Heights come from `network-upgrade.ts`; an
+ * upgrade with no height on a network leaves that network's answers unchanged.
  */
 
 /** Blossom (150 s → 75 s), per network, from the activation table. */
@@ -24,7 +24,7 @@ export function nu7ActiveAt(network: UpgradeNetwork, height: number): boolean {
   return activation !== null && height >= activation;
 }
 
-/** NU8's activation height on `network`, or null while it has none (Mainnet). */
+/** NU8's activation height on `network`, or null while it has none. */
 export function nu8Height(network: UpgradeNetwork): number | null {
   return NU8.activationHeight[network];
 }
@@ -43,13 +43,20 @@ export function nu8ActiveAt(network: UpgradeNetwork, height: number): boolean {
  * When a ZIP 1018 stream can pay into the FDLDF lockbox, per network: a height range, `"none"`
  * when no stream outlives NU8 (Testnet: its ZCG stream ended before NU8, so `getblocksubsidy`
  * lists no stream from 4,726,000, read 2026-12-11), or `"unknown"` until the range is read.
- * Mainnet stays `"unknown"`: when it gets an NU8 height the range must be set from ZIP 1018 before
- * a pre-filled zero can be trusted.
+ * Mainnet: `FS_FDLDF_H3` pays 8% of each block subsidy from NU8 to the third halving, exclusive
+ * (ZIP 1018); our node's `getblocksubsidy` lists that lockbox stream at 3,685,000 and not at
+ * 3,684,999, read 2026-12-14.
  */
 const FDLDF_STREAM: Record<UpgradeNetwork, { from: number; to: number } | "none" | "unknown"> = {
-  mainnet: "unknown",
+  mainnet: { from: 3_685_000, to: 6_132_390 },
   testnet: "none",
 };
+
+/** The heights a ZIP 1018 stream pays the FDLDF lockbox over on `network` ([from, to)), or null. */
+export function fdldfStreamRange(network: UpgradeNetwork): { from: number; to: number } | null {
+  const stream = FDLDF_STREAM[network];
+  return typeof stream === "string" ? null : stream;
+}
 
 /**
  * Whether the FDLDF lockbox is zero by consensus at `height`: always before NU8 (it does not
@@ -75,11 +82,22 @@ export function fdldfFallbackZat(network: UpgradeNetwork, height: number): numbe
 }
 
 /**
- * What a block moved into the NSM, computed from its fees alone: nothing before NU7, the ZIP 235
- * share `floor(6 × fees / 10)` from NU7, and null from NU8, where ZIP 233 lets a transaction
- * remove value into the NSM as well, so the fee share is no longer the whole inflow. Every
- * "60% of fees is the NSM's intake" computation uses this, or gates on `nu8ActiveAt` where the
- * share is summed in SQL, so none of them can state a short figure after NU8.
+ * The ZIP 235 share of a block's fees that goes to the NSM: nothing before NU7, `floor(6 × fees /
+ * 10)` from NU7. Exact at every height, NU8 included: a ZIP 233 removal is not part of the fee.
+ */
+export function nsmFeeShareZat(
+  network: UpgradeNetwork,
+  height: number,
+  blockFeesZat: number,
+): number {
+  return blockFeesZat - minerFeeShareZat(network, height, blockFeesZat);
+}
+
+/**
+ * Everything a block moved into the NSM, computed from its fees alone: the fee share until NU8,
+ * and null from NU8, where ZIP 233 lets a transaction remove value into the NSM as well, so the
+ * fee share is no longer the whole inflow. Use it wherever a figure claims to be the NSM's whole
+ * intake; a figure that is only the fee share (still exact after NU8) uses `minerFeeShareZat`.
  */
 export function nsmInflowFromFeesZat(
   network: UpgradeNetwork,
@@ -87,7 +105,7 @@ export function nsmInflowFromFeesZat(
   blockFeesZat: number,
 ): number | null {
   if (nu8ActiveAt(network, height)) return null;
-  return blockFeesZat - minerFeeShareZat(network, height, blockFeesZat);
+  return nsmFeeShareZat(network, height, blockFeesZat);
 }
 
 /** The block target spacing in seconds at `height`: 150 before Blossom, 75 after, 25 from NU7 (ZIP 218). */

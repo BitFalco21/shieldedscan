@@ -38,7 +38,7 @@ export const GLOSSARY: readonly { term: string; definition: string }[] = [
   {
     term: "shielded pool",
     definition:
-      "Where shielded value lives, with amounts, addresses and memos encrypted on-chain. Zcash has four: Sprout (2016-10-28), Sapling (2018-10-29), Orchard (2022-05-31) and Ironwood (2026-07-28). Sprout has been closed to new value since Canopy (ZIP 211) and Orchard since NU6.3, so new shielded value enters Sapling or Ironwood.",
+      "Where shielded value lives, with amounts, addresses and memos encrypted on-chain. Zcash has four: Sprout (2016-10-28), Sapling (2018-10-29), Orchard (2022-05-31) and Ironwood (2026-07-28). Sprout has been closed to new value since Canopy (ZIP 211) and Orchard since NU6.3; NU8, at block 3,685,000, closes Sapling too (ZIP 219), leaving Ironwood as the one pool new shielded value enters.",
   },
   {
     term: "Ironwood",
@@ -98,12 +98,12 @@ export const GLOSSARY: readonly { term: string; definition: string }[] = [
   {
     term: "block subsidy",
     definition:
-      "New ZEC issued per block, halving every four years of block time; the next halving is at block 6,132,390. NU7 (block 3,543,405) divides it by 3 with 25-second blocks, which is not a halving. Since NU6.1 it is split 80% to the miner, 8% to a funding stream and 12% to the lockbox (ZIP 214, ZIP 271). `/v1/network/halving` reads the split in force from the node.",
+      "New ZEC issued per block, halving every four years of block time; the next halving is at block 6,132,390. NU7 (block 3,543,405) divides it by 3 with 25-second blocks, which is not a halving. Since NU6.1 it is split 80% to the miner, 8% to a funding stream and 12% to the lockbox (ZIP 214, ZIP 271); from NU8 (block 3,685,000) that 8% goes to the FDLDF lockbox instead (ZIP 1018). `/v1/network/halving` reads the split in force from the node.",
   },
   {
     term: "lockbox",
     definition:
-      "The value pool holding the deferred 12% of each block subsidy since NU6: mined but not circulating. No transaction spends from it; ZIP 271 released 78,750 ZEC from it once, at NU6.1, by consensus rule.",
+      "The value pool holding the deferred 12% of each block subsidy since NU6: mined but not circulating. No transaction spends from it; ZIP 271 released 78,750 ZEC from it once, at NU6.1, by consensus rule. From NU8 a second lockbox, the FDLDF (ZIP 1018), takes 8% of each subsidy until the next halving, also not circulating.",
   },
   {
     term: "conventional fee",
@@ -137,7 +137,7 @@ const TOPIC_ABOUT: Readonly<Record<ReferenceTopicName, string>> = {
     "How the block subsidy has been split between the miner, the funding streams and the lockbox, era by era.",
   governance: "How Zcash changes: the ZIP process and the organisations named in it.",
   roadmap:
-    "What Zcash is proposing rather than running: NU7, the coinholder vote on its scope, the issuance proposals and Project Tachyon.",
+    "What Zcash is proposing rather than running: NU7's record, NU8's mainnet height, the coinholder vote on NU7's scope, the issuance proposals and Project Tachyon.",
   quantum:
     "Zcash's quantum readiness: Ironwood's recoverable notes, the main planned post-quantum steps with their status and sources, and what no pool protects yet.",
 };

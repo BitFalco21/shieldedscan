@@ -32,19 +32,29 @@ describe("unspendablePools", () => {
     expect(unspendablePools("mainnet", NU7_HEIGHT)).toEqual(["lockbox", "sprout"]);
     expect(unspendablePools("testnet", 4_725_999)).toEqual(["lockbox", "sprout"]);
     expect(unspendablePools("testnet", 4_726_000)).toEqual(["lockbox", "fdldf", "sprout"]);
+    expect(unspendablePools("mainnet", 3_684_999)).toEqual(["lockbox", "sprout"]);
+    expect(unspendablePools("mainnet", 3_685_000)).toEqual(["lockbox", "fdldf", "sprout"]);
   });
 });
 
 describe("NU8", () => {
-  it("has a testnet height and none on mainnet", () => {
+  it("activates at each network's own height", () => {
     expect(nu8ActiveAt("testnet", 4_725_999)).toBe(false);
     expect(nu8ActiveAt("testnet", 4_726_000)).toBe(true);
-    expect(nu8ActiveAt("mainnet", Number.MAX_SAFE_INTEGER)).toBe(false);
+    expect(nu8ActiveAt("mainnet", 3_684_999)).toBe(false);
+    expect(nu8ActiveAt("mainnet", 3_685_000)).toBe(true);
   });
 
   it("leaves the FDLDF lockbox at zero by consensus wherever no stream can fill it", () => {
-    expect(fdldfFallbackZat("mainnet", 3_700_000)).toBe(0);
+    expect(fdldfFallbackZat("mainnet", 3_684_999)).toBe(0);
     expect(fdldfFallbackZat("testnet", 4_726_000)).toBe(0);
+  });
+
+  /** Mainnet's ZIP 1018 stream pays in from NU8 and nothing moves value out: unknown, never 0. */
+  it("never reads mainnet's FDLDF lockbox as zero once its stream has started", () => {
+    expect(fdldfFallbackZat("mainnet", 3_685_000)).toBeNull();
+    expect(fdldfFallbackZat("mainnet", 6_132_389)).toBeNull();
+    expect(fdldfFallbackZat("mainnet", 6_132_390)).toBeNull();
   });
 
   it("stops reading the NSM's intake from fees alone at NU8, where ZIP 233 adds to it", () => {
@@ -52,5 +62,7 @@ describe("NU8", () => {
     expect(nsmInflowFromFeesZat("testnet", 4_726_000, 250_000)).toBeNull();
     expect(nsmInflowFromFeesZat("mainnet", NU7_HEIGHT, 250_000)).toBe(150_000);
     expect(nsmInflowFromFeesZat("mainnet", NU7_HEIGHT - 1, 250_000)).toBe(0);
+    expect(nsmInflowFromFeesZat("mainnet", 3_684_999, 250_000)).toBe(150_000);
+    expect(nsmInflowFromFeesZat("mainnet", 3_685_000, 250_000)).toBeNull();
   });
 });
