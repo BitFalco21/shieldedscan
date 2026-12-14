@@ -116,7 +116,7 @@ export const CHARTS: ChartEntry[] = [
     title: "Issuance vs the NSM's ZIP 235 share",
     category: "Supply",
     api: { docsId: "nsm", path: "/v1/analytics/nsm" },
-    blurb: "ZEC issued each day since NU7, and the fee share moved into the NSM.",
+    blurb: "ZEC issued each day since NU7, and what ZIP 235 moved into the NSM.",
     description: [
       "Per complete UTC day since NU7: the ZEC the day's blocks issued under the subsidy schedule, funding streams included, and the 60% of their fees ZIP 235 moved into the NSM. Issued less removed is the day's net new ZEC; the readout gives it, until NU8, whose ZIP 233 removals are not counted yet.",
       "Drawn on a log scale, because removals are a small fraction of issuance: on a plain scale they would be a flat line at zero.",
