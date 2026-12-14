@@ -54,7 +54,7 @@ export function chartLegend(slug: ChartSlug): LegendItem[] {
     case "issuance-vs-nsm":
       return [
         { label: "Issued", className: "text-green", mark: "line" },
-        { label: "Removed into the NSM", className: "text-series", mark: "line" },
+        { label: "Fees into the NSM", className: "text-series", mark: "line" },
       ];
     case "orchard-migration":
       return [

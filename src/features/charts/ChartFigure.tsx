@@ -388,7 +388,7 @@ function Figure({
           labels={tableLabels(t)}
           series={[
             { name: "Issued", values: column(t, 0), className: "text-green" },
-            { name: "Removed into the NSM", values: column(t, 1), className: "text-series" },
+            { name: "Fees into the NSM", values: column(t, 1), className: "text-series" },
           ]}
           scale="log"
           formatValue={formatZec}

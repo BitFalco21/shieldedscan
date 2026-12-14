@@ -96,9 +96,8 @@ export function nsmFeeShareZat(
 /**
  * Everything a block moved into the NSM, computed from its fees alone: the fee share until NU8,
  * and null from NU8, where ZIP 233 lets a transaction remove value into the NSM as well, so the
- * fee share is no longer the whole inflow. Every "60% of fees is the NSM's intake" computation
- * uses this, or gates on `nu8ActiveAt` where the share is summed in SQL, so none of them can state
- * a short intake after NU8. The fee share itself stays exact (`nsmFeeShareZat`).
+ * fee share is no longer the whole inflow. Use it wherever a figure claims to be the NSM's whole
+ * intake; a figure that is only the fee share (still exact after NU8) uses `minerFeeShareZat`.
  */
 export function nsmInflowFromFeesZat(
   network: UpgradeNetwork,

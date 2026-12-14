@@ -187,8 +187,14 @@ describe("minedFlowsNote", () => {
     }) as unknown as PulseRibbonWindow;
 
   it("says why the mined ribbons are absent from NU8, and only then", () => {
-    const none = window([{ from: "transparent", to: "sapling" }]);
-    expect(minedFlowsNote(none, 3_685_000, "mainnet")).toBe("mined flows unavailable from NU8");
+    // A shielded coinbase's `mined → ironwood` does not depend on issuance, so it must not hide the note.
+    const none = window([
+      { from: "transparent", to: "sapling" },
+      { from: "mined", to: "ironwood" },
+    ]);
+    expect(minedFlowsNote(none, 3_685_000, "mainnet")).toBe(
+      "mined → transparent and mined → lockbox unavailable from NU8",
+    );
     expect(minedFlowsNote(none, 3_684_999, "mainnet")).toBeNull();
     expect(
       minedFlowsNote(window([{ from: "mined", to: "transparent" }]), 3_690_000, "mainnet"),

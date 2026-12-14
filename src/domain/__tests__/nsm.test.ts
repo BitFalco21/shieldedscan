@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { minerFeeShareZat } from "../consensus";
 import { NU7_HEIGHT } from "../halving";
-import { NSM_FEE_SHARE_PCT, nsmWindow, type NsmDay, type NsmOverview } from "../nsm";
+import { NSM_FEE_SHARE_PCT, netIssuedZat, nsmWindow, type NsmDay, type NsmOverview } from "../nsm";
 
 const day = (d: string, over: Partial<NsmDay> = {}): NsmDay => ({
   day: d,
@@ -82,5 +82,22 @@ describe("nsmWindow", () => {
   it("is null for a window before activation, or before the index reaches it", () => {
     expect(nsmWindow(overview(THREE), "2026-10-01", "2026-11-05")).toBeNull();
     expect(nsmWindow(overview([], null), "2026-10-01", "2026-11-08")).toBeNull();
+  });
+});
+
+describe("net issuance from NU8", () => {
+  // From NU8 ZIP 233 removals are unknown (null): net issuance must be withheld, never computed
+  // as if nothing was removed. An absent field (an older API) still means nothing removed.
+  it("withholds net issuance when a day's removals are unknown", () => {
+    const nu8 = day("2026-12-17", { removedZat: null });
+    expect(netIssuedZat(nu8)).toBeNull();
+    const w = nsmWindow(overview([day("2026-12-16"), nu8]), "2026-12-16", "2026-12-17")!;
+    expect(w.netIssuedZat).toBeNull();
+    expect(w.nsmZat).toBe(1_200_000);
+  });
+
+  it("treats an absent removals field as zero", () => {
+    expect(netIssuedZat(day("2026-11-07"))).toBe(180_000_000_000 - 600_000);
+    expect(netIssuedZat(day("2026-11-07", { removedZat: 0 }))).toBe(180_000_000_000 - 600_000);
   });
 });

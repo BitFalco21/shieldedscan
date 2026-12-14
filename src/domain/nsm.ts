@@ -122,7 +122,9 @@ export function nsmWindow(o: NsmOverview, fromDay: string, toDay: string): NsmWi
   const feeZat = covered ? sumOrNull(days.map((d) => d.feeZat)) : null;
   const nsmZat = covered ? sumOrNull(days.map((d) => d.nsmZat)) : null;
   const issuedZat = covered ? sumOrNull(days.map((d) => d.issuedZat)) : null;
-  const removedZat = covered ? sumOrNull(days.map((d) => d.removedZat ?? 0)) : null;
+  const removedZat = covered
+    ? sumOrNull(days.map((d) => (d.removedZat === undefined ? 0 : d.removedZat)))
+    : null;
   const minerOf = (d: NsmDay) =>
     d.feeZat === null || d.nsmZat === null ? null : d.feeZat - d.nsmZat;
   return {
@@ -146,7 +148,8 @@ export function nsmWindow(o: NsmOverview, fromDay: string, toDay: string): NsmWi
 export const netIssuedZat = (
   d: Pick<NsmDay, "issuedZat" | "nsmZat" | "removedZat">,
 ): number | null => {
-  const removed = d.removedZat ?? 0;
+  // `??` would turn an unknown (null, from NU8) into 0; only an absent field (an older API) is 0.
+  const removed = d.removedZat === undefined ? 0 : d.removedZat;
   return d.issuedZat === null || d.nsmZat === null || removed === null
     ? null
     : d.issuedZat - d.nsmZat - removed;

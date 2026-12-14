@@ -143,7 +143,8 @@ export const NU8_RELEASES: readonly UpgradeRelease[] = [
 
 /**
  * The upgrade every readiness view judges against: the network tab, the chart library and the
- * assistant. The next upgrade is a change to these two lines and nowhere else.
+ * assistant. The next upgrade starts with these two lines; the assistant's prompt and notes name
+ * the upgrade in prose and are updated with it.
  */
 export const CURRENT_UPGRADE: NetworkUpgrade = NU8;
 export const CURRENT_UPGRADE_RELEASES: readonly UpgradeRelease[] = NU8_RELEASES;

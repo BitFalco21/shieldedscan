@@ -29,8 +29,14 @@ export function minedFlowsNote(
   height: number,
   network: UpgradeNetwork,
 ): string | null {
-  if (window === null || window.edges.some((e) => e.from === "mined")) return null;
-  return nu8ActiveAt(network, height) ? "mined flows unavailable from NU8" : null;
+  // Only the issuance edges: a shielded coinbase draws `mined → <pool>` from its own bundle,
+  // which does not depend on the pool closes.
+  const issuance = (e: PulseRibbonWindow["edges"][number]) =>
+    e.from === "mined" && (e.to === "transparent" || e.to === "lockbox");
+  if (window === null || window.edges.some(issuance)) return null;
+  return nu8ActiveAt(network, height)
+    ? "mined → transparent and mined → lockbox unavailable from NU8"
+    : null;
 }
 
 /**

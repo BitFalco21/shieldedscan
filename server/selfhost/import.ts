@@ -56,7 +56,6 @@ async function applySchema(pool: Pool, dir: string): Promise<void> {
   for (const f of SCHEMA_FILES) await pool.query(readFileSync(join(dir, f), "utf8"));
 }
 
-/** Refuses a database that holds blocks the importer did not put there. */
 /**
  * The chain schema's one-line column additions. Each is a catalogue change with no rewrite, so they
  * run on every start: a database imported from an older release then gains a column added since
@@ -73,6 +72,7 @@ async function addChainColumns(pool: Pool, dir: string): Promise<number> {
   return statements.length;
 }
 
+/** Refuses a database that holds blocks the importer did not put there. */
 async function requireEmpty(pool: Pool): Promise<void> {
   const { rows } = await pool.query<{ t: string | null }>("SELECT to_regclass('block')::text AS t");
   if (rows[0]?.t === null) return;
@@ -93,9 +93,11 @@ export async function runImport(o: ImportOptions): Promise<ImportResult> {
       throw new Error(`this database holds release ${existing.commit}, not ${o.revision}`);
     }
     commit = existing.commit;
+    // A started import already has its tables; a column added since must exist before any reader
+    // runs, whether this run finishes the import or has nothing left to do.
+    await addChainColumns(pool, o.schemaDir);
     // Answered from the database alone, so a finished stack restarts with the Hub unreachable.
     if (existing.finishedAt !== null) {
-      await addChainColumns(pool, o.schemaDir);
       log(`already imported: block ${existing.height}, nothing to do`);
       return { commit, height: existing.height, hash: existing.hash, failures: [] };
     }
