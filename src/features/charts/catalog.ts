@@ -113,7 +113,7 @@ export const CHARTS: ChartEntry[] = [
   },
   {
     slug: "issuance-vs-nsm",
-    title: "Issuance vs fees into the NSM",
+    title: "Issuance vs the NSM's ZIP 235 share",
     category: "Supply",
     api: { docsId: "nsm", path: "/v1/analytics/nsm" },
     blurb: "ZEC issued each day since NU7, and the fee share moved into the NSM.",
