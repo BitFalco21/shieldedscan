@@ -6,7 +6,7 @@ export const API_CODE_EXAMPLES: ApiCodeExample[] = [
     language: "JavaScript",
     code: `const BASE = "${API_BASE_URL}";
 
-// The six-pool supply accounting
+// The value-pool supply accounting
 const supply = await (await fetch(BASE + "/v1/supply")).json();
 console.log(supply.pools.map((p) => p.pool + ": " + p.balanceZat));
 

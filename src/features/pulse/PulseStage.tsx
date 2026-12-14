@@ -39,7 +39,8 @@ import {
   shouldCollapse,
   swapsDue,
 } from "./pulse-scheduler";
-import { coverageNote, isCrossing } from "./pulse-text";
+import { coverageNote, isCrossing, minedFlowsNote } from "./pulse-text";
+import { network } from "@/lib/network";
 import { usePulseLive } from "@/lib/use-pulse-live";
 import { pulseHourOf, usePulseReplay } from "@/lib/use-pulse-replay";
 
@@ -256,6 +257,8 @@ export function PulseStage({ frame, ribbons, serverNow, ledgerPanel }: PulseStag
       }),
     [stocks, ribbons, windowName, events, measured],
   );
+  const minedNote =
+    ribbons === null ? null : minedFlowsNote(ribbons.windows[windowName], ribbons.height, network);
   // Declared after the layout so the seed rows take the same frame-derived chain colours the
   // stage does: a log dot and the mark it names must not be able to disagree.
   const [log, setLog] = useState<PulseLogEntry[]>(() => seedLog(frame, layout.chainClasses));
@@ -620,6 +623,9 @@ export function PulseStage({ frame, ribbons, serverNow, ledgerPanel }: PulseStag
               ribbons unavailable · drawn at minimum width
             </p>
           )}
+          {layout.ribbonsAvailable && minedNote !== null ? (
+            <p className="microlabel is-unavailable text-ink-faint">{minedNote}</p>
+          ) : null}
           {/* This hour holds more outputs than it carried. Read off the hour the clock is
               inside, never the session: the hook keeps two hours ahead loaded, so a
               session-wide flag would state a cap over an hour that handed over everything.

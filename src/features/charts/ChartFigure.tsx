@@ -5,8 +5,8 @@ import type { ChartRange, CrossChainProtocol } from "@/domain";
 import { EXCHANGES, EXCHANGE_NAMES, exchangeReserveTotal, type ExchangeId } from "@/domain";
 import {
   feeTotalIsComplete,
-  NU7,
-  NU7_RELEASES,
+  CURRENT_UPGRADE,
+  CURRENT_UPGRADE_RELEASES,
   parseChartRange,
   protocolLabel,
   sliceRange,
@@ -777,8 +777,8 @@ function Figure({
       const kept = new Set(t?.timestamps.map((ts) => utcDayFromSeconds(ts)) ?? []);
       const { chart } = readinessChart(
         { ...data.releases, history: data.releases.history.filter((d) => kept.has(d.day)) },
-        NU7,
-        NU7_RELEASES,
+        CURRENT_UPGRADE,
+        CURRENT_UPGRADE_RELEASES,
       );
       if (!chart) return unavailable("The release record");
       return <MultiLineChart {...chart} />;

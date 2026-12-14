@@ -20,7 +20,7 @@ export interface SupplyBreakdownPanelProps {
 /**
  * Where every ZEC in existence sits.
  *
- * The six value pools and, from NU7, the NSM balance partition the supply exactly — that is a
+ * The value pools and, from NU7, the NSM balance partition the supply exactly — that is a
  * consensus property, not an approximation — so this table adds up by construction and any
  * reader can check it against the height it names.
  *

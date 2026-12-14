@@ -13,7 +13,7 @@
  * explicitly because that IS the product.
  */
 
-import { NU7, REISSUANCE_START_HEIGHT } from "@/domain";
+import { CURRENT_UPGRADE, REISSUANCE_START_HEIGHT } from "@/domain";
 import { formatCount } from "@/lib/format";
 import { isTestnet } from "@/lib/network";
 
@@ -107,7 +107,7 @@ export const CHARTS: ChartEntry[] = [
     api: null,
     blurb: "ZEC issued so far, and the schedule's path toward the 21M cap.",
     description: [
-      "Issued ZEC at each day's closing block, then the issuance schedule projected to the sixth halving. Issued is what the schedule has paid out through a block: the six value pools plus the NSM balance add up to it to the zatoshi.",
+      "Issued ZEC at each day's closing block, then the issuance schedule projected to the sixth halving. Issued is what the schedule has paid out through a block: the value pools plus the NSM balance add up to it to the zatoshi.",
       `Heights in the projection are consensus; their dates are estimates at the observed block rate. From block ${formatCount(REISSUANCE_START_HEIGHT)} blocks also pay out part of the NSM balance (ZIP 237); that ZEC is already counted here, so the total is unchanged.`,
     ],
   },
@@ -118,7 +118,7 @@ export const CHARTS: ChartEntry[] = [
     api: { docsId: "nsm", path: "/v1/analytics/nsm" },
     blurb: "ZEC issued each day since NU7, and what the NSM removed.",
     description: [
-      "Per complete UTC day since NU7: the ZEC the day's blocks issued under the subsidy schedule, funding streams included, and the 60% of their fees ZIP 235 moved into the NSM. Issued less removed is the day's net new ZEC; the readout gives it.",
+      "Per complete UTC day since NU7: the ZEC the day's blocks issued under the subsidy schedule, funding streams included, and the 60% of their fees ZIP 235 moved into the NSM. Issued less removed is the day's net new ZEC; the readout gives it, until NU8, whose ZIP 233 removals are not counted yet.",
       "Drawn on a log scale, because removals are a small fraction of issuance: on a plain scale they would be a flat line at zero.",
     ],
   },
@@ -367,12 +367,12 @@ export const CHARTS: ChartEntry[] = [
   },
   {
     slug: "upgrade-readiness",
-    title: `${NU7.name} readiness`,
+    title: `${CURRENT_UPGRADE.name} readiness`,
     category: "Network & nodes",
     api: null,
     blurb: "Answering nodes ready for the next network upgrade, day by day.",
     description: [
-      `The share of the nodes the crawler reached each day that run a release able to follow ${NU7.name}, the share declaring its protocol version, and the share behind this explorer's tip.`,
+      `The share of the nodes the crawler reached each day that run a release able to follow ${CURRENT_UPGRADE.name}, the share declaring its protocol version, and the share behind this explorer's tip.`,
       "Counts are floors: the crawler reaches only nodes that accept incoming connections, so the network is larger. Each day is the network as it stood at that day's last crawl.",
     ],
   },

@@ -1,7 +1,7 @@
 import {
-  NU8,
+  CURRENT_UPGRADE,
   NET_UNIDENTIFIED_CLIENT,
-  NU8_RELEASES,
+  CURRENT_UPGRADE_RELEASES,
   compareVersionsDesc,
   summarizeUpgradeReadiness,
   type ClassifiedRelease,
@@ -30,7 +30,7 @@ export interface UpgradePageProps {
 
 /**
  * The upgrade tab: whether the nodes the crawler reaches run software that can follow the latest
- * upgrade (NU8) on mainnet. Every verdict is drawn here, from `domain/network-upgrade.ts`, over the raw groups
+ * upgrade (`CURRENT_UPGRADE`) on mainnet. Every verdict is drawn here, from `domain/network-upgrade.ts`, over the raw groups
  * the API sent — so the release table can grow without an API deploy.
  *
  * The headline is the strict figure (a release that carries the activation height), never the
@@ -39,8 +39,8 @@ export interface UpgradePageProps {
  */
 export function UpgradePage({
   releases,
-  upgrade = NU8,
-  upgradeReleases = NU8_RELEASES,
+  upgrade = CURRENT_UPGRADE,
+  upgradeReleases = CURRENT_UPGRADE_RELEASES,
 }: UpgradePageProps) {
   const s = summarizeUpgradeReadiness(releases.groups, upgrade, "mainnet", upgradeReleases);
   const minProtocol = upgrade.minProtocolVersion.mainnet;
@@ -69,7 +69,7 @@ export function UpgradePage({
           <Tile
             label={`declare ${minProtocol}+`}
             value={formatCount(declaring)}
-            sub={`${netPct(declaring, s.answering)} · the minimum ZIP ${upgrade.zip} requires`}
+            sub={`${netPct(declaring, s.answering)} · the minimum, per ${upgrade.minimumFrom}`}
           />
           <Tile
             label="older protocol"

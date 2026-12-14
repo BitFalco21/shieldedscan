@@ -31,6 +31,8 @@ export interface NetworkUpgrade {
   zip: number;
   branchId: string;
   minProtocolVersion: Record<UpgradeNetwork, number>;
+  /** Where the mainnet minimum was read, short enough for a tile: a ZIP, or a release's notes. */
+  minimumFrom: string;
   /** Null until the deployment ZIP assigns it. */
   activationHeight: Record<UpgradeNetwork, number | null>;
   /**
@@ -52,6 +54,7 @@ export const NU7: NetworkUpgrade = {
   zip: 259,
   branchId: "0x77190AD9",
   minProtocolVersion: { mainnet: 170_190, testnet: 170_180 },
+  minimumFrom: "ZIP 259",
   activationHeight: { mainnet: 3_543_405, testnet: 4_465_026 },
   source: {
     title: "ZIP 259: Deployment of the NU7 Network Upgrade",
@@ -74,6 +77,7 @@ export const NU8: NetworkUpgrade = {
   zip: 204,
   branchId: "0x42E13092",
   minProtocolVersion: { mainnet: 170_210, testnet: 170_200 },
+  minimumFrom: "Zakura v1.10.0's release notes",
   activationHeight: { mainnet: 3_685_000, testnet: 4_726_000 },
   source: {
     title: "Zakura v1.10.0 release notes",
@@ -136,6 +140,13 @@ export const NU8_RELEASES: readonly UpgradeRelease[] = [
     verifiedOn: "2026-12-14",
   },
 ];
+
+/**
+ * The upgrade every readiness view judges against: the network tab, the chart library and the
+ * assistant. The next upgrade is a change to these two lines and nowhere else.
+ */
+export const CURRENT_UPGRADE: NetworkUpgrade = NU8;
+export const CURRENT_UPGRADE_RELEASES: readonly UpgradeRelease[] = NU8_RELEASES;
 
 /**
  * - `ready`: a release that carries the height AND the minimum protocol version declared.

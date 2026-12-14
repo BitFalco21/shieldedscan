@@ -62,6 +62,7 @@ import {
   type MiningPoolBlock,
   type MiningPoolGroup,
   type MiningPoolId,
+  type NsmBalance,
   type NsmOverview,
 } from "@/domain";
 import { unspendablePools } from "@/domain/consensus";
@@ -1331,6 +1332,12 @@ export function toMiningPoolSeries(
   };
 }
 
+/** The balance's fee shares: the API's own figure, or the balance less what it carried in. */
+function balanceFromFeesZat(b: NsmBalance): number | null {
+  if (b.fromFeesZat !== undefined) return b.fromFeesZat;
+  return b.zat === null || b.carriedInZat === null ? null : b.zat - b.carriedInZat;
+}
+
 /** `/v1/analytics/nsm`: what ZIP 235 moved into the NSM over the window, and the balance now. */
 export function toNsm(
   o: NsmOverview,
@@ -1355,6 +1362,11 @@ export function toNsm(
     notes.push(
       "A block's fees in the window are not known yet, so the window's sums are withheld.",
     );
+  } else if (w !== null && w.issuedZat !== null && w.netIssuedZat === null) {
+    partial = true;
+    notes.push(
+      "From NU8 (block 3,685,000) the NSM also takes ZIP 233 removals, which are not counted yet, so `issuedNetOfNsm` is withheld; the fees and both shares stay exact.",
+    );
   }
   const b = o.balance;
   if (b === null) {
@@ -1364,7 +1376,7 @@ export function toNsm(
   } else {
     if (b.zat === null) unknowns["data.balance.amount"] = "unmeasured";
     if (b.carriedInZat === null) unknowns["data.balance.carriedIn"] = "unmeasured";
-    if (b.zat === null || b.carriedInZat === null) unknowns["data.balance.fromFees"] = "unmeasured";
+    if (balanceFromFeesZat(b) === null) unknowns["data.balance.fromFees"] = "unmeasured";
   }
   if (w === null) unknowns["data.window"] = "nonexistent";
   else {
@@ -1386,7 +1398,7 @@ export function toNsm(
     coverage: { status: partial ? "partial" : "complete", notes },
     source: { name: "ShieldedScan", url: `${siteUrl}/miners` },
     basis:
-      "From NU7 (ZIP 235) each block moves floor(6 × fees / 10) of its fees into the NSM (Network Sustainability Mechanism) and leaves the rest to the miner, summed per UTC day over every block whatever its coinbase: a block's fee total is public. The balance is the node's own figure at `balance.height`. It is larger than the fees because the node opened the NSM at NU7 with the miner subsidy never claimed since genesis (`carriedIn`); `fromFees` is the rest, every block's fee share from NU7 to that height. No reissuance has left the balance yet. `issued` is the scheduled subsidy the same blocks issued, funding streams included, and `issuedNetOfNsm` is `issued` less `toNsm`: new ZEC added to circulation net of ZIP 235's removal. `toNsmValueUsd` and `toMinersValueUsd` value each closed UTC day at that day's stored close and today at the live price. Windows are the last 7, 30, 90 or 365 UTC days, today unfinished, or all of history.",
+      "From NU7 (ZIP 235) each block moves floor(6 × fees / 10) of its fees into the NSM (Network Sustainability Mechanism) and leaves the rest to the miner, summed per UTC day over every block whatever its coinbase: a block's fee total is public. The balance is the node's own figure at `balance.height`. It is larger than the fees because the node opened the NSM at NU7 with the miner subsidy never claimed since genesis (`carriedIn`); `fromFees` is the rest, every block's fee share from NU7 to that height. No reissuance has left the balance yet. From NU8 (block 3,685,000) the balance also holds ZIP 233 removals, not counted here, so `carriedIn` is null from then on while `fromFees` stays exact. `issued` is the scheduled subsidy the same blocks issued, funding streams included, and `issuedNetOfNsm` is `issued` less what the NSM took: null for a window reaching NU8. `toNsmValueUsd` and `toMinersValueUsd` value each closed UTC day at that day's stored close and today at the live price. Windows are the last 7, 30, 90 or 365 UTC days, today unfinished, or all of history.",
     data: {
       activationHeight: o.activationHeight,
       activationDay: o.activationDay,
@@ -1398,10 +1410,7 @@ export function toNsm(
               height: b.height,
               amount: amountOrNull(b.zat),
               carriedIn: amountOrNull(b.carriedInZat),
-              fromFees:
-                b.zat === null || b.carriedInZat === null
-                  ? null
-                  : amountOrNull(b.zat - b.carriedInZat),
+              fromFees: amountOrNull(balanceFromFeesZat(b)),
             },
       window:
         w === null

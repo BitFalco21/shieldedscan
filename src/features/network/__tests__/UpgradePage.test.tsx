@@ -7,13 +7,15 @@ import { UpgradePage } from "../upgrade/UpgradePage";
 const releases = await fixtureDataSource.getNetworkReleases();
 
 describe("UpgradePage", () => {
-  it("judges NU8 by default, at its mainnet height and ZIP 204's minimum", () => {
+  it("judges NU8 by default, at its mainnet height and the release notes' minimum", () => {
     const { container } = render(<UpgradePage releases={releases} />);
     const headline = container.querySelector("[data-upgrade-headline]")!.textContent!;
     expect(headline).toMatch(/^0 of 40 answering nodes run a release that can activate NU8/);
     expect(container.textContent).toContain("The mainnet activation height is 3,685,000.");
     expect(container.textContent).toContain("declare 170210+");
     expect(container.textContent).toContain("Zakura 1.10.0+");
+    // The minimum is attributed to where it was read: the release notes, not a ZIP's requirement.
+    expect(container.textContent).toContain("the minimum, per Zakura v1.10.0's release notes");
   });
 
   it("leads with the strict figure: declaring the protocol is not running a carrying release", () => {

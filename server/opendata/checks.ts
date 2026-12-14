@@ -1,3 +1,4 @@
+import { nu8ActiveAt } from "@/domain/consensus";
 import { NU7_HEIGHT, scheduledSubsidyZat } from "@/domain/halving";
 import { LOCKBOX_DISBURSEMENTS } from "@/domain/lockbox-disbursement";
 import { minerRewardAboveIssuance } from "@/domain/miner";
@@ -241,8 +242,11 @@ export function checkShieldingDaily(
 /** What the supply audit knows at the release height (`DailySupply`). */
 export interface SupplyAtRelease {
   unclaimedZat: bigint | null;
-  /** The first post-NU7 height whose fee total is unknown, which leaves the NSM unknown. */
-  unknownFeeFrom: number | null;
+  /**
+   * The first height from which the NSM's balance is unknown: a post-NU7 block whose fee total is
+   * unknown, or NU8's first block, from which ZIP 233 removals (not counted here) enter the NSM.
+   */
+  nsmUnknownFrom: number | null;
   /** Whether every reporting pool had a value at the release height. */
   poolsKnown: boolean;
 }
@@ -254,8 +258,9 @@ export interface SupplyAtRelease {
  * the node's pools, not the schedule. A block whose underclaim the ledger could not derive is
  * outside its sum (`skippedBlocks`) and inside the audit's, so the two can then differ.
  *
- * From NU7 a block's unknown fee leaves its NSM share unknown, and with it the supply: nothing
- * to compare, and nothing wrong in the data, so that one case is an alert. The published supply
+ * From NU7 a block's unknown fee leaves its NSM share unknown, and with it the supply, and from
+ * NU8 so do the ZIP 233 removals this dataset does not count: nothing to compare, and nothing
+ * wrong in the data, so those cases are an alert. The published supply
  * stays NULL from that block on; any other unknown supply still stops the release.
  */
 export function checkUnderclaim(
@@ -264,13 +269,14 @@ export function checkUnderclaim(
   skippedBlocks = 0,
 ): Report {
   if (supply.unclaimedZat === null) {
-    if (supply.poolsKnown && supply.unknownFeeFrom !== null) {
+    if (supply.poolsKnown && supply.nsmUnknownFrom !== null) {
+      const from = supply.nsmUnknownFrom;
+      const why = nu8ActiveAt("mainnet", from)
+        ? "NU8's first block, from which ZIP 233 removals into the NSM are not counted"
+        : "a post-NU7 block whose fee is unknown";
       return {
         failures: [],
-        alerts: [
-          "ledger underclaim not cross-checked: the supply is unknown from " +
-            `${supply.unknownFeeFrom}, a post-NU7 block whose fee is unknown`,
-        ],
+        alerts: [`ledger underclaim not cross-checked: the supply is unknown from ${from}, ${why}`],
       };
     }
     return {

@@ -437,7 +437,7 @@ export const REFERENCE_TOPICS = {
       },
       {
         id: "dev-fund-nu6",
-        fact: "ZIP 214 revision 1, from block 2,726,400 to 3,146,400 (NU6), directed 8% of the block subsidy to the Financial Privacy Foundation for Zcash Community Grants and 12% to a deferred pool, leaving 80% to the miner. Revision 2, from block 3,146,400 (NU6.1) to the third halving, keeps that same 8% / 12% / 80% split; NU7 divides the amounts by 3 with the block time and leaves the shares alone. The deferred 12% is the lockbox: mined but not circulating, and no transaction can spend from it.",
+        fact: "ZIP 214 revision 1, from block 2,726,400 to 3,146,400 (NU6), directed 8% of the block subsidy to the Financial Privacy Foundation for Zcash Community Grants and 12% to a deferred pool, leaving 80% to the miner. Revision 2, from block 3,146,400 (NU6.1), keeps that same 8% / 12% / 80% split, and ZIP 214 sets both streams to run to the third halving; NU7 divides the amounts by 3 with the block time and leaves the shares alone. On mainnet ZIP 1018 ends the direct 8% at NU8 (block 3,685,000) and sends it to a second lockbox instead: see the NU8 entry. The deferred 12% is the lockbox: mined but not circulating, and no transaction can spend from it.",
         source: `${ZIPS}, ZIP 214`,
         href: "https://zips.z.cash/zip-0214",
         verifiedOn: "2026-08-12",
@@ -544,7 +544,7 @@ export const REFERENCE_TOPICS = {
          * is paraphrased: an in-flight fact never states an activation.
          */
         id: "nu8-mainnet-height",
-        fact: "As read on 2026-12-14, Zakura v1.10.0's release notes set NU8 for Mainnet at block 3,685,000, expected around 03:15 UTC on 2026-12-17, and say its nodes advertise protocol version 170210, ZIP 204's NU8 Mainnet minimum. NU8 has run on Testnet since block 4,726,000 (2026-12-11). As this explorer's testnet node shows it, NU8 brings version 7 transactions (ZIP 248), post-quantum transparent inputs and outputs (Bonsai), no new deposits into Sapling (ZIP 219), ZIP 233 removals into the NSM, and the FDLDF lockbox (ZIP 1018), which takes the 8% the Zcash Community Grants stream received until NU8. No Final deployment ZIP for NU8 had been read here on that day.",
+        fact: "As read on 2026-12-14, Zakura v1.10.0's release notes set NU8 for Mainnet at block 3,685,000, which they expect around 03:15 UTC on 2026-12-17, and say its nodes advertise protocol version 170210, ZIP 204's NU8 Mainnet minimum. NU8 has run on Testnet since block 4,726,000 (2026-12-11). As this explorer's testnet node shows it, NU8 brings version 7 transactions (ZIP 248), post-quantum transparent inputs and outputs (Bonsai), no new deposits into Sapling (ZIP 219), ZIP 233 removals into the NSM, and the FDLDF lockbox (ZIP 1018), which takes the 8% the Zcash Community Grants stream received until NU8. No Final deployment ZIP for NU8 had been read here on that day.",
         source:
           "Zakura v1.10.0's release notes on GitHub, with NU8's testnet rules as this explorer's testnet node reports them",
         verifiedOn: "2026-12-14",

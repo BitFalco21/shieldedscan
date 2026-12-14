@@ -1591,7 +1591,7 @@ export const MINING_GROUP: ApiGroup = {
     "name": "ShieldedScan",
     "url": "https://shieldedscan.xyz/miners"
   },
-  "basis": "From NU7 (ZIP 235) each block moves floor(6 × fees / 10) of its fees into the NSM (Network Sustainability Mechanism) and leaves the rest to the miner, summed per UTC day over every block whatever its coinbase: a block's fee total is public. The balance is the node's own figure at \`balance.height\`. It is larger than the fees because the node opened the NSM at NU7 with the miner subsidy never claimed since genesis (\`carriedIn\`); \`fromFees\` is the rest, every block's fee share from NU7 to that height. No reissuance has left the balance yet. \`issued\` is the scheduled subsidy the same blocks issued, funding streams included, and \`issuedNetOfNsm\` is \`issued\` less \`toNsm\`: new ZEC added to circulation net of ZIP 235's removal. \`toNsmValueUsd\` and \`toMinersValueUsd\` value each closed UTC day at that day's stored close and today at the live price. Windows are the last 7, 30, 90 or 365 UTC days, today unfinished, or all of history.",
+  "basis": "From NU7 (ZIP 235) each block moves floor(6 × fees / 10) of its fees into the NSM (Network Sustainability Mechanism) and leaves the rest to the miner, summed per UTC day over every block whatever its coinbase: a block's fee total is public. The balance is the node's own figure at \`balance.height\`. It is larger than the fees because the node opened the NSM at NU7 with the miner subsidy never claimed since genesis (\`carriedIn\`); \`fromFees\` is the rest, every block's fee share from NU7 to that height. No reissuance has left the balance yet. From NU8 (block 3,685,000) the balance also holds ZIP 233 removals, not counted here, so \`carriedIn\` is null from then on while \`fromFees\` stays exact. \`issued\` is the scheduled subsidy the same blocks issued, funding streams included, and \`issuedNetOfNsm\` is \`issued\` less what the NSM took: null for a window reaching NU8. \`toNsmValueUsd\` and \`toMinersValueUsd\` value each closed UTC day at that day's stored close and today at the live price. Windows are the last 7, 30, 90 or 365 UTC days, today unfinished, or all of history.",
   "data": {
     "activationHeight": 3543405,
     "activationDay": "2026-11-06",
@@ -1740,8 +1740,8 @@ export const MINING_GROUP: ApiGroup = {
         "A window that opens before NU7 is summed from activation and says so.",
       ],
       toolNotes: [
-        "balance = carriedIn (unclaimed subsidy carried in at NU7) + fromFees.",
-        "`issued`: the same blocks' scheduled subsidy; `issuedNetOfNsm` = issued − toNsm.",
+        "Until NU8: balance = carriedIn (subsidy carried in at NU7) + fromFees.",
+        "`issued`: the blocks' scheduled subsidy; `issuedNetOfNsm` = issued − toNsm until NU8.",
       ],
     },
   ],

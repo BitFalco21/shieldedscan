@@ -38,7 +38,7 @@ export const GLOSSARY: readonly { term: string; definition: string }[] = [
   {
     term: "shielded pool",
     definition:
-      "Where shielded value lives, with amounts, addresses and memos encrypted on-chain. Zcash has four: Sprout (2016-10-28), Sapling (2018-10-29), Orchard (2022-05-31) and Ironwood (2026-07-28). Sprout has been closed to new value since Canopy (ZIP 211) and Orchard since NU6.3, so new shielded value enters Sapling or Ironwood.",
+      "Where shielded value lives, with amounts, addresses and memos encrypted on-chain. Zcash has four: Sprout (2016-10-28), Sapling (2018-10-29), Orchard (2022-05-31) and Ironwood (2026-07-28). Sprout has been closed to new value since Canopy (ZIP 211) and Orchard since NU6.3; NU8, at block 3,685,000, closes Sapling too (ZIP 219), leaving Ironwood as the one pool new shielded value enters.",
   },
   {
     term: "Ironwood",

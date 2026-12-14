@@ -12,7 +12,7 @@ import {
   loadNsmPrefix,
   NSM_DAYS_SQL,
   NSM_SPAN_SQL,
-  nsmCarriedInZat,
+  nsmBalanceParts,
   nsmDaysOf,
   subsidyStretches,
   type NsmDayRow,
@@ -121,6 +121,7 @@ describe("nsmDaysOf", () => {
       blocks: 3,
       feeZat: 1000,
       nsmZat: 600,
+      removedZat: 0,
       issuedZat: 156_249_999,
       closeUsd: 500,
       partial: false,
@@ -135,6 +136,17 @@ describe("nsmDaysOf", () => {
     expect(d!.feeZat).toBeNull();
     expect(d!.nsmZat).toBeNull();
     expect(d!.blocks).toBe(3);
+  });
+
+  it("keeps fees and both shares from NU8, and leaves only the ZIP 233 removals unknown", () => {
+    const nu8 = 3_685_000;
+    const rows = [
+      { ...ROWS[0]!, lo: nu8 - 2, hi: nu8 - 1 },
+      { ...ROWS[1]!, lo: nu8 - 1, hi: nu8 },
+    ];
+    const [before, reaching] = nsmDaysOf(rows, closes, "2026-12-20", true);
+    expect(before).toMatchObject({ feeZat: 1000, nsmZat: 600, removedZat: 0 });
+    expect(reaching).toMatchObject({ feeZat: 15, nsmZat: 8, removedZat: null });
   });
 
   it("leaves every day unknown when the index has a gap", () => {
@@ -192,20 +204,34 @@ describe("loadNsmDays", () => {
   });
 });
 
-describe("nsmCarriedInZat", () => {
+describe("nsmBalanceParts", () => {
   const tip = (over: Partial<{ height: number; hash: string; nsmZat: number | null }> = {}) => ({
     height: NU7_HEIGHT + 205,
     hash: `h${NU7_HEIGHT + 205}`,
     nsmZat: CARRIED + 206 * 6,
     ...over,
   });
-  const carried = async (db: FakeDb, t = tip()) => {
+  const parts = async (db: FakeDb, t = tip()) => {
     const pool = fakePool(db);
-    return nsmCarriedInZat(pool, await loadNsmPrefix(pool), t);
+    return nsmBalanceParts(pool, await loadNsmPrefix(pool), t);
   };
+  const carried = async (db: FakeDb, t = tip()) => (await parts(db, t)).carriedInZat;
 
   it("is the balance less every fee share from NU7 to the block it was read at", async () => {
-    expect(await carried({})).toBe(CARRIED);
+    expect(await parts({})).toEqual({ fromFeesZat: 206 * 6, carriedInZat: CARRIED });
+  });
+
+  it("keeps the fee shares from NU8, where the balance also holds ZIP 233 removals", async () => {
+    const nu8 = 3_685_000;
+    // The prefix as cached up to just past NU8, and ten stored blocks after it, 10 zat of fees each.
+    const fees = new Map<number, number | null>();
+    for (let h = nu8 + 1; h <= nu8 + 10; h += 1) fees.set(h, 10);
+    const prefix = { height: nu8, nsmZat: 50_000 };
+    const t = { height: nu8 + 10, hash: `h${nu8 + 10}`, nsmZat: 1 };
+    expect(await nsmBalanceParts(fakePool({ fees }), prefix, t)).toEqual({
+      fromFeesZat: 50_000 + 10 * 6,
+      carriedInZat: null,
+    });
   });
 
   it("is null when the index is a block behind the node, never short by that block", async () => {
@@ -257,6 +283,7 @@ describe("GET /chain/miners/nsm", () => {
     expect(body.balance).toEqual({
       height: NU7_HEIGHT + 205,
       zat: CARRIED + 1_236,
+      fromFeesZat: 1_236,
       carriedInZat: CARRIED,
     });
     expect(body.days).toHaveLength(3);
@@ -264,7 +291,12 @@ describe("GET /chain/miners/nsm", () => {
 
   it("states an unreported balance after NU7 as unknown, never zero", async () => {
     const body = await get({ pool: pool(), nsmAtTip: nsmAtTip({ nsmZat: null }) });
-    expect(body.balance).toEqual({ height: NU7_HEIGHT + 205, zat: null, carriedInZat: null });
+    expect(body.balance).toEqual({
+      height: NU7_HEIGHT + 205,
+      zat: null,
+      fromFeesZat: 1_236,
+      carriedInZat: null,
+    });
   });
 
   it("answers the days when the node does not, with no balance", async () => {

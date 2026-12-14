@@ -1,7 +1,7 @@
 import {
   MINING_POOLS,
-  NU8,
-  NU8_RELEASES,
+  CURRENT_UPGRADE,
+  CURRENT_UPGRADE_RELEASES,
   estimateStop,
   halfwayTimes,
   newestRelease,
@@ -30,11 +30,11 @@ import { CLIENT_SHAPE, PEER_OTHER_CLIENT, VERSION_SHAPE } from "../../network-pe
 import { asRecord } from "./json";
 
 /**
- * The upgrade the readiness read is judged against: the one the upgrade tab draws (NU8), so an
+ * The upgrade the readiness read is judged against: the one the upgrade tab draws (`CURRENT_UPGRADE`), so an
  * answer and the page share one rule and one release table.
  */
-const UPGRADE = NU8;
-const UPGRADE_RELEASES = NU8_RELEASES;
+const UPGRADE = CURRENT_UPGRADE;
+const UPGRADE_RELEASES = CURRENT_UPGRADE_RELEASES;
 
 /**
  * The per-software pages' figures, sized for the model: who built last week's blocks by coinbase

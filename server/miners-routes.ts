@@ -17,7 +17,13 @@ import {
 } from "@/domain";
 import { loadBlockArrival } from "./block-arrival";
 import { Cached } from "./cached";
-import { loadNsmDays, loadNsmPrefix, nsmCarriedInZat, type NsmPrefix } from "./miners-nsm";
+import {
+  loadNsmDays,
+  loadNsmPrefix,
+  nsmBalanceParts,
+  type NsmBalanceParts,
+  type NsmPrefix,
+} from "./miners-nsm";
 import {
   loadMinerSeries,
   loadMiningPoolBlocks,
@@ -72,7 +78,7 @@ export interface MinersReader {
   arrival(): Promise<BlockArrivalSeries>;
 }
 
-/** Waits for the index to reach the node's block before `carriedInZat` reads null. */
+/** Waits for the index to reach the node's block before the balance's parts read null. */
 const CARRIED_IN_RETRIES = 2;
 const CARRIED_IN_RETRY_MS = 1_500;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -106,22 +112,22 @@ export function createMinersReader(deps: MinersRoutesDeps): MinersReader {
       return null;
     }
     const zat = nsmBalanceZat({ pools: [], height: tip.height, nsmZat: tip.nsmZat }, "mainnet");
-    let carriedInZat: number | null = null;
+    let parts: NsmBalanceParts = { fromFeesZat: null, carriedInZat: null };
     try {
       const prefix = await nsmPrefix.get(() => loadNsmPrefix(deps.pool));
-      // The index trails the node by a block for a few seconds after each one; the figure needs
-      // both at the same block, so a short wait lets the index catch up before giving up. An
-      // unknown balance or a known gap in the prefix cannot heal by waiting: no retry then.
-      const retries = zat === null || prefix.nsmZat === null ? 0 : CARRIED_IN_RETRIES;
+      // The index trails the node by a block for a few seconds after each one; the figures need
+      // both at the same block, so a short wait lets the index catch up before giving up. A known
+      // gap in the prefix cannot heal by waiting: no retry then.
+      const retries = prefix.nsmZat === null ? 0 : CARRIED_IN_RETRIES;
       for (let attempt = 0; attempt <= retries; attempt += 1) {
         if (attempt > 0) await sleep(CARRIED_IN_RETRY_MS);
-        carriedInZat = await nsmCarriedInZat(deps.pool, prefix, { ...tip, nsmZat: zat });
-        if (carriedInZat !== null) break;
+        parts = await nsmBalanceParts(deps.pool, prefix, { ...tip, nsmZat: zat });
+        if (parts.fromFeesZat !== null) break;
       }
     } catch (error) {
-      deps.log?.(`miners nsm: carried-in unavailable (${(error as Error).message})`);
+      deps.log?.(`miners nsm: fee shares unavailable (${(error as Error).message})`);
     }
-    return { height: tip.height, zat, carriedInZat };
+    return { height: tip.height, zat, ...parts };
   };
 
   return {

@@ -337,6 +337,7 @@ function isNsmDay(d: unknown): d is NsmDay {
     // One is never known without the other: a lone figure is a server bug, not a day.
     (x.feeZat === null) === (x.nsmZat === null) &&
     isFiniteOrNull(x.issuedZat) &&
+    (x.removedZat === undefined || isFiniteOrNull(x.removedZat)) &&
     isFiniteOrNull(x.closeUsd) &&
     typeof x.partial === "boolean"
   );
@@ -375,7 +376,8 @@ export function isNsmOverview(b: unknown): b is NsmOverview {
         balance !== undefined &&
         isFiniteNumber(balance.height) &&
         isFiniteOrNull(balance.zat) &&
-        isFiniteOrNull(balance.carriedInZat))) &&
+        isFiniteOrNull(balance.carriedInZat) &&
+        (balance.fromFeesZat === undefined || isFiniteOrNull(balance.fromFeesZat)))) &&
     Array.isArray(o.days) &&
     o.days.every(isNsmDay)
   );

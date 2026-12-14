@@ -8,9 +8,9 @@ export const SUPPLY_GROUP: ApiGroup = {
       id: "supply",
       method: "GET",
       path: "/v1/supply",
-      title: "The six-pool supply accounting",
+      title: "The value-pool supply accounting",
       description:
-        "Every ZEC in existence in its six value pools: the four shielded pools, transparent, and the NU6 lockbox, which holds mined ZEC that cannot circulate. From NU7, `nsmZat` is the ZEC removed from circulation into the NSM balance (60% of fees, ZIP 235), in no pool, and Sprout is marked unspendable (ZIP 2003). The pools plus `nsmZat` sum to `minedZat` by consensus, and `heightReadAt` names the block every figure was read at.",
+        "Every ZEC in existence in its value pools: the four shielded pools, transparent, and the lockboxes (NU6's, and from NU8 the FDLDF), holding mined ZEC that cannot circulate. From NU7, `nsmZat` is the ZEC moved into the NSM balance (ZIP 235), in no pool, and Sprout is marked unspendable (ZIP 2003). The pools plus `nsmZat` sum to `minedZat` by consensus, and `heightReadAt` names the block every figure was read at.",
       params: [],
       exampleResponse: `{
   "heightReadAt": 3429381,
@@ -36,7 +36,7 @@ export const SUPPLY_GROUP: ApiGroup = {
       path: "/v1/supply/circulating",
       title: "Circulating supply, aggregator-ready",
       description:
-        "A bare ZEC decimal over plain text by default — the format CoinGecko-style aggregators consume. `?format=json` returns the structured form, which names what the figure excludes rather than implying it: the NU6 lockbox, and from NU7 the Sprout pool, are mined but unspendable, and the NSM balance is in no pool, so none of them circulates.",
+        "A bare ZEC decimal over plain text by default — the format CoinGecko-style aggregators consume. `?format=json` returns the structured form, which names what the figure excludes rather than implying it: the lockboxes, and from NU7 the Sprout pool, are mined but unspendable, and the NSM balance is in no pool, so none of them circulates.",
       params: [
         {
           name: "format",

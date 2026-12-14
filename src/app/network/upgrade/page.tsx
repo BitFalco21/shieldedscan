@@ -8,6 +8,7 @@ import { readNetworkShell } from "../shell-data";
 import { NetworkTabPage } from "../NetworkTabPage";
 import { nullIfTransient } from "@/lib/transient-upstream";
 import { networkShareMetadata } from "@/features/network/net-share";
+import { CURRENT_UPGRADE } from "@/domain";
 
 /**
  * Rendered on request, never at build, so a deploy cannot depend on the API; the edge cache
@@ -17,10 +18,9 @@ import { networkShareMetadata } from "@/features/network/net-share";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "NU8 readiness",
-  description:
-    "How many of the Zcash network's answering nodes run a release that can activate NU8 on mainnet, which protocol versions they declare, and which have fallen behind the tip, day by day.",
-  ...networkShareMetadata("NU8 readiness"),
+  title: `${CURRENT_UPGRADE.name} readiness`,
+  description: `How many of the Zcash network's answering nodes run a release that can activate ${CURRENT_UPGRADE.name} on mainnet, which protocol versions they declare, and which have fallen behind the tip, day by day.`,
+  ...networkShareMetadata(`${CURRENT_UPGRADE.name} readiness`),
 };
 
 export default async function Page() {

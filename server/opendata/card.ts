@@ -200,7 +200,7 @@ const TABLE_DESCRIPTIONS: Record<string, Record<string, string>> = {
   },
   nsm_daily: {
     nsm_inflow_zat:
-      "Fees moved into the NSM that day, zatoshis. NULL if a block's fee total is unknown.",
+      "Fees moved into the NSM that day, zatoshis. NULL if a block's fee total is unknown. From NU8 (block 3,685,000) the NSM also takes ZIP 233 removals, which are not in this table.",
     nsm_total_zat:
       "All fees moved into the NSM since NU7, zatoshis. NULL from the first block with an unknown fee total.",
   },
@@ -226,7 +226,7 @@ const TABLE_DESCRIPTIONS: Record<string, Record<string, string>> = {
     schedule_zat:
       "Subsidy the protocol allowed from genesis to the day's last block, zatoshis (slow start, halvings and block-time changes included).",
     issued_zat:
-      "ZEC that exists at the day's last block: every pool, the lockbox and the NSM, zatoshis. NULL if a pool's balance is unknown.",
+      "ZEC that exists at the day's last block: every pool, the lockbox and the NSM, zatoshis. NULL if a pool's balance is unknown, and from NU8 (block 3,685,000), whose ZIP 233 removals and FDLDF lockbox are not counted yet.",
     unclaimed_zat:
       "schedule_zat − issued_zat: subsidy miners left unclaimed, which never came into existence.",
     nsm_zat:

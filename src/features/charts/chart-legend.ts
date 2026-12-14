@@ -1,4 +1,4 @@
-import { EXCHANGES, EXCHANGE_NAMES, NU7, exchangeAddressCounts } from "@/domain";
+import { CURRENT_UPGRADE, EXCHANGES, EXCHANGE_NAMES, exchangeAddressCounts } from "@/domain";
 import { EXCHANGE_CLASSES } from "@/lib/exchange-palette";
 import type { LegendItem } from "@/components/ChartLegend";
 import { POOL_CLASSES } from "@/lib/pool-palette";
@@ -96,7 +96,7 @@ export function chartLegend(slug: ChartSlug): LegendItem[] {
       return [
         { label: "Ready", className: RANKED_LINES[0], mark: "line" },
         {
-          label: `Declare ${NU7.minProtocolVersion.mainnet}+`,
+          label: `Declare ${CURRENT_UPGRADE.minProtocolVersion.mainnet}+`,
           className: RANKED_LINES[1],
           mark: "line",
         },

@@ -1,6 +1,12 @@
 import { V1_COIN_AGE_SPENT_PATH } from "../../v1/coin-age-spent";
 import { printableOnly } from "@/lib/printable";
-import { classifySearchQuery, NODE_SOFTWARE, parseSeriesSpec, plottableSeries } from "@/domain";
+import {
+  classifySearchQuery,
+  CURRENT_UPGRADE,
+  NODE_SOFTWARE,
+  parseSeriesSpec,
+  plottableSeries,
+} from "@/domain";
 import { FEES_24H_PATH } from "../../analytics-routes";
 import { BLOCK_MARKS_PATH } from "../../block-marks";
 import { NETMAP_PATHS } from "../../netmap-routes";
@@ -396,7 +402,8 @@ export function sourceLinkFor(endpoint: string): SourceLink | null {
   if (base === BLOCK_MARKS_PATH) {
     return { label: "blocks by node software", href: "/network/software/zakura" };
   }
-  if (base === NETMAP_PATHS.releases) return { label: "NU8 readiness", href: "/network/upgrade" };
+  if (base === NETMAP_PATHS.releases)
+    return { label: `${CURRENT_UPGRADE.name} readiness`, href: "/network/upgrade" };
   // Each software page prints our node's peers by software beside its own figures.
   if (base === NETWORK_PEERS_PATH || base === NETWORK_PEER_SOFTWARE_PATH) {
     return { label: "our node's peers by software", href: "/network/software/zakura" };

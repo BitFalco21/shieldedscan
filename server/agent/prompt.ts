@@ -51,7 +51,7 @@ export const SYSTEM_PROMPT_VERSION = 67;
  * record to `chain_status` 'node-history'; v65, and v64 without exports, add `chain_activity`
  * 'fee-convention'; v66, and v65 without exports, add `chain_status` 'attestations'; v67, and v66
  * without exports, state NU8's mainnet height, the FDLDF lockbox and the ZCG stream ending at NU8,
- * and judge upgrade readiness against NU8.
+ * judge upgrade readiness against NU8, and stop numbering the value pools (NU8 adds the FDLDF).
  */
 export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 66;
 

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  CURRENT_UPGRADE,
+  CURRENT_UPGRADE_RELEASES,
   NU7,
   NU7_RELEASES,
   NU8,
@@ -68,6 +70,13 @@ describe("NU8 constants", () => {
     expect(releaseCarriesUpgrade("Zakura", "1.10.2", "mainnet", NU8_RELEASES)).toBe(true);
     expect(releaseCarriesUpgrade("Zakura", "1.9.3", "mainnet", NU8_RELEASES)).toBe(false);
     expect(releaseCarriesUpgrade("Zebra", "7.2.0", "mainnet", NU8_RELEASES)).toBe(false);
+  });
+});
+
+describe("CURRENT_UPGRADE", () => {
+  it("is NU8, with its own release table", () => {
+    expect(CURRENT_UPGRADE).toBe(NU8);
+    expect(CURRENT_UPGRADE_RELEASES).toBe(NU8_RELEASES);
   });
 });
 

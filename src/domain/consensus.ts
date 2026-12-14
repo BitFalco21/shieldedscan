@@ -82,11 +82,23 @@ export function fdldfFallbackZat(network: UpgradeNetwork, height: number): numbe
 }
 
 /**
- * What a block moved into the NSM, computed from its fees alone: nothing before NU7, the ZIP 235
- * share `floor(6 × fees / 10)` from NU7, and null from NU8, where ZIP 233 lets a transaction
- * remove value into the NSM as well, so the fee share is no longer the whole inflow. Every
- * "60% of fees is the NSM's intake" computation uses this, or gates on `nu8ActiveAt` where the
- * share is summed in SQL, so none of them can state a short figure after NU8.
+ * The ZIP 235 share of a block's fees that goes to the NSM: nothing before NU7, `floor(6 × fees /
+ * 10)` from NU7. Exact at every height, NU8 included: a ZIP 233 removal is not part of the fee.
+ */
+export function nsmFeeShareZat(
+  network: UpgradeNetwork,
+  height: number,
+  blockFeesZat: number,
+): number {
+  return blockFeesZat - minerFeeShareZat(network, height, blockFeesZat);
+}
+
+/**
+ * Everything a block moved into the NSM, computed from its fees alone: the fee share until NU8,
+ * and null from NU8, where ZIP 233 lets a transaction remove value into the NSM as well, so the
+ * fee share is no longer the whole inflow. Every "60% of fees is the NSM's intake" computation
+ * uses this, or gates on `nu8ActiveAt` where the share is summed in SQL, so none of them can state
+ * a short intake after NU8. The fee share itself stays exact (`nsmFeeShareZat`).
  */
 export function nsmInflowFromFeesZat(
   network: UpgradeNetwork,
@@ -94,7 +106,7 @@ export function nsmInflowFromFeesZat(
   blockFeesZat: number,
 ): number | null {
   if (nu8ActiveAt(network, height)) return null;
-  return blockFeesZat - minerFeeShareZat(network, height, blockFeesZat);
+  return nsmFeeShareZat(network, height, blockFeesZat);
 }
 
 /** The block target spacing in seconds at `height`: 150 before Blossom, 75 after, 25 from NU7 (ZIP 218). */

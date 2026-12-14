@@ -172,7 +172,8 @@ interface IoRow {
 
 /**
  * The io column list `#hydrateRows` reads. `pq_lock` is NU8's column; every network now has an NU8
- * height, and the follower's schema and the self-host import both add it, so it is always read.
+ * height. The follower's schema adds it on every start, and the self-host importer adds the chain
+ * schema's columns on every start too, including on a database it finished importing before NU8.
  */
 const IO_COLUMNS = "txid, io, address, value_zat, pq_lock";
 
