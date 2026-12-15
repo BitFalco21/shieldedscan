@@ -9,7 +9,7 @@ import type { EcosystemEntry } from "./ecosystem";
  * The day the list last changed, printed on the page as "Last updated on". Bump it in the
  * commit that adds, removes or rewrites an entry.
  */
-export const ECOSYSTEM_UPDATED_ON = "2026-11-15";
+export const ECOSYSTEM_UPDATED_ON = "2026-12-15";
 
 export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
   {
@@ -649,6 +649,13 @@ export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
     category: "explorer",
     url: "https://zcashinfo.com/",
     source: "block explorer and network dashboard · zcashinfo.com",
+  },
+  {
+    id: "atlaszec",
+    name: "AtlasZEC",
+    category: "explorer",
+    url: "https://www.atlaszec.com/",
+    source: "block explorer and shielded supply tracker",
   },
   {
     id: "lightwalletd-rs",

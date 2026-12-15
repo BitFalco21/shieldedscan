@@ -163,6 +163,7 @@ HAND_SUPPLIED = {
     "zcashier": "supplied by hand: zcashier.shop/logo.png, the round mark the site serves",
     "cypherpunk": "supplied by hand",
     "zealz": "supplied by hand",
+    "atlaszec": "supplied by hand",
     "grayscale-zcash-etf": "supplied by hand: the site sits behind a browser check",
     "zcash-invest": "supplied by hand: the site sits behind a browser check",
     "fortitude": "supplied by hand: the site sits behind a browser check",

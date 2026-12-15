@@ -5,6 +5,7 @@ export const ECOSYSTEM_LOGOS: ReadonlySet<string> = new Set([
   "android-sdk",
   "antpool",
   "argos",
+  "atlaszec",
   "backpack",
   "binance",
   "binance-pay",
