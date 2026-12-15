@@ -6,6 +6,9 @@
   # NEXT_PRIVATE_STANDALONE itself, so do not add `output: "standalone"` to next.config.ts
   # (its one is gated on NEXT_STANDALONE, which is never set here).
   publish = ".next"
+  # Every production deploy is billed: skip the ones that cannot change a page. The rules and
+  # how to force a build are in the script.
+  ignore = "node ./scripts/netlify-ignore.mjs"
 
 [build.environment]
   NODE_VERSION = "22"

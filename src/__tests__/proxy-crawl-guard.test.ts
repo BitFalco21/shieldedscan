@@ -52,3 +52,19 @@ describe("the crawl guard in the proxy", () => {
     expect(proxy(request("/block/1", "Mozilla/5.0 (compatible; GPTBot/1.0)")).status).toBe(403);
   });
 });
+
+describe("the hosting platform's own address", () => {
+  it("is redirected before anything renders, and the crawl guard never counts it", async () => {
+    const proxy = await freshProxy();
+    for (let i = 0; i < CRAWL_LIMIT + 1; i += 1) {
+      const response = proxy(
+        new NextRequest("https://shieldedscan.netlify.app/block/5?x=1", {
+          headers: { "x-forwarded-for": ADDRESS },
+        }),
+      );
+      expect(response.status).toBe(308);
+      expect(new URL(response.headers.get("location") ?? "").pathname).toBe("/block/5");
+    }
+    expect(proxy(request("/block/5")).status).toBe(200);
+  });
+});
