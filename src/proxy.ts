@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { canonicalRedirectUrl } from "@/lib/canonical-host";
 import { CRAWL_WINDOW_MS, RateLimiter, crawlVerdict } from "@/lib/crawl-guard";
 
 /**
- * Edge proxy (Next 16's name for middleware): the crawl guard, then an optional
- * private-preview password gate.
+ * Edge proxy (Next 16's name for middleware): the canonical-host redirect, the crawl guard, then an
+ * optional private-preview password gate.
  *
  * The gate is active only when `SITE_PASSWORD` is set, so local development, CI and e2e
  * run ungated. It uses HTTP Basic rather than a login page: no cookie, no client or server
@@ -96,7 +97,10 @@ function pass(request: NextRequest): NextResponse {
 }
 
 export function proxy(request: NextRequest): NextResponse {
-  // The crawl guard runs first on every deployment: it exists to avoid paying for renders,
+  const canonical = canonicalRedirectUrl(request.nextUrl);
+  if (canonical !== null) return NextResponse.redirect(canonical, 308);
+
+  // The crawl guard runs before the password gate on every deployment: it exists to avoid paying for renders,
   // and a private preview is as billable as the public site.
   const verdict = crawlVerdict(
     {
