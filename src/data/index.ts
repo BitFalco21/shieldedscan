@@ -128,6 +128,7 @@ function buildUntagged(tipRevalidateSeconds?: number): ExplorerDataSource {
     listReorgEvents: (query) => chain.listReorgEvents(query),
     getReorgSummary: () => chain.getReorgSummary(),
     getMempoolStats: () => chain.getMempoolStats(),
+    getMempoolWaits: () => chain.getMempoolWaits(),
     getActivitySeries: () => chain.getActivitySeries(),
     getFees24h: () => chain.getFees24h(),
     getIronwoodInflow: () => chain.getIronwoodInflow(),

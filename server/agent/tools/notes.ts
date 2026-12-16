@@ -459,6 +459,14 @@ BEFORE ZIP 317 WALLETS (zcashd 5.5.0, 2023) fees followed ZIP 313's flat 1,000 z
 
 Quote each share's \`text\` as given, with its denominator; do no arithmetic on shares. \`totals\` covers the whole period; with a grouping, \`points\` gives each day or month. Repeat anything \`coverage.notes\` says.`;
 
+export const MEMPOOL_WAITS_NOTE = `HOW LONG TRANSACTIONS WAITED TO BE MINED: from this explorer's node accepting a transaction to its having the block that mined it, over \`data.window\` (\`to\` is exclusive). ONE NODE'S VIEW, recorded since \`data.recordingSince\`: never "the network", and not the time since a wallet sent it.
+
+\`waitSeconds\` and the two shares are of \`transactions\`: the mined ones we measured. \`arrivals\` counts every transaction first seen in the window, with those that left our mempool unmined or are in it still; mention them when asked whether transactions get mined. \`minedInNextBlock\` is the next block after it arrived, \`minedWithinTwoBlocks\` that one or the one after. Quote each share's \`text\`; do no arithmetic on percentiles and never combine them.
+
+IT IS AN OBSERVATION ABOUT A PAST WINDOW. Never say how long a next or pending transaction will take, and NEVER ADVISE A FEE. Asked whether paying more is faster, or "should I pay more?": give the tiers' medians and next-block shares side by side, say what that window showed, say it predicts nothing, and stop there. \`byFeeTier\` is zatoshis per max(2, ZIP 317 logical actions); \`unknown\` is transactions whose actions or fee we do not have, every version 7 transaction for now among them, and is not a tier to compare.
+
+A null is never zero: \`indeterminate\` is too few transactions to state a figure, so do not compare that group; \`unmeasured\` is a window we did not record. \`coverage\` counts the blocks left out, by reason; repeat what \`coverage.notes\` says of the window.`;
+
 /**
  * A transaction this explorer has no record of, with what a zero-indexer hub says about it. The
  * hub holds Sapling and Orchard migrations from light wallets until its next batch, so "not found"

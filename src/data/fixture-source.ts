@@ -2,6 +2,8 @@ import { blockSummaryOf } from "@/domain";
 import { wokenWindow } from "@/domain/awakenings";
 import { getCoinAge, getWokenSeries } from "@/fixtures/coin-age";
 import { getFeeConvention } from "@/fixtures/fee-convention";
+import { getMempoolWaits } from "@/fixtures/mempool-waits";
+import { nowSeconds } from "@/lib/clock";
 import { TIP_TIME } from "@/fixtures/ids";
 import { flowsQuery } from "./exchange-flows-source";
 import * as fixtures from "@/fixtures";
@@ -220,6 +222,9 @@ export const fixtureDataSource: ExplorerDataSource = {
   },
   async getMempoolStats() {
     return fixtures.getMempoolStats();
+  },
+  async getMempoolWaits() {
+    return getMempoolWaits(nowSeconds());
   },
   async listReorgEvents(query) {
     return fixtures.listReorgEvents(query);

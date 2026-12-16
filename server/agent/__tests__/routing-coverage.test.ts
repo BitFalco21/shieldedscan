@@ -157,6 +157,8 @@ const CALLS: { tool: ToolName; args: Record<string, unknown> }[] = [
     tool: "chain_activity",
     args: { mode: "fee-convention", from: "2026-07-01", to: "2026-08-01" },
   },
+  { tool: "chain_activity", args: { mode: "mempool-waits" } },
+  { tool: "chain_activity", args: { mode: "mempool-waits", lastDays: 3, groupBy: "day" } },
   {
     tool: "chain_activity",
     args: {
@@ -340,7 +342,8 @@ function quantityKeys(value: unknown, depth = 0, into = new Set<string>()): Set<
   }
   if (typeof value !== "object" || value === null) return into;
   for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
-    if (QUANTITY_SUFFIX.test(key)) into.add(key);
+    // A dotted key is a path in an `unknowns` map; the field it names is checked where it sits.
+    if (QUANTITY_SUFFIX.test(key) && !key.includes(".")) into.add(key);
     quantityKeys(raw, depth + 1, into);
   }
   return into;

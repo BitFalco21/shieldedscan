@@ -50,6 +50,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
       notes: [
         "Balances are the month's CLOSING values at its highest block — not an average and not a max; a pool can fall within a month, and `max()` overstates.",
       ],
+      toolNotes: ["A balance is the month's close, never an average or a maximum."],
     },
     {
       id: "activity",
@@ -363,7 +364,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
   "unknowns": {}
 }`,
       notes: [
-        "These counts are per pool, not per transaction: a transaction unshielding from two pools appears under both. Do not compare them with `/v1/analytics/activity`'s direction counts — they count different things.",
+        "These counts are per pool, not per transaction: a transaction unshielding from two pools appears under both. Do not compare them with `/v1/analytics/activity`'s direction counts.",
         "Pool-to-pool movement is not here; use `/v1/analytics/migrations`.",
       ],
     },
@@ -557,7 +558,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
   "unknowns": {}
 }`,
       notes: [
-        "With `interval=day` or `month`, `source` or `destination` is required — it keeps a per-period matrix small. `interval=none` returns the full matrix.",
+        "With `interval=day` or `month`, `source` or `destination` is required. `interval=none` returns the full matrix.",
         'An empty `cells` list is a measured "none that period", not missing data. `value.amount` is null when no migration in the cell fell on a day with a known close.',
       ],
     },

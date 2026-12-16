@@ -20,6 +20,7 @@ import {
   V1_NSM_PATH,
 } from "../../v1/mining-pools";
 import { V1_TRANSPARENT_PATH } from "../../v1/transparent-series";
+import { V1_MEMPOOL_WAITS_PATH } from "../../v1/mempool-waits";
 import { ZIP_INDEX_PATH } from "../../zips-routes";
 import { referenceSource } from "../reference";
 import { CHART_PAGE_SOURCE } from "./chart-refusal";
@@ -431,6 +432,7 @@ export function sourceLinkFor(endpoint: string): SourceLink | null {
     case "/v1/chain":
       return { label: "shielded pools", href: "/shielded" };
     case "/v1/mempool/summary":
+    case V1_MEMPOOL_WAITS_PATH:
       return { label: "mempool", href: "/mempool" };
     case REORG_SUMMARY_PATH:
       return { label: "reorgs", href: "/reorgs" };

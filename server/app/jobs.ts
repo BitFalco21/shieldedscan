@@ -14,6 +14,7 @@ import { reconcileChainAmounts } from "../crosschain-chain-amounts";
 import { backfillFxRates, refreshRecentFxRates } from "../fx-history";
 import { hostPacer } from "../job-pacer";
 import { MempoolRecorder, PostgresMempoolStore, mempoolRecorderPool } from "../mempool-recorder";
+import { MempoolWaitTracker } from "../mempool-waits-tracker";
 import { HttpNodeRpc } from "../node-rpc";
 import { createPool } from "../pg-pool";
 import { NETWORK } from "./config";
@@ -189,6 +190,17 @@ export function startChainTrackers(databaseUrl: string | undefined, nodeRpcUrl: 
     busy: () => otherChainPassBusy(feeConventionPool, Math.floor(Date.now() / 1000)),
   }).start();
   log("fee convention tracker started");
+
+  // How long transactions waited to be mined, from the mempool recorder's rows and the index: a
+  // few primary-key probes per transaction of the newest three days.
+  const mempoolWaitPool = createPool(databaseUrl, { max: 1, statement_timeout: 60_000 });
+  new MempoolWaitTracker({
+    pool: mempoolWaitPool,
+    network: NETWORK,
+    pacer: pacerFor(mempoolWaitPool),
+    log,
+  }).start();
+  log("mempool wait tracker started");
 
   // Coin age keeps a seeded matrix current, one probe per input: it does nothing until seeded.
   const coinAgePool = createPool(databaseUrl, { max: 2, statement_timeout: 60_000 });

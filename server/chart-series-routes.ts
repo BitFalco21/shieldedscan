@@ -10,9 +10,11 @@ import type {
 } from "@/domain";
 import type { CoinAgeSeries } from "@/domain/coin-age";
 import type { FeeConventionSeries } from "@/domain/fee-convention";
+import type { MempoolWaits } from "@/domain/mempool-waits";
 import { Cached } from "./cached";
 import { loadReserveRows } from "./exchange-reserves";
 import { loadFeeConvention, toFeeConventionSeries } from "./fee-convention";
+import { defaultMempoolWindow, loadMempoolWaitFrame, loadMempoolWaits } from "./mempool-waits-read";
 import { loadCoinAgeSeries } from "./v1/coin-age";
 import { createPool } from "./pg-pool";
 import "./pg-types";
@@ -25,6 +27,7 @@ export const SUPPLY_DAYS_PATH = "/chain/analytics/supply-days";
 export const EXCHANGE_RESERVES_PATH = "/chain/analytics/exchange-reserves";
 export const COIN_AGE_PATH = "/chain/analytics/coin-age";
 export const FEE_CONVENTION_SERIES_PATH = "/chain/analytics/fee-convention";
+export const MEMPOOL_WAITS_PATH = "/chain/mempool/waits";
 
 /**
  * The private series behind the chart library's newer charts, one route each.
@@ -46,6 +49,7 @@ export function chartSeriesRoutes(connection?: string, injected?: Pool): Hono {
   const exchangeReserves = new Cached<ExchangeReserveDay[]>();
   const coinAge = new Cached<CoinAgeSeries>();
   const feeConvention = new Cached<FeeConventionSeries>();
+  const mempoolWaits = new Cached<MempoolWaits>();
 
   /**
    * Transparent coin age at every month-end and the newest block, the same read
@@ -65,6 +69,21 @@ export function chartSeriesRoutes(connection?: string, injected?: Pool): Hono {
       await feeConvention.get(async () =>
         toFeeConventionSeries(await loadFeeConvention(pool), Math.floor(Date.now() / 1000)),
       ),
+    ),
+  );
+
+  /**
+   * The last seven complete days of mempool waits, for the line on /mempool: `/v1/mempool/waits`'s
+   * default window, whose days it names.
+   */
+  app.get(MEMPOOL_WAITS_PATH, async (c) =>
+    c.json(
+      await mempoolWaits.get(async () => {
+        const nowSec = Math.floor(Date.now() / 1000);
+        const frame = await loadMempoolWaitFrame(pool);
+        const window = { ...defaultMempoolWindow(frame, nowSec), interval: "month" as const };
+        return (await loadMempoolWaits(pool, window, frame.recordingSince, nowSec)).waits;
+      }),
     ),
   );
 

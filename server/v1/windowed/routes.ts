@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { AdmissionGate } from "../../admission-gate";
+import { createWindowAdmission, windowBusyResponse, type WindowAdmission } from "./admission";
 import type { ChainWindowGroupBy, CrossChainGroupBy } from "@/domain";
 import type { DailyView, AnalyticsData } from "./data";
 import type {
@@ -102,14 +102,8 @@ export interface WindowedAnalyticsDeps {
   data: AnalyticsData;
   now?: () => number;
   log?: (m: string) => void;
-}
-
-/** The admission gate was full: a 503 with Retry-After, never reported as a failure of ours. */
-class AnalyticsBusyError extends Error {
-  constructor() {
-    super("too many window queries are running right now");
-    this.name = "AnalyticsBusyError";
-  }
+  /** Shared with the other window reads on the same pool, so the bound covers them together. */
+  admission?: WindowAdmission;
 }
 
 /** The four endpoints, by the name the cache keys them on. */
@@ -128,16 +122,6 @@ export const WINDOWED_ANALYTICS_PATHS = {
 } as const satisfies Record<AnalyticsEndpoint, string>;
 
 /**
- * How many uncached window queries run at once, and how long a request waits for a turn. An
- * all-history window costs several seconds and runs sub-queries in parallel, so rationing by
- * connection starves every request under load. Admitting whole requests bounds the database at
- * this many heavy queries and refuses the rest before they touch it.
- */
-const MAX_CONCURRENT = 2;
-const MAX_WAITING = 8;
-const MAX_WAIT_MS = 10_000;
-
-/**
  * The windowed analytics, mounted inside `v1Routes` so `/v1`'s own middleware (CORS, ETag, request
  * id, read-only methods) and its 404 apply unchanged; this sub-app adds the routes, a public cache
  * header and the strict-parameter error mapping.
@@ -150,31 +134,13 @@ export function windowedAnalyticsRoutes(deps: WindowedAnalyticsDeps): Hono {
   const errorBodyNow = (c: Context, code: V1Error["error"]["code"], message: string) =>
     errorBody(c, code, message, nowSeconds());
 
-  const gate = new AdmissionGate(MAX_CONCURRENT, MAX_WAITING, MAX_WAIT_MS);
-  /** Admission around the database work only (a cache miss), so a cached answer is never queued. */
-  const admit = async <T>(work: () => Promise<T>): Promise<T> => {
-    if ((await gate.acquire()) !== "admitted") throw new AnalyticsBusyError();
-    try {
-      return await work();
-    } finally {
-      gate.release();
-    }
-  };
+  const admit = deps.admission ?? createWindowAdmission();
 
   const onError = (err: Error, c: Context) => {
     const invalid = paramErrorResponse(err, c, nowSeconds());
     if (invalid) return invalid;
-    if (err instanceof AnalyticsBusyError) {
-      c.header("Retry-After", "10");
-      return c.json(
-        errorBodyNow(
-          c,
-          "upstream_unavailable",
-          "busy: other window queries are running; retry in a few seconds (an identical window is answered from cache)",
-        ),
-        503,
-      );
-    }
+    const busy = windowBusyResponse(err, c, nowSeconds());
+    if (busy) return busy;
     log(`analytics api: ${c.req.path} failed — ${String(err)}`);
     return c.json(
       errorBodyNow(

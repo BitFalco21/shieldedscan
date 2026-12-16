@@ -181,7 +181,8 @@ describe("the MCP tools are the /api-docs catalogue", () => {
     // (anonymity set, Orchard→Ironwood, NSM issuance, mining majority, cross-chain by chain; exchange
     // reserves, coin age, block arrival and node history follow), each a view or field of an
     // existing tool, no new tool. The hub-attestation view (Dec 2026) was paid for by shorter
-    // node and halving tool notes.
+    // node and halving tool notes, and the mempool's waits view by shorter parameter and chain
+    // tool notes.
     const bytes = new TextEncoder().encode(
       JSON.stringify({ tools: tools.map((t) => t.tool) }),
     ).length;
@@ -340,6 +341,28 @@ describe("tools/call", () => {
     const names = listed.tools.map((t: { name: string }) => t.name);
     for (const alias of Object.keys(MCP_TOOL_ALIASES)) expect(names).not.toContain(alias);
     for (const { tool } of Object.values(MCP_TOOL_ALIASES)) expect(names).toContain(tool);
+  });
+
+  it("answers mempool_summary as the mempool tool's summary, its default view", async () => {
+    const answer = async (name: string, args = {}) => {
+      const { body } = await call(name, args);
+      // Served with no node behind it here: the same refusal, whichever name asked.
+      const payload = JSON.parse(/\{[\s\S]*\}/.exec(body.result.content[0].text)![0]);
+      return payload.error.message as string;
+    };
+    const old = await answer("mempool_summary");
+    expect(old).toMatch(/chain source/);
+    expect(await answer("mempool")).toBe(old);
+    expect(await answer("mempool", { view: "summary" })).toBe(old);
+    // The other view is another endpoint, absent from this bare server.
+    const waits = await call("mempool", { view: "waits", from: "2026-12-10", to: "2026-12-12" });
+    expect(waits.body.result.content[0].text).not.toMatch(/chain source/);
+    const mempool = buildTools().find((t) => t.tool.name === "mempool")!;
+    expect(requestPath(mempool.spec, { view: "waits", from: "2026-12-10" })).toEqual({
+      path: "/v1/mempool/waits?from=2026-12-10",
+    });
+    // Months or days is for a chart: a model reads the window's own figures.
+    expect(mempool.tool.inputSchema.properties).not.toHaveProperty("interval");
   });
 
   it("returns the /v1 response itself, as text and as structured content", async () => {

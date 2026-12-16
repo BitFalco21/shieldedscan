@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 import Link from "@/components/Link";
-import type { MempoolComposition, MempoolEntry, MempoolStats, Transaction } from "@/domain";
+import type {
+  MempoolComposition,
+  MempoolEntry,
+  MempoolStats,
+  MempoolWaitLine,
+  Transaction,
+} from "@/domain";
 import { publicValueZat } from "@/domain";
 import { AmountZec } from "@/components/AmountZec";
 import { DataTable, type TableColumn } from "@/components/DataTable";
@@ -15,6 +21,7 @@ import { StatGrid } from "@/components/StatGrid";
 import { formatBytes, formatCount, shortHash, timeAgo } from "@/lib/format";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
+import { MempoolWaitNote } from "./MempoolWaitNote";
 
 const COLUMNS: TableColumn[] = [
   { label: "TX HASH" },
@@ -105,13 +112,15 @@ function EmptyMempool() {
 export interface MempoolPageProps {
   entries: MempoolEntry[];
   stats: MempoolStats;
+  /** How long transactions waited lately, or null when it cannot be stated. */
+  waitLine: MempoolWaitLine | null;
   /** Wall-clock seconds — mempool arrival times are node clock, not chain time. */
   now: number;
   page: number;
   totalPages: number;
 }
 
-export function MempoolPage({ entries, stats, now, page, totalPages }: MempoolPageProps) {
+export function MempoolPage({ entries, stats, waitLine, now, page, totalPages }: MempoolPageProps) {
   const pageTxids = new Set(entries.map((entry) => entry.transaction.txid));
   const composition = stats.composition;
 
@@ -149,6 +158,8 @@ export function MempoolPage({ entries, stats, now, page, totalPages }: MempoolPa
           <StatCard label="COMPOSITION" value="not sampled" sub="no entries classified" />
         )}
       </StatGrid>
+
+      {waitLine !== null ? <MempoolWaitNote line={waitLine} /> : null}
 
       {entries.length === 0 ? (
         <div className="mt-3">

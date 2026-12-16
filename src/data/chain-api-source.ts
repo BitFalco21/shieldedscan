@@ -29,6 +29,7 @@ import type {
   MarketSnapshot,
   MempoolEntry,
   MempoolStats,
+  MempoolWaits,
   MinersOverview,
   MinerSeries,
   NsmOverview,
@@ -96,6 +97,7 @@ import { finiteOrNull, isFiniteNumber } from "@/lib/finite";
 import { isTestnet } from "@/lib/network";
 import { apiRequest, type ApiRequestConfig } from "./api-request";
 import { dailyPriceMap } from "./daily-price-map";
+import { memoisedMempoolWaits } from "./mempool-waits-source";
 import { cursorSearchParams } from "./cursor";
 import { FilterNotAppliedError } from "./filter-not-applied";
 import {
@@ -397,6 +399,15 @@ export function createChainApiSource(config: ChainApiConfig) {
         throw new Error("chain API returned an unrecognised fee totals shape");
       }
       return d;
+    },
+
+    getMempoolWaits(): Promise<MempoolWaits> {
+      return memoisedMempoolWaits(async () =>
+        json<unknown>(
+          await request(config, "/chain/mempool/waits", CACHE_FIVE_MINUTES),
+          "mempool waits",
+        ),
+      );
     },
 
     async getMempoolStats(): Promise<MempoolStats> {

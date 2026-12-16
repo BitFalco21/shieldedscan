@@ -273,6 +273,30 @@ describe("/", () => {
   });
 });
 
+describe("/mempool", () => {
+  const page = async () => {
+    const { default: Page } = await import("../mempool/page");
+    return Page({ searchParams: Promise.resolve({}) });
+  };
+  const line = () => screen.queryByText(/Half of transactions were mined within/);
+
+  it("states how long transactions waited", async () => {
+    render(await page());
+    expect(line()).not.toBeNull();
+  });
+
+  it("leaves the line out when its read fails for any reason, and keeps the page", async () => {
+    for (const error of [timeout, shapeError]) {
+      failWith("getMempoolWaits", error);
+      const { unmount } = render(await page());
+      expect(line()).toBeNull();
+      expect(screen.queryByText("TEMPORARILY UNAVAILABLE")).toBeNull();
+      expect(screen.getByRole("table")).toBeTruthy();
+      unmount();
+    }
+  });
+});
+
 describe("a route the API does not mount yet", () => {
   const unmounted = () => new Error("chain API returned 404 for node countries");
 

@@ -10,7 +10,7 @@ export const REFERENCE_GROUP: ApiGroup = {
       path: "/v1/reference",
       title: "Glossary and Zcash reference",
       description:
-        "A glossary of this API's terms, and facts about Zcash transcribed from primary sources, each with its source and the day it was read. Committed text, not measured from the chain. Ironwood activated on 2026-07-28, after most AI models' training ended: an assistant should read this before answering from memory.",
+        "A glossary of this API's terms, and facts about Zcash transcribed from primary sources, each with its source and the day it was read. Committed text, not measured from the chain. An assistant should read it before answering from memory: Ironwood activated on 2026-07-28, after most models' training ended.",
       params: [
         {
           name: "topic",

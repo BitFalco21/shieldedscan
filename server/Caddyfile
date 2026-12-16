@@ -84,7 +84,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# uncached windows run at once, eight more wait up to ten seconds, the rest are refused before
 	# touching the database, identical windows share one run, and closed windows are cached for
 	# six hours. These zones keep one address from holding both slots.
-	@v1_analytics path /v1/analytics/activity /v1/analytics/shielding-flow /v1/analytics/migrations /v1/analytics/miners /v1/crosschain/aggregate
+	@v1_analytics path /v1/analytics/activity /v1/analytics/shielding-flow /v1/analytics/migrations /v1/analytics/miners /v1/crosschain/aggregate /v1/mempool/waits
 	rate_limit @v1_analytics {
 		zone v1_analytics_ip {
 			key {remote_host}

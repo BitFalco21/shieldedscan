@@ -159,7 +159,9 @@ export const SITE_PAGES: Readonly<Record<string, PageEntry>> = {
   "/rich-list": {
     what: "The largest transparent ZEC holders, ranked by balance, with each address's transaction count, its share of supply and its balance in dollars where a price is measured — plus the distribution of holders across balance bands. TRANSPARENT ADDRESSES ONLY: a shielded balance is encrypted by design and no rich list can or should include one, so this is a ranking of the public part of the chain and never of Zcash's wealth.",
   },
-  "/mempool": { what: "Unconfirmed transactions waiting to be mined, with their privacy mix." },
+  "/mempool": {
+    what: "Unconfirmed transactions waiting to be mined, with their privacy mix, and how long transactions waited over the last seven days.",
+  },
   "/reorgs": {
     what: "Chain rollbacks this explorer's own node observed, since a stated date — one node's view, not a network census.",
   },

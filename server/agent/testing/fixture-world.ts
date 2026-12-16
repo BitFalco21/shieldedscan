@@ -57,6 +57,9 @@ import type { MinerWindow } from "../../mining-daily";
 import type { TransparentSeries } from "../../transparent-daily";
 import { V1_TRANSPARENT_PATH, v1TransparentRoutes } from "../../v1/transparent-series";
 import { V1_FEE_CONVENTION_PATH, v1FeeConventionRoutes } from "../../v1/fee-convention";
+import { V1_MEMPOOL_WAITS_PATH, v1MempoolWaitsRoutes } from "../../v1/mempool-waits";
+import { utcDayFromSeconds } from "@/domain/time";
+import { getMempoolWaits } from "@/fixtures/mempool-waits";
 import type { FeeConventionTables } from "../../fee-convention";
 import {
   V1_EXCHANGE_FLOWS_PATH,
@@ -574,6 +577,26 @@ export function makeV1(
         }),
         endpoints: [V1_FEE_CONVENTION_PATH],
       },
+      // How long transactions waited, its 'mempool-waits' mode: the seven days to the fixture clock.
+      {
+        routes: v1MempoolWaitsRoutes({
+          pool: {} as Pool,
+          now: () => FIXTURE_NOW_MS,
+          frame: async () => ({
+            recordingSince: MEMPOOL_WAITS.recordingSince,
+            newestFinalDay: Date.parse(`${MEMPOOL_WAITS.to}T00:00:00Z`) / 1000 - 86_400,
+          }),
+          load: async (w) => ({
+            waits: {
+              ...MEMPOOL_WAITS,
+              from: utcDayFromSeconds(w.fromTs),
+              to: utcDayFromSeconds(w.toTs),
+            },
+            points: [{ periodStart: w.fromTs, overall: MEMPOOL_WAITS.overall }],
+          }),
+        }),
+        endpoints: [V1_MEMPOOL_WAITS_PATH],
+      },
       // The labelled exchange addresses' balances, its 'exchange-reserves' mode, a year to now.
       {
         routes: v1ExchangeReservesRoutes({
@@ -768,6 +791,9 @@ export const TRANSPARENT_SERIES: TransparentSeries = (() => {
     ],
   };
 })();
+
+/** Seven complete days of mempool waits to the fixture clock: 33 s median, the two tiers alike. */
+export const MEMPOOL_WAITS = getMempoolWaits(Math.floor(FIXTURE_NOW_MS / 1000));
 
 /**
  * Fees against ZIP 317's convention through the fixture clock: July 2026 and two days of August,

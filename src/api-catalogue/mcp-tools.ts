@@ -33,6 +33,8 @@ export function mcpToolName(groupId: string, endpointId: string): string {
  */
 export const MCP_EXCLUDED_PARAMS: Readonly<Record<string, readonly string[]>> = {
   "transaction-detail": ["include"],
+  // The window's own figures answer every question here; the periods would only repeat them.
+  "mempool-waits": ["interval"],
 };
 
 /**
@@ -149,6 +151,16 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
       from: "First UTC day, YYYY-MM-DD.",
       to: "Day the window ends before.",
       interval: "day or month (default); day: at most 366 days.",
+    },
+  },
+  {
+    name: "mempool",
+    title: "Mempool: now, and how long transactions wait",
+    summary: "Our node's mempool.",
+    views: { summary: "mempool-summary", waits: "mempool-waits" },
+    params: {
+      from: "view=waits: first UTC day, YYYY-MM-DD. With no `to` either: the last 7 complete days.",
+      to: "view=waits: day the window ends before.",
     },
   },
   {

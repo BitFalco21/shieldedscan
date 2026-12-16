@@ -269,6 +269,37 @@ test.describe("mempool atoms hold one line", () => {
   });
 });
 
+test("the mempool waits line wraps inside a phone, and no figure loses its unit", async ({
+  page,
+}) => {
+  for (const width of [320, 360, 375, 390, 414, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/mempool");
+    await settleLayout(page);
+    const line = page.getByText(/Half of transactions were mined within/);
+    const found = await line.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const box = el.getBoundingClientRect();
+      const escaped = Array.from(range.getClientRects()).some(
+        (r) => r.left < box.left - 1 || r.right > box.right + 1,
+      );
+      return {
+        text: el.textContent ?? "",
+        escaped,
+        left: box.left,
+        right: box.right,
+        sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+    expect(found.text).toMatch(/within \d+\u00a0s, 9 in 10 within \d+\u00a0s/);
+    expect(found.escaped, `text past its box at ${width}px`).toBe(false);
+    expect(found.left).toBeGreaterThanOrEqual(0);
+    expect(found.right).toBeLessThanOrEqual(width);
+    expect(found.sideways, `sideways scroll at ${width}px`).toBeLessThanOrEqual(0);
+  }
+});
+
 test.describe("/txs on a phone", () => {
   test.use({ viewport: VIEWPORTS.mobile });
 

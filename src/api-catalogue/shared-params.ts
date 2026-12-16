@@ -58,7 +58,7 @@ export const TRANSFER_FILTER_PARAMS: ApiParam[] = [
     type: "ticker",
     required: false,
     description:
-      'One counterpart chain, e.g. BTC, matched at whichever end is not Zcash: "to or from that chain". Combine with `direction` for one side.',
+      "One counterpart chain, e.g. BTC, matched at whichever end is not Zcash. Combine with `direction` for one side.",
   },
   {
     name: "from",
@@ -72,8 +72,7 @@ export const TRANSFER_FILTER_PARAMS: ApiParam[] = [
     kind: "query",
     type: "YYYY-MM-DD",
     required: false,
-    description:
-      "UTC day the window ends before (exclusive): the whole of July is from=2026-07-01&to=2026-08-01.",
+    description: "UTC day the window ends before (exclusive).",
   },
   {
     name: "min",
