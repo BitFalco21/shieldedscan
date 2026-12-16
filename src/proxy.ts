@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { canonicalRedirectUrl } from "@/lib/canonical-host";
+import { clientNetwork, connectionAddress, isBehindCloudflare } from "@/lib/client-address";
 import { CRAWL_WINDOW_MS, RateLimiter, crawlVerdict } from "@/lib/crawl-guard";
+import { humanCheck } from "@/lib/human-check";
 
 /**
- * Edge proxy (Next 16's name for middleware): the canonical-host redirect, the crawl guard, then an
- * optional private-preview password gate.
+ * Edge proxy (Next 16's name for middleware): the canonical-host redirect, the crawl guard, an
+ * optional private-preview password gate, then the browser check (`lib/human-check.ts`).
  *
- * The gate is active only when `SITE_PASSWORD` is set, so local development, CI and e2e
+ * The password gate is active only when `SITE_PASSWORD` is set, so local development, CI and e2e
  * run ungated. It uses HTTP Basic rather than a login page: no cookie, no client or server
  * state, no JavaScript. Any username is accepted; only the password is checked. It is a
  * "not yet public" gate, not an identity system.
@@ -56,20 +58,22 @@ export function isAuthorized(authorizationHeader: string | null, password: strin
 const crawlLimiter = new RateLimiter();
 
 /**
- * Netlify reports the client address in `x-nf-client-connection-ip`; the first hop of
- * `x-forwarded-for` is the generic fallback. Neither is stored anywhere but the limiter's
- * in-memory window. Absent both, the request is not limited.
+ * The limiter's key: the visitor's network (`lib/client-address.ts`). Stored nowhere but the
+ * limiter's in-memory window. With no address at all, the request is not limited.
  */
 function clientId(request: NextRequest): string | null {
   // The e2e suite is one address making hundreds of requests a minute, and `next start`
   // supplies a forwarded-for header even on localhost. This knob disables only the
   // per-address throttle; the agent block still applies. Set by the e2e config and CI only.
   if (process.env.CRAWL_GUARD_DISABLED === "1") return null;
-  const nf = request.headers.get("x-nf-client-connection-ip");
-  if (nf) return nf.trim();
-  const xff = request.headers.get("x-forwarded-for");
-  if (xff) return xff.split(",")[0]?.trim() || null;
-  return null;
+  // TEMPORARY, see `isBehindCloudflare`: there the connection is Cloudflare's, and counting it
+  // would throttle every visitor together. The first forwarded-for hop is the visitor Cloudflare
+  // saw, and is also the fallback on hosts that report no connection address.
+  const connection = isBehindCloudflare(request.headers)
+    ? null
+    : connectionAddress(request.headers);
+  const address = connection ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return address ? clientNetwork(address) : null;
 }
 
 /**
@@ -96,7 +100,7 @@ function pass(request: NextRequest): NextResponse {
   return NextResponse.rewrite(url);
 }
 
-export function proxy(request: NextRequest): NextResponse {
+export async function proxy(request: NextRequest): Promise<NextResponse> {
   const canonical = canonicalRedirectUrl(request.nextUrl);
   if (canonical !== null) return NextResponse.redirect(canonical, 308);
 
@@ -127,10 +131,8 @@ export function proxy(request: NextRequest): NextResponse {
   }
 
   const password = process.env.SITE_PASSWORD;
-  if (!password) return pass(request);
-
-  if (isAuthorized(request.headers.get("authorization"), password)) {
-    return pass(request);
+  if (!password || isAuthorized(request.headers.get("authorization"), password)) {
+    return (await humanCheck(request)) ?? pass(request);
   }
 
   return new NextResponse("Authentication required.", {

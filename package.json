@@ -16,6 +16,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:e2e": "playwright test",
+    "test:e2e:check": "playwright test -c playwright.human-check.config.ts",
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
     "verify": "npm run format:check && npm run check && npm test && npm run build",
     "check:reference": "node scripts/check-reference-freshness.mjs",

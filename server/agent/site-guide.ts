@@ -186,7 +186,7 @@ export const SITE_PAGES: Readonly<Record<string, PageEntry>> = {
   "/about": { what: "What this explorer is and what it is trying to do differently." },
   "/brand": { what: "The site's palette, marks and downloadable brand assets." },
   "/privacy": {
-    what: "What this site does and does not collect: no visitor logs, no cookies, no trackers, and the named third parties a request unavoidably passes through.",
+    what: "What this site does and does not collect: no visitor logs of its own, no tracking cookies (at most one cookie, for an automated check some pages ask for), no trackers, and the named third parties a request unavoidably passes through.",
   },
   "/terms": {
     what: "Terms of use: what this explorer provides, on what basis, and the limits of relying on it.",

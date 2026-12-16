@@ -162,8 +162,8 @@ export function AboutPage() {
             transaction or an address reads as a verdict, and the inputs to it would be guesses.
           </p>
           <p>
-            <span className="text-ink">No tracking.</span> No cookies, no analytics script, no
-            third-party requests from your browser. The{" "}
+            <span className="text-ink">No tracking.</span> No tracking cookies, no analytics script,
+            no third-party requests from your browser. The{" "}
             <Link href="/privacy" className="text-green hover:underline">
               privacy page
             </Link>{" "}

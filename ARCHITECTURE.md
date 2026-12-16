@@ -124,6 +124,17 @@ brand/          Reproducible generators for the site's brand assets.
   and live pollers back off. A 503 the API marks as a source this deployment does not have (a
   self-hosted copy without a node) still renders "unavailable" but is not a failure of the API.
 
+## Browser check
+
+With `HUMAN_CHECK_SECRET` configured, the proxy answers detail pages and cursor pages with a small
+puzzle until the visitor holds a pass (`src/lib/human-check.ts`). Three rules keep it harmless:
+
+- Its answers are never stored by any cache, and the pass cookie is given only on its own 204,
+  never on a page, so pages stay one shared copy.
+- The visitor's address comes from `connectionAddress` (`src/lib/client-address.ts`) and nowhere
+  else. Forwarded headers are the client's to write.
+- It keeps nothing: the puzzle and the pass are signatures, and the address exists only inside them.
+
 ## Derived series (rollups)
 
 The day and month series and the all-time figures (`chain_day_*`, `chain_month_*`,

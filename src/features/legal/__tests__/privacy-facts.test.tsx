@@ -75,11 +75,11 @@ describe("the page renders the committed claims", () => {
   });
 
   it("counts the egress panel's heading from the list, never from a literal", () => {
-    // On mainnet the list is five without the agent and six with it; the flag is off in the
+    // On mainnet the list is six without the agent and seven with it; the flag is off in the
     // test environment.
-    expect(privacyEgressFor(false)).toHaveLength(5);
-    expect(privacyEgressFor(true)).toHaveLength(6);
-    expect(pageText()).toContain("FIVE PLACES DATA LEAVES YOUR BROWSER");
+    expect(privacyEgressFor(false)).toHaveLength(6);
+    expect(privacyEgressFor(true)).toHaveLength(7);
+    expect(pageText()).toContain("SIX PLACES DATA LEAVES YOUR BROWSER");
   });
 });
 

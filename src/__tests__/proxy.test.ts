@@ -124,18 +124,18 @@ describe("view rewrite", () => {
     expect(viewRewritePath("/blocks", params("view=shielded"))).toBeNull();
   });
 
-  it("keeps the whole query on the rewrite, so a flight request keeps its own key", () => {
+  it("keeps the whole query on the rewrite, so a flight request keeps its own key", async () => {
     vi.stubEnv("SITE_PASSWORD", "");
-    const res = proxy(new NextRequest("http://localhost/shielded?view=shielded&_rsc=abc"));
+    const res = await proxy(new NextRequest("http://localhost/shielded?view=shielded&_rsc=abc"));
     const target = new URL(res.headers.get("x-middleware-rewrite") ?? "", "http://localhost");
     expect(target.pathname).toBe("/shielded/pools");
     expect(target.searchParams.get("_rsc")).toBe("abc");
     expect(target.searchParams.get("view")).toBe("shielded");
   });
 
-  it("rewrites nothing behind the password gate until the password is given", () => {
+  it("rewrites nothing behind the password gate until the password is given", async () => {
     vi.stubEnv("SITE_PASSWORD", "secret");
-    const res = proxy(new NextRequest("http://localhost/shielded?view=shielded"));
+    const res = await proxy(new NextRequest("http://localhost/shielded?view=shielded"));
     expect(res.status).toBe(401);
     expect(res.headers.get("x-middleware-rewrite")).toBeNull();
   });
