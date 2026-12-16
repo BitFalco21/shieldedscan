@@ -739,7 +739,8 @@ CREATE TABLE IF NOT EXISTS mempool_wait_daily (
 );
 
 -- What became of the transactions first seen on a day, mined or not, so a wait "of those mined" is
--- never read as a wait of all. Only arrivals the recorder watched.
+-- never read as a wait of all. Only arrivals the recorder watched. Both counts are as of the day's
+-- `computed_at`: one that left and is mined days later stays `left_unmined`.
 CREATE TABLE IF NOT EXISTS mempool_arrival_daily (
   day          DATE    NOT NULL,
   fee_tier     TEXT    NOT NULL CHECK (fee_tier IN ('under-1000', '1000-4999', '5000-plus', 'unknown')),
@@ -753,7 +754,8 @@ CREATE TABLE IF NOT EXISTS mempool_arrival_daily (
 -- `last_height` forward, whatever the recorder saw; `txs_*` are non-coinbase transactions. Covered
 -- plus the four uncovered reasons is the whole, and measured + unseen + censored + inconsistent is
 -- `txs_covered`. A day without a block has `last_height = first_height - 1`. `final`: over, past
--- the reorg depth, and computed since; nothing will change it but a new `definition_version`.
+-- the reorg depth, and computed since, so its waits are settled. It is computed again under a new
+-- `definition_version`, and about daily while `still_held` is not 0, which changes only arrivals.
 CREATE TABLE IF NOT EXISTS mempool_wait_day (
   day                 DATE    PRIMARY KEY,
   first_height        INTEGER NOT NULL,

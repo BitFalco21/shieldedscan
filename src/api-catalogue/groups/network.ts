@@ -83,7 +83,7 @@ export const NETWORK_GROUP: ApiGroup = {
       ],
       toolNotes: [
         "`firstDay`/`lastDay` describe the page; `availableFrom`/`availableTo` describe the whole series. Without `from`/`to` you get the 1,000 newest rows: reach older days with `from`/`to`.",
-        "`yahoo` from 2017-11-09, `coincodex` before. Launch-era prices are real, not errors (2016-10-29 closed near $2,239).",
+        "Each row names its source: `yahoo` from 2017-11-09, `coincodex` before. Launch-era prices are real, not errors (2016-10-29 closed near $2,239).",
       ],
     },
     {

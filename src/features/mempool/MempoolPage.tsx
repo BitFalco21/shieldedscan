@@ -142,7 +142,7 @@ export function MempoolPage({ entries, stats, waitLine, now, page, totalPages }:
               ? formatFeeRate(stats.medianFeeRateZatPerByte)
               : "no fees reported"
           }
-          sub="what orders inclusion"
+          sub="fee per byte"
         />
         {composition !== null ? (
           <StatCard

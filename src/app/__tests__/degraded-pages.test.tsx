@@ -283,6 +283,8 @@ describe("/mempool", () => {
   it("states how long transactions waited", async () => {
     render(await page());
     expect(line()).not.toBeNull();
+    // The card beside it says what the rate is, not what it buys.
+    expect(screen.getByText("MEDIAN FEE RATE").parentElement?.textContent).toMatch(/fee per byte/);
   });
 
   it("leaves the line out when its read fails for any reason, and keeps the page", async () => {

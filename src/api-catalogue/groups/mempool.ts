@@ -10,7 +10,7 @@ export const MEMPOOL_GROUP: ApiGroup = {
       path: "/v1/mempool/summary",
       title: "Mempool summary",
       description:
-        "Pending count, size, median fee rate, and the privacy mix of a stated sample: counts beside the sample size, never extrapolated.",
+        "Pending count, size, median fee rate, and the privacy mix of a stated sample: counts beside the sample size, never a percentage, never extrapolated.",
       params: [],
       exampleResponse: `{
   "pendingCount": 347,
@@ -32,7 +32,7 @@ export const MEMPOOL_GROUP: ApiGroup = {
       path: "/v1/mempool/waits",
       title: "How long transactions wait to be mined",
       description:
-        "How long our node held transactions before the block that mined them, in seconds and blocks, over a window: percentiles and the shares mined in the next block and within two, by fee per action and by privacy kind, beside how many never mined.",
+        "How long our node held transactions before the block that mined them, over a window: percentiles in seconds and the shares mined in the next block and within two, by fee per action and by kind, beside how many never mined.",
       params: [
         {
           name: "from",
@@ -69,7 +69,7 @@ export const MEMPOOL_GROUP: ApiGroup = {
   "coverage": {
     "status": "partial",
     "notes": [
-      "733 of 8,064 blocks are not covered; their 3,322 transactions are in no wait below."
+      "2,189 of 24,192 blocks are not covered; their 3,322 transactions are in no wait below."
     ],
     "days": {
       "expected": 7,
@@ -77,12 +77,12 @@ export const MEMPOOL_GROUP: ApiGroup = {
       "final": 7
     },
     "blocks": {
-      "total": 8064,
-      "covered": 7331,
+      "total": 24192,
+      "covered": 22003,
       "uncovered": {
-        "tipNotSeen": 262,
-        "notWatching": 455,
-        "lateIndexing": 16,
+        "tipNotSeen": 776,
+        "notWatching": 1370,
+        "lateIndexing": 43,
         "noStamp": 0
       }
     },
@@ -105,7 +105,7 @@ export const MEMPOOL_GROUP: ApiGroup = {
     "name": "ShieldedScan",
     "url": "https://shieldedscan.xyz/mempool"
   },
-  "basis": "One node's view. A wait starts when this explorer's node accepted the transaction and ends at its recorder's first poll (every 3 s) with the block as the tip; it is of transactions that were mined, and \`arrivals\` counts what became of all those first seen in the window. Days are UTC by when our index stored the block. Only covered blocks count: watched for the 15 s before them, seen as the tip and indexed within 15 s; the others are counted under \`uncovered\` by reason. In a covered block a non-coinbase transaction is \`measured\`, \`unseen\` (mined before we listed it, or never sent to our node, so the true waits are slightly shorter), \`censored\` (it arrived while we were not watching) or \`inconsistent\` (its times contradict the block's). A transaction that left and came back keeps its first arrival. Percentiles are nearest-rank whole seconds. \`byFeeTier\` is the fee in zatoshis per max(2, ZIP 317 logical actions); \`unknown\` has no fee or no action count, as every version 7 transaction does for now.",
+  "basis": "One node's view. A wait starts when this explorer's node accepted the transaction and ends at its recorder's first poll (every 3 s) with the block as the tip; it is of transactions that were mined, and \`arrivals\` counts what became of all those first seen in the window, as of when each day was last computed: one mined long after leaving our mempool stays in \`leftUnmined\`. Days are UTC by when our index stored the block. Only covered blocks count: watched for the 15 s before them, seen as the tip and indexed within 15 s; the others are counted under \`uncovered\` by reason. In a covered block a non-coinbase transaction is \`measured\`, \`unseen\` (mined before we listed it, or never sent to our node, so the true waits are slightly shorter), \`censored\` (it arrived while we were not watching) or \`inconsistent\` (its times contradict the block's). A transaction that left and came back keeps its first arrival. Percentiles are nearest-rank whole seconds. \`byFeeTier\` is the fee in zatoshis per max(2, ZIP 317 logical actions); \`unknown\` has no fee or no action count, as every version 7 transaction does for now.",
   "data": {
     "recordingSince": 1796822220,
     "window": {
@@ -136,10 +136,10 @@ export const MEMPOOL_GROUP: ApiGroup = {
         "arrivals": {
           "seen": 33105,
           "leftUnmined": 118,
-          "stillHeld": 3,
+          "stillHeld": 0,
           "unminedShare": {
-            "pct": 0.37,
-            "numerator": 121,
+            "pct": 0.36,
+            "numerator": 118,
             "denominator": 33105
           }
         }
@@ -183,10 +183,10 @@ export const MEMPOOL_GROUP: ApiGroup = {
           "arrivals": {
             "seen": 6010,
             "leftUnmined": 21,
-            "stillHeld": 1,
+            "stillHeld": 0,
             "unminedShare": {
-              "pct": 0.37,
-              "numerator": 22,
+              "pct": 0.35,
+              "numerator": 21,
               "denominator": 6010
             }
           }
@@ -212,10 +212,10 @@ export const MEMPOOL_GROUP: ApiGroup = {
           "arrivals": {
             "seen": 27079,
             "leftUnmined": 89,
-            "stillHeld": 2,
+            "stillHeld": 0,
             "unminedShare": {
-              "pct": 0.34,
-              "numerator": 91,
+              "pct": 0.33,
+              "numerator": 89,
               "denominator": 27079
             }
           }

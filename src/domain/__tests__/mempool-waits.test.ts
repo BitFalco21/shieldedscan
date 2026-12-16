@@ -41,18 +41,28 @@ function compare(
 }
 
 describe("higherFeeWasNoFaster", () => {
-  it("is said of two tiers alike on every measure, up to each threshold", () => {
+  it("is said up to each edge: a little ahead, or further behind", () => {
     expect(compare()).toBe(true);
-    expect(compare({ medianSeconds: 25, p90Seconds: 70, nextBlock: 650 })).toBe(true);
+    expect(compare({ medianSeconds: 28, p90Seconds: 75, nextBlock: 620 })).toBe(true);
+    expect(compare({ medianSeconds: 35, p90Seconds: 90, nextBlock: 550 })).toBe(true);
+    // As first measured in production.
+    expect(
+      compare(
+        { medianSeconds: 34, p90Seconds: 81, nextBlock: 658 },
+        { low: { medianSeconds: 33, p90Seconds: 80, nextBlock: 642 } },
+      ),
+    ).toBe(true);
     expect(compare({}, { arrivals: { seen: 1_000, leftUnmined: 20, stillHeld: 5 } })).toBe(true);
     expect(compare({}, { unknown: 100 })).toBe(true);
   });
 
   it.each([
-    ["a faster median", { medianSeconds: 24 }, {}],
+    ["a faster median", { medianSeconds: 27 }, {}],
     ["a slower median", { medianSeconds: 36 }, {}],
-    ["a faster slow tail", { p90Seconds: 69 }, {}],
-    ["more in the next block", { nextBlock: 651 }, {}],
+    ["a faster slow tail", { p90Seconds: 74 }, {}],
+    ["a slower slow tail", { p90Seconds: 91 }, {}],
+    ["more in the next block", { nextBlock: 621 }, {}],
+    ["fewer in the next block", { nextBlock: 549 }, {}],
     ["too few at the higher fee", { transactions: 999, nextBlock: 599 }, {}],
     ["too few at the lower fee", {}, { low: { transactions: 999, nextBlock: 599 } }],
     ["a percentile not stated", { medianSeconds: null }, {}],

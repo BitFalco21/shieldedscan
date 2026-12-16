@@ -20,7 +20,11 @@ import {
   computeMempoolWaitDay,
 } from "../mempool-waits";
 import { loadMempoolWaitFrame, loadMempoolWaits } from "../mempool-waits-read";
-import { MempoolWaitTracker, mempoolWaitDaysToCompute } from "../mempool-waits-tracker";
+import {
+  HELD_RECHECKS_PER_PASS,
+  MempoolWaitTracker,
+  mempoolWaitDaysToCompute,
+} from "../mempool-waits-tracker";
 
 /**
  * The mempool-wait day against a real Postgres: which blocks are covered and why not, what each
@@ -147,6 +151,17 @@ describeDb("mempool wait days", () => {
         a.goneAt ?? null,
         a.goneTip ?? null,
       ],
+    );
+
+  /** Dense heights from 100, 200 a day, so older days pass the reorg depth. */
+  const fillBlocks = (to: number) =>
+    pool.query(
+      `INSERT INTO block (height, hash, prev_hash, timestamp, size_bytes, tx_count, received_at)
+       SELECT h, 'h' || h, 'p' || h, r, 1, 1, r
+         FROM generate_series(100, $2::int) h,
+              LATERAL (SELECT $1::bigint + ((h - 100) / 200) * 86400 + 60 + (h - 100) % 200 AS r) t
+       ON CONFLICT DO NOTHING`,
+      [DAY, to],
     );
 
   const stored = async (day: string) =>
@@ -441,15 +456,7 @@ describeDb("mempool wait days", () => {
     const at = (d: number) => DAY + d * DAY_SECONDS;
     await span(DAY, at(9));
     for (let d = 0; d < 9; d += 1) await block(100 + 200 * d, at(d) + 60, null);
-    // Dense heights: fill each day to 200 blocks, so older days pass the reorg depth.
-    await pool.query(
-      `INSERT INTO block (height, hash, prev_hash, timestamp, size_bytes, tx_count, received_at)
-       SELECT h, 'h' || h, 'p' || h, r, 1, 1, r
-         FROM generate_series(100, 1790) h,
-              LATERAL (SELECT $1::bigint + ((h - 100) / 200) * 86400 + 60 + (h - 100) % 200 AS r) t
-       ON CONFLICT DO NOTHING`,
-      [DAY],
-    );
+    await fillBlocks(1_790);
     const now = at(8) + 3_600;
     expect(await mempoolWaitDaysToCompute(pool, now)).toEqual(
       Array.from({ length: 9 }, (_, d) => at(d)),
@@ -479,6 +486,55 @@ describeDb("mempool wait days", () => {
       "UPDATE mempool_wait_day SET first_height = first_height + 1 WHERE day = '2026-12-14'",
     );
     expect(await mempoolWaitDaysToCompute(pool, now)).toEqual([1, 2, 4, 6, 7, 8].map((d) => at(d)));
+  });
+
+  it("computes an old day again, daily and a few at a time, while a transaction is held", async () => {
+    const at = (d: number) => DAY + d * DAY_SECONDS;
+    await span(DAY, at(12));
+    await fillBlocks(2_490);
+    // One held since each of the first seven days; two days after them with none.
+    for (let d = 0; d < 7; d += 1) await arrived(500 + d, { at: at(d) + 100 });
+    let clock = at(11) + 3_600;
+    const tracker = new MempoolWaitTracker({
+      pool,
+      network: "mainnet",
+      pacer,
+      log: () => {},
+      now: () => clock * 1000,
+    });
+    const due = () => mempoolWaitDaysToCompute(pool, clock);
+    await tracker.refresh();
+    expect(await due()).toEqual([9, 10, 11].map(at));
+    const held = async (d: number) => (await load(at(d), at(d + 1))).waits.arrivals;
+    expect(await held(0)).toEqual({ seen: 1, leftUnmined: 0, stillHeld: 1 });
+
+    // Days after they arrived, one is mined and one dropped.
+    await mined(500, 2_400);
+    await pool.query("UPDATE mempool_tx SET gone_at = $2, gone_tip_height = 2400 WHERE txid = $1", [
+      id(501),
+      at(11) + 3_700,
+    ]);
+    clock = at(12) + 3_600;
+    expect(HELD_RECHECKS_PER_PASS).toBe(5);
+    expect(await due()).toEqual([0, 1, 2, 3, 4, 10, 11, 12].map(at));
+    await tracker.refresh();
+    expect(await held(0)).toEqual({ seen: 1, leftUnmined: 0, stillHeld: 0 });
+    expect(await held(1)).toEqual({ seen: 1, leftUnmined: 1, stillHeld: 0 });
+    // The ones still held wait a day; the two left over come next, then none.
+    expect(await due()).toEqual([5, 6, 10, 11, 12].map(at));
+    clock += 600;
+    await tracker.refresh();
+    expect(await due()).toEqual([10, 11, 12].map(at));
+
+    // A day later, the longest uncomputed first, and the two settled days never again.
+    clock = at(13) + 3_600;
+    expect(await due()).toEqual([2, 3, 4, 11, 12, 13].map(at));
+    clock += 600;
+    expect(await due()).toEqual([2, 3, 4, 5, 6, 11, 12, 13].map(at));
+    await pool.query("UPDATE mempool_arrival_daily SET still_held = 1 WHERE day = '2026-12-11'");
+    expect(await due()).toEqual([1, 2, 3, 4, 5, 11, 12, 13].map(at));
+    await pool.query("UPDATE mempool_wait_day SET computed_at = 1 WHERE day = '2026-12-16'");
+    expect(await due()).toEqual([1, 2, 3, 4, 6, 11, 12, 13].map(at));
   });
 
   it("keeps the stored day when a recompute fails", async () => {

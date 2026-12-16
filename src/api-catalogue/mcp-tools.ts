@@ -155,7 +155,7 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
   },
   {
     name: "mempool",
-    title: "Mempool: now, and how long transactions wait",
+    title: "Mempool, and waits to be mined",
     summary: "Our node's mempool.",
     views: { summary: "mempool-summary", waits: "mempool-waits" },
     params: {

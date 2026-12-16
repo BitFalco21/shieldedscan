@@ -52,7 +52,7 @@ export interface MempoolWaitGroup {
 /** What became of the transactions first seen in the window, mined or not. */
 export interface MempoolArrivals {
   seen: number;
-  /** Left our node's mempool and are in no block we hold. */
+  /** Left our node's mempool and are in no block, as of when their day was last computed. */
   leftUnmined: number;
   /** In the mempool still, or gone at a block we have not indexed yet. */
   stillHeld: number;
@@ -92,12 +92,15 @@ export interface MempoolWaits {
   arrivalsByFeeTier: Record<MempoolFeeTier, MempoolArrivals>;
 }
 
-/** How close two tiers must be before "no faster" is said, and over how many transactions. */
+/**
+ * What "no faster" allows, and over how many transactions. The claim is one-sided, so the 5,000+
+ * tier may be ahead by little more than a poll's rounding, and behind by more.
+ */
 export const FEE_COMPARISON = {
   minSample: 1_000,
-  medianSeconds: 5,
-  p90Seconds: 10,
-  nextBlockPoints: 5,
+  medianSeconds: { faster: 2, slower: 5 },
+  p90Seconds: { faster: 5, slower: 10 },
+  nextBlockPoints: { faster: 2, slower: 5 },
   unminedPoints: 2,
   unknownPct: 5,
 } as const;
@@ -109,8 +112,8 @@ export function unminedPct(a: MempoolArrivals): number | null {
 
 /**
  * Whether the window supports "paying 5,000+ zats per action was no faster than paying
- * 1,000–4,999": both tiers well sampled and alike on every measure, and few transactions whose
- * tier is unknown. An observation about the window, never advice about a next transaction.
+ * 1,000–4,999": both tiers well sampled, the higher ahead on no measure and alike on every one,
+ * and few transactions whose tier is unknown. An observation about the window, never advice about a next transaction.
  */
 export function higherFeeWasNoFaster(w: MempoolWaits): boolean {
   const low = w.byFeeTier["1000-4999"];
@@ -118,18 +121,29 @@ export function higherFeeWasNoFaster(w: MempoolWaits): boolean {
   const c = FEE_COMPARISON;
   if (low.transactions < c.minSample || high.transactions < c.minSample) return false;
   if (w.byFeeTier.unknown.transactions * 100 > c.unknownPct * w.overall.transactions) return false;
-  const within = (a: number | null, b: number | null, most: number) =>
-    a !== null && b !== null && Math.abs(a - b) <= most;
+  /** `lead` is how far ahead the higher tier was: negative when it was behind. */
+  const noFaster = (lead: number, most: { faster: number; slower: number }) =>
+    lead <= most.faster && -lead <= most.slower;
+  const waited = (of: (g: MempoolWaitGroup) => number | null) => {
+    const [l, h] = [of(low), of(high)];
+    return l === null || h === null ? null : l - h;
+  };
+  const median = waited((g) => g.medianSeconds);
+  const p90 = waited((g) => g.p90Seconds);
+  const unmined = [
+    unminedPct(w.arrivalsByFeeTier["1000-4999"]),
+    unminedPct(w.arrivalsByFeeTier["5000-plus"]),
+  ] as const;
   const nextPct = (g: MempoolWaitGroup) => (100 * g.nextBlock) / g.transactions;
   return (
-    within(low.medianSeconds, high.medianSeconds, c.medianSeconds) &&
-    within(low.p90Seconds, high.p90Seconds, c.p90Seconds) &&
-    within(nextPct(low), nextPct(high), c.nextBlockPoints) &&
-    within(
-      unminedPct(w.arrivalsByFeeTier["1000-4999"]),
-      unminedPct(w.arrivalsByFeeTier["5000-plus"]),
-      c.unminedPoints,
-    )
+    median !== null &&
+    noFaster(median, c.medianSeconds) &&
+    p90 !== null &&
+    noFaster(p90, c.p90Seconds) &&
+    noFaster(nextPct(high) - nextPct(low), c.nextBlockPoints) &&
+    unmined[0] !== null &&
+    unmined[1] !== null &&
+    Math.abs(unmined[0] - unmined[1]) <= c.unminedPoints
   );
 }
 
@@ -142,8 +156,8 @@ export interface MempoolWaitLine {
 
 /**
  * The /mempool page's line, or null when it cannot be stated: it says "last 7 days", so every one
- * of seven days must be final, and the newest no older than the day before yesterday (a day is
- * final about two hours after it ends).
+ * of seven days must be final, and the newest no older than the day before yesterday: a day is
+ * final once as many blocks as a reorg could replace have followed it.
  */
 export function mempoolWaitLine(w: MempoolWaits, nowSec: number): MempoolWaitLine | null {
   const { medianSeconds, p90Seconds } = w.overall;

@@ -269,7 +269,7 @@ export function entryFeeZat(entry: RpcMempoolEntry): number | null {
 }
 
 /**
- * Fee rate in zat/byte, which is what orders inclusion. Null when either side of the division is
+ * Fee rate in zat/byte: fee over size. Null when either side of the division is
  * missing; a rate of 0 would be a claim, not a gap.
  */
 export function entryFeeRateZatPerByte(entry: RpcMempoolEntry): number | null {

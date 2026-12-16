@@ -184,12 +184,12 @@ describe("/v1/mempool/waits", () => {
     const { body } = await make().get();
     expect(body.coverage.status).toBe("partial");
     expect(body.coverage.blocks).toEqual({
-      total: 8_064,
-      covered: 7_331,
-      uncovered: { tipNotSeen: 262, notWatching: 455, lateIndexing: 16, noStamp: 0 },
+      total: 24_192,
+      covered: 22_003,
+      uncovered: { tipNotSeen: 776, notWatching: 1_370, lateIndexing: 43, noStamp: 0 },
     });
     expect(body.coverage.notes).toEqual([
-      "733 of 8,064 blocks are not covered; their 3,322 transactions are in no wait below.",
+      "2,189 of 24,192 blocks are not covered; their 3,322 transactions are in no wait below.",
     ]);
     const c = getMempoolWaits(NOW).coverage!;
     const whole = await make({

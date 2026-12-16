@@ -123,6 +123,11 @@ describe("the MCP tools are the /api-docs catalogue", () => {
     }
   });
 
+  it("keeps the caveats an answer depends on", () => {
+    expect(byName("mempool").tool.description).toMatch(/never a percentage, never extrapolated/);
+    expect(byName("network_prices").tool.description).toMatch(/Each row names its source/);
+  });
+
   it("names tools, never paths a tool reads, in its descriptions", () => {
     const text = tools.map((t) => t.tool.description).join("\n");
     const readable = tools.flatMap((t) => t.spec.views.map((v) => v.endpoint.path));
