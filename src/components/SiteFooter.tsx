@@ -2,7 +2,7 @@ import Link from "@/components/Link";
 import { GitHubMark } from "@/components/GitHubMark";
 import { NetworkSwitchLink } from "@/components/NetworkSwitchLink";
 import { ZakuraMark } from "@/components/ZakuraMark";
-import { GITHUB_REPO_URL, X_PROJECT_URL, ZAKURA_URL } from "@/lib/links";
+import { GITHUB_REPO_URL, NETLIFY_URL, X_PROJECT_URL, ZAKURA_URL } from "@/lib/links";
 import { isTestnet, siblingNetworkName } from "@/lib/network";
 
 /**
@@ -92,6 +92,17 @@ export function SiteFooter() {
           >
             <ZakuraMark size={16} />
             <span>Zakura</span>
+          </a>
+        </p>
+        {/* Worded as the host's open-source plan asks, on every page. */}
+        <p className="mt-2 text-xs">
+          <a
+            href={NETLIFY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-ink-dim hover:text-green"
+          >
+            This site is powered by Netlify
           </a>
         </p>
       </div>
