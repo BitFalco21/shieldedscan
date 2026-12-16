@@ -200,7 +200,7 @@ describeDb("mempool recorder tables", () => {
     const first = await store.openSpan(T0);
     await store.heartbeat(first, T0 + 9, 3, 0);
     const failed = await store.openSpan(T0 + 20);
-    await store.restartSpan(failed, T0 + 40);
+    expect(await store.restartSpan(failed, T0 + 40)).toBe(true);
     const { rows } = await pool.query(
       "SELECT id, started_at, last_poll_at, closed_at, polls FROM mempool_watch_span ORDER BY id",
     );
@@ -220,6 +220,10 @@ describeDb("mempool recorder tables", () => {
         polls: 0,
       },
     ]);
+  });
+
+  it("says when the span to restart is not there", async () => {
+    expect(await store.restartSpan(99, T0)).toBe(false);
   });
 
   it("keeps the first sighting of a tip", async () => {

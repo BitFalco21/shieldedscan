@@ -78,9 +78,10 @@ export interface MempoolRecorderStore {
   openSpan(startedAt: number): Promise<number>;
   /**
    * Reuse a span that never completed a pass: close every other open span, then restart this one
-   * at `startedAt`. Keeps a run of failed passes from leaving a span row each.
+   * at `startedAt`. Keeps a run of failed passes from leaving a span row each. False when the row
+   * is gone, lost with the writes that made it.
    */
-  restartSpan(spanId: number, startedAt: number): Promise<void>;
+  restartSpan(spanId: number, startedAt: number): Promise<boolean>;
   /**
    * Record a completed pass. False when the stored span is missing or holds fewer polls than
    * `storedPolls`, the last heartbeat acknowledged: the database lost writes it had accepted.
@@ -169,7 +170,7 @@ export class MempoolRecorder {
   } | null = null;
   /** The database dropped a connection: whatever it last accepted may be gone. */
   #connectionLost = false;
-  /** A span closed after a gap without one successful pass: the next open reuses it. */
+  /** A span that ended without one successful pass: the next open reuses it. */
   #reusableSpan: number | null = null;
   /** Last pass whose reads and writes all succeeded, ms. */
   #lastSuccessMs = 0;
@@ -252,13 +253,15 @@ export class MempoolRecorder {
 
   /**
    * Forget the open span and what it held, so the next pass lists every transaction again. Its row
-   * is closed by the next open, at the last poll that survived.
+   * is closed by the next open, at the last poll that survived, or reused if the store never
+   * acknowledged a poll of it: a connection that keeps dropping must not leave a row per pass.
    */
   #dropSpan(reason: string): void {
     this.#connectionLost = false;
     this.#lastTipHash = null;
     if (this.#span === null) return;
     this.#log(`mempool recorder: span ${this.#span.id} dropped, ${reason}`);
+    if (this.#span.storedPolls === 0) this.#reusableSpan = this.#span.id;
     this.#span = null;
     this.#held.clear();
   }
@@ -344,13 +347,8 @@ export class MempoolRecorder {
 
     if (this.#isGap(pollMs)) {
       const reuse = this.#span?.polls === 0 ? this.#span.id : this.#reusableSpan;
-      let id: number;
-      if (reuse !== null) {
-        await this.#store.restartSpan(reuse, pollAt);
-        id = reuse;
-      } else {
-        id = await this.#store.openSpan(pollAt);
-      }
+      const restarted = reuse !== null && (await this.#store.restartSpan(reuse, pollAt));
+      const id = restarted ? reuse : await this.#store.openSpan(pollAt);
       this.#reusableSpan = null;
       this.#span = {
         id,
@@ -508,16 +506,17 @@ export class PostgresMempoolStore implements MempoolRecorderStore {
     return rows[0]!.id;
   }
 
-  async restartSpan(spanId: number, startedAt: number): Promise<void> {
+  async restartSpan(spanId: number, startedAt: number): Promise<boolean> {
     await this.pool.query(
       "UPDATE mempool_watch_span SET closed_at = last_poll_at WHERE closed_at IS NULL AND id <> $1",
       [spanId],
     );
-    await this.pool.query(
+    const { rowCount } = await this.pool.query(
       `UPDATE mempool_watch_span SET started_at = $2, last_poll_at = $2, closed_at = NULL, polls = 0
         WHERE id = $1`,
       [spanId, startedAt],
     );
+    return rowCount === 1;
   }
 
   async heartbeat(

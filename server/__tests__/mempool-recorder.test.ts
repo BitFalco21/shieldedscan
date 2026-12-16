@@ -38,35 +38,40 @@ class FakeStore implements MempoolRecorderStore {
   /** Fail the upsert whose chunk starts with this txid, once. */
   failChunkAt: string | null = null;
   unknown: string[] = [];
+  /** Span ids given out; a lost row's id is never given again. */
+  opened = 0;
+  /** Thrown by every call while set: the statement after a span's open, and a pass's last one. */
+  unlistedError: Error | null = null;
+  heartbeatError: Error | null = null;
 
   async openSpan(startedAt: number) {
     for (const s of this.spans) s.closed = true;
+    this.opened += 1;
     this.spans.push({
-      id: this.spans.length + 1,
+      id: this.opened,
       startedAt,
       lastPollAt: startedAt,
       polls: 0,
       closed: false,
     });
-    return this.spans.length;
+    return this.opened;
   }
   async restartSpan(spanId: number, startedAt: number) {
     for (const s of this.spans) if (s.id !== spanId) s.closed = true;
-    Object.assign(this.spans[spanId - 1]!, {
-      startedAt,
-      lastPollAt: startedAt,
-      polls: 0,
-      closed: false,
-    });
+    const span = this.spans.find((s) => s.id === spanId);
+    if (span === undefined) return false;
+    Object.assign(span, { startedAt, lastPollAt: startedAt, polls: 0, closed: false });
+    return true;
   }
   async heartbeat(spanId: number, lastPollAt: number, polls: number, storedPolls: number) {
-    const span = this.spans[spanId - 1];
+    if (this.heartbeatError !== null) throw this.heartbeatError;
+    const span = this.spans.find((s) => s.id === spanId);
     if (span === undefined || span.polls < storedPolls) return false;
     Object.assign(span, { lastPollAt, polls });
     return true;
   }
   async closeSpan(spanId: number) {
-    this.spans[spanId - 1]!.closed = true;
+    this.spans.find((s) => s.id === spanId)!.closed = true;
   }
   async upsert(rows: MempoolRow[]) {
     if (this.upsertError !== null) {
@@ -93,6 +98,7 @@ class FakeStore implements MempoolRecorderStore {
     return this.unknown;
   }
   async markUnlistedGone(listed: string[], goneAt: number) {
+    if (this.unlistedError !== null) throw this.unlistedError;
     this.unlisted.push({ listed, goneAt });
   }
   async recordTip(hash: string, height: number, seenAt: number) {
@@ -559,6 +565,40 @@ describe("mempool recorder", () => {
     await h.recorder.pass();
     expect(h.recorder.spanId).not.toBeNull();
     expect(h.store.rows.at(-1)!.map((r) => r.txid)).toEqual([id(1)]);
+  });
+
+  it.each(["unlistedError", "heartbeatError"] as const)(
+    "leaves one span row however often the connection drops before a pass completes (%s)",
+    async (failing) => {
+      const h = harness();
+      h.mempool = { [id(1)]: entry(T0) };
+      h.store[failing] = Object.assign(new Error("terminating connection"), { code: "57P01" });
+      for (let i = 0; i < 20; i += 1) {
+        await h.recorder.pass();
+        expect(h.recorder.spanId).toBeNull();
+        h.advance(3);
+      }
+      expect(h.store.spans).toHaveLength(1);
+      h.store[failing] = null;
+      await h.recorder.pass();
+      expect(h.store.spans).toEqual([
+        { id: 1, startedAt: h.nowSec, lastPollAt: h.nowSec, polls: 1, closed: false },
+      ]);
+    },
+  );
+
+  it("opens a new span when the one to reuse was lost too", async () => {
+    const h = harness();
+    h.store.unlistedError = Object.assign(new Error("terminating connection"), { code: "57P01" });
+    await h.recorder.pass();
+    h.store.spans = [];
+    h.store.unlistedError = null;
+    h.advance(3);
+    await h.recorder.pass();
+    expect(h.recorder.spanId).toBe(2);
+    expect(h.store.spans).toEqual([
+      { id: 2, startedAt: h.nowSec, lastPollAt: h.nowSec, polls: 1, closed: false },
+    ]);
   });
 
   it("keeps the span through a statement timeout, which loses nothing", () => {
