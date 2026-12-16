@@ -55,3 +55,11 @@ describe("SiteFooter brand", () => {
     expect(screen.getByText("./shieldedscan").getAttribute("translate")).toBe("no");
   });
 });
+
+describe("SiteFooter credits", () => {
+  it("names the host, in the words its open-source plan asks for", async () => {
+    await renderFooter();
+    const link = screen.getByRole("link", { name: "This site is powered by Netlify" });
+    expect(link.getAttribute("href")).toBe("https://www.netlify.com");
+  });
+});
