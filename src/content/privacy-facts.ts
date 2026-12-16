@@ -53,7 +53,7 @@ export const PRIVACY_NOT_DONE: readonly PrivacyClaim[] = [
     // (`lib/human-check.ts`), because the agent's server cannot know.
     id: "one-cookie",
     label: "No tracking cookies, and at most one cookie of this site’s own.",
-    body: "Pages that exist in the millions — a transaction, a block, an address, a cross-chain transfer, the later pages of a list — may ask your browser to pass a short automated check, so crawlers cannot overload the site. Passing sets one cookie, `__Host-browser-check`. It holds an expiry time, 12 hours ahead, and a signature computed from that time and your network address, which is why it works only from your network. Your address is not in it and is not stored. Your browser sends it back with later requests to this site, which reads it for that one purpose. It is strictly necessary for the pages that ask for it, so there is no cookie banner.",
+    body: "Pages that exist in the millions — a transaction, a block, an address, a cross-chain transfer, the later pages of a list — may ask your browser to pass a short automated check, so crawlers cannot overload the site. Passing sets one cookie, `__Host-browser-check`. It holds an expiry time, 12 hours ahead, a signature computed from that time and your network address, which is why it works only from your network, and a count of how often it was replaced in the last two minutes. Your address is not in it and is not stored. Your browser sends it back with later requests to this site, which reads it for that one purpose. It is strictly necessary for the pages that ask for it, so there is no cookie banner.",
   },
   {
     id: "no-analytics",
@@ -110,7 +110,7 @@ export const PRIVACY_PROCESSED: readonly PrivacyClaim[] = [
   {
     id: "no-profile",
     label: "No profile is built.",
-    body: "Nothing links one request to another, and there is no account, no fingerprint and no visitor number that could. The cookie described above says only that a check was passed and until when; no record of it, or of who passed, is made.",
+    body: "This project keeps no record of its own that links one request to another, and gives you no account and no visitor number. The cookie described above is the same on each request until it expires; it is checked and then forgotten, and no record of it, or of who passed, is made.",
   },
 ];
 

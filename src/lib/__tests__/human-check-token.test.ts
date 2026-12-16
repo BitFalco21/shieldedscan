@@ -2,7 +2,15 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { SOLVER } from "../human-check-script";
-import { HumanCheckTokens, PASS_SECONDS, ROUNDS, ROUND_BITS } from "../human-check-token";
+import {
+  HumanCheckTokens,
+  MAX_REPLACEMENTS,
+  PASS_SECONDS,
+  REPLACEMENT_SECONDS,
+  ROUNDS,
+  ROUND_BITS,
+  keepsMoving,
+} from "../human-check-token";
 
 const SECRET = "unit-test-only-".repeat(3);
 const HOME = "203.0.113.5";
@@ -88,46 +96,70 @@ describe("the puzzle", () => {
 });
 
 describe("the pass", () => {
+  const read = (pass: string | undefined, network = HOME, now = NOW) =>
+    tokens.readPass(pass, network, now);
+
   it("works until it expires and not a second longer", async () => {
     const pass = await tokens.issuePass(HOME, NOW);
-    expect((await tokens.readPass(pass, HOME, NOW)).valid).toBe(true);
-    expect((await tokens.readPass(pass, HOME, NOW + PASS_SECONDS - 1)).valid).toBe(true);
-    expect((await tokens.readPass(pass, HOME, NOW + PASS_SECONDS)).valid).toBe(false);
+    expect((await read(pass)).state).toBe("valid");
+    expect((await read(pass, HOME, NOW + PASS_SECONDS - 1)).state).toBe("valid");
+    expect((await read(pass, HOME, NOW + PASS_SECONDS)).state).toBe("refused");
   });
 
   it("is refused from another network, after tampering, and under another secret", async () => {
     const pass = await tokens.issuePass(HOME, NOW);
-    const [expiry, signature] = pass.split(".") as [string, string];
+    const [expiry, ...rest] = pass.split(".") as [string, string];
+    expect((await read(pass, ELSEWHERE)).state).toBe("refused");
+    expect((await read([Number(expiry) + 1, ...rest].join("."))).state).toBe("refused");
     const other = new HumanCheckTokens(`${SECRET}x`);
-    expect((await tokens.readPass(pass, ELSEWHERE, NOW)).valid).toBe(false);
-    expect((await tokens.readPass(`${Number(expiry) + 1}.${signature}`, HOME, NOW)).valid).toBe(
-      false,
-    );
-    expect((await other.readPass(pass, HOME, NOW)).valid).toBe(false);
+    expect((await other.readPass(pass, HOME, NOW)).state).toBe("refused");
   });
 
   it("is not a challenge: one signature cannot stand in for the other", async () => {
-    const challenge = await tokens.challenge(HOME, NOW);
-    const asPass = Buffer.from(challenge, "hex").toString("base64url");
-    const expiry = NOW + PASS_SECONDS;
-    expect((await tokens.readPass(`${expiry}.${asPass}`, HOME, NOW)).valid).toBe(false);
+    const asPass = Buffer.from(await tokens.challenge(HOME, NOW), "hex").toString("base64url");
+    expect((await read(`${NOW + PASS_SECONDS}.${asPass}.0.${NOW}`)).state).toBe("refused");
   });
 
-  it.each([undefined, "", ".", "1.2", `${NOW + 100}.${"!".repeat(43)}`, "a".repeat(5000)])(
-    "refuses a malformed pass without throwing: %j",
-    async (value) => {
-      expect(await tokens.readPass(value, HOME, NOW)).toEqual({
-        valid: false,
-        refusedFresh: false,
-      });
-    },
+  it.each([undefined, "", ".", "1.2", `${NOW}.${"!".repeat(43)}.0.${NOW}`, "a".repeat(5000)])(
+    "takes a malformed pass for none: %j",
+    async (value) => expect((await read(value)).state).toBe("none"),
   );
 
-  it("tells a pass refused at once (the address changed) from one that simply aged", async () => {
-    const pass = await tokens.issuePass(HOME, NOW);
-    expect((await tokens.readPass(pass, ELSEWHERE, NOW + 5)).refusedFresh).toBe(true);
-    expect((await tokens.readPass(pass, ELSEWHERE, NOW + 60)).refusedFresh).toBe(false);
-    expect((await tokens.readPass(pass, HOME, NOW + PASS_SECONDS)).refusedFresh).toBe(false);
-    expect((await tokens.readPass(pass, HOME, NOW + 5)).refusedFresh).toBe(false);
+  /** One visitor whose network is different on every request. */
+  async function wander(steps: number, secondsApart: number) {
+    let pass = await tokens.issuePass("198.51.100.0", NOW);
+    let now = NOW;
+    for (let i = 1; i <= steps; i += 1) {
+      now += secondsApart;
+      const refused = await read(pass, `198.51.100.${i}`, now);
+      if (keepsMoving(refused)) return i;
+      pass = await tokens.issuePass(`198.51.100.${i}`, now, refused);
+    }
+    return null;
+  }
+
+  it("is replaced on its own three times in two minutes, then no more", async () => {
+    expect(MAX_REPLACEMENTS).toBe(3);
+    expect(await wander(10, 5)).toBe(4);
+    // Two minutes hold the whole count, not the gap between two changes.
+    expect(await wander(10, 25)).toBe(4);
+    expect(await wander(10, 60)).toBeNull();
+  });
+
+  it("starts counting again once the two minutes are over, or after a steady visit", async () => {
+    let pass = await tokens.issuePass("a", NOW);
+    for (const network of ["b", "c", "d"]) {
+      pass = await tokens.issuePass(network, NOW, await read(pass, network));
+    }
+    expect(keepsMoving(await read(pass, "e"))).toBe(true);
+    expect(keepsMoving(await read(pass, "e", NOW + REPLACEMENT_SECONDS))).toBe(false);
+    const steady = await tokens.issuePass("d", NOW, await read(pass, "d"));
+    expect(keepsMoving(await read(steady, "e"))).toBe(false);
+  });
+
+  it("ignores a count from the future", async () => {
+    const [expiry, signature] = (await tokens.issuePass(HOME, NOW)).split(".");
+    const pass = `${expiry}.${signature}.9.${NOW + 3600}`;
+    expect(keepsMoving(await read(pass, ELSEWHERE))).toBe(false);
   });
 });

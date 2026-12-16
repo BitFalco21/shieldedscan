@@ -4,8 +4,8 @@
  *
  * On Netlify the trustworthy value is `Netlify.context.ip`, taken from the connection. The header
  * of the same meaning, `x-nf-client-connection-ip`, is removed before an edge function runs, and
- * `x-forwarded-for` starts with whatever the client chose to send, so it can only ever be a
- * fallback for hosts without the context.
+ * `x-forwarded-for` starts with whatever the client chose to send. Elsewhere the header is read, so
+ * a proxy in front has to set it and drop any a client sends.
  */
 
 interface NetlifyGlobal {
@@ -24,10 +24,14 @@ export function isBehindCloudflare(headers: Headers): boolean {
   return headers.has("cf-ray");
 }
 
-/** The connecting address the platform reports, or null where the host reports none. */
+/**
+ * The connecting address the platform reports, or null where it reports none. On Netlify only its
+ * own value counts: a header of that name there would be one it failed to remove.
+ */
 export function connectionAddress(headers: Headers): string | null {
-  const platform = (globalThis as NetlifyGlobal).Netlify?.context?.ip;
-  return platform?.trim() || headers.get(PLATFORM_HEADER)?.trim() || null;
+  const { Netlify } = globalThis as NetlifyGlobal;
+  const address = Netlify ? Netlify.context?.ip : headers.get(PLATFORM_HEADER);
+  return address?.trim() || null;
 }
 
 /**

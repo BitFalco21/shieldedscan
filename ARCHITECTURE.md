@@ -127,12 +127,15 @@ brand/          Reproducible generators for the site's brand assets.
 ## Browser check
 
 With `HUMAN_CHECK_SECRET` configured, the proxy answers detail pages and cursor pages with a small
-puzzle until the visitor holds a pass (`src/lib/human-check.ts`). Three rules keep it harmless:
+puzzle until the visitor holds a pass (`src/lib/human-check.ts`). Link-preview
+services get a card's tags (`src/lib/link-preview.ts`), never the page. Four rules keep it harmless:
 
 - Its answers are never stored by any cache, and the pass cookie is given only on its own 204,
   never on a page, so pages stay one shared copy.
 - The visitor's address comes from `connectionAddress` (`src/lib/client-address.ts`) and nowhere
   else. Forwarded headers are the client's to write.
+- With no address to sign for, it lets everyone through and logs why: a pass for nobody in
+  particular would be a pass for everyone.
 - It keeps nothing: the puzzle and the pass are signatures, and the address exists only inside them.
 
 ## Derived series (rollups)

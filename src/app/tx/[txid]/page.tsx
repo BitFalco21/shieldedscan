@@ -8,7 +8,8 @@ import { SubjectUnavailable } from "@/components/SubjectUnavailable";
 import { HubQueuedPage } from "@/features/transactions/HubQueuedPage";
 import { TxDetailPage } from "@/features/transactions/TxDetailPage";
 import { nowSeconds } from "@/lib/clock";
-import { shortHash, usdAtDay } from "@/lib/format";
+import { entityTitle } from "@/lib/entity-title";
+import { usdAtDay } from "@/lib/format";
 import { priceBasisLabel } from "@/lib/usd-then-now";
 import { isTestnet } from "@/lib/network";
 import { nullIfTransient, nullIfTransientOrUnmounted } from "@/lib/transient-upstream";
@@ -29,7 +30,7 @@ async function fromWaitingPage(searchParams: TxPageProps["searchParams"]): Promi
 
 export async function generateMetadata({ params, searchParams }: TxPageProps): Promise<Metadata> {
   const { txid } = await params;
-  const title = `Transaction ${shortHash(txid, 8)}`;
+  const title = entityTitle.tx(txid);
   // A hub's queue is a moment, not a page: never indexed, whatever a crawler gets past.
   const hub = await waiting(txid);
   // The same two cases the page renders the waiting panel for.

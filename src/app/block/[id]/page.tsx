@@ -12,6 +12,7 @@ import {
 import { NU7_HEIGHT } from "@/domain";
 import { encodeCursor } from "@/data/cursor";
 import { isTestnet } from "@/lib/network";
+import { entityTitle } from "@/lib/entity-title";
 import { nullIfTransient } from "@/lib/transient-upstream";
 
 /*
@@ -33,7 +34,7 @@ export async function generateMetadata({
   ) {
     return { title: "NU7 countdown" };
   }
-  return { title: `Block ${id}` };
+  return { title: entityTitle.block(id) };
 }
 
 /**

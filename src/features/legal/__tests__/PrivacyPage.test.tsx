@@ -63,5 +63,7 @@ describe("PrivacyPage", () => {
     expect(text).toMatch(/Your address is not in it and is not stored/);
     // The flat denials it replaces, which would be false wherever the check is on.
     expect(text).not.toMatch(/No cookies\.|sets no cookies|no cookie, no fingerprint/i);
+    // What is recorded is ours to state; what could be linked is not.
+    expect(text).not.toMatch(/even in principle|that could\./);
   });
 });

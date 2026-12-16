@@ -5,7 +5,7 @@ import { getDataSource } from "@/data";
 import { SubjectUnavailable } from "@/components/SubjectUnavailable";
 import { ShieldedAddressPage } from "@/features/address/ShieldedAddressPage";
 import { TransparentAddressPage } from "@/features/address/TransparentAddressPage";
-import { shortHash } from "@/lib/format";
+import { entityTitle } from "@/lib/entity-title";
 import { isTestnet } from "@/lib/network";
 import { nullIfTransient } from "@/lib/transient-upstream";
 import { cursorNavHrefs, type CursorStep } from "@/app/_shared/cursor-nav";
@@ -19,7 +19,7 @@ export async function generateMetadata({
   params: Promise<{ addr: string }>;
 }): Promise<Metadata> {
   const { addr } = await params;
-  return { title: `Address ${shortHash(addr, 8)}` };
+  return { title: entityTitle.address(addr) };
 }
 
 /**

@@ -8,18 +8,22 @@
  * - answer = one nonce per round, each making SHA-256(challenge, round, nonce) start with
  *   `ROUND_BITS` zero bits. Several small rounds rather than one large one: the total is the same
  *   on average and far steadier, so an unlucky reader waits twice the usual time, not five times.
- * - pass = expiry + HMAC(secret, network + expiry). It works from that network only.
+ * - pass = expiry + HMAC(secret, network + expiry). It works from that network only. After it come
+ *   how many times it was lately replaced and since when, so a visitor whose address keeps changing
+ *   is checked again a few times and then told, not for ever. That part is unsigned, because a pass
+ *   from another network cannot be verified; editing it only changes one's own retries.
  */
 
 export const ROUNDS = 8;
 export const ROUND_BITS = 12;
 export const PASS_SECONDS = 12 * 60 * 60;
 const CHALLENGE_SECONDS = 60 * 60;
-/** A pass refused this soon after it was given means the address changed, not that it aged. */
-const FRESH_SECONDS = 30;
+/** A pass may be replaced this many times in this long before the page stops to say why. */
+export const MAX_REPLACEMENTS = 3;
+export const REPLACEMENT_SECONDS = 2 * 60;
 
 const ANSWER = new RegExp(`^\\d{1,10}(?:\\.\\d{1,10}){${ROUNDS - 1}}$`);
-const PASS = /^(\d{10})\.([A-Za-z0-9_-]{43})$/;
+const PASS = /^(\d{10})\.([A-Za-z0-9_-]{43})\.(\d)\.(\d{10})$/;
 
 const encoder = new TextEncoder();
 
@@ -36,10 +40,18 @@ const fromBase64Url = (text: string): Uint8Array<ArrayBuffer> =>
   Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
 
 export interface PassReading {
-  valid: boolean;
-  /** Not valid here, and claiming to be seconds old: the visitor's address is changing. */
-  refusedFresh: boolean;
+  /** `refused`: one came back, and it is not for this network or no longer good. */
+  state: "valid" | "refused" | "none";
+  /** Replacements within the current window, and when that window opened. */
+  replaced: number;
+  since: number;
 }
+
+const NO_PASS: PassReading = { state: "none", replaced: 0, since: 0 };
+
+/** Whether automatic retries are used up: the visitor's address is changing faster than they help. */
+export const keepsMoving = (pass: PassReading): boolean =>
+  pass.state === "refused" && pass.replaced >= MAX_REPLACEMENTS;
 
 export class HumanCheckTokens {
   readonly #key: Promise<CryptoKey>;
@@ -71,9 +83,13 @@ export class HumanCheckTokens {
     return false;
   }
 
-  async issuePass(network: string, nowSeconds: number): Promise<string> {
+  /** A pass for this network, counting on from a `previous` one that was just refused. */
+  async issuePass(network: string, nowSeconds: number, previous = NO_PASS): Promise<string> {
     const expiry = nowSeconds + PASS_SECONDS;
-    return `${expiry}.${toBase64Url(await this.#sign(`pass\n${network}\n${expiry}`))}`;
+    const signature = toBase64Url(await this.#sign(`pass\n${network}\n${expiry}`));
+    const counting = previous.state === "refused" && previous.since > 0;
+    const replaced = counting ? Math.min(9, previous.replaced + 1) : 0;
+    return `${expiry}.${signature}.${replaced}.${counting ? previous.since : nowSeconds}`;
   }
 
   async readPass(
@@ -82,7 +98,7 @@ export class HumanCheckTokens {
     nowSeconds: number,
   ): Promise<PassReading> {
     const match = PASS.exec(value ?? "");
-    if (!match) return { valid: false, refusedFresh: false };
+    if (!match) return NO_PASS;
     const expiry = Number(match[1]);
     // `verify` rather than a string comparison: the platform compares in constant time.
     const signed =
@@ -93,8 +109,13 @@ export class HumanCheckTokens {
         fromBase64Url(match[2]!),
         encoder.encode(`pass\n${network}\n${expiry}`),
       ));
-    const age = nowSeconds - (expiry - PASS_SECONDS);
-    return { valid: signed, refusedFresh: !signed && Math.abs(age) < FRESH_SECONDS };
+    const since = Number(match[4]);
+    const recent = since <= nowSeconds && nowSeconds - since < REPLACEMENT_SECONDS;
+    return {
+      state: signed ? "valid" : "refused",
+      replaced: recent ? Number(match[3]) : 0,
+      since: recent ? since : 0,
+    };
   }
 
   async #sign(text: string): Promise<Uint8Array> {

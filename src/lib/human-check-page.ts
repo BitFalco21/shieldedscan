@@ -41,13 +41,17 @@ export const CHECK_STYLE = [
   "@media(prefers-reduced-motion:no-preference){.logo::after{animation:blink 1.1s steps(1) infinite}}",
 ].join("");
 
-/** Testnet serves no public API, so it offers none. */
-export const NO_SCRIPT_MESSAGE = `This page needs JavaScript for a short automated check.${
+/**
+ * What the page says until its script replaces it, so it is also what a browser without
+ * JavaScript, or one too old to read the script, is left with. Testnet serves no public API, so it
+ * offers none.
+ */
+export const NO_SCRIPT_MESSAGE = `This page needs JavaScript and a current browser for a short automated check.${
   isTestnet ? "" : ' The same data is in the <a href="/api-docs">public API</a>.'
 }`;
 
 export function checkPage(challenge: string, stuck: boolean): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Checking your browser | shieldedscan</title><link rel="icon" href="data:,"><style>${CHECK_STYLE}</style><script>${THEME_BOOT_SCRIPT}</script></head><body><main id="check" data-challenge="${challenge}"${stuck ? " data-stuck" : ""}><p class="logo" translate="no">./shieldedscan</p><h1>Checking your browser</h1><p id="status" role="status"></p><p id="bar" aria-hidden="true"></p><button id="retry" type="button" hidden>try again</button><noscript><p>${NO_SCRIPT_MESSAGE}</p></noscript><p class="note">Your browser solves a small puzzle so automated crawlers cannot overload the site. Passing sets one cookie that lasts 12 hours. <a href="/privacy">Privacy</a></p></main><script>${CHECK_SCRIPT}</script></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Checking your browser | shieldedscan</title><link rel="icon" href="data:,"><style>${CHECK_STYLE}</style><script>${THEME_BOOT_SCRIPT}</script></head><body><main id="check" data-challenge="${challenge}"${stuck ? " data-stuck" : ""}><p class="logo" translate="no">./shieldedscan</p><h1>Checking your browser</h1><p id="status" role="status">${NO_SCRIPT_MESSAGE}</p><p id="bar" aria-hidden="true"></p><button id="retry" type="button" hidden>try again</button><p class="note">Your browser solves a small puzzle so automated crawlers cannot overload the site. Passing sets one cookie that lasts 12 hours. <a href="/privacy">Privacy</a></p></main><script>${CHECK_SCRIPT}</script></body></html>`;
 }
 
 let policy: Promise<string> | undefined;

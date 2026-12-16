@@ -66,14 +66,24 @@ function solve(challenge, onRound) {
 export const CHECK_MESSAGES = {
   working: "This takes about a second.",
   opening: "Done. Opening the page.",
-  lost: "The check passed, but its cookie did not come back. Allow cookies for this site, then try again. A VPN or mobile network that keeps changing your address can also cause this.",
+  moving:
+    "Your network address keeps changing, as some VPNs and mobile networks do. Try again on a steady connection. If it still fails, allow cookies for this site.",
+  cookies:
+    "The check passed, but your browser did not keep its cookie. Allow cookies for this site, then try again.",
   busy: "Too many requests from your network. Wait a minute, then try again.",
   failed: "The check did not finish. Check your connection, then try again.",
 } as const;
 
+/** Puzzles one page will solve before it stops, for an address that changes under it. */
+export const MAX_SOLVES = 4;
+
 /**
  * Solves, sends the answer to the page's own address, then asks whether the pass came back before
- * reloading. Without that question a browser that drops cookies would reload for ever.
+ * reloading. Without that question a browser that drops cookies would reload for ever. A 409 is
+ * the server saying the address changed on the way, with the puzzle for the new one.
+ *
+ * It sends to `location.href`, never to a path built from it: a path may start with two slashes,
+ * which `fetch` reads as another host.
  */
 export const CHECK_SCRIPT = `(() => {${SOLVER}
 const M = ${JSON.stringify(CHECK_MESSAGES)};
@@ -81,30 +91,38 @@ const get = (id) => document.getElementById(id);
 const main = get("check"), retry = get("retry");
 const say = (text) => { get("status").textContent = text; };
 const stop = (text) => { say(text); retry.hidden = false; };
-const send = async (value) =>
-  (await fetch(location.pathname + location.search, {
-    method: "POST", headers: { "x-human-check": value }, cache: "no-store", redirect: "error",
-  })).status;
+const send = (value) => fetch(location.href, {
+  method: "POST", headers: { "x-human-check": value }, cache: "no-store", redirect: "error",
+});
 async function run() {
   retry.hidden = true;
   retry.onclick = () => location.reload();
   say(M.working);
   try {
-    const answer = await solve(main.dataset.challenge, (n) => {
-      get("bar").textContent = "[" + "#".repeat(n) + "-".repeat(${ROUNDS} - n) + "]";
-    });
-    const status = await send(answer);
-    if (status == 429) return stop(M.busy);
-    if (status != 204) return stop(M.failed);
-    if ((await send("confirm")) != 204) return stop(M.lost);
-    say(M.opening);
-    location.reload();
+    let challenge = main.dataset.challenge;
+    for (let i = 0; i < ${MAX_SOLVES}; i++) {
+      let reply = await send(await solve(challenge, (n) => {
+        get("bar").textContent = "[" + "#".repeat(n) + "-".repeat(${ROUNDS} - n) + "]";
+      }));
+      if (reply.status == 204) {
+        reply = await send("confirm");
+        if (reply.status == 204) {
+          say(M.opening);
+          return location.reload();
+        }
+        if (reply.status == 403) return stop(M.cookies);
+      }
+      if (reply.status == 429) return stop(M.busy);
+      if (reply.status != 409) return stop(M.failed);
+      challenge = await reply.text();
+    }
+    stop(M.moving);
   } catch (e) {
     stop(M.failed);
   }
 }
 if ("stuck" in main.dataset) {
-  stop(M.lost);
+  stop(M.moving);
   retry.onclick = run;
 } else run();
 })()`.replace(/\n\s*/g, "\n");

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { clientNetwork, connectionAddress, isBehindCloudflare } from "./client-address";
-import { CRAWL_WINDOW_MS, RateLimiter } from "./crawl-guard";
 import { checkPage, checkPagePolicy } from "./human-check-page";
-import { HumanCheckTokens, PASS_SECONDS } from "./human-check-token";
+import { HumanCheckTokens, PASS_SECONDS, keepsMoving } from "./human-check-token";
+import { isLinkPreviewAgent, linkPreviewDocument } from "./link-preview";
 import { BASE_SECURITY_HEADERS } from "./security-headers";
 
 /**
@@ -27,26 +27,6 @@ const MIN_SECRET_LENGTH = 32;
 /** The pages under /cross-chain that are not one transfer. A test holds this to the routes. */
 export const CROSS_CHAIN_PAGES: ReadonlySet<string> = new Set(["flows", "protocols", "tokens"]);
 
-/**
- * Services that fetch one page to draw the card for a link someone posted. They cannot run the
- * script, and a name is all they offer, so they get their own low limit instead.
- */
-export const LINK_PREVIEW_AGENTS: readonly string[] = [
-  "Twitterbot",
-  "facebookexternalhit",
-  "Slackbot",
-  "Discordbot",
-  "TelegramBot",
-  "LinkedInBot",
-  "WhatsApp",
-  "redditbot",
-  "Mastodon",
-  "Bluesky",
-];
-export const LINK_PREVIEW_LIMIT = 20;
-
-const previewLimiter = new RateLimiter(LINK_PREVIEW_LIMIT, CRAWL_WINDOW_MS);
-
 const SHARE_IMAGE = /^\/[^/]+\/[^/]+\/opengraph-image(?:-\w+)?$/;
 
 /** One page per identifier, or a later page of any list. Never the API, images or plain pages. */
@@ -55,37 +35,38 @@ export function isCheckedPath(pathname: string, search: URLSearchParams): boolea
     return false;
   }
   if (search.has("before") || search.has("after")) return true;
-  // Decoded, so an escaped letter is not a way round should anything in front normalise it.
+  // Decoded and with doubled slashes folded, so neither is a way round should anything behind
+  // the proxy normalise them.
   let path = pathname;
   try {
     path = decodeURIComponent(pathname);
   } catch {
     // Malformed escapes name no page; judge the path as it came.
   }
+  path = path.replace(/\/{2,}/g, "/");
   if (/^\/(?:tx|block|address)\/./.test(path)) return true;
   const transfer = /^\/cross-chain\/([^/]+)/.exec(path);
   return transfer !== null && !CROSS_CHAIN_PAGES.has(transfer[1]!);
 }
 
-export function isLinkPreviewAgent(userAgent: string | null): boolean {
-  const ua = (userAgent ?? "").toLowerCase();
-  return LINK_PREVIEW_AGENTS.some((name) => ua.includes(name.toLowerCase()));
+let current: { secret: string; tokens: HumanCheckTokens } | undefined;
+const said = new Set<string>();
+
+/** Says once per process why the check is letting everyone through. */
+function sayOff(reason: string): null {
+  if (!said.has(reason)) {
+    said.add(reason);
+    console.warn(`browser check off: ${reason}`);
+  }
+  return null;
 }
 
-let current: { secret: string; tokens: HumanCheckTokens } | undefined;
-let warned = false;
-
-/** The signer for the configured secret, or null when the check is off. Says so once. */
+/** The signer for the configured secret, or null when the check is off. */
 function configuredTokens(): HumanCheckTokens | null {
   const secret = process.env.HUMAN_CHECK_SECRET ?? "";
+  if (secret === "") return sayOff("HUMAN_CHECK_SECRET is not set");
   if (secret.length < MIN_SECRET_LENGTH) {
-    if (!warned) {
-      warned = true;
-      console.warn(
-        `browser check off: HUMAN_CHECK_SECRET is ${secret === "" ? "not set" : `shorter than ${MIN_SECRET_LENGTH} characters`}`,
-      );
-    }
-    return null;
+    return sayOff(`HUMAN_CHECK_SECRET is shorter than ${MIN_SECRET_LENGTH} characters`);
   }
   if (current?.secret !== secret) current = { secret, tokens: new HumanCheckTokens(secret) };
   return current.tokens;
@@ -104,11 +85,16 @@ function answer(status: number, body: string | null = null, extra: Record<string
       "Cache-Control": "no-store",
       "CDN-Cache-Control": "no-store",
       "Netlify-CDN-Cache-Control": "no-store",
-      "X-Robots-Tag": "noindex",
       ...extra,
     },
   });
 }
+
+/** Nothing may load or run unless a page says otherwise. */
+const HTML = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+};
 
 /** The check's answer to a request, or null to let it through. */
 export async function humanCheck(request: NextRequest): Promise<NextResponse | null> {
@@ -117,36 +103,53 @@ export async function humanCheck(request: NextRequest): Promise<NextResponse | n
   // TEMPORARY, see `isBehindCloudflare`: there the address to sign for would be Cloudflare's.
   if (tokens === null || isBehindCloudflare(request.headers)) return null;
 
-  // With no address every visitor signs for the same name: still work to do, only not bound.
-  const network = clientNetwork(connectionAddress(request.headers) ?? "unknown");
-  if (isLinkPreviewAgent(request.headers.get("user-agent")) && previewLimiter.allow(network)) {
-    return null;
+  const { method } = request;
+  if (
+    (method === "GET" || method === "HEAD") &&
+    isLinkPreviewAgent(request.headers.get("user-agent"))
+  ) {
+    return answer(
+      200,
+      method === "HEAD" ? null : linkPreviewDocument(request.nextUrl.pathname),
+      HTML,
+    );
   }
+
+  const address = connectionAddress(request.headers);
+  // Signed for nobody in particular, one pass would open the site for everyone who copied it, and
+  // look like a working check. Open and said aloud is the safer failure, as in `crawl-guard.ts`.
+  if (address === null) return sayOff("the platform reported no connection address");
+  const network = clientNetwork(address);
 
   const now = Math.floor(Date.now() / 1000);
   const pass = await tokens.readPass(request.cookies.get(PASS_COOKIE)?.value, network, now);
 
-  const sent = request.method === "POST" ? request.headers.get(ANSWER_HEADER) : null;
-  if (sent === "confirm") return answer(pass.valid ? 204 : 403);
+  const sent = method === "POST" ? request.headers.get(ANSWER_HEADER) : null;
+  if (sent === "confirm" && pass.state !== "refused") {
+    return answer(pass.state === "valid" ? 204 : 403);
+  }
   if (sent !== null) {
-    if (!(await tokens.isSolved(sent, network, now))) return answer(403);
+    // Solved, or confirmed, from another network than it was asked of: the address changed on the
+    // way. The puzzle for the new one goes back, so the page can go on without reloading.
+    if (!(await tokens.isSolved(sent, network, now))) {
+      return answer(409, await tokens.challenge(network, now), { "Content-Type": "text/plain" });
+    }
     // Written as a header, not through `cookies.set`, which repeats the value in a header that
     // scripts can read and so undoes HttpOnly.
     return answer(204, null, {
-      "Set-Cookie": `${PASS_COOKIE}=${await tokens.issuePass(network, now)}; Path=/; Max-Age=${PASS_SECONDS}; Secure; HttpOnly; SameSite=Lax`,
+      "Set-Cookie": `${PASS_COOKIE}=${await tokens.issuePass(network, now, pass)}; Path=/; Max-Age=${PASS_SECONDS}; Secure; HttpOnly; SameSite=Lax`,
     });
   }
-  if (pass.valid) return null;
+  if (pass.state === "valid") return null;
 
   // Any method: a page also renders for a POST. Next's router meets an answer that is not its own
   // format by loading the address as a page, so a click inside the site lands here too.
   return answer(
     403,
-    request.method === "HEAD"
-      ? null
-      : checkPage(await tokens.challenge(network, now), pass.refusedFresh),
+    method === "HEAD" ? null : checkPage(await tokens.challenge(network, now), keepsMoving(pass)),
     {
-      "Content-Type": "text/html; charset=utf-8",
+      ...HTML,
+      "X-Robots-Tag": "noindex",
       "Content-Security-Policy": await checkPagePolicy(),
     },
   );

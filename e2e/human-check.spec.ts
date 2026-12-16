@@ -117,24 +117,46 @@ test.describe("a visit that cannot finish says why, and does not loop", () => {
       return sent && sent !== "confirm" ? route.fulfill({ status: 204 }) : route.continue();
     });
     await page.goto(BLOCK);
-    await expect(page.getByRole("status")).toHaveText(CHECK_MESSAGES.lost);
+    await expect(page.getByRole("status")).toHaveText(CHECK_MESSAGES.cookies);
     await expect(page.getByRole("button", { name: "try again" })).toBeVisible();
     await page.waitForTimeout(1500);
     expect(seen).toEqual([403]);
   });
 
-  test("an address that changes between requests", async ({ page }) => {
+  /** Gives each request the address `addressFor` picks for it, as a pooled network would. */
+  const roam = (page: Page, addressFor: (isPage: boolean) => string) =>
+    page.route("**/*", (route) =>
+      route.continue({
+        headers: {
+          ...route.request().headers(),
+          [IP]: addressFor(route.request().resourceType() === "document"),
+        },
+      }),
+    );
+
+  test("an address that changed once, or on the way, is checked again unasked", async ({
+    page,
+  }) => {
+    const seen = documents(page);
+    let requests = 0;
+    // The page, its answer and its reload come from three addresses, then it settles.
+    await roam(page, () => `198.51.100.${Math.min(++requests, 4)}`);
+    await page.goto(BLOCK);
+    await expect(page.locator("main h1")).toContainText(/block/i);
+    await expect(page.locator(CHECK)).toHaveCount(0);
+    expect(seen.at(-1)).toBe(200);
+  });
+
+  test("an address that never settles", async ({ page }) => {
     const seen = documents(page);
     let loads = 0;
-    await page.route("**/*", (route) => {
-      const isPage = route.request().resourceType() === "document";
-      const address = isPage && ++loads > 1 ? "203.0.113.99" : ADDRESS;
-      return route.continue({ headers: { ...route.request().headers(), [IP]: address } });
-    });
+    // Steady while a page solves, different for every load: the pass is always for the last one.
+    await roam(page, (isPage) => `198.51.100.${isPage ? ++loads : loads}`);
     await page.goto(BLOCK);
-    await expect(page.getByRole("status")).toHaveText(CHECK_MESSAGES.lost);
+    await expect(page.getByRole("status")).toHaveText(CHECK_MESSAGES.moving, { timeout: 15_000 });
     await page.waitForTimeout(1500);
-    expect(seen).toEqual([403, 403]);
+    // The first visit and three more on its own, then the page that stops.
+    expect(seen).toEqual([403, 403, 403, 403, 403]);
   });
 
   test("too many requests", async ({ page }) => {
@@ -161,7 +183,7 @@ test.describe("without JavaScript", () => {
 
   test("one sentence says what is needed and where the data is without it", async ({ page }) => {
     await page.goto(BLOCK);
-    await expect(page.getByText(/needs JavaScript for a short automated check/)).toBeVisible();
+    await expect(page.getByText(/needs JavaScript and a current browser/)).toBeVisible();
     await expect(page.getByRole("link", { name: "public API" })).toHaveAttribute(
       "href",
       "/api-docs",
@@ -169,6 +191,20 @@ test.describe("without JavaScript", () => {
     await expect(page.getByRole("button")).toHaveCount(0);
     expect((await page.goto("/api-docs"))!.status()).toBe(200);
   });
+});
+
+test("a browser too old to read the script is left with the same sentence", async ({ page }) => {
+  await page.route("**/*", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace("(() => {", "(() => { ??= unreadable");
+    const headers = { ...response.headers(), "content-security-policy": "" };
+    await route.fulfill({ response, body, headers });
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.name));
+  await page.goto(BLOCK);
+  await expect(page.getByText(/needs JavaScript and a current browser/)).toBeVisible();
+  expect(errors).toEqual(["SyntaxError"]);
 });
 
 test.describe("at the HTTP boundary", () => {
@@ -221,15 +257,32 @@ test.describe("at the HTTP boundary", () => {
     });
   }
 
-  test("a link-preview service gets the page's own card, a search engine the check", async ({
-    request,
-  }) => {
-    const as = (agent: string) =>
-      request.get(`/tx/${SHIELDED_TXID}`, { headers: { "user-agent": agent } });
-    const preview = await as("Twitterbot/1.0");
-    expect(preview.status()).toBe(200);
-    expect(await preview.text()).toMatch(/<meta property="og:image" content="[^"]+opengraph-image/);
-    expect((await as("Mozilla/5.0 (compatible; Googlebot/2.1)")).status()).toBe(403);
+  for (const [path, title] of [
+    [`/tx/${SHIELDED_TXID}`, "Transaction a3f29c4e…00000000"],
+    [BLOCK, `Block ${TIP_HEIGHT}`],
+    [`/address/${TRANSPARENT_ADDR}`, "Address t1XWk29d…dr000001"],
+    ["/cross-chain/thor-8842", "Transfer thor-8842"],
+  ] as const) {
+    test(`a link-preview service gets a card for ${path}, not the page`, async ({ request }) => {
+      const headers = { "user-agent": "Twitterbot/1.0" };
+      const res = await request.get(path, { headers });
+      const html = await res.text();
+      expect(res.status()).toBe(200);
+      expect(res.headers()["netlify-cdn-cache-control"]).toBe("no-store");
+      expect(html).toContain(`<meta property="og:title" content="${title}">`);
+      expect(html.length).toBeLessThan(3000);
+      expect(html).not.toMatch(/<main|<table|<script/);
+      // The image it names is one that answers.
+      const image = /property="og:image" content="https?:\/\/[^/]+([^"]+)"/.exec(html)![1]!;
+      const picture = await request.get(image, { headers });
+      expect(picture.status()).toBe(200);
+      expect(picture.headers()["content-type"]).toBe("image/png");
+    });
+  }
+
+  test("a search engine is asked like anyone", async ({ request }) => {
+    const headers = { "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1)" };
+    expect((await request.get(BLOCK, { headers })).status()).toBe(403);
   });
 });
 
@@ -260,7 +313,7 @@ test.describe("how the page looks and reads", () => {
       await page.evaluate((text) => {
         document.getElementById("status")!.textContent = text;
         document.getElementById("retry")!.hidden = false;
-      }, CHECK_MESSAGES.lost);
+      }, CHECK_MESSAGES.moving);
       await shot("stopped");
       const button = await page.getByRole("button", { name: "try again" }).boundingBox();
       expect(button!.height).toBeGreaterThanOrEqual(44);

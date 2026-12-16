@@ -18,6 +18,18 @@ export const siteShareImages: NonNullable<Metadata["openGraph"]>["images"] = isT
 
 export const siteShareName = isTestnet ? "shieldedscan testnet" : "shieldedscan";
 
+/**
+ * The title names the network on testnet so a browser tab, a bookmark and a share card can
+ * never present testnet as the real site — the metadata-level half of the banner's job.
+ */
+export const siteTitle = isTestnet
+  ? "shieldedscan — Zcash Testnet Explorer"
+  : "shieldedscan — Zcash Block Explorer";
+
+export const siteDescription = isTestnet
+  ? "Zcash TESTNET explorer — coins here have no value. The privacy-first mainnet explorer is at shieldedscan.xyz."
+  : "Cypherpunk Zcash block explorer. Explore shielded pools, cross-chain flows and network analytics.";
+
 export const siteTwitterCard = isTestnet ? "summary" : "summary_large_image";
 
 /** A page's own preview title and description, with the site's image and card kept. */

@@ -13,8 +13,17 @@ describe("connectionAddress", () => {
     expect(connectionAddress(headers)).toBe("198.51.100.7");
   });
 
-  it("falls back to the platform header where there is no context", () => {
-    vi.stubGlobal("Netlify", { context: null });
+  it.each([{}, { context: null }, { context: {} }, { context: { ip: "" } }])(
+    "reports none, and trusts no header, when the platform gives none: %j",
+    (platform) => {
+      vi.stubGlobal("Netlify", platform);
+      expect(
+        connectionAddress(new Headers({ "x-nf-client-connection-ip": "203.0.113.1" })),
+      ).toBeNull();
+    },
+  );
+
+  it("reads the header on other hosts", () => {
     expect(connectionAddress(new Headers({ "x-nf-client-connection-ip": " 203.0.113.1 " }))).toBe(
       "203.0.113.1",
     );

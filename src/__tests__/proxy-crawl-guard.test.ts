@@ -118,7 +118,9 @@ describe("the browser check in the proxy", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     expect((await proxy(request("/block/5"))).status).toBe(200);
     vi.stubEnv("HUMAN_CHECK_SECRET", "unit-test-only-".repeat(3));
-    expect((await proxy(request("/block/5"))).status).toBe(403);
+    const visitor = { headers: { "x-nf-client-connection-ip": ADDRESS } };
+    const page = new NextRequest("http://localhost:3000/block/5", visitor);
+    expect((await proxy(page)).status).toBe(403);
     expect((await proxy(request("/blocks"))).status).toBe(200);
   });
 

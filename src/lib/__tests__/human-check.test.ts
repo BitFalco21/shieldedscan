@@ -4,15 +4,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  CROSS_CHAIN_PAGES,
-  LINK_PREVIEW_AGENTS,
-  LINK_PREVIEW_LIMIT,
-  PASS_COOKIE,
-  humanCheck,
-  isCheckedPath,
-  isLinkPreviewAgent,
-} from "../human-check";
+import { CROSS_CHAIN_PAGES, PASS_COOKIE, humanCheck, isCheckedPath } from "../human-check";
 import { SOLVER } from "../human-check-script";
 import { HumanCheckTokens } from "../human-check-token";
 
@@ -42,7 +34,7 @@ afterEach(() => {
 
 describe("which pages are checked", () => {
   const checked = (path: string) => {
-    const url = new URL(path, "https://explorer.example");
+    const url = new URL(`https://explorer.example${path}`);
     return isCheckedPath(url.pathname, url.searchParams);
   };
 
@@ -55,6 +47,8 @@ describe("which pages are checked", () => {
     "/txs?kind=shielded&after=abc",
     "/network/nodes?before=abc",
     "/%74x/abc",
+    "//tx/abc",
+    "/tx//abc",
     "/tx/%E0%A4%A",
   ])("checks %s", (path) => expect(checked(path)).toBe(true));
 
@@ -105,6 +99,22 @@ describe("when it is off", () => {
 
   it("TEMPORARY: lets through what Cloudflare proxied", async () => {
     expect(await humanCheck(request(BLOCK, { "cf-ray": "8f00" }))).toBeNull();
+  });
+});
+
+describe("when the platform reports no address", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("lets everyone through and says so once, rather than sign one pass for all", async () => {
+    vi.resetModules();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("Netlify", { context: {} });
+    const fresh = await import("../human-check");
+    expect(await fresh.humanCheck(request(BLOCK))).toBeNull();
+    expect(await fresh.humanCheck(request(BLOCK, { "x-human-check": "1" }, "POST"))).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0]).toMatch(/no connection address/);
+    expect(warn.mock.calls[0]![0]).not.toMatch(/\d/);
   });
 });
 
@@ -159,7 +169,7 @@ describe("the answer", () => {
     expect(res.status).toBe(204);
     const cookie = res.headers.get("set-cookie")!;
     expect(cookie).toMatch(
-      /^__Host-browser-check=\d{10}\.[\w-]{43}; Path=\/; Max-Age=43200; Secure; HttpOnly; SameSite=Lax$/,
+      /^__Host-browser-check=\d{10}\.[\w-]{43}\.0\.\d{10}; Path=\/; Max-Age=43200; Secure; HttpOnly; SameSite=Lax$/,
     );
     // Next repeats a cookie set through its own API here, in reach of scripts.
     expect(res.headers.get("x-middleware-set-cookie")).toBeNull();
@@ -177,7 +187,7 @@ describe("the answer", () => {
     const wrong = (await humanCheck(
       request(BLOCK, { "x-human-check": "1.2.3.4.5.6.7.8" }, "POST"),
     ))!;
-    expect(wrong.status).toBe(403);
+    expect(wrong.status).toBe(409);
     expect(wrong.headers.get("set-cookie")).toBeNull();
     const answer = await solve(await challenge(), () => {});
     const get = (await humanCheck(request(BLOCK, { "x-human-check": answer })))!;
@@ -185,20 +195,41 @@ describe("the answer", () => {
     expect(get.headers.get("set-cookie")).toBeNull();
   });
 
-  it("confirms a pass that came back, and only that", async () => {
+  it("confirms a pass that came back, and tells a lost one from a moved one", async () => {
     const ask = async (cookie: string) =>
       (await humanCheck(request(BLOCK, { "x-human-check": "confirm", cookie }, "POST")))!;
-    expect((await ask(await passFor())).status).toBe(204);
-    expect((await ask(await passFor("203.0.113.6"))).status).toBe(403);
+    const kept = await ask(await passFor());
+    expect(kept.status).toBe(204);
+    expect(kept.headers.get("set-cookie")).toBeNull();
+    // No cookie at all: the browser does not keep them.
     expect((await ask("other=1")).status).toBe(403);
-    expect((await ask(await passFor())).headers.get("set-cookie")).toBeNull();
+    // One from another network: the address changed, so here is the puzzle for this one.
+    const moved = await ask(await passFor("203.0.113.6"));
+    expect(moved.status).toBe(409);
+    expect(await moved.text()).toBe(await challenge());
   });
 
-  it("tells a visitor whose address keeps changing, instead of looping", async () => {
-    const moved = (await humanCheck(request(BLOCK, { cookie: await passFor("203.0.113.6") })))!;
-    expect(await moved.text()).toContain("data-stuck>");
-    const none = (await humanCheck(request(BLOCK)))!;
-    expect(await none.text()).not.toContain("data-stuck>");
+  it("checks a visitor whose address changed again, and after three times says why", async () => {
+    const visit = async (i: number, cookie: string) => {
+      const headers = { cookie, "x-nf-client-connection-ip": `198.51.100.${i}` };
+      const html = await (await humanCheck(request(BLOCK, headers)))!.text();
+      const puzzle = /data-challenge="([0-9a-f]{64})"/.exec(html)![1]!;
+      const solved = await humanCheck(
+        request(BLOCK, { ...headers, "x-human-check": await solve(puzzle, () => {}) }, "POST"),
+      );
+      return {
+        stuck: html.includes(" data-stuck>"),
+        cookie: solved!.headers.get("set-cookie")!.split(";")[0]!,
+      };
+    };
+    let cookie = "";
+    const stuck: boolean[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      const step = await visit(i, cookie);
+      stuck.push(step.stuck);
+      cookie = step.cookie;
+    }
+    expect(stuck).toEqual([false, false, false, false, true]);
   });
 
   it("finds the pass among other cookies and survives malformed ones", async () => {
@@ -210,20 +241,18 @@ describe("the answer", () => {
 });
 
 describe("link previews", () => {
-  it.each(LINK_PREVIEW_AGENTS)("knows %s inside a longer name", (name) => {
-    expect(isLinkPreviewAgent(`Mozilla/5.0 (compatible; ${name.toUpperCase()}/1.0)`)).toBe(true);
-  });
-
-  it("gives search engines, browsers and the nameless no exemption", () => {
-    for (const ua of ["Googlebot/2.1", "bingbot/2.0", "Mozilla/5.0 (X11; Linux) Chrome/140", null])
-      expect(isLinkPreviewAgent(ua)).toBe(false);
-  });
-
-  it("lets a preview through up to its own limit, then checks it like anyone", async () => {
-    const headers = { "user-agent": "Twitterbot/1.0", "x-nf-client-connection-ip": "203.0.113.77" };
-    for (let i = 0; i < LINK_PREVIEW_LIMIT; i += 1) {
-      expect(await humanCheck(request(`/tx/${i}`, headers))).toBeNull();
+  it("get their tags and never the page, whatever else they send", async () => {
+    const headers = { "user-agent": "Twitterbot/1.0" };
+    const visits: Record<string, string>[] = [{}, { cookie: await passFor() }];
+    for (const extra of visits) {
+      const res = (await humanCheck(request(BLOCK, { ...headers, ...extra })))!;
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(res.headers.get("netlify-cdn-cache-control")).toBe("no-store");
+      expect(res.headers.get("content-security-policy")).toContain("default-src 'none'");
+      expect(await res.text()).toContain('property="og:title" content="Block 3428150"');
     }
-    expect((await humanCheck(request("/tx/more", headers)))!.status).toBe(403);
+    expect(await (await humanCheck(request(BLOCK, headers, "HEAD")))!.text()).toBe("");
+    expect((await humanCheck(request(BLOCK, headers, "POST")))!.status).toBe(403);
   });
 });
