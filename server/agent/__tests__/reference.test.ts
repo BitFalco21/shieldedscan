@@ -89,13 +89,12 @@ describe("the committed reference corpus", () => {
     const unlinked = entries()
       .filter((e) => e.href === undefined)
       .map((e) => e.id);
-    // Bonsai and Epoch: their only sources are bonsai.zakura.com, the community forum and
-    // shieldedlabs.net, none of which an answer may link. Named in the fact, as /quantum links them.
+    // Epoch: its only source is shieldedlabs.net, which an answer may not link. Named in the fact,
+    // as /quantum links it.
     expect(unlinked).toEqual([
       "nu7-zebra-release",
       "nu8-mainnet-height",
       "nu7-coinholder-vote",
-      "bonsai-transparent-signatures",
       "epoch-pq-shielded-pool",
     ]);
   });
@@ -638,7 +637,16 @@ describe("the 'quantum' topic", () => {
     // The people the cited sources name — ZIP 2005's and ZIP 2007's authors, the draft-ZIP PR's
     // author, Tachyon's author — and the handles they post under. Organisations and roles are named.
     const text = renderReferenceTopic("quantum").content + REFERENCE_TOPICS.quantum.note;
-    for (const name of ["Daira", "Hopwood", "Grigg", "str4d", "Bowe", "ValarDragon", "daira"]) {
+    for (const name of [
+      "Daira",
+      "Hopwood",
+      "Grigg",
+      "str4d",
+      "Bowe",
+      "ValarDragon",
+      "daira",
+      "igor",
+    ]) {
       expect(text).not.toMatch(new RegExp(`\\b${name}\\b`));
     }
   });

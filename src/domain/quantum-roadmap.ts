@@ -86,11 +86,13 @@ export const QUANTUM_SOURCE_HOSTS: readonly string[] = [
   "https://forum.zcashcommunity.com/",
   "https://shieldedlabs.net/",
   "https://zcash.github.io/ironwood/",
+  "https://zcash.github.io/pqzcash/",
   "https://github.com/valargroup/",
   "https://github.com/zakura-core/",
 ];
 
 const CHECKED = "2026-12-03";
+const RECHECKED = "2026-12-16";
 
 const ZIP_2005: QuantumSource = {
   label: "ZIP 2005 · Final",
@@ -101,6 +103,16 @@ const NU8_PROPOSAL: QuantumSource = {
   label: "forum NU8 proposal",
   href: "https://forum.zcashcommunity.com/t/vision-for-january-2027/59124",
   prose: "the NU8 proposal on the Zcash Community Forum",
+};
+const ZIP_280: QuantumSource = {
+  label: "ZIP 280 · NU8 deployment (draft)",
+  href: "https://zips.z.cash/zip-0280",
+  prose: "ZIP 280",
+};
+const AMBER: QuantumSource = {
+  label: "zips#1508 · Amber (draft)",
+  href: "https://github.com/zcash/zips/pull/1508",
+  prose: "the Amber draft ZIP (zips#1508)",
 };
 const TACHYON_BOOK: QuantumSource = {
   label: "Tachyon book",
@@ -141,30 +153,43 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     covers: "Ironwood notes",
     not: "Every other pool",
     when: "No date · “to be introduced, potentially, in a future upgrade”",
-    who: "Outlined in ZIP 2005 · no builder named",
-    sources: [{ label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" }],
-    verifiedOn: CHECKED,
+    who: "Outlined in ZIP 2005 · a recovery circuit is in an open pull request",
+    sources: [
+      { label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" },
+      {
+        label: "orchard#605 · recovery circuit",
+        href: "https://github.com/zcash/orchard/pull/605",
+        prose: "the recovery circuit pull request in the Orchard repository",
+      },
+    ],
+    verifiedOn: RECHECKED,
   },
   {
     id: "bonsai-transparent-signatures",
     status: "scheduled",
     stage: "testnet",
     title: "Post-quantum signatures for transparent spends (Bonsai)",
-    what: "Hash-based signatures, a SPHINCS+ variant, 7,812 bytes each as read. Its authors: no security proof or outside review yet.",
+    what: "Hash-based signatures, a SPHINCS+ variant, 7,812 bytes each. No security proof covers the whole scheme. An external audit was in progress when last checked.",
     covers: "Transparent funds moved to new post-quantum outputs",
     not: "Funds left at today's addresses",
-    when: "Live on testnet from NU8 at block 4,726,000 (2026-12-11) · on mainnet with NU8 at block 3,685,000, set in Zakura v1.10.0 · no ZIP submitted",
+    when: "Live on testnet from NU8 at block 4,726,000 (2026-12-11) · on mainnet with NU8 at block 3,685,000, set in ZIP 280 · ZIPs 273, 274, 280 and 333 are drafts",
     who: "Valar Group",
     sources: [
+      {
+        label: "ZIP 274 · Bonsai (draft)",
+        href: "https://zips.z.cash/zip-0274",
+        prose: "ZIP 274",
+      },
+      ZIP_280,
       {
         label: "bonsai.zakura.com",
         href: "https://bonsai.zakura.com/",
         prose: "the Bonsai proposal site by Valar Group",
       },
       {
-        label: "Bonsai repository",
-        href: "https://github.com/valargroup/bonsai",
-        prose: "the Bonsai repository's README by Valar Group",
+        label: "Bonsai security notes",
+        href: "https://github.com/valargroup/bonsai/blob/main/docs/security.md",
+        prose: "the Bonsai repository's security notes by Valar Group",
       },
       {
         label: "Zakura v1.10.0 release notes",
@@ -174,8 +199,8 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
       NU8_PROPOSAL,
     ],
     // Testnet's activation read off our testnet node's block 4,726,000 on 2026-12-11; the mainnet
-    // height from Zakura v1.10.0's notes on 2026-12-14. NU8 carries the same rules on both.
-    verifiedOn: "2026-12-14",
+    // height is ZIP 280's, and Zakura v1.10.0's notes agree.
+    verifiedOn: RECHECKED,
     mainnetHeight: 3_685_000,
   },
   {
@@ -185,17 +210,18 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     title: "Recovery for transparent funds",
     what: "Would let funds at t1 and t3 addresses whose keys were never revealed be recovered. Weaker than Ironwood’s.",
     covers: "t1 and, in principle, t3 addresses",
-    not: "Revealed keys, P2PK, bare multisig",
-    when: "ZIP number reserved · no draft",
-    who: "ZIP 2007's author",
+    not: "P2PK, bare multisig · revealed keys, except under Amber: HD-wallet addresses, or addresses registered before the switch-off",
+    when: "ZIP 2007 reserved, no draft · a separate draft, Amber, is open for review",
+    who: "ZIP 2007's author · Amber: Sapling Technologies",
     sources: [
       {
         label: "ZIP 2007 · zips#1302",
         href: "https://github.com/zcash/zips/issues/1302",
         prose: "the ZIP 2007 issue in the ZIPs repository",
       },
+      AMBER,
     ],
-    verifiedOn: CHECKED,
+    verifiedOn: RECHECKED,
   },
   {
     id: "tachyon-ml-kem",
@@ -283,7 +309,7 @@ export const QUANTUM_EXPOSURES: readonly QuantumExposure[] = [
   {
     id: "exposed-spent-transparent",
     title: "Transparent addresses that have spent",
-    text: "Spending published the public key. Funds left at such an address have no protection planned: ZIP 2005 says wallets should move funds into Ironwood. Unspent-from addresses are less exposed, not safe.",
+    text: "Spending published the public key. No protection is adopted for funds left at such an address. A draft ZIP, Amber, would let some be recovered. ZIP 2005 says wallets should move funds into Ironwood. Unspent-from addresses are less exposed, not safe.",
     sources: [
       { label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" },
       {
@@ -291,14 +317,23 @@ export const QUANTUM_EXPOSURES: readonly QuantumExposure[] = [
         href: "https://github.com/zcash/zips/issues/1302",
         prose: "the ZIP 2007 issue in the ZIPs repository",
       },
+      AMBER,
     ],
-    verifiedOn: CHECKED,
+    verifiedOn: RECHECKED,
   },
   {
     id: "exposed-old-pools",
     title: "Sprout, Sapling and Orchard",
-    text: "No recovery path. Sapling and Orchard funds need to move to Ironwood before the old protocols are switched off.",
-    sources: [{ label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" }],
-    verifiedOn: CHECKED,
+    text: "No recovery path is adopted. First-draft designs would recover these notes into Ironwood, and none is analysed yet. Sapling and Orchard funds need to move to Ironwood before the old protocols are switched off. From NU8, no new ZEC can enter Sapling.",
+    sources: [
+      { label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" },
+      ZIP_280,
+      {
+        label: "Post-Quantum Zcash book · older pools (first drafts)",
+        href: "https://zcash.github.io/pqzcash/interim-pq-protocol/shielded.html",
+        prose: "the Post-Quantum Zcash book's chapter on the interim shielded protocol",
+      },
+    ],
+    verifiedOn: RECHECKED,
   },
 ];
