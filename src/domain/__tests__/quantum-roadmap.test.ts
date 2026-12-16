@@ -83,19 +83,28 @@ describe("the quantum roadmap", () => {
     // The people the cited sources name — ZIP 2005's and ZIP 2007's authors, the draft-ZIP PR's
     // author, Tachyon's author — and the handles they post under. A step names a role or a team.
     const text = JSON.stringify([QUANTUM_ROADMAP, QUANTUM_EXPOSURES]);
-    for (const name of ["Daira", "Hopwood", "Grigg", "str4d", "Bowe", "ValarDragon", "daira"]) {
+    for (const name of [
+      "Daira",
+      "Hopwood",
+      "Grigg",
+      "str4d",
+      "Bowe",
+      "ValarDragon",
+      "daira",
+      "igor",
+    ]) {
       expect(text).not.toMatch(new RegExp(`\\b${name}\\b`));
     }
     const who = Object.fromEntries(QUANTUM_ROADMAP.map((s) => [s.id, s.who]));
     expect(who["ironwood-recoverable-notes"]).toBe("ZIP 2005's authors");
-    expect(who["transparent-recovery"]).toBe("ZIP 2007's author");
+    expect(who["transparent-recovery"]).toBe("ZIP 2007's author · Amber: Sapling Technologies");
   });
 
   it("says no ZIP has been submitted, not that none exists, where a team drafts its own", () => {
-    for (const id of ["bonsai-transparent-signatures", "tachyon-ml-kem"]) {
-      const when = QUANTUM_ROADMAP.find((s) => s.id === id)!.when;
-      expect(when, id).toMatch(/no ZIP submitted$/);
-    }
+    const when = (id: string) => QUANTUM_ROADMAP.find((s) => s.id === id)!.when;
+    expect(when("tachyon-ml-kem")).toMatch(/no ZIP submitted$/);
+    // Bonsai's were submitted in December 2026. They are drafts, and the step says so.
+    expect(when("bonsai-transparent-signatures")).toMatch(/ZIPs 273, 274, 280 and 333 are drafts$/);
     expect(JSON.stringify(QUANTUM_ROADMAP)).not.toMatch(/no ZIP(?! submitted)/);
   });
 
