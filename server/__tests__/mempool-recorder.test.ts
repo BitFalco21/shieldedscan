@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { RpcTransaction } from "@/data/chain/rpc-types";
 import {
@@ -8,6 +7,8 @@ import {
   MempoolRecorder,
   SPAN_GAP_SEC,
   UPSERT_CHUNK,
+  isConnectionLoss,
+  mempoolRecorderPool,
   type MempoolRecorderStore,
   type MempoolRow,
   type RawMempoolEntry,
@@ -32,6 +33,8 @@ class FakeStore implements MempoolRecorderStore {
   actions: { txid: string; actions: number }[] = [];
   failUpsert = 0;
   failActions = 0;
+  /** What the next upsert throws, once. */
+  upsertError: Error | null = null;
   /** Fail the upsert whose chunk starts with this txid, once. */
   failChunkAt: string | null = null;
   unknown: string[] = [];
@@ -56,13 +59,21 @@ class FakeStore implements MempoolRecorderStore {
       closed: false,
     });
   }
-  async heartbeat(spanId: number, lastPollAt: number, polls: number) {
-    Object.assign(this.spans[spanId - 1]!, { lastPollAt, polls });
+  async heartbeat(spanId: number, lastPollAt: number, polls: number, storedPolls: number) {
+    const span = this.spans[spanId - 1];
+    if (span === undefined || span.polls < storedPolls) return false;
+    Object.assign(span, { lastPollAt, polls });
+    return true;
   }
   async closeSpan(spanId: number) {
     this.spans[spanId - 1]!.closed = true;
   }
   async upsert(rows: MempoolRow[]) {
+    if (this.upsertError !== null) {
+      const error = this.upsertError;
+      this.upsertError = null;
+      throw error;
+    }
     if (this.failUpsert > 0) {
       this.failUpsert -= 1;
       throw new Error("db down");
@@ -482,10 +493,83 @@ describe("mempool recorder", () => {
   });
 
   it("bounds every query of its pool on the client too", () => {
-    const jobs = readFileSync("server/app/jobs.ts", "utf8");
-    const recorder = jobs.slice(jobs.indexOf("export function startMempoolRecorder"));
-    expect(recorder).toMatch(/statement_timeout: 2_000/);
-    expect(recorder).toMatch(/query_timeout: 5_000/);
+    expect(mempoolRecorderPool(undefined).options).toMatchObject({
+      max: 2,
+      statement_timeout: 2_000,
+      query_timeout: 5_000,
+    });
+  });
+
+  it("drops the span and lists everything again when a write loses the connection", async () => {
+    const h = harness();
+    h.mempool = { [id(1)]: entry(T0) };
+    await h.recorder.pass();
+    h.advance(3);
+    h.mempool = { [id(1)]: entry(T0), [id(2)]: entry(T0 + 2) };
+    h.store.upsertError = new Error("Connection terminated unexpectedly");
+    await h.recorder.pass();
+    expect(h.recorder.spanId).toBeNull(); // at once, not after the gap
+
+    h.advance(3);
+    await h.recorder.pass();
+    expect(h.store.spans).toHaveLength(2);
+    // The first row's insert may have been lost with the connection: it is written again, and
+    // neither arrival is claimed as watched by the new span.
+    expect(h.store.rows.at(-1)!.map((r) => [r.txid, r.censoredReason, r.spanId])).toEqual([
+      [id(1), "present-before-watch", 2],
+      [id(2), "present-before-watch", 2],
+    ]);
+    // So is the tip.
+    expect(h.store.tips.map((t) => t.hash)).toEqual(["h100", "h100"]);
+  });
+
+  it("drops the span when the pool reports a lost idle connection", async () => {
+    const h = harness();
+    h.mempool = { [id(1)]: entry(T0) };
+    await h.recorder.pass();
+    h.recorder.connectionLost();
+    h.advance(3);
+    await h.recorder.pass();
+    expect(h.store.spans).toHaveLength(2);
+    expect(h.store.rows).toHaveLength(2);
+    // Once: the next pass carries on in the new span.
+    h.advance(3);
+    await h.recorder.pass();
+    expect(h.store.spans).toHaveLength(2);
+  });
+
+  it.each([
+    ["missing", (h: ReturnType<typeof harness>) => void h.store.spans.pop()],
+    [
+      "behind its last heartbeat",
+      (h: ReturnType<typeof harness>) => void (h.store.spans[0]!.polls = 1),
+    ],
+  ])("fails a pass whose span is %s, and starts a new one", async (_, lose) => {
+    const h = harness();
+    h.mempool = { [id(1)]: entry(T0) };
+    await h.recorder.pass();
+    h.advance(3);
+    await h.recorder.pass();
+    lose(h);
+    h.advance(3);
+    await h.recorder.pass();
+    expect(h.recorder.spanId).toBeNull();
+    expect(h.logs.some((l) => l.includes("dropped, the database lost its last writes"))).toBe(true);
+    h.advance(3);
+    await h.recorder.pass();
+    expect(h.recorder.spanId).not.toBeNull();
+    expect(h.store.rows.at(-1)!.map((r) => r.txid)).toEqual([id(1)]);
+  });
+
+  it("keeps the span through a statement timeout, which loses nothing", () => {
+    const timeout = Object.assign(new Error("canceling statement due to statement timeout"), {
+      code: "57014",
+    });
+    expect(isConnectionLoss(timeout)).toBe(false);
+    expect(isConnectionLoss(new Error("timeout exceeded when trying to connect"))).toBe(false);
+    for (const code of ["57P01", "57P02", "57P03", "08006", "ECONNRESET", "ECONNREFUSED"]) {
+      expect(isConnectionLoss(Object.assign(new Error("gone"), { code }))).toBe(true);
+    }
   });
 
   it("ignores a listing key that is not a txid", async () => {

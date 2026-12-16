@@ -3,6 +3,7 @@ import { zip317LogicalActions } from "@/domain";
 import type { RpcTransaction } from "@/data/chain/rpc-types";
 import { zip317TermsOfRpc } from "@/data/chain/zip317-terms";
 import type { RpcMempoolEntry } from "./node-rpc";
+import { createPool } from "./pg-pool";
 
 /**
  * The mempool recorder: every transaction our node holds, written once when first listed and once
@@ -19,6 +20,10 @@ import type { RpcMempoolEntry } from "./node-rpc";
  *    fill `logical_actions` after the row exists. A slow or failing node delays only this.
  *  - spans: no successful pass for 10 s closes the span at its last poll, so a hole is a gap and
  *    never reads as "unseen".
+ *
+ * The pool commits asynchronously, so a Postgres crash loses the newest writes. A lost connection,
+ * or a heartbeat that finds its span missing or behind, drops the span and everything believed
+ * held: the next pass lists it all again, in a new span that does not vouch for the gap.
  */
 
 /** The poll interval. Waits as short as 6 s were measured, so a 5 s cadence would miss more. */
@@ -76,7 +81,16 @@ export interface MempoolRecorderStore {
    * at `startedAt`. Keeps a run of failed passes from leaving a span row each.
    */
   restartSpan(spanId: number, startedAt: number): Promise<void>;
-  heartbeat(spanId: number, lastPollAt: number, polls: number): Promise<void>;
+  /**
+   * Record a completed pass. False when the stored span is missing or holds fewer polls than
+   * `storedPolls`, the last heartbeat acknowledged: the database lost writes it had accepted.
+   */
+  heartbeat(
+    spanId: number,
+    lastPollAt: number,
+    polls: number,
+    storedPolls: number,
+  ): Promise<boolean>;
   closeSpan(spanId: number): Promise<void>;
   /**
    * Insert first sightings; a txid already stored keeps its earliest first-seen, its first span
@@ -148,9 +162,13 @@ export class MempoolRecorder {
     id: number;
     startedAt: number;
     polls: number;
+    /** The last heartbeat the store acknowledged. */
+    storedPolls: number;
     lastPollAt: number;
     openedMs: number;
   } | null = null;
+  /** The database dropped a connection: whatever it last accepted may be gone. */
+  #connectionLost = false;
   /** A span closed after a gap without one successful pass: the next open reuses it. */
   #reusableSpan: number | null = null;
   /** Last pass whose reads and writes all succeeded, ms. */
@@ -227,11 +245,30 @@ export class MempoolRecorder {
     return this.#span?.id ?? null;
   }
 
+  /** The pool lost a connection outside a query of ours. Applied at the next pass, not mid-pass. */
+  connectionLost(): void {
+    this.#connectionLost = true;
+  }
+
+  /**
+   * Forget the open span and what it held, so the next pass lists every transaction again. Its row
+   * is closed by the next open, at the last poll that survived.
+   */
+  #dropSpan(reason: string): void {
+    this.#connectionLost = false;
+    this.#lastTipHash = null;
+    if (this.#span === null) return;
+    this.#log(`mempool recorder: span ${this.#span.id} dropped, ${reason}`);
+    this.#span = null;
+    this.#held.clear();
+  }
+
   /** One poll. Never throws. */
   async pass(): Promise<void> {
     if (this.#polling) return;
     this.#polling = true;
     const pollMs = this.#now();
+    if (this.#connectionLost) this.#dropSpan("the database connection was lost");
     try {
       let listing: Record<string, RawMempoolEntry>;
       let tip: { height: number; hash: string };
@@ -260,7 +297,10 @@ export class MempoolRecorder {
       } catch (error) {
         this.#lastPassOk = false;
         this.#warn("db", `write failed: ${message(error)}`);
-        await this.#closeIfGap(pollMs);
+        if (isConnectionLoss(error)) this.#dropSpan("the database connection was lost");
+        else if (error instanceof SpanLostError)
+          this.#dropSpan("the database lost its last writes");
+        else await this.#closeIfGap(pollMs);
       }
     } finally {
       this.#polling = false;
@@ -312,7 +352,14 @@ export class MempoolRecorder {
         id = await this.#store.openSpan(pollAt);
       }
       this.#reusableSpan = null;
-      this.#span = { id, startedAt: pollAt, polls: 0, lastPollAt: pollAt, openedMs: pollMs };
+      this.#span = {
+        id,
+        startedAt: pollAt,
+        polls: 0,
+        storedPolls: 0,
+        lastPollAt: pollAt,
+        openedMs: pollMs,
+      };
       this.#held.clear();
       // Held rows the node no longer lists left while we were not watching.
       await this.#store.markUnlistedGone([...listed.keys()], pollAt, tip.height);
@@ -344,7 +391,10 @@ export class MempoolRecorder {
 
     span.polls += 1;
     span.lastPollAt = pollAt;
-    await this.#store.heartbeat(span.id, pollAt, span.polls);
+    if (!(await this.#store.heartbeat(span.id, pollAt, span.polls, span.storedPolls))) {
+      throw new SpanLostError(`span ${span.id} is missing or behind its last heartbeat`);
+    }
+    span.storedPolls = span.polls;
   }
 
   #enqueue(txid: string): void {
@@ -380,6 +430,7 @@ export class MempoolRecorder {
         await this.#store.setActions(found);
       } catch (error) {
         this.#warn("db", `actions write failed: ${message(error)}`);
+        if (isConnectionLoss(error)) this.connectionLost();
         for (const { txid } of found) {
           if (this.#queue.size < ACTIONS_QUEUE_MAX) this.#queue.set(txid, ACTIONS_MAX_ATTEMPTS - 1);
         }
@@ -400,6 +451,45 @@ export class MempoolRecorder {
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+class SpanLostError extends Error {}
+
+/** SQLSTATEs of a server going away: admin shutdown, crash shutdown, cannot connect now. */
+const SHUTDOWN_STATES = new Set(["57P01", "57P02", "57P03"]);
+const SOCKET_ERRORS = new Set(["ECONNRESET", "ECONNREFUSED", "EPIPE"]);
+
+/**
+ * Whether an error means the server or its connection went away, as opposed to a statement that
+ * failed on a live one (a timeout). What this misses, the heartbeat's poll count catches.
+ */
+export function isConnectionLoss(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const code = (error as { code?: unknown }).code;
+  if (typeof code === "string") {
+    return code.startsWith("08") || SHUTDOWN_STATES.has(code) || SOCKET_ERRORS.has(code);
+  }
+  return /connection terminated unexpectedly|connection error and is not queryable/i.test(
+    error.message,
+  );
+}
+
+/**
+ * The recorder's own pool. `synchronous_commit=off` is for this pool only: a small write waited on
+ * the WAL flush and timed out whenever the disk was busy, and timeouts past the span gap are holes
+ * in the record. A Postgres crash then loses under a second of writes, which the recorder notices
+ * and lists again (`#dropSpan`), so nothing false is stored.
+ */
+export function mempoolRecorderPool(databaseUrl: string | undefined): Pool {
+  return createPool(databaseUrl, {
+    max: 2,
+    options: "-c synchronous_commit=off",
+    statement_timeout: 2_000,
+    // Client-side too: a Postgres that stops answering must fail the query, or the pass awaiting
+    // it would hold the poll forever.
+    query_timeout: 5_000,
+    connectionTimeoutMillis: 2_000,
+  });
 }
 
 /** The store over Postgres. Every statement is one round trip; nothing holds a transaction. */
@@ -430,11 +520,18 @@ export class PostgresMempoolStore implements MempoolRecorderStore {
     );
   }
 
-  async heartbeat(spanId: number, lastPollAt: number, polls: number): Promise<void> {
-    await this.pool.query(
-      "UPDATE mempool_watch_span SET last_poll_at = $2, polls = $3 WHERE id = $1",
-      [spanId, lastPollAt, polls],
+  async heartbeat(
+    spanId: number,
+    lastPollAt: number,
+    polls: number,
+    storedPolls: number,
+  ): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE mempool_watch_span SET last_poll_at = $2, polls = $3
+        WHERE id = $1 AND polls >= $4`,
+      [spanId, lastPollAt, polls, storedPolls],
     );
+    return rowCount === 1;
   }
 
   async closeSpan(spanId: number): Promise<void> {

@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ZIP317_MARGINAL_FEE_ZAT, zip317ConventionalFeeZat } from "@/domain";
@@ -6,9 +7,11 @@ import {
   MempoolRecorder,
   PostgresMempoolStore,
   SPAN_GAP_SEC,
+  mempoolRecorderPool,
   type MempoolRow,
   type RawMempoolEntry,
 } from "../mempool-recorder";
+import { createPool } from "../pg-pool";
 
 /**
  * The recorder's tables against a real Postgres: the upsert never moves a first-seen later and
@@ -195,7 +198,7 @@ describeDb("mempool recorder tables", () => {
 
   it("restarts a span that never completed a pass, closing any other", async () => {
     const first = await store.openSpan(T0);
-    await store.heartbeat(first, T0 + 9, 3);
+    await store.heartbeat(first, T0 + 9, 3, 0);
     const failed = await store.openSpan(T0 + 20);
     await store.restartSpan(failed, T0 + 40);
     const { rows } = await pool.query(
@@ -246,13 +249,13 @@ describeDb("mempool recorder tables", () => {
       );
     const n = await nowSec();
     const live = await store.openSpan(n - 100);
-    await store.heartbeat(live, n - 5, 30);
+    await store.heartbeat(live, n - 5, 30, 0);
     let at = await ended();
     expect(at.get(live)! - n).toBeGreaterThanOrEqual(0);
     expect(at.get(live)! - (await nowSec())).toBeLessThanOrEqual(0);
 
     // A process that died with its span open: the span ends at its last poll, not at now.
-    await store.heartbeat(live, n - SPAN_GAP_SEC - 1, 31);
+    await store.heartbeat(live, n - SPAN_GAP_SEC - 1, 31, 30);
     expect((await ended()).get(live)).toBe(n - SPAN_GAP_SEC - 1);
 
     // The next span closes it at that last poll, and is itself live.
@@ -312,6 +315,77 @@ describeDb("mempool recorder tables", () => {
     ]);
     const span = await pool.query("SELECT started_at, last_poll_at, polls FROM mempool_watch_span");
     expect(span.rows).toEqual([{ started_at: String(T0), last_poll_at: String(T0 + 9), polls: 4 }]);
+  });
+
+  it("commits asynchronously on its own pool, and nothing else does", async () => {
+    const url = withDatabase(DATABASE_URL!, TEST_DB);
+    const show = async (p: Pool) => {
+      try {
+        const { rows } = await p.query<{ synchronous_commit: string }>("SHOW synchronous_commit");
+        return rows[0]!.synchronous_commit;
+      } finally {
+        await p.end();
+      }
+    };
+    expect(await show(mempoolRecorderPool(url))).toBe("off");
+    expect(await show(createPool(url, { max: 1 }))).toBe("on");
+    // Only the recorder notices and re-lists what a crash loses; any other writer would not.
+    const setters = readdirSync("server", { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.(ts|sql)$/.test(f) && !f.includes("__tests__"))
+      .filter((f) => readFileSync(join("server", f), "utf8").includes("synchronous_commit=off"));
+    expect(setters).toEqual(["mempool-recorder.ts"]);
+  });
+
+  it("refuses a heartbeat on a span that is missing or behind", async () => {
+    const span = await store.openSpan(T0);
+    expect(await store.heartbeat(span, T0 + 3, 1, 0)).toBe(true);
+    expect(await store.heartbeat(span, T0 + 6, 2, 2)).toBe(false);
+    expect(await store.heartbeat(span + 1, T0 + 6, 2, 0)).toBe(false);
+  });
+
+  it("lists a lost insert again after its connections were cut", async () => {
+    const recorderPool = mempoolRecorderPool(withDatabase(DATABASE_URL!, TEST_DB));
+    let clock = T0 * 1000;
+    const recorder = new MempoolRecorder({
+      rpc: {
+        mempool: async () => ({ [id(1)]: { time: T0, height: 100, size: 500, fee: 0.0001 } }),
+        tip: async () => ({ height: 100, hash: "h100" }),
+        transaction: async () => {
+          throw new Error("not needed");
+        },
+      },
+      store: new PostgresMempoolStore(recorderPool),
+      network: "mainnet",
+      log: () => {},
+      now: () => clock,
+    });
+    const lost = new Promise<void>((resolve) =>
+      recorderPool.on("error", () => {
+        recorder.connectionLost();
+        resolve();
+      }),
+    );
+    try {
+      await recorder.pass();
+      // What a crash with asynchronous commits leaves: the connection gone, the last insert too.
+      await pool.query("DELETE FROM mempool_tx");
+      await pool.query(
+        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+          WHERE datname = current_database() AND pid <> pg_backend_pid()
+            AND query LIKE '%mempool_watch_span%'`,
+      );
+      await lost;
+      clock += 3_000;
+      await recorder.pass();
+      expect(await get(1)).toMatchObject({ span_id: 2, censored_reason: "present-before-watch" });
+      const spans = await pool.query("SELECT id, closed_at FROM mempool_watch_span ORDER BY id");
+      expect(spans.rows).toEqual([
+        { id: 1, closed_at: String(T0) },
+        { id: 2, closed_at: null },
+      ]);
+    } finally {
+      await recorderPool.end();
+    }
   });
 
   it("stores a row in a few hundred bytes", async () => {
