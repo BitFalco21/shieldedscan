@@ -67,7 +67,8 @@ def arguments(deployed):
 
 
 def compare(assembled, deployed):
-    rule = r"egress \{[^}]*\}"
+    # Every field spelled out, so no other text can pass for a rule and escape the comparison.
+    rule = r'egress \{ cidr_ipv4 = "[0-9./]+" port = [0-9]+ ip_protocol = "(?:tcp|udp)" \}'
     ours, theirs = read(assembled), read(deployed)
     ours_rules, their_rules = re.findall(rule, ours), re.findall(rule, theirs)
     if re.sub(rule, "", ours).split() != re.sub(rule, "", theirs).split():

@@ -30,14 +30,14 @@ stops at the first check that fails.
 
 ## Run it yourself
 
-On Linux x86-64 with Docker, git-lfs and about 30 GB of free disk:
+On Linux x86-64 with Docker, git-lfs and about 30 GB of free disk, in about 40 minutes:
 
 ```sh
 scripts/hub-rebuild/rebuild.sh <source commit> <deployed commit> /tmp/hub
 ```
 
 The commits of each release are in `enclave-releases.ts`. Once the operator deploys another version,
-the old one no longer runs anywhere, so step 1 refuses it.
+the hub no longer names the old one, so step 1 refuses it.
 
 ## What it does not show
 
