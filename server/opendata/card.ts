@@ -83,7 +83,8 @@ const DESCRIPTIONS: Record<string, string> = {
   out_transparent_zat:
     "Value of the non-coinbase outputs of transparent-only transactions, zatoshis.",
   out_mixed_zat: "Value of the non-coinbase outputs of mixed transactions, zatoshis.",
-  unaddressed_outputs: "Outputs with no single address (an indexer fact, not a chain fact).",
+  unaddressed_outputs:
+    "Outputs with no single address here: OP_RETURN, multisig, and post-quantum outputs (NU8).",
   active_addresses: "Distinct transparent addresses that sent or received.",
   sending_addresses: "Distinct transparent addresses that sent.",
   receiving_addresses: "Distinct transparent addresses that received.",
@@ -141,7 +142,7 @@ const TABLE_DESCRIPTIONS: Record<string, Record<string, string>> = {
       "Transparent address the output pays, or that the input's spent output paid. NULL when the script names no address (OP_RETURN) or several (multisig), and for a post-quantum output, which has no address form here.",
     value_zat: "Value, zatoshis. For an input, the value of the output it spends.",
     script_type:
-      "Script type as the node names it (pubkeyhash, scripthash, pubkey, nulldata, multisig, nonstandard, …). pq-bonsai is a post-quantum output (NU8, from block 3,685,000), which has no script.",
+      "Script type as the node names it (pubkeyhash, scripthash, pubkey, nulldata, multisig, nonstandard, …). `pq-bonsai` is this index's name for a post-quantum output (NU8, from block 3,685,000), which has no script.",
     prev_txid: "For an input, the transaction whose output it spends, hex; NULL for an output.",
     prev_vout: "For an input, that output's index; NULL for an output.",
   },
@@ -370,7 +371,8 @@ const TABLE_INTROS: Record<string, string> = {
   pool_flows_daily: "Value into and out of each shielded pool per UTC day, gross, never netted.",
   coinbase_shielded_daily: "Block rewards paid straight into shielded pools per UTC day.",
   tx_kinds_daily: "Transactions per UTC day by kind, coinbase excluded, summed from `blocks`.",
-  pools_daily: "Every value pool at each UTC day's last block, from `blocks`.",
+  pools_daily:
+    "The six value pools that existed before NU8, at each UTC day's last block, from `blocks`. NU8's FDLDF lockbox is not published yet.",
   pool_boundary_daily:
     "What crossed the shielded boundary at each pool per UTC day, one leg per pool a transaction moved value in. A mixed transaction counts under its direction unless a pool moved the other way; such transactions go to the day's `hub` row. Sprout legs are its public JoinSplit value.",
   shielding_flow_daily:
@@ -405,9 +407,11 @@ const TABLE_INTROS: Record<string, string> = {
 const LEDGER_CHECKS = `
 
 The transparent ledger is held to the chain block by block: the transparent pool's change equals
-the block's outputs less its inputs; the coinbase claims no more than the subsidy and fees, and
-what coinbases left unclaimed, summed, equals \`supply_daily\`'s unclaimed figure; each
-transaction's fee equals its value balance. Only the newest range's files grow from one release to
+the block's outputs less its inputs. Up to NU8 (block 3,685,000), the coinbase claims no more than
+the subsidy and fees, what coinbases left unclaimed, summed, equals \`supply_daily\`'s unclaimed
+figure, and each transaction's fee equals its value balance. From NU8 a version 7 transaction can
+also remove ZEC from circulation (ZIP 233); that amount is not published yet, so there its value
+balance can exceed its fee. Only the newest range's files grow from one release to
 the next; a range the chain has passed is written once and never changes. If one is ever rebuilt
 by hand, any change to its rows is listed in \`manifest.json\`, like any other correction.`;
 
@@ -467,7 +471,7 @@ ${configs}
 # Zcash mainnet chain index
 
 The chain index behind [ShieldedScan](https://shieldedscan.xyz), a privacy-first Zcash explorer,
-as plain Parquet files: every block since 2016 with every pool's balance, every transaction's
+as plain Parquet files: every block since 2016 with its pools' balances (NU8's FDLDF lockbox not yet included), every transaction's
 public values, every transparent address's balance, and the daily series behind the site's charts. Refreshed daily. Query it on your own machine: nobody sees your questions.
 
 ## Loading
