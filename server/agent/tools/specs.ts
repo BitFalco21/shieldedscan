@@ -276,6 +276,7 @@ export const CHAIN_ACTIVITY_MODES = [
   "coin-age",
   "old-coins-spent",
   "fee-convention",
+  "mempool-waits",
 ] as const;
 
 export type ChainActivityMode = (typeof CHAIN_ACTIVITY_MODES)[number];

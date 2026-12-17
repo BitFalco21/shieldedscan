@@ -18,6 +18,8 @@ import { MAX_DAY_BUCKETS } from "../../v1/params";
 import { V1_TRANSPARENT_PATH } from "../../v1/transparent-series";
 import { V1_FEE_CONVENTION_PATH } from "../../v1/fee-convention";
 import { compactFeeConvention } from "./fee-convention-shape";
+import { V1_MEMPOOL_WAITS_PATH } from "../../v1/mempool-waits";
+import { compactMempoolWaits } from "./mempool-waits-shape";
 import { V1_COIN_AGE_PATH } from "../../v1/coin-age";
 import { V1_COIN_AGE_SPENT_PATH } from "../../v1/coin-age-spent";
 import { V1_EXCHANGE_FLOWS_PATH, V1_EXCHANGE_MOVEMENTS_PATH } from "../../v1/exchange-flows";
@@ -52,6 +54,7 @@ import {
   EXCHANGE_FLOWS_NOTE,
   EXCHANGE_RESERVES_NOTE,
   FEE_CONVENTION_NOTE,
+  MEMPOOL_WAITS_NOTE,
   MINERS_NOTE,
   MINING_POOLS_NOTE,
   NSM_NOTE,
@@ -437,6 +440,32 @@ export function chainActivityCalls(
             emptyIsAnAnswer: true,
             verify: (payload) => verifyFeeConventionEcho(payload, days, interval, kind),
             enrich: (payload) => compactFeeConvention(payload, groupBy !== "none"),
+          },
+        },
+      ];
+    }
+    case "mempool-waits": {
+      // The public `/v1/mempool/waits`. With no window it answers the last seven complete days.
+      const days = windowDays(args, nowMs);
+      if (typeof days === "string") return days;
+      const groupBy = str("groupBy") ?? "none";
+      if (!isOneOf(WINDOW_GROUP_BY, groupBy)) {
+        return `groupBy must be ${orList(WINDOW_GROUP_BY)}`;
+      }
+      const interval = groupBy === "day" ? "day" : "month";
+      const query = new URLSearchParams();
+      if (days.from !== null) query.set("from", days.from);
+      if (days.to !== null) query.set("to", days.to);
+      query.set("interval", interval);
+      return [
+        {
+          path: `${V1_MEMPOOL_WAITS_PATH}?${query.toString()}`,
+          surface: "v1",
+          aggregate: {
+            note: MEMPOOL_WAITS_NOTE,
+            emptyIsAnAnswer: true,
+            verify: (payload) => verifySeriesEcho(payload, days, interval, null),
+            enrich: (payload) => compactMempoolWaits(payload, groupBy !== "none"),
           },
         },
       ];

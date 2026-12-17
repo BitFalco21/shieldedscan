@@ -24,7 +24,7 @@ export const API_RATE_LIMITS: ApiRateLimitRow[] = [
     scope: "Windowed analytics, per IP, burst",
     limit: "3 requests",
     window: "1 second",
-    note: "On top of the limits above, for /v1/analytics/activity, shielding-flow, migrations, miners and /v1/crosschain/aggregate — one of these can be a query over years of history rather than a single row.",
+    note: "On top of the limits above, for /v1/analytics/activity, shielding-flow, migrations, miners, /v1/crosschain/aggregate and /v1/mempool/waits — one of these can be a query over years of history rather than a single row.",
   },
   {
     scope: "Windowed analytics, per IP, sustained",
@@ -36,7 +36,7 @@ export const API_RATE_LIMITS: ApiRateLimitRow[] = [
     scope: "Windowed analytics, all callers",
     limit: "600 requests",
     window: "1 minute",
-    note: "A shared ceiling for those five endpoints, keyed on a constant like the global one. When it is busy you get a 503 with a retry hint rather than a long wait.",
+    note: "A shared ceiling for those six endpoints, keyed on a constant like the global one. When it is busy you get a 503 with a retry hint rather than a long wait.",
   },
   {
     scope: "Block list, per IP, burst",

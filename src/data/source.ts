@@ -27,6 +27,7 @@ import type {
   RichListEntry,
   RichListSummary,
   MempoolStats,
+  MempoolWaits,
   MinersOverview,
   MinerSeries,
   NsmOverview,
@@ -405,6 +406,8 @@ export interface ExplorerDataSource {
   listReorgEvents(query: CursorQuery): Promise<CursorPage<ReorgEvent>>;
   getReorgSummary(): Promise<ReorgSummary>;
   getMempoolStats(): Promise<MempoolStats>;
+  /** How long transactions waited in our mempool to be mined, over the last seven complete days. */
+  getMempoolWaits(): Promise<MempoolWaits>;
   /**
    * Market capitalisations for `/compare` — Zcash and every asset we hold a figure for.
    *

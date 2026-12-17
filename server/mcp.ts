@@ -119,10 +119,12 @@ interface McpTool {
  * Tool names a client may still call that no longer appear in `tools/list`, each mapped to the tool
  * and view that answer it now. A partner that hard-coded a name keeps working, and the alias costs
  * nothing in the definitions every conversation pays for. `analytics_miners` became the `miners`
- * tool's `addresses` view when the mining pools joined it.
+ * tool's `addresses` view when the mining pools joined it, and `mempool_summary` the `mempool`
+ * tool's `summary` when the waits did.
  */
 export const MCP_TOOL_ALIASES: Readonly<Record<string, { tool: string; view: string }>> = {
   analytics_miners: { tool: "miners", view: "addresses" },
+  mempool_summary: { tool: "mempool", view: "summary" },
 };
 
 /**

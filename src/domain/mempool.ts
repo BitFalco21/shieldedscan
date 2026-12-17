@@ -9,7 +9,7 @@ export interface MempoolEntry {
   transaction: Transaction;
   /** Unix seconds the node first saw it — measured, not inferred from a block time. */
   seenAt: number;
-  /** What actually orders inclusion: the fee against the bytes it occupies. */
+  /** The fee over the bytes it occupies. */
   feeRateZatPerByte: number;
   /** Pending transactions this one spends from; it cannot be mined before they are. */
   dependsOn: string[];
@@ -39,7 +39,7 @@ export interface MempoolStats {
   totalSizeBytes: number;
   /** Median absolute fee; null for an empty mempool — unknown is not zero. */
   medianFeeZat: number | null;
-  /** Median fee rate in zat/byte, the number that actually orders inclusion. */
+  /** Median fee rate in zat/byte: fee over size. */
   medianFeeRateZatPerByte: number | null;
   /** Privacy composition of a sample; null when no sample could be classified. */
   composition: MempoolComposition | null;

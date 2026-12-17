@@ -10,7 +10,7 @@ export const CHAIN_GROUP: ApiGroup = {
       path: "/v1/chain",
       title: "Chain header facts",
       description:
-        "Tip height and hash, circulating supply, and the live stats. The price and 24h figures come from pollers that can be cold — the keys are then present, null, with `unmeasured` reasons beside them.",
+        "Tip height and hash, circulating supply, and the live stats. The price and 24h figures can be null, with the reason `unmeasured`.",
       params: [],
       exampleResponse: `{
   "height": 3432911,
@@ -120,7 +120,7 @@ export const CHAIN_GROUP: ApiGroup = {
       path: "/v1/blocks/{heightOrHash}",
       title: "One block",
       description:
-        "By height or hash — the two are distinguishable by shape, so one path serves both. The only block view carrying a real `totalFeeZat`; where an input genuinely cannot be resolved it is null with reason `indeterminate`, never 0.",
+        "The only block view carrying a real `totalFeeZat`; where an input genuinely cannot be resolved it is null with reason `indeterminate`, never 0.",
       params: [
         {
           name: "heightOrHash",
@@ -228,7 +228,7 @@ export const CHAIN_GROUP: ApiGroup = {
           type: "transparent | shielded | mixed | shielding | unshielding | coinbase",
           required: false,
           description:
-            "Omit for all kinds. An unknown value is a 400, never silently widened. `shielding` and `unshielding` narrow `mixed` by which way value crossed the shielded boundary, so both are strict subsets of it — and neither covers the ~0.09% of mixed transactions whose pools moved in opposite directions, which are reachable under `mixed` alone.",
+            "Omit for all kinds. `shielding` and `unshielding` narrow `mixed` by which way value crossed the shielded boundary, so both are strict subsets of it — and neither covers the ~0.09% of mixed transactions whose pools moved in opposite directions, which are reachable under `mixed` alone.",
           example: "shielded",
         },
         {
@@ -325,7 +325,7 @@ export const CHAIN_GROUP: ApiGroup = {
           type: "integer",
           required: false,
           description:
-            "Ordinal offset into transparentInputs. Sides are capped at 1,000 entries; when one is capped the response carries truncated.transparentInputs.resumeWith telling you the exact value to send. An offset is exact here because a confirmed transaction is immutable.",
+            "Ordinal offset into transparentInputs. Sides are capped at 1,000 entries; when one is capped the response carries truncated.transparentInputs.resumeWith telling you the exact value to send.",
         },
         {
           name: "outputsFrom",
@@ -676,7 +676,7 @@ export const CHAIN_GROUP: ApiGroup = {
       path: "/v1/search",
       title: "Resolve an identifier",
       description:
-        "Heights, block hashes, txids and addresses — the same classifier the site's own search uses, so the two can never disagree about what a txid looks like. Returns identifiers only; fetch the object from its own endpoint. A miss is `resolvesTo: null` with HTTP 200 — an answer, not an error.",
+        "Heights, block hashes, txids and addresses. Returns identifiers only; fetch the object from its own endpoint. A miss is `resolvesTo: null` with HTTP 200 — an answer, not an error.",
       params: [
         {
           name: "q",

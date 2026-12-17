@@ -59,6 +59,7 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
   "/chain/analytics/blocks-daily": activity("window", { groupBy: "day" }),
   "/chain/analytics/coin-age": activity("coin-age"),
   "/chain/analytics/fee-convention": activity("fee-convention"),
+  "/chain/mempool/waits": activity("mempool-waits"),
   "/chain/analytics/days": activity("window", { groupBy: "day" }),
   "/chain/analytics/exchange-reserves": activity("exchange-reserves"),
   "/chain/analytics/fee-kinds": insight("transaction-costs"),

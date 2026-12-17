@@ -35,6 +35,8 @@ import { V1_EXCHANGE_RESERVES_PATH, v1ExchangeReservesRoutes } from "../v1/excha
 import { V1_COIN_AGE_PATH, v1CoinAgeRoutes } from "../v1/coin-age";
 import { V1_COIN_AGE_SPENT_PATH, v1CoinAgeSpentRoutes } from "../v1/coin-age-spent";
 import { PostgresAnalyticsData } from "../v1/windowed/data";
+import { V1_MEMPOOL_WAITS_PATH, v1MempoolWaitsRoutes } from "../v1/mempool-waits";
+import { createWindowAdmission } from "../v1/windowed/admission";
 import { WINDOWED_ANALYTICS_PATHS, windowedAnalyticsRoutes } from "../v1/windowed/routes";
 import {
   AGENT_ENABLED,
@@ -75,8 +77,8 @@ export interface V1AppDeps {
  * touching the database, and cached answers are always served. Caddy's `v1_analytics` zone is the
  * per-address half.
  */
-function publicAnalytics(deps: V1AppDeps): Hono | undefined {
-  if (!((PUBLIC_API_ENABLED || AGENT_ENABLED) && USE_POSTGRES && !IS_TESTNET)) return undefined;
+function publicAnalytics(deps: V1AppDeps): V1Extension[] {
+  if (!((PUBLIC_API_ENABLED || AGENT_ENABLED) && USE_POSTGRES && !IS_TESTNET)) return [];
   // Sized for the admitted requests' own parallel sub-queries: the cost bound is the admission
   // gate, not this pool, because rationing connections would make each request starve waiting for
   // its own second connection.
@@ -87,10 +89,22 @@ function publicAnalytics(deps: V1AppDeps): Hono | undefined {
   });
   const fx = new PostgresFxRates(pool, deps.log);
   fx.start();
-  return windowedAnalyticsRoutes({
-    data: new PostgresAnalyticsData(pool, deps.store, fx),
-    log: deps.log,
-  });
+  const admission = createWindowAdmission();
+  return [
+    {
+      routes: windowedAnalyticsRoutes({
+        data: new PostgresAnalyticsData(pool, deps.store, fx),
+        log: deps.log,
+        admission,
+      }),
+      endpoints: Object.values(WINDOWED_ANALYTICS_PATHS),
+    },
+    // How long transactions waited in our mempool, from the day counts the primary's tracker keeps.
+    {
+      routes: v1MempoolWaitsRoutes({ pool, admission }),
+      endpoints: [V1_MEMPOOL_WAITS_PATH],
+    },
+  ];
 }
 
 /**
@@ -99,13 +113,10 @@ function publicAnalytics(deps: V1AppDeps): Hono | undefined {
  */
 function v1Extensions(
   deps: V1AppDeps,
-  analytics: Hono | undefined,
+  analytics: V1Extension[],
   v1Pool: Pool | undefined,
 ): V1Extension[] {
-  const out: V1Extension[] = [];
-  if (analytics) {
-    out.push({ routes: analytics, endpoints: Object.values(WINDOWED_ANALYTICS_PATHS) });
-  }
+  const out: V1Extension[] = [...analytics];
   /*
    * Memo-backed daily series: one query per series per ten minutes, single-flight, so their cost is
    * set by the memo, not by traffic. On a pool of their own with a 30 s bound rather than the /v1

@@ -10,7 +10,7 @@ export const NETWORK_GROUP: ApiGroup = {
       path: "/v1/network/fees",
       title: "ZIP-317 conventional fees",
       description:
-        "The fee convention in ZIP 317's Active revisions — 5,000 zatoshis per logical action with a two-action floor. It is a wallet standard, not consensus and not a mempool estimate. The worked migration example is a real captured mainnet transaction.",
+        "The fee convention in ZIP 317's Active revisions — 5,000 zatoshis per logical action with a two-action floor. It is a wallet standard, not consensus and not a mempool estimate.",
       params: [],
       exampleResponse: `{
   "standard": "ZIP-317 conventional fee",
@@ -186,8 +186,8 @@ export const NETWORK_GROUP: ApiGroup = {
       toolNotes: [
         "`estimatedAt` is an estimate at 25-second blocks; the halving height (6,132,390) is exact.",
         "`events` lists every subsidy change so far and the next halving. Blossom (653,600) and NU7 (3,543,405) are `block-time-change`, not halvings: issuance per day did not change.",
-        "`nextSubsidy` has no streams: grants ended at NU8 (3,685,000), both lockboxes at the halving.",
-        "`recipient` and `specification` are the node's own label and ZIP link for a stream, and can name an earlier revision; the amounts are consensus. Use the `*Share` fields rather than dividing.",
+        "`nextSubsidy` has no streams: grants ended at NU8, lockboxes end at the halving.",
+        "A stream's `recipient` and `specification` can name an earlier revision; the amounts are consensus. Use the `*Share` fields rather than dividing.",
       ],
     },
     {

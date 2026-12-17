@@ -27,6 +27,7 @@ export * from "./halving";
 export * from "./issuance";
 export * from "./market";
 export * from "./mempool";
+export * from "./mempool-waits";
 export * from "./stats";
 export * from "./miner";
 export * from "./lockbox-disbursement";

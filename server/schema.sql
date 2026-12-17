@@ -642,19 +642,20 @@ CREATE TABLE IF NOT EXISTS coin_age_state (
 --
 -- Nothing about mining is stored here. The read side joins `tx` (txid → block_height) and `block`
 -- (received_at) at read time, so a reorg is the follower's rollback and nothing can disagree with
--- the index. A wait ends at the follower's `block.received_at`, our clock, never the miner's
--- header time.
+-- the index. A wait ends at `mempool_tip_seen.seen_at`, our node's tip as the recorder first polled
+-- it, on the clock `first_seen` is on; never the miner's header time.
 --
 -- The read side's rules, stated here because this storage exists for them:
---  * A block is covered only when (a) one watch span (`mempool_watch_coverage`) contains
---    [received_at - 15, received_at], and (b) `mempool_tip_seen` holds its hash and
---    `block.received_at - mempool_tip_seen.seen_at <= 15`. (b) keeps follower lag from reading as
---    long waits: a block the follower stored long after our node had it measures the follower.
+--  * A block is covered only when (a) one watch span (`mempool_watch_coverage`) contains the 15 s
+--    before it and both its stamps (`received_at`, `seen_at`), and (b) `mempool_tip_seen` holds its
+--    hash and `block.received_at - mempool_tip_seen.seen_at <= 15`. (b) leaves out a block the
+--    follower stored long after our node had it.
 --  * In a covered block every non-coinbase transaction is exactly one of: measured, unseen (no row
 --    here: mined faster than we poll, or never relayed to our node), or censored
 --    (`censored_reason`). Censored rows are counted and left out of the percentiles.
 --  * A transaction without a row, or with NULL `fee_zat` or `logical_actions`, belongs to a
---    `fee:unknown` group, never to a guessed tier.
+--    `unknown` fee tier, never to a guessed one.
+--  `server/mempool-waits.ts` applies them, into the `mempool_wait_*` tables below.
 CREATE TABLE IF NOT EXISTS mempool_tx (
   txid             TEXT    PRIMARY KEY,   -- as tx.txid, so the join is a primary-key probe
   -- The node's `time`: when OUR node accepted it (unix s). NULL when the node gave none or 0.
@@ -719,6 +720,66 @@ CREATE TABLE IF NOT EXISTS mempool_tip_seen (
   height   INTEGER NOT NULL,
   seen_at  BIGINT  NOT NULL,
   span_id  INTEGER NOT NULL
+);
+
+-- How long transactions waited to be mined, per UTC day, kept by `MempoolWaitTracker` from the
+-- recorder's tables above and read by `/v1/mempool/waits`. API-owned. Exact counts, because a
+-- percentile over several days cannot come from the days' percentiles.
+--
+-- A day is the blocks our follower stored during it (`block.received_at`). One row per distinct
+-- wait: seconds from `first_seen` to `seen_at`, and blocks from the tip it arrived at.
+CREATE TABLE IF NOT EXISTS mempool_wait_daily (
+  day           DATE    NOT NULL,
+  kind          TEXT    NOT NULL CHECK (kind IN ('transparent', 'mixed', 'shielded')),
+  fee_tier      TEXT    NOT NULL CHECK (fee_tier IN ('under-1000', '1000-4999', '5000-plus', 'unknown')),
+  wait_s        INTEGER NOT NULL CHECK (wait_s >= 0),
+  blocks_waited INTEGER NOT NULL CHECK (blocks_waited >= 1),
+  txs           INTEGER NOT NULL,
+  PRIMARY KEY (day, kind, fee_tier, wait_s, blocks_waited)
+);
+
+-- What became of the transactions first seen on a day, mined or not, so a wait "of those mined" is
+-- never read as a wait of all. Only arrivals the recorder watched. Both counts are as of the day's
+-- `computed_at`: one that left and is mined days later stays `left_unmined`.
+CREATE TABLE IF NOT EXISTS mempool_arrival_daily (
+  day          DATE    NOT NULL,
+  fee_tier     TEXT    NOT NULL CHECK (fee_tier IN ('under-1000', '1000-4999', '5000-plus', 'unknown')),
+  seen         INTEGER NOT NULL,
+  left_unmined INTEGER NOT NULL,   -- gone from our node, in no block we hold
+  still_held   INTEGER NOT NULL,   -- held, or gone at a block not indexed yet
+  PRIMARY KEY (day, fee_tier)
+);
+
+-- One row per computed day. `blocks` is every block of the chain in it, from the day before's
+-- `last_height` forward, whatever the recorder saw; `txs_*` are non-coinbase transactions. Covered
+-- plus the four uncovered reasons is the whole, and measured + unseen + censored + inconsistent is
+-- `txs_covered`. A day without a block has `last_height = first_height - 1`. `final`: over, past
+-- the reorg depth, and computed since, so its waits are settled. It is computed again under a new
+-- `definition_version`, and about daily while `still_held` is not 0, which changes only arrivals.
+CREATE TABLE IF NOT EXISTS mempool_wait_day (
+  day                 DATE    PRIMARY KEY,
+  first_height        INTEGER NOT NULL,
+  last_height         INTEGER NOT NULL,
+  blocks              INTEGER NOT NULL,
+  blocks_covered      INTEGER NOT NULL,
+  blocks_tip_not_seen INTEGER NOT NULL,   -- another block followed before the next poll
+  blocks_not_watching INTEGER NOT NULL,
+  blocks_late_indexing INTEGER NOT NULL,
+  blocks_no_stamp     INTEGER NOT NULL,
+  txs                 INTEGER NOT NULL,
+  txs_covered         INTEGER NOT NULL,
+  txs_tip_not_seen    INTEGER NOT NULL,
+  txs_not_watching    INTEGER NOT NULL,
+  txs_late_indexing   INTEGER NOT NULL,
+  txs_no_stamp        INTEGER NOT NULL,
+  measured            INTEGER NOT NULL,
+  unseen              INTEGER NOT NULL,
+  censored            INTEGER NOT NULL,
+  inconsistent        INTEGER NOT NULL,   -- times or heights that contradict the block
+  definition_version  INTEGER NOT NULL,
+  computed_at         BIGINT  NOT NULL,
+  final               BOOLEAN NOT NULL,
+  CHECK (measured + unseen + censored + inconsistent = txs_covered)
 );
 
 -- Where each confirmed non-coinbase transaction's fee sits against ZIP 317's conventional fee,

@@ -20,6 +20,7 @@ export const V1_EXPENSIVE_LIMITS = {
       "/v1/analytics/migrations",
       "/v1/analytics/miners",
       "/v1/crosschain/aggregate",
+      "/v1/mempool/waits",
     ],
     perIpBurst: { events: 3, windowSeconds: 1 },
     perIpSustained: { events: 30, windowSeconds: 60 },
