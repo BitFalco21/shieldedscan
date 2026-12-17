@@ -34,7 +34,7 @@ never puts a number where the chain is silent.
 
 ## Privacy
 
-No cookies, no client-side tracking, no visitor logs on our own servers. The browser talks only
+No tracking cookies, no client-side tracking, no visitor logs on our own servers. The browser talks only
 to this site and its API. [/privacy](https://shieldedscan.xyz/privacy) lists every party a request
 passes through.
 
@@ -79,6 +79,7 @@ The rules that keep the data honest are in [ARCHITECTURE.md](ARCHITECTURE.md).
 | `npm run check`               | `tsc --noEmit` + ESLint                      |
 | `npm test`                    | Vitest (DB suites need `TEST_DATABASE_URL`)  |
 | `npm run test:e2e`            | End-to-end suites against a production build |
+| `npm run test:e2e:check`      | The browser check, on its own server         |
 | `npm run verify`              | Everything CI runs                           |
 | `npm run build:server`        | Bundle the API service                       |
 | `npm run dev:server`          | Bundle and run the API service locally       |

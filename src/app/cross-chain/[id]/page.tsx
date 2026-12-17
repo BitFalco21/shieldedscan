@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getDataSource } from "@/data";
 import { CrossChainDetailPage } from "@/features/crosschain/CrossChainDetailPage";
+import { entityTitle } from "@/lib/entity-title";
 import { nullIfTransient } from "@/lib/transient-upstream";
 
 export async function generateMetadata({
@@ -10,7 +11,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  return { title: `Transfer ${id}` };
+  return { title: entityTitle["cross-chain"](id) };
 }
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {

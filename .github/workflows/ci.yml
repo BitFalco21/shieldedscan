@@ -98,3 +98,5 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      # The browser check, on a server of its own from the same build.
+      - run: npm run test:e2e:check

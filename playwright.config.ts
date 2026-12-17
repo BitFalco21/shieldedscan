@@ -9,6 +9,8 @@ const external = Boolean(process.env.PLAYWRIGHT_BASE_URL);
 
 export default defineConfig({
   testDir: "./e2e",
+  // Needs a server with the browser check switched on: `playwright.human-check.config.ts`.
+  testIgnore: "human-check.spec.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

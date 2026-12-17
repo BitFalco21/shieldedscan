@@ -13,7 +13,13 @@ import { ZenoBubble } from "@/features/agent/bubble/ZenoBubble";
 import { isAgentEnabled } from "@/lib/agent";
 import { isTestnet } from "@/lib/network";
 import { isPublicStage, siteUrl } from "@/lib/site";
-import { siteShareImages, siteShareName, siteTwitterCard } from "@/lib/share-card";
+import {
+  siteDescription,
+  siteShareImages,
+  siteShareName,
+  siteTitle,
+  siteTwitterCard,
+} from "@/lib/share-card";
 
 /**
  * The terminal face. Self-hosted (CSP allows only `font-src 'self'`), one family
@@ -29,17 +35,6 @@ const jetbrainsMono = localFont({
   variable: "--font-jetbrains",
   display: "swap",
 });
-
-/**
- * The title names the network on testnet so a browser tab, a bookmark and a share card can
- * never present testnet as the real site — the metadata-level half of the banner's job.
- */
-const siteTitle = isTestnet
-  ? "shieldedscan — Zcash Testnet Explorer"
-  : "shieldedscan — Zcash Block Explorer";
-const siteDescription = isTestnet
-  ? "Zcash TESTNET explorer — coins here have no value. The privacy-first mainnet explorer is at shieldedscan.xyz."
-  : "Cypherpunk Zcash block explorer. Explore shielded pools, cross-chain flows and network analytics.";
 
 export const metadata: Metadata = {
   title: {

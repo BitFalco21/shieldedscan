@@ -33,7 +33,7 @@ export interface PrivacyClaim {
 
 /** The page's opening summary — the whole policy in three sentences. */
 export const PRIVACY_SUMMARY =
-  "This site sets no cookies, runs no analytics or tracking script, and writes one thing to your browser only if you ask it to: the colour theme you pick in the footer. It has no accounts and asks for no personal information. What follows is the honest remainder: the processing that happens anyway because a web request has to reach a server, who carries it, and what rights you have over it.";
+  "This site runs no analytics or tracking script and sets no tracking cookie. It may write two things to your browser: the colour theme you pick in the footer, only if you pick one, and one cookie saying your browser passed a short automated check, only on pages that ask for it. It has no accounts and asks for no personal information. What follows is the honest remainder: the processing that happens anyway because a web request has to reach a server, who carries it, and what rights you have over it.";
 
 /**
  * Who is responsible. Identification is by handle only: no personal name and no country of
@@ -49,9 +49,11 @@ export const PRIVACY_OPERATOR: PrivacyClaim = {
 /** What this site does not do. */
 export const PRIVACY_NOT_DONE: readonly PrivacyClaim[] = [
   {
-    id: "no-cookies",
-    label: "No cookies.",
-    body: "Not for analytics, not for preferences, not “essential” ones. No response from this site carries a `Set-Cookie` header, which is why you have never seen a cookie banner here. There is nothing to consent to.",
+    // Worded to hold whether or not the check is switched on for this deployment
+    // (`lib/human-check.ts`), because the agent's server cannot know.
+    id: "one-cookie",
+    label: "No tracking cookies, and at most one cookie of this site’s own.",
+    body: "Pages that exist in the millions — a transaction, a block, an address, a cross-chain transfer, the later pages of a list — may ask your browser to pass a short automated check, so crawlers cannot overload the site. Passing sets one cookie, `__Host-browser-check`. It holds an expiry time, 12 hours ahead, a signature computed from that time and your network address, which is why it works only from your network, and a count of how often it was replaced in the last two minutes. Your address is not in it and is not stored. Your browser sends it back with later requests to this site, which reads it for that one purpose. It is strictly necessary for the pages that ask for it, so there is no cookie banner.",
   },
   {
     id: "no-analytics",
@@ -108,7 +110,7 @@ export const PRIVACY_PROCESSED: readonly PrivacyClaim[] = [
   {
     id: "no-profile",
     label: "No profile is built.",
-    body: "Nothing links one request to another, and there is no identifier — no cookie, no fingerprint, no account — that could make that possible even in principle.",
+    body: "This project keeps no record of its own that links one request to another, and gives you no account and no visitor number. The cookie described above is the same on each request until it expires; it is checked and then forgotten, and no record of it, or of who passed, is made.",
   },
 ];
 
@@ -128,7 +130,7 @@ export const PRIVACY_PROCESSORS: readonly PrivacyClaim[] = [
   {
     id: "cloudflare",
     label: "Cloudflare",
-    body: "sits in front of the website only — never the data API — to filter automated traffic, since 2026-09-07. Every request to the website passes through it, including the IP address it came from; it is a US company with its own data processing terms and its own records, none of which this project reads.",
+    body: "sits in front of the website only — never the data API — to filter automated traffic, since 2026-09-07. Where it asks a visitor to pass its own check, it sets a cookie of its own. Every request to the website passes through it, including the IP address it came from; it is a US company with its own data processing terms and its own records, none of which this project reads.",
   },
   {
     id: "netlify",
@@ -183,6 +185,11 @@ const playgroundBody = (tail: string): string =>
   `On the API reference page, the “try it” control sends a request from your browser directly to \`${apiBaseUrl}\`. That is this project’s own keyless public API on the server described above, subject to the same no-logging rule. ${tail}`;
 
 export const PRIVACY_EGRESS: readonly PrivacyEgressClaim[] = [
+  {
+    id: "browser-check",
+    label: "The short browser check.",
+    body: "Where a page asks for the check described above, your browser solves a small puzzle and sends the answer, eight numbers, to this site’s own server. It goes to this domain and nowhere else. The puzzle reads nothing about your browser or device, and the answer is not stored.",
+  },
   {
     id: "search",
     label: "The search box.",

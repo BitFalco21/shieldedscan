@@ -267,7 +267,7 @@ test.describe("no third-party request leaves the page", () => {
     const cookies = await context.cookies();
     expect(
       cookies.map((c) => c.name),
-      "a cookie was set on a site that promises none",
+      "a cookie was set; the one the privacy page names is off on this server",
     ).toEqual([]);
   });
 

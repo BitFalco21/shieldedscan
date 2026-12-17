@@ -1,5 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { PASS_COOKIE } from "@/lib/human-check";
+import { PASS_SECONDS } from "@/lib/human-check-token";
 import { PrivacyPage } from "../PrivacyPage";
 
 /**
@@ -51,7 +53,17 @@ describe("PrivacyPage", () => {
     expect(text).toMatch(/\btheme\b/);
     expect(text).toMatch(/localStorage/);
     expect(text).toMatch(/never (sent|transmitted)/i);
-    // Cookies are still a flat no — that bullet is untouched and still true.
-    expect(text).toMatch(/No cookies\./);
+  });
+
+  it("discloses the one cookie by its real name, what it holds and how long it lasts", () => {
+    const { container } = render(<PrivacyPage />);
+    const text = container.textContent ?? "";
+    expect(text).toContain(PASS_COOKIE);
+    expect(text).toContain(`${PASS_SECONDS / 3600} hours ahead`);
+    expect(text).toMatch(/Your address is not in it and is not stored/);
+    // The flat denials it replaces, which would be false wherever the check is on.
+    expect(text).not.toMatch(/No cookies\.|sets no cookies|no cookie, no fingerprint/i);
+    // What is recorded is ours to state; what could be linked is not.
+    expect(text).not.toMatch(/even in principle|that could\./);
   });
 });
