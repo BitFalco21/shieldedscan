@@ -69,7 +69,7 @@ export const MEMPOOL_GROUP: ApiGroup = {
   "coverage": {
     "status": "partial",
     "notes": [
-      "2,189 of 24,192 blocks are not covered; their 3,322 transactions are in no wait below."
+      "2,186 of 24,166 blocks are not covered; their 3,275 transactions are in no wait below."
     ],
     "days": {
       "expected": 7,
@@ -77,27 +77,27 @@ export const MEMPOOL_GROUP: ApiGroup = {
       "final": 7
     },
     "blocks": {
-      "total": 24192,
-      "covered": 22003,
+      "total": 24166,
+      "covered": 21980,
       "uncovered": {
-        "tipNotSeen": 776,
-        "notWatching": 1370,
-        "lateIndexing": 43,
+        "tipNotSeen": 1132,
+        "notWatching": 1004,
+        "lateIndexing": 50,
         "noStamp": 0
       }
     },
     "transactions": {
-      "total": 36562,
-      "covered": 33240,
+      "total": 36667,
+      "covered": 33392,
       "uncovered": {
-        "tipNotSeen": 707,
-        "notWatching": 2531,
-        "lateIndexing": 84,
+        "tipNotSeen": 1825,
+        "notWatching": 1399,
+        "lateIndexing": 51,
         "noStamp": 0
       },
-      "measured": 32473,
-      "unseen": 511,
-      "censored": 256,
+      "measured": 32649,
+      "unseen": 515,
+      "censored": 228,
       "inconsistent": 0
     }
   },
@@ -107,7 +107,7 @@ export const MEMPOOL_GROUP: ApiGroup = {
   },
   "basis": "One node's view. A wait starts when this explorer's node accepted the transaction and ends at its recorder's first poll (every 3 s) with the block as the tip; it is of transactions that were mined, and \`arrivals\` counts what became of all those first seen in the window, as of when each day was last computed: one mined long after leaving our mempool stays in \`leftUnmined\`. Days are UTC by when our index stored the block. Only covered blocks count: watched for the 15 s before them, seen as the tip and indexed within 15 s; the others are counted under \`uncovered\` by reason. In a covered block a non-coinbase transaction is \`measured\`, \`unseen\` (mined before we listed it, or never sent to our node, so the true waits are slightly shorter), \`censored\` (it arrived while we were not watching) or \`inconsistent\` (its times contradict the block's). A transaction that left and came back keeps its first arrival. Percentiles are nearest-rank whole seconds. \`byFeeTier\` is the fee in zatoshis per max(2, ZIP 317 logical actions); \`unknown\` has no fee or no action count, as every version 7 transaction does for now.",
   "data": {
-    "recordingSince": 1796822220,
+    "recordingSince": 1796822262,
     "window": {
       "from": "2026-12-10",
       "to": "2026-12-17",
@@ -116,37 +116,37 @@ export const MEMPOOL_GROUP: ApiGroup = {
     "interval": "month",
     "totals": {
       "overall": {
-        "transactions": 32473,
+        "transactions": 32649,
         "waitSeconds": {
           "p10": 9,
           "median": 33,
           "p90": 80,
-          "p99": 144
+          "p99": 142
         },
         "minedInNextBlock": {
-          "pct": 65.1,
-          "numerator": 21140,
-          "denominator": 32473
+          "pct": 65.23,
+          "numerator": 21296,
+          "denominator": 32649
         },
         "minedWithinTwoBlocks": {
-          "pct": 88,
-          "numerator": 28577,
-          "denominator": 32473
+          "pct": 88.06,
+          "numerator": 28750,
+          "denominator": 32649
         },
         "arrivals": {
-          "seen": 33105,
-          "leftUnmined": 118,
+          "seen": 35083,
+          "leftUnmined": 4,
           "stillHeld": 0,
           "unminedShare": {
-            "pct": 0.36,
-            "numerator": 118,
-            "denominator": 33105
+            "pct": 0.01,
+            "numerator": 4,
+            "denominator": 35083
           }
         }
       },
       "byFeeTier": {
         "under1000": {
-          "transactions": 4,
+          "transactions": 5,
           "waitSeconds": {
             "p10": null,
             "median": null,
@@ -156,67 +156,67 @@ export const MEMPOOL_GROUP: ApiGroup = {
           "minedInNextBlock": null,
           "minedWithinTwoBlocks": null,
           "arrivals": {
-            "seen": 12,
-            "leftUnmined": 8,
+            "seen": 5,
+            "leftUnmined": 0,
             "stillHeld": 0,
             "unminedShare": null
           }
         },
         "from1000To4999": {
-          "transactions": 5900,
+          "transactions": 6035,
           "waitSeconds": {
-            "p10": 10,
-            "median": 33,
+            "p10": 9,
+            "median": 32,
             "p90": 79,
-            "p99": 146
+            "p99": 143
           },
           "minedInNextBlock": {
-            "pct": 65.1,
-            "numerator": 3841,
-            "denominator": 5900
+            "pct": 64.13,
+            "numerator": 3870,
+            "denominator": 6035
           },
           "minedWithinTwoBlocks": {
-            "pct": 88.2,
-            "numerator": 5204,
-            "denominator": 5900
+            "pct": 87.94,
+            "numerator": 5307,
+            "denominator": 6035
           },
           "arrivals": {
-            "seen": 6010,
-            "leftUnmined": 21,
+            "seen": 6409,
+            "leftUnmined": 3,
             "stillHeld": 0,
             "unminedShare": {
-              "pct": 0.35,
-              "numerator": 21,
-              "denominator": 6010
+              "pct": 0.05,
+              "numerator": 3,
+              "denominator": 6409
             }
           }
         },
         "from5000": {
-          "transactions": 26567,
+          "transactions": 26607,
           "waitSeconds": {
             "p10": 9,
-            "median": 34,
-            "p90": 81,
-            "p99": 143
+            "median": 33,
+            "p90": 80,
+            "p99": 141
           },
           "minedInNextBlock": {
-            "pct": 65.1,
-            "numerator": 17296,
-            "denominator": 26567
+            "pct": 65.48,
+            "numerator": 17423,
+            "denominator": 26607
           },
           "minedWithinTwoBlocks": {
-            "pct": 87.96,
-            "numerator": 23368,
-            "denominator": 26567
+            "pct": 88.09,
+            "numerator": 23439,
+            "denominator": 26607
           },
           "arrivals": {
-            "seen": 27079,
-            "leftUnmined": 89,
+            "seen": 28634,
+            "leftUnmined": 1,
             "stillHeld": 0,
             "unminedShare": {
-              "pct": 0.33,
-              "numerator": 89,
-              "denominator": 27079
+              "pct": 0,
+              "numerator": 1,
+              "denominator": 28634
             }
           }
         },
@@ -231,7 +231,7 @@ export const MEMPOOL_GROUP: ApiGroup = {
           "minedInNextBlock": null,
           "minedWithinTwoBlocks": null,
           "arrivals": {
-            "seen": 4,
+            "seen": 35,
             "leftUnmined": 0,
             "stillHeld": 0,
             "unminedShare": null
@@ -240,60 +240,60 @@ export const MEMPOOL_GROUP: ApiGroup = {
       },
       "byKind": {
         "transparent": {
-          "transactions": 19102,
+          "transactions": 17261,
           "waitSeconds": {
             "p10": 9,
             "median": 33,
             "p90": 80,
-            "p99": 142
+            "p99": 144
           },
           "minedInNextBlock": {
-            "pct": 65.1,
-            "numerator": 12435,
-            "denominator": 19102
+            "pct": 64.9,
+            "numerator": 11203,
+            "denominator": 17261
           },
           "minedWithinTwoBlocks": {
-            "pct": 88,
-            "numerator": 16810,
-            "denominator": 19102
+            "pct": 88.01,
+            "numerator": 15191,
+            "denominator": 17261
           }
         },
         "mixed": {
-          "transactions": 8214,
+          "transactions": 10809,
           "waitSeconds": {
             "p10": 9,
-            "median": 34,
-            "p90": 81,
-            "p99": 146
+            "median": 33,
+            "p90": 79,
+            "p99": 137
           },
           "minedInNextBlock": {
-            "pct": 65.1,
-            "numerator": 5347,
-            "denominator": 8214
+            "pct": 65.62,
+            "numerator": 7093,
+            "denominator": 10809
           },
           "minedWithinTwoBlocks": {
-            "pct": 88,
-            "numerator": 7228,
-            "denominator": 8214
+            "pct": 88.03,
+            "numerator": 9515,
+            "denominator": 10809
           }
         },
         "fullyShielded": {
-          "transactions": 5157,
+          "transactions": 4579,
           "waitSeconds": {
-            "p10": 10,
-            "median": 34,
-            "p90": 80,
-            "p99": 145
+            "p10": 9,
+            "median": 32,
+            "p90": 79,
+            "p99": 143
           },
           "minedInNextBlock": {
-            "pct": 65.12,
-            "numerator": 3358,
-            "denominator": 5157
+            "pct": 65.52,
+            "numerator": 3000,
+            "denominator": 4579
           },
           "minedWithinTwoBlocks": {
-            "pct": 88.02,
-            "numerator": 4539,
-            "denominator": 5157
+            "pct": 88.32,
+            "numerator": 4044,
+            "denominator": 4579
           }
         }
       }
@@ -302,22 +302,22 @@ export const MEMPOOL_GROUP: ApiGroup = {
       {
         "periodStart": "2026-12-01",
         "overall": {
-          "transactions": 32473,
+          "transactions": 32649,
           "waitSeconds": {
             "p10": 9,
             "median": 33,
             "p90": 80,
-            "p99": 144
+            "p99": 142
           },
           "minedInNextBlock": {
-            "pct": 65.1,
-            "numerator": 21140,
-            "denominator": 32473
+            "pct": 65.23,
+            "numerator": 21296,
+            "denominator": 32649
           },
           "minedWithinTwoBlocks": {
-            "pct": 88,
-            "numerator": 28577,
-            "denominator": 32473
+            "pct": 88.06,
+            "numerator": 28750,
+            "denominator": 32649
           }
         }
       }
@@ -339,7 +339,7 @@ export const MEMPOOL_GROUP: ApiGroup = {
     "data.totals.byFeeTier.unknown.minedWithinTwoBlocks": "indeterminate",
     "data.totals.byFeeTier.unknown.arrivals.unminedShare": "indeterminate"
   },
-  "asOf": 1797508800
+  "asOf": 1797503017
 }`,
       notes: [
         "One node's view, recorded since 9 December 2026: the wait is how long OUR node held a transaction, not how long since it was sent. It describes the window and predicts nothing about a next transaction.",
