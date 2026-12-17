@@ -6,12 +6,13 @@ import { scanStrings, type Findings } from "./checks";
  * The ledger's text columns, held to their formats before a part is written. `script_type` is the
  * node's own free text, published as is: it is held to a format, not to a list, so a script type a
  * new node release names does not stop the dataset, and a value that is not a type name does.
+ * Post-quantum outputs (NU8) have no script; the index names them `pq-bonsai`, hence the hyphen.
  * `address` is published by design (plan [I9]); every other text column also goes through
  * `scanStrings`, the second lock.
  */
 
 const HEX64 = /^[0-9a-f]{64}$/;
-const SCRIPT_TYPE = /^[a-z0-9_]{1,32}$/;
+const SCRIPT_TYPE = /^[a-z0-9_-]{1,32}$/;
 const IO = new Set(["in", "out"]);
 
 /**

@@ -198,6 +198,7 @@ describe("the ledger's text columns", () => {
   it("accepts the node's types, a type it may name later, and NULLs", () => {
     expect(part()).toBe("");
     expect(part({ script_type: ["witness_v1_taproot", "multisig", "nonstandard"] })).toBe("");
+    expect(part({ script_type: ["pq-bonsai", "pubkeyhash", null] })).toBe("");
   });
 
   it("fails a value out of format, and names its height", () => {
