@@ -26,3 +26,5 @@ src/app/styles/hosting-marks.css
 src/lib/country-codes.generated.ts
 brand/world-map-source/
 src/data/crosschain/intents-tokens.generated.json
+# Evidence files copied from a rebuild run, kept byte-identical to what it produced.
+docs/hub-rebuilds/*/*.json

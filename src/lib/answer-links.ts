@@ -29,6 +29,14 @@ const GITHUB_REPOS: ReadonlySet<string> = new Set([
   "zcash/ironwood",
 ]);
 
+/**
+ * The hub's source and our public record of rebuilding it, both named by the attestation payload.
+ * Only the front page and files on `main`: anyone can open an issue, and GitHub serves a fork's
+ * commits under the original repository's address.
+ */
+const MAIN_BRANCH_ONLY =
+  /^\/(?:ShieldedLabs\/zero-indexer|BitFalco21\/shieldedscan)(?:\/|\/(?:tree|blob)\/main(?:\/[\w.\-/]*)?)?$/;
+
 /** Whether an absolute URL is one an answer may link: https, and an exact host or repository. */
 export function isAllowedAnswerUrl(href: string): boolean {
   let url: URL;
@@ -41,6 +49,7 @@ export function isAllowedAnswerUrl(href: string): boolean {
   if (url.port !== "") return false;
   if (HOSTS.has(url.hostname)) return true;
   if (url.hostname !== "github.com") return false;
+  if (MAIN_BRANCH_ONLY.test(url.pathname)) return true;
   const [, owner, repo] = url.pathname.split("/");
   return owner !== undefined && repo !== undefined && GITHUB_REPOS.has(`${owner}/${repo}`);
 }

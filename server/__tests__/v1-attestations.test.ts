@@ -40,7 +40,11 @@ describe("/v1/network/attestations", () => {
       evidence: { status: "verified", reason: "valid" },
       connection: { status: "bound", reason: "certificate-matches" },
       release: { status: "matched", reason: "measurement-reproduced" },
-      rebuiltRelease: { version: "v0.3.0", rebuiltOn: "2026-12-17" },
+      rebuiltRelease: {
+        version: "v0.3.0",
+        rebuiltOn: "2026-12-17",
+        evidenceUrl: expect.stringContaining("/docs/hub-rebuilds/v0.3.0"),
+      },
       measurement: {
         pcr0: checked.measurement!.pcrs.pcr0,
         pcr1: checked.measurement!.pcrs.pcr1,

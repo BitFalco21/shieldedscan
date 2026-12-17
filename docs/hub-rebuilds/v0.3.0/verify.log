@@ -1,0 +1,101 @@
+[VERBOSE] API CLI v0.2.6+523ff1285bba
+[VERBOSE] Gateway URL: https://dashboard.caution.co
+[VERBOSE] Command: Verify { service: None, attestation_url: Some("https://hub.zcash.caution.co/attestation"), deployment: None, from_local: false, from_tarball: None, app_source_url: None, pcrs: None, no_cache: true, save_pcrs: false, inspect_attestation: false }
+Potentially unsafe environment
+  `caution verify` reproduces enclave measurements on this machine. If this machine,
+  or the machine that built this CLI, is compromised, verification results can be forged.
+
+    [RUN] Found package manager: apt-get, npm, pip
+    [RUN] Untrusted OS: ubuntu
+
+  Recommended: for verification you rely on, use a StageX-built CLI on a dedicated,
+  minimal machine with no package managers and no LD_PRELOAD.
+  Details: https://docs.caution.co/concepts/security-assumptions/#verifier-environment
+  Shown once per CLI build; review it again with `caution environment`.
+
+[VERBOSE] Checking dependencies...
+[VERBOSE] Warning: /dev/bus/usb not found - USB access may not work
+[VERBOSE] FIDO2 authenticator library loaded
+[VERBOSE] Initializing API client...
+[VERBOSE] Initializing API client...
+[VERBOSE] Config directory: "./home/caution-cli"
+[VERBOSE] Config file: "./home/caution-cli/config.json"
+[VERBOSE] Deployment file: Some("./deployed/.caution/deployment.json")
+[VERBOSE] Working directory: "./image"
+[VERBOSE] API client initialized
+[VERBOSE] API client ready
+Verifying enclave attestation...
+Learn more: https://docs.caution.co/concepts/attestation/
+
+Challenge nonce (sent): c0f131e91e521624e61c5eb583051de671726af68e53ee39b37582da8ba41e05
+[VERBOSE] Requesting attestation from: https://hub.zcash.caution.co/attestation
+Requesting attestation...
+[VERBOSE] Received attestation: 6168 bytes
+
+Extracting remote attestation values...
+
+Remote PCR values (unverified until verification succeeds):
+  PCR0: 217c9abe6ed3961f63f7623836449063a6ffbc138152228180d973e962ea9e203069c7e4be527638813fbecddb549582
+  PCR1: 217c9abe6ed3961f63f7623836449063a6ffbc138152228180d973e962ea9e203069c7e4be527638813fbecddb549582
+  PCR2: 21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a
+Remote user data (unverified): {\"tls\":{\"certfp\":\"0b8c096fb8f4d6d0ac1fdef5513b5e3c86126ff34ef134a9e0b90185d4969d43\",\"domain\":\"hub.zcash.caution.co\",\"mode\":\"tls\"}}
+
+Response manifest information (unsigned):
+  App source: https://git.caution.co/public/zeronym-hub commit: 9cb53003519c6f3f77a5bbef35bc1a4a2ed441bb
+    branch: v0.3.0-9cb5300
+  Enclave source: https://git.caution.co/public/enclaveos/archive/9582e25239430070667fdd0a6b64d887f1c308df.tar.gz commit: 9582e25239430070667fdd0a6b64d887f1c308df
+  Framework source: https://git.caution.co/public/enclave-builder/archive/dfed19e4ee342ec0d5234669310ac1e89411e353.tar.gz commit: dfed19e4ee342ec0d5234669310ac1e89411e353
+
+Building local source at manifest commit: 9cb53003519c6f3f77a5bbef35bc1a4a2ed441bb
+[VERBOSE] Staged local Git commit 9cb53003519c6f3f77a5bbef35bc1a4a2ed441bb from ./deployed into /tmp/.tmpGWsHlF
+
+Checking enclave source is reachable on remote...
+[VERBOSE] Enclave source reachable via https://git.caution.co/public/enclaveos/archive/9582e25239430070667fdd0a6b64d887f1c308df.tar.gz (HTTP 200)
+  Enclave source preflight passed ✓
+
+Checking framework source is reachable on remote...
+[VERBOSE] Framework source reachable via https://git.caution.co/public/enclave-builder/archive/dfed19e4ee342ec0d5234669310ac1e89411e353.tar.gz (HTTP 200)
+  Framework source preflight passed ✓
+[VERBOSE] Building Docker image locally...
+[VERBOSE] --no-cache specified, rebuilding Docker image...
+[VERBOSE] Building Docker image with tag: caution-local-build:0dbba816-126
+[VERBOSE] work_dir = "/tmp/.tmpGWsHlF"
+[VERBOSE] BuildConfig = BuildConfig { build_command: None, containerfile: Some("Containerfile"), oci_tarball: None, no_cache: true }
+[VERBOSE] Docker image built successfully: caution-local-build:0dbba816-126
+[VERBOSE] Building EIF locally to calculate expected PCRs...
+[VERBOSE] Binary from manifest: None
+[VERBOSE] Run command from manifest: Some("export ZIH_HTTP_SUBMIT=true\nexport ZIH_INDEXERS=149.248.32.202:443\nexport ZIH_INDEXER_TLS=hub-indexer.shieldedinfra.net\nexport ZIH_LISTEN=0.0.0.0:8083\nexport ZIH_NETWORK=mainnet\n/zero-indexer-hub")
+[VERBOSE] App source URLs from manifest: Some(["https://git.caution.co/public/zeronym-hub"])
+[VERBOSE] Branch from manifest: Some("v0.3.0-9cb5300")
+[VERBOSE] Commit from manifest: Some("9cb53003519c6f3f77a5bbef35bc1a4a2ed441bb")
+[VERBOSE] Ports: [8083]
+[VERBOSE] HTTP port: Some(8083)
+[VERBOSE] HTTP upstream protocol: http
+[VERBOSE] E2E encryption: false
+[VERBOSE] Locksmith secrets: false
+[VERBOSE] Egress: true
+[VERBOSE] Using build_enclave (no binary specified)
+Output directory: ./image/reproductions/local/9cb53003519c6f3f77a5bbef35bc1a4a2ed441bb-eb47567a2adfaa3a-config-fad831bd043d90f0df585c1554d127a1efeececb9d664b437a043b90c901459f/eif-stage/output
+Build log saved to: ./image/reproductions/local/9cb53003519c6f3f77a5bbef35bc1a4a2ed441bb-eb47567a2adfaa3a-config-fad831bd043d90f0df585c1554d127a1efeececb9d664b437a043b90c901459f/eif-stage/build.log
+Docker build completed successfully
+
+Build artifacts available at: ./image/reproductions/local/9cb53003519c6f3f77a5bbef35bc1a4a2ed441bb-eb47567a2adfaa3a-config-fad831bd043d90f0df585c1554d127a1efeececb9d664b437a043b90c901459f/eif-stage
+You can review everything that went into building this enclave:
+  • Containerfile.eif - The complete build recipe
+  • app/ - Your application files
+  • enclave/ - EnclaveOS source (attestation-service, init)
+  • run.sh - Generated startup script
+  • manifest.json - Build provenance information
+
+Expected PCR values:
+  PCR0: 217c9abe6ed3961f63f7623836449063a6ffbc138152228180d973e962ea9e203069c7e4be527638813fbecddb549582
+  PCR1: 217c9abe6ed3961f63f7623836449063a6ffbc138152228180d973e962ea9e203069c7e4be527638813fbecddb549582
+  PCR2: 21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a
+
+Verifying attestation with bootproof-sdk...
+
+✓ Base Nitro attestation and expected PCR0/1/2 verified
+✓ TLS certificate binding verified
+✓ Attestation verification PASSED
+Trusted state: .caution/trusted_hashes.json
+Note: verified from a potentially unsafe environment. Run `caution environment` or see https://docs.caution.co/concepts/security-assumptions/#verifier-environment

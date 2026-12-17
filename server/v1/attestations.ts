@@ -61,6 +61,7 @@ export function attestationBody(r: EnclaveAttestationReport) {
           deployedCommit: rebuilt.deployedCommit,
           difference: rebuilt.difference,
           rebuiltOn: rebuilt.rebuiltOn,
+          evidenceUrl: rebuilt.evidenceUrl,
         }
       : null,
     measurement: {
