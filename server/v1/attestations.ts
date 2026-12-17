@@ -4,6 +4,8 @@ import {
   EVIDENCE_REASON_STATUS,
   attestationHeadline,
   isAttestationStale,
+  releaseVerdict,
+  reproducedRelease,
   type EnclaveAttestationReport,
 } from "@/domain";
 import { MAINNET_SITE_URL } from "@/lib/network";
@@ -18,9 +20,9 @@ import { rejectUnknown } from "./params";
  *
  * Three verdicts, each a status with a reason, never a boolean: evidence (signature, chain to the
  * pinned AWS root, our nonce, freshness, not debug), connection (the document names the TLS
- * certificate we were served) and release (not checked: no reproduced measurement exists yet).
- * `status` sums them up and is never a plain "verified" while the release is unchecked. Once the
- * newest check is stale, its evidence and connection verdicts are withheld: they speak for then.
+ * certificate we were served) and release (matched only against a measurement we rebuilt from source
+ * ourselves, `enclave-releases.ts`). `status` sums them up. Once the
+ * newest check is stale, its verdicts are withheld: they speak for then.
  *
  * `/v1/network/attestations/document` is the newest raw document with the nonce we sent and what
  * our check found, as a file, so anyone can verify it themselves.
@@ -32,9 +34,9 @@ export const V1_ATTESTATIONS_PATHS = [V1_ATTESTATIONS_PATH, V1_ATTESTATION_DOCUM
 const NOTES = [
   "evidence valid: signed by a key chaining to AWS's Nitro root (pinned by SHA-256), carrying our random nonce, at most five minutes old, not in debug mode.",
   "connection proves only that the certificate we were served is the one the enclave names; the operator controls DNS. enclave-unbound: the document named no certificate we could compare.",
-  "release is not checked: no measurement reproduced from a named release exists. claimedCommit is the endpoint's unsigned manifest, compared with nothing.",
+  "release matched: we rebuilt the enclave image ourselves and got this exact PCR0, PCR1 and PCR2; the program in it is byte for byte our own build of rebuiltRelease from its public source. It shows which code runs, not that the code has no bugs. Any other measurement is not-checked. claimedCommit is the endpoint's unsigned manifest; no verdict rests on it.",
   "changes counts verified checks whose PCR0, PCR1 or PCR2 differed from the one before.",
-  "stale: the newest check is older than staleAfterSeconds, so its evidence and connection verdicts are withheld.",
+  "stale: the newest check is older than staleAfterSeconds, so its verdicts are withheld.",
 ];
 
 /** The wire shape, built field by field so a domain rename cannot reach strangers. */
@@ -42,6 +44,7 @@ export function attestationBody(r: EnclaveAttestationReport) {
   const latest = r.latest;
   const m = r.measurement;
   const stale = isAttestationStale(r);
+  const rebuilt = stale ? null : reproducedRelease(latest?.pcrs ?? null);
   const data = {
     endpoint: r.endpoint,
     status: attestationHeadline(r),
@@ -49,7 +52,17 @@ export function attestationBody(r: EnclaveAttestationReport) {
     checkedAt: latest?.checkedAt ?? null,
     evidence: latest && !stale ? { ...latest.evidence } : null,
     connection: latest && !stale ? { ...latest.connection } : null,
-    release: latest ? { ...latest.release } : null,
+    release: latest && !stale ? { ...releaseVerdict(latest.pcrs) } : null,
+    rebuiltRelease: rebuilt
+      ? {
+          version: rebuilt.version,
+          sourceUrl: rebuilt.sourceUrl,
+          sourceCommit: rebuilt.sourceCommit,
+          deployedCommit: rebuilt.deployedCommit,
+          difference: rebuilt.difference,
+          rebuiltOn: rebuilt.rebuiltOn,
+        }
+      : null,
     measurement: {
       pcr0: m?.pcrs.pcr0 ?? null,
       pcr1: m?.pcrs.pcr1 ?? null,
@@ -84,6 +97,8 @@ export function attestationBody(r: EnclaveAttestationReport) {
   if (stale) {
     unknowns["data.evidence"] = "stale";
     unknowns["data.connection"] = "stale";
+    unknowns["data.release"] = "stale";
+    unknowns["data.rebuiltRelease"] = "stale";
   }
   return {
     source: { name: "ShieldedScan", url: `${MAINNET_SITE_URL}/network/attestations` },

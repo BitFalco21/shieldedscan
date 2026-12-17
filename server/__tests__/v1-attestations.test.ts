@@ -30,16 +30,17 @@ function reader(
 const checked = getEnclaveAttestations();
 
 describe("/v1/network/attestations", () => {
-  it("states three verdicts and a headline that is never plain verified", async () => {
+  it("states three verdicts, and the release we rebuilt behind a match", async () => {
     const res = await v1AttestationRoutes(reader(checked)).request("/v1/network/attestations");
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.data).toMatchObject({
-      status: "enclave-verified",
+      status: "code-matched",
       stale: false,
       evidence: { status: "verified", reason: "valid" },
       connection: { status: "bound", reason: "certificate-matches" },
-      release: { status: "not-checked", reason: "no-reproduced-measurement" },
+      release: { status: "matched", reason: "measurement-reproduced" },
+      rebuiltRelease: { version: "v0.3.0", rebuiltOn: "2026-12-17" },
       measurement: {
         pcr0: checked.measurement!.pcrs.pcr0,
         pcr1: checked.measurement!.pcrs.pcr1,
@@ -52,6 +53,21 @@ describe("/v1/network/attestations", () => {
     expect(body.unknowns).toEqual({});
   });
 
+  it("reads not-checked, with no release named, for a measurement we have not rebuilt", async () => {
+    const pcrs = { ...checked.latest!.pcrs!, pcr0: "cd".repeat(48) };
+    // Even if a stored verdict said otherwise: it is the measurement that decides.
+    const moved = { ...checked, latest: { ...checked.latest!, pcrs } };
+    const body = await (
+      await v1AttestationRoutes(reader(moved)).request("/v1/network/attestations")
+    ).json();
+    expect(body.data).toMatchObject({
+      status: "enclave-verified",
+      release: { status: "not-checked", reason: "no-reproduced-measurement" },
+      rebuiltRelease: null,
+    });
+    expect(body.unknowns["data.rebuiltRelease"]).toBe("unmeasured");
+  });
+
   it("reads stale once the newest check is older than half an hour", async () => {
     const old = { ...checked, asOf: checked.latest!.checkedAt + 1_801 };
     const body = await (
@@ -62,8 +78,15 @@ describe("/v1/network/attestations", () => {
       stale: true,
       evidence: null,
       connection: null,
+      release: null,
+      rebuiltRelease: null,
     });
-    expect(body.unknowns).toMatchObject({ "data.evidence": "stale", "data.connection": "stale" });
+    expect(body.unknowns).toMatchObject({
+      "data.evidence": "stale",
+      "data.connection": "stale",
+      "data.release": "stale",
+      "data.rebuiltRelease": "stale",
+    });
   });
 
   it("emits every key when nothing is checked, with the reason beside each null", async () => {

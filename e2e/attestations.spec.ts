@@ -8,8 +8,9 @@ test.skip(
 
 /**
  * The hub-attestation tab on phones: the page never scrolls sideways and nothing escapes the card
- * at the four common widths, with the 96-hex measurement the widest thing in it. Plus the claim the
- * card must never make: a green headline over code that is not checked.
+ * at the four common widths, with the 96-hex measurement the widest thing in it. Plus the matched
+ * card, whose headline is green only because all three verdicts hold (the component tests cover
+ * every other state).
  */
 
 for (const width of [360, 375, 390, 414]) {
@@ -38,15 +39,15 @@ for (const width of [360, 375, 390, 414]) {
   });
 }
 
-test("the headline names an unchecked release and is not the accent colour", async ({ page }) => {
+test("the headline says the code matched our rebuild, in the accent colour", async ({ page }) => {
   await page.goto("/network/attestations");
   const headline = page.locator("[data-attestation-headline]");
-  await expect(headline).toContainText("code is not checked");
+  await expect(headline).toContainText("running the public code we rebuilt");
   const [colour, accent] = await headline.evaluate((el) => [
     getComputedStyle(el).color,
     getComputedStyle(document.querySelector("h2.text-green")!).color,
   ]);
-  expect(colour).not.toBe(accent);
+  expect(colour).toBe(accent);
   await expect(page.getByRole("link", { name: "attestations" })).toHaveAttribute(
     "aria-current",
     "page",

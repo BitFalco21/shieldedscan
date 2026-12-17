@@ -1,4 +1,5 @@
 import { isOneOf } from "./closed-set";
+import { reproducedRelease } from "./enclave-releases";
 
 /**
  * Whether the zero-indexer hub answers from a real AWS Nitro enclave, as this explorer checks it.
@@ -11,8 +12,9 @@ import { isOneOf } from "./closed-set";
  * - evidence: is the document a valid, fresh attestation from a non-debug Nitro enclave?
  * - connection: does the document name the TLS certificate we were served on that same request?
  *   That proves OUR connection only: the operator controls DNS, so another reader's may differ.
- * - release: are the measurements (PCR0..2) the ones a named release builds to? Not checked until we
- *   reproduce a build ourselves, and never "matched" on someone else's say-so.
+ * - release: are the measurements (PCR0..2) the ones a named release builds to? Matched only against
+ *   a build we made ourselves (`enclave-releases.ts`), never on someone else's say-so, and not
+ *   checked for any other measurement.
  *
  * PCR0..2 are tracked together and a change in any is a change. On this hub PCR1 has equalled
  * PCR0, which makes them one measurement shown once; that is checked per document, never assumed.
@@ -62,8 +64,9 @@ export type ConnectionReason = keyof typeof CONNECTION_REASON_STATUS;
 export type ConnectionStatus = (typeof CONNECTION_REASON_STATUS)[ConnectionReason];
 export const CONNECTION_REASONS = Object.keys(CONNECTION_REASON_STATUS) as ConnectionReason[];
 
-/** No release table exists to compare with, so this row has one state until we reproduce one. */
+/** Never "mismatch": a measurement we have not rebuilt is one we cannot speak about. */
 export const RELEASE_REASON_STATUS = {
+  "measurement-reproduced": "matched",
   "no-reproduced-measurement": "not-checked",
 } as const;
 
@@ -89,6 +92,15 @@ export const connectionVerdict = (
   status: CONNECTION_REASON_STATUS[reason],
   reason,
 });
+
+/**
+ * Derived from the measurement wherever it is stated, never read from a stored check: the table
+ * grows after the checks it speaks for, and a redeploy must withdraw a match at once.
+ */
+export const releaseVerdict = (pcrs: EnclavePcrs | null): Verdict<ReleaseStatus, ReleaseReason> => {
+  const reason = reproducedRelease(pcrs) ? "measurement-reproduced" : "no-reproduced-measurement";
+  return { status: RELEASE_REASON_STATUS[reason], reason };
+};
 
 /** How often the API checks, and when a result stops counting: three missed checks. */
 export const ATTESTATION_INTERVAL_SECONDS = 600;
@@ -118,7 +130,7 @@ export interface EnclaveCheck {
   documentTimestamp: number | null;
   /**
    * The source commit the endpoint's unsigned manifest names, 40 hex or null. "The endpoint says":
-   * nothing signs it, so it is never compared with anything.
+   * nothing signs it, so no verdict rests on it.
    */
   claimedCommit: string | null;
   /** Whether this check's raw document is still held: the newest returned, and each change. */
@@ -156,8 +168,9 @@ export interface EnclaveAttestationReport {
 }
 
 /**
- * The card's one-line summary. `enclave-verified` is deliberately not "verified": the release is
- * not checked, and a green headline over "code not checked" would claim more than was checked.
+ * The card's one-line summary. `enclave-verified` is deliberately not "verified": its release is not
+ * checked. `code-matched` is all three verdicts at once: a real enclave, our connection reaching it,
+ * and a measurement we rebuilt from source.
  */
 export type AttestationHeadline =
   | "off"
@@ -167,7 +180,8 @@ export type AttestationHeadline =
   | "failed"
   | "connection-mismatch"
   | "enclave-unbound"
-  | "enclave-verified";
+  | "enclave-verified"
+  | "code-matched";
 
 export const ATTESTATION_HEADLINES: readonly AttestationHeadline[] = [
   "off",
@@ -178,6 +192,7 @@ export const ATTESTATION_HEADLINES: readonly AttestationHeadline[] = [
   "connection-mismatch",
   "enclave-unbound",
   "enclave-verified",
+  "code-matched",
 ];
 
 /** Whether the latest check is too old to speak for the enclave now. */
@@ -196,7 +211,7 @@ export function attestationHeadline(report: EnclaveAttestationReport): Attestati
   // Verified evidence that names no certificate we could compare: an enclave exists, but our
   // connection is not shown to reach it.
   if (latest.connection.status === "not-checked") return "enclave-unbound";
-  return "enclave-verified";
+  return reproducedRelease(latest.pcrs) ? "code-matched" : "enclave-verified";
 }
 
 const HEX = (len: number) => new RegExp(`^[0-9a-f]{${len}}$`);
