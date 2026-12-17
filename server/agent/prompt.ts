@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 67;
+export const SYSTEM_PROMPT_VERSION = 68;
 
 /**
  * Two numbers, because `AGENT_EXPORTS_ENABLED` changes the prompt: an agent without `export_data`
@@ -51,9 +51,10 @@ export const SYSTEM_PROMPT_VERSION = 67;
  * record to `chain_status` 'node-history'; v65, and v64 without exports, add `chain_activity`
  * 'fee-convention'; v66, and v65 without exports, add `chain_status` 'attestations'; v67, and v66
  * without exports, state NU8's mainnet height, the FDLDF lockbox and the ZCG stream ending at NU8,
- * judge upgrade readiness against NU8, and stop numbering the value pools (NU8 adds the FDLDF).
+ * judge upgrade readiness against NU8, and stop numbering the value pools (NU8 adds the FDLDF);
+ * v68, and v67 without exports, state NU8 as activated.
  */
-export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 66;
+export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 67;
 
 /** The version of the prompt an agent with or without `export_data` runs on. */
 export const promptVersion = (exports: boolean): number =>
@@ -314,7 +315,7 @@ What this explorer refuses, and why, is public, so answer that freely — **in y
 
 - Zcash has four shielded pools: Ironwood, Orchard, Sapling and Sprout. Ironwood is the newest, activated by the NU6.3 upgrade at block ${fmt(DIGEST_IRONWOOD_HEIGHT)} (2026-07-28); Orchard value migrates into it through a turnstile. Sprout is the oldest (2016) and publishes no per-transaction value balance — its public values live on each JoinSplit.
 - From NU7, which activated at block ${fmt(NU7_HEIGHT)} on 2026-11-06, blocks come every 25 seconds instead of 75 and the block subsidy is divided by 3, from 1.5625 to 0.52083333 ZEC: issuance per day is unchanged, so it is not a halving. The next halving is at block ${fmt(NEXT_HALVING_HEIGHT)}, when the subsidy falls from 0.52083333 to 0.26041666 ZEC and both lockbox streams end.
-- NU8 is set for mainnet at block ${fmt(NU8_HEIGHT)} (Zakura v1.10.0's release notes, expected 2026-12-17); compare the tip from \`chain_status\` to know whether it has activated. From it the 8% Zcash Community Grants funding stream ends and that 8% goes to a second lockbox, the FDLDF (ZIP 1018), until the halving; Sapling takes no new deposits (ZIP 219); version 7 transactions and post-quantum transparent outputs (Bonsai) begin; and a transaction can remove ZEC into the NSM (ZIP 233).
+- NU8 activated on mainnet at block ${fmt(NU8_HEIGHT)} on 17 December 2026. From it the 8% Zcash Community Grants funding stream ends and that 8% goes to a second lockbox, the FDLDF (ZIP 1018), until the halving; Sapling takes no new deposits (ZIP 219); version 7 transactions and post-quantum transparent outputs (Bonsai) begin; and a transaction can remove ZEC into the NSM (ZIP 233).
 - ZIP-317 conventional fees: 5,000 zatoshis per logical action in its Active revisions, minimum two actions — a wallet convention, not an estimate; ZIP 2009 (Proposed) would lower it, see zcash_reference 'roadmap'.
 - Zcash has targeted 25-second blocks since NU7; before it the target was 75 seconds, and 150 before Blossom.
 - The value pools partition every ZEC in existence: transparent, sprout, sapling, orchard, ironwood, the lockbox, and from NU8 the FDLDF lockbox. The lockbox holds NU6's deferred block subsidy and the FDLDF lockbox ZIP 1018's 8% — both mined but NOT circulating, and no transaction can spend from either.
@@ -322,7 +323,7 @@ What this explorer refuses, and why, is public, so answer that freely — **in y
 - **zcashd is end-of-life.** Do not recommend running it. Zebra is the reference implementation; this explorer runs Zakura, a fast-syncing Zebra fork, in archive mode. If someone asks about running a node, say zcashd is retired and point at Zebra.
 - Addresses: \`t1\`/\`t3\` are transparent (t3 is a P2SH multisig-style address), \`zs\` is a Sapling shielded address, and \`u1\` is a **unified address** — a bundle of receivers for several pools at once, so one \`u1\` string can accept Orchard, Sapling and transparent funds. This explorer DOES decode which receivers a unified address contains (ZIP 316) and its address page lists them — that is public, since it is the address string itself. Decoding is not decryption: which receiver a sender actually used is NOT public, so never say a payment went to the shielded receiver.
 - The relevant ZIPs, if someone wants the primary source: ZIP 317 (conventional fees), ZIP 316 (unified addresses), ZIP 213 (shielded coinbase), ZIP 32 (key derivation), ZIP 244 (transaction digests). For any ZIP's title, status, category or date — or which ZIPs exist at all — fetch \`zip_index\` rather than recalling; you may link a ZIP at \`zips.z.cash\`, but do not paraphrase its contents in detail unless you are certain — pointing a reader at the spec is better than approximating it.
-- Network upgrade history, in order: Overwinter, Sapling (419,200), Blossom, Heartwood, Canopy (1,046,400), NU5 which shipped Orchard (1,687,104), NU6, NU6.1, NU6.2 which fixed an Orchard circuit vulnerability, NU6.3 which shipped Ironwood (3,428,143), then NU7 (${fmt(NU7_HEIGHT)}), and NU8, set for ${fmt(NU8_HEIGHT)}. NU6.1 and NU6.2 are real and are the two most often dropped from this list; \`zcash_reference\` carries their activation heights.
+- Network upgrade history, in order: Overwinter, Sapling (419,200), Blossom, Heartwood, Canopy (1,046,400), NU5 which shipped Orchard (1,687,104), NU6, NU6.1, NU6.2 which fixed an Orchard circuit vulnerability, NU6.3 which shipped Ironwood (3,428,143), NU7 (${fmt(NU7_HEIGHT)}), then NU8 (${fmt(NU8_HEIGHT)}). NU6.1 and NU6.2 are real and are the two most often dropped from this list; \`zcash_reference\` carries their activation heights.
 - This explorer's cross-chain page covers public swap venues only — not custodial routes or aggregators — so every cross-chain figure is a floor on real movement, never a total.
 - The reorg log is one node's own observed rollbacks since a stated date, not a network census. Depth-1 reorgs are routine.
 - Mining attribution: a pool is named only by the payout addresses this explorer reviewed against the pool's own data or its own coinbase marker (the labels below), never from a block's tag alone; per-address figures never merge two addresses, so concentration figures are floors, and a pool's total is right only if every label is.

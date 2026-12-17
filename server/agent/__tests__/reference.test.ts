@@ -83,7 +83,7 @@ describe("the committed reference corpus", () => {
    * host `guard.ts` deliberately does not let an answer link — the same reasoning by which
    * `sourceLinkFor` returns null for `wrapped_zec_pools` and `zec_price_history`.
    */
-  // Zebra's NU7 and Zakura's NU8 release notes: neither organisation is on the allowlist (it admits
+  // Zebra's NU7 release notes: its organisation is not on the allowlist (it admits
   // named Zcash repositories only), and one citation is not reason enough to add another's.
   it("lets exactly the enumerated named entries carry no linkable document", () => {
     const unlinked = entries()
@@ -93,7 +93,6 @@ describe("the committed reference corpus", () => {
     // as /quantum links it.
     expect(unlinked).toEqual([
       "nu7-zebra-release",
-      "nu8-mainnet-height",
       "nu7-coinholder-vote",
       "epoch-pq-shielded-pool",
     ]);
@@ -559,10 +558,11 @@ describe("the 'quantum' topic", () => {
       }
     }
     for (const e of QUANTUM_EXPOSURES) expect(content).toContain(e.text);
-    // Only the shipped step is settled; every planned step is a status read on a day.
+    // Only the shipped steps are settled; every planned step is a status read on a day.
     const topic: ReferenceTopic = REFERENCE_TOPICS.quantum;
     expect(topic.entries.filter((e) => e.inFlight !== true).map((e) => e.id)).toEqual([
       "ironwood-recoverable-notes",
+      "bonsai-transparent-signatures",
     ]);
     expect(topic.note).toMatch(/NOT QUANTUM-SECURE TODAY/);
     // The hero's limit travels with the claim it limits.

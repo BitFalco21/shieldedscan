@@ -166,13 +166,13 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
   },
   {
     id: "bonsai-transparent-signatures",
-    status: "scheduled",
-    stage: "testnet",
+    status: "live",
+    stage: "mainnet",
     title: "Post-quantum signatures for transparent spends (Bonsai)",
     what: "Hash-based signatures, a SPHINCS+ variant, 7,812 bytes each. No security proof covers the whole scheme. An external audit was in progress when last checked.",
     covers: "Transparent funds moved to new post-quantum outputs",
     not: "Funds left at today's addresses",
-    when: "Live on testnet from NU8 at block 4,726,000 (2026-12-11) · on mainnet with NU8 at block 3,685,000, set in ZIP 280 · ZIPs 273, 274, 280 and 333 are drafts",
+    when: "NU8 · block 3,685,000 · 17 Dec 2026 · ZIPs 273, 274, 280 and 333 are still drafts",
     who: "Valar Group",
     sources: [
       {
@@ -198,10 +198,8 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
       },
       NU8_PROPOSAL,
     ],
-    // Testnet's activation read off our testnet node's block 4,726,000 on 2026-12-11; the mainnet
-    // height is ZIP 280's, and Zakura v1.10.0's notes agree.
-    verifiedOn: RECHECKED,
-    mainnetHeight: 3_685_000,
+    // Activation read off our own node's block 3,685,000; the ZIPs' status re-read the same day.
+    verifiedOn: "2026-12-17",
   },
   {
     id: "transparent-recovery",

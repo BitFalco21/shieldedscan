@@ -188,10 +188,8 @@ describe("the fixture's daily closes", () => {
     expect(text()).toMatch(/the FDLDF lockbox \(4 ZEC\)/);
   });
 
-  it("shows Bonsai scheduled before NU8", () => {
+  it("leaves the FDLDF lockbox out of the note before NU8", () => {
     render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
-    const bonsai = document.querySelector('li[data-step="bonsai-transparent-signatures"]')!;
-    expect(bonsai.textContent).toContain("scheduled");
-    expect(text()).not.toMatch(/FDLDF/);
+    expect(text()).not.toMatch(/FDLDF lockbox/);
   });
 });
