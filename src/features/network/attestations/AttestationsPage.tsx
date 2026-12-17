@@ -4,6 +4,7 @@ import {
   AWS_NITRO_ROOT_SHA256,
   attestationHeadline,
   isAttestationStale,
+  reproducedRelease,
   type EnclaveAttestationReport,
   type EnclaveCheck,
 } from "@/domain";
@@ -13,23 +14,28 @@ import { useDisplayNow } from "@/lib/use-display-now";
 import { apiBaseUrl } from "@/lib/site";
 import { AttestationMeasurement } from "./AttestationMeasurement";
 import { AttestationRow } from "./AttestationRow";
+import { ReleaseSource } from "./ReleaseSource";
 import {
   CONNECTION_CAVEAT,
   CONNECTION_TEXT,
   EVIDENCE_TEXT,
   HEADLINE_TEXT,
   HEADLINE_TONE,
-  RELEASE_TEXT,
+  RELEASE_CAVEAT,
+  RELEASE_UNCHECKED_TEXT,
   connectionBadge,
   evidenceBadge,
+  releaseBadge,
+  releaseText,
 } from "./attestation-text";
 
 export interface AttestationsPageProps {
   report: EnclaveAttestationReport;
 }
 
-/** Whole class strings: no verdict ever takes the accent colour. */
+/** Whole class strings. Only a headline with all three verdicts behind it takes the accent. */
 const HEADLINE_CLASS = {
+  good: "text-base text-green",
   plain: "text-base text-ink-bright",
   warn: "text-base text-warn",
   quiet: "text-base text-ink-dim",
@@ -67,6 +73,8 @@ interface CheckedProps {
 function Checked({ report, latest }: CheckedProps) {
   const stale = isAttestationStale(report);
   const m = report.measurement;
+  // Judged here from the measurement, so a new entry in the table needs no API deploy.
+  const release = reproducedRelease(latest.pcrs);
   return (
     <>
       <div className="mt-4">
@@ -83,8 +91,9 @@ function Checked({ report, latest }: CheckedProps) {
         />
         <AttestationRow
           label="Code (release)"
-          badge={{ label: "not checked", tone: "neutral" }}
-          text={RELEASE_TEXT}
+          badge={releaseBadge(latest, stale)}
+          text={release ? releaseText(release) : RELEASE_UNCHECKED_TEXT}
+          caveat={release ? RELEASE_CAVEAT : undefined}
         />
       </div>
 
@@ -110,9 +119,13 @@ function Checked({ report, latest }: CheckedProps) {
             <span className="font-mono text-ink-bright" title={latest.claimedCommit}>
               {latest.claimedCommit.slice(0, 7)}
             </span>
-            . Nothing signs that claim.
+            . Nothing signs that claim
+            {release?.deployedCommit === latest.claimedCommit
+              ? ", but it is the commit our rebuild matched."
+              : "."}
           </li>
         ) : null}
+        {release ? <ReleaseSource release={release} /> : null}
         <li>Our own transaction lookups at the hub do not check this on each connection.</li>
         <li>
           Verify it yourself:{" "}

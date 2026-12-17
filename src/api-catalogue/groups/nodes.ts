@@ -511,7 +511,7 @@ export const NODES_GROUP: ApiGroup = {
       path: "/v1/network/attestations",
       title: "The zero-indexer hub's enclave, as we check it",
       description:
-        "The zero-indexer hub's AWS Nitro attestation, checked by us every 10 minutes. `enclave-verified`: a real enclave, code NOT checked. `connection` proves ours only.",
+        "The zero-indexer hub's Nitro attestation, checked by us every 10 minutes. `code-matched`: code rebuilt by us; `enclave-verified`: code NOT checked. `connection`: ours only.",
       params: [],
       exampleResponse: `{
   "source": {
@@ -520,15 +520,23 @@ export const NODES_GROUP: ApiGroup = {
   },
   "data": {
     "endpoint": "https://hub.zcash.caution.co",
-    "status": "enclave-verified",
+    "status": "code-matched",
     "stale": false,
     "checkedAt": 1797014446,
     "evidence": { "status": "verified", "reason": "valid" },
     "connection": { "status": "bound", "reason": "certificate-matches" },
-    "release": { "status": "not-checked", "reason": "no-reproduced-measurement" },
+    "release": { "status": "matched", "reason": "measurement-reproduced" },
+    "rebuiltRelease": {
+      "version": "v0.3.0",
+      "sourceUrl": "https://github.com/ShieldedLabs/zero-indexer",
+      "sourceCommit": "15206e145c70f9e8ac7a57cd6a470ef6a037779e",
+      "deployedCommit": "9cb53003519c6f3f77a5bbef35bc1a4a2ed441bb",
+      "difference": "The deployed settings differ from the public repository in one way: they also allow connections to the operator's previous indexer.",
+      "rebuiltOn": "2026-12-17"
+    },
     "measurement": {
-      "pcr0": "5931e7e2d758ce832e2fbd369289ae58e69bb95c6db63dafd137ddea1f7fb231a5c79b70154a667dbe56b6721856d6b7",
-      "pcr1": "5931e7e2d758ce832e2fbd369289ae58e69bb95c6db63dafd137ddea1f7fb231a5c79b70154a667dbe56b6721856d6b7",
+      "pcr0": "217c9abe6ed3961f63f7623836449063a6ffbc138152228180d973e962ea9e203069c7e4be527638813fbecddb549582",
+      "pcr1": "217c9abe6ed3961f63f7623836449063a6ffbc138152228180d973e962ea9e203069c7e4be527638813fbecddb549582",
       "pcr2": "21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a",
       "pcr1EqualsPcr0": true,
       "unchangedSince": 1797010846,
@@ -551,10 +559,10 @@ export const NODES_GROUP: ApiGroup = {
   "asOf": 1797014470
 }`,
       notes: [
-        '`status` sums up the three verdicts: `enclave-verified` (a real Nitro enclave, its code not checked), `enclave-unbound` (the same, but the document named no certificate to compare with ours), `connection-mismatch`, `failed`, `unreachable`, `stale` (the newest check is older than `staleAfterSeconds`), `never-checked` or `off`. It is never a plain "verified" while `release` is not checked.',
+        "`status` sums up the three verdicts: `code-matched` (all three hold), `enclave-verified` (a real Nitro enclave, its code not checked), `enclave-unbound` (a real enclave, but the document named no certificate to compare with ours), `connection-mismatch`, `failed`, `unreachable`, `stale` (the newest check is older than `staleAfterSeconds`), `never-checked` or `off`.",
         "`evidence.reason` names the first check that failed: `malformed-response`, `malformed-document`, `unsupported-algorithm`, `untrusted-root`, `broken-chain`, `certificate-not-valid`, `bad-signature`, `nonce-mismatch`, `stale-document` or `debug-enclave`; `timeout`, `connection-error` and `http-error` are `unreachable`.",
         "`connection` proves only that the certificate we were served is the one the enclave names. The operator controls DNS, so another reader's connection may reach another server; the TLS proxy in front is outside the measurement.",
-        "`release` is `not-checked` until a measurement reproduced from a named release exists. `claimedCommit` is what the endpoint's unsigned manifest says and is compared with nothing.",
+        "`release` is `matched` only when we rebuilt `rebuiltRelease` from its public source ourselves and got this exact PCR0, PCR1 and PCR2. It shows which code runs, not that the code has no bugs; `difference` says how the deployed settings differ from the public repository. Any other measurement is `not-checked` and `rebuiltRelease` is null, as after an update until we rebuild it. `claimedCommit` is what the endpoint's unsigned manifest says; no verdict rests on it.",
         "`measurement` holds PCR0, PCR1 and PCR2 of the newest verified check; `pcr1EqualsPcr0` says whether that document shows them equal. `changes` counts verified checks whose PCR0, PCR1 or PCR2 differed from the one before, since `recordingSince`.",
         "Once `stale`, `evidence` and `connection` are null with the reason `stale`: they spoke for a check too old to count.",
         "This explorer's own lookups of a missing transaction do not check the attestation on each connection; this record is a separate check every ten minutes.",

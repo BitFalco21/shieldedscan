@@ -10,9 +10,9 @@ import {
   type EnclaveCheck,
   type EnclavePcrs,
   type EvidenceReason,
-  type ReleaseReason,
   connectionVerdict,
   evidenceVerdict,
+  releaseVerdict,
 } from "@/domain";
 
 /**
@@ -29,7 +29,8 @@ export interface CheckRecord {
   checkedAt: number;
   evidence: EvidenceReason;
   connection: ConnectionReason;
-  release: ReleaseReason;
+  /** Always "not checked" in storage: the verdict shown is `releaseVerdict`'s, from the measurement. */
+  release: "no-reproduced-measurement";
   pcrs: EnclavePcrs | null;
   documentSha256: string | null;
   tlsCertSha256: string | null;
@@ -62,7 +63,6 @@ interface CheckRow {
   checked_at: string;
   evidence_reason: string;
   connection_reason: string;
-  release_reason: string;
   pcr0: string | null;
   pcr1: string | null;
   pcr2: string | null;
@@ -90,17 +90,15 @@ function pcrsOf(row: { pcr0: string | null; pcr1: string | null; pcr2: string | 
 const MEASUREMENT_SQL = "pcr0 || ':' || pcr1 || ':' || pcr2";
 
 function toCheck(row: CheckRow): EnclaveCheck {
+  const pcrs = pcrsOf(row);
   return {
     checkedAt: Number(row.checked_at),
     evidence: evidenceVerdict(known<EvidenceReason>(EVIDENCE_REASON_STATUS, row.evidence_reason)),
     connection: connectionVerdict(
       known<ConnectionReason>(CONNECTION_REASON_STATUS, row.connection_reason),
     ),
-    release: {
-      status: "not-checked",
-      reason: known<ReleaseReason>(RELEASE_REASON_STATUS, row.release_reason),
-    },
-    pcrs: pcrsOf(row),
+    release: releaseVerdict(pcrs),
+    pcrs,
     documentSha256: row.document_sha256,
     tlsCertSha256: row.tls_cert_sha256,
     documentTimestamp: row.document_timestamp === null ? null : Number(row.document_timestamp),
@@ -193,7 +191,7 @@ export class PostgresAttestationStore implements AttestationStore {
     }
     const [latest, history, day] = await Promise.all([
       this.pool.query<CheckRow>(
-        `SELECT checked_at, evidence_reason, connection_reason, release_reason, pcr0, pcr1, pcr2,
+        `SELECT checked_at, evidence_reason, connection_reason, pcr0, pcr1, pcr2,
                 document_sha256, tls_cert_sha256, document_timestamp, claimed_commit,
                 document IS NOT NULL AS has_document
            FROM enclave_attestation_check WHERE endpoint = $1
