@@ -65,11 +65,15 @@ describe("NU8 constants", () => {
     expect(NU8.zip).toBe(204);
   });
 
-  it("count Zakura 1.10.0 and later on mainnet, and no 1.9 release", () => {
+  it("count Zakura 1.10.0 and Zebra 8.0.0 and later on mainnet, and no earlier release", () => {
     expect(releaseCarriesUpgrade("Zakura", "1.10.0", "mainnet", NU8_RELEASES)).toBe(true);
     expect(releaseCarriesUpgrade("Zakura", "1.10.2", "mainnet", NU8_RELEASES)).toBe(true);
     expect(releaseCarriesUpgrade("Zakura", "1.9.3", "mainnet", NU8_RELEASES)).toBe(false);
-    expect(releaseCarriesUpgrade("Zebra", "7.2.0", "mainnet", NU8_RELEASES)).toBe(false);
+    expect(releaseCarriesUpgrade("Zebra", "8.0.0", "mainnet", NU8_RELEASES)).toBe(true);
+    expect(releaseCarriesUpgrade("Zebra", "8.0.1", "mainnet", NU8_RELEASES)).toBe(true);
+    // Both candidates stopped at block 3,680,355, before the activation height.
+    expect(releaseCarriesUpgrade("Zebra", "8.0.0-rc.1", "mainnet", NU8_RELEASES)).toBe(false);
+    expect(releaseCarriesUpgrade("Zebra", "7.3.0", "mainnet", NU8_RELEASES)).toBe(false);
   });
 });
 

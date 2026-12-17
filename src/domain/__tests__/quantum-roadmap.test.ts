@@ -13,37 +13,43 @@ import { formatCount } from "@/lib/format";
 const onAllowedHost = (href: string) => QUANTUM_SOURCE_HOSTS.some((host) => href.startsWith(host));
 
 describe("the quantum roadmap", () => {
-  it("has six steps: the first live, Bonsai scheduled with NU8, the rest unscheduled", () => {
+  it("has six steps: the first and Bonsai live, the rest unscheduled", () => {
     expect(QUANTUM_ROADMAP).toHaveLength(6);
     expect(QUANTUM_ROADMAP.map((s) => s.status)).toEqual([
       "live",
       "research",
-      "scheduled",
+      "live",
       "research",
       "proposed",
       "research",
     ]);
-    // The page's header note says only live and scheduled rows have a mainnet height: a scheduled
-    // step names its height (NU8's), and every other step's `when` says it has none.
-    for (const step of QUANTUM_ROADMAP.slice(1)) {
-      expect(step.stage).not.toBe("mainnet");
-      if (step.status === "scheduled") {
-        expect(step.mainnetHeight, step.id).toBe(NU8.activationHeight.mainnet);
-        expect(step.when, step.id).toContain(formatCount(step.mainnetHeight!));
+    // The page's header note says only live and scheduled rows have a mainnet height: a live step
+    // names the block it activated at, and every other step's `when` says it has none.
+    for (const step of QUANTUM_ROADMAP) {
+      if (step.status === "live") {
+        expect(step.stage, step.id).toBe("mainnet");
+        expect(step.when, step.id).toMatch(/block [\d,]+/);
       } else {
+        expect(step.stage, step.id).not.toBe("mainnet");
         expect(step.mainnetHeight, step.id).toBeUndefined();
         expect(step.when, step.id).toMatch(/not scheduled|No date|no draft|possible upgrade/);
       }
     }
-    expect(QUANTUM_ROADMAP[0]!.stage).toBe("mainnet");
+    const bonsai = QUANTUM_ROADMAP.find((s) => s.id === "bonsai-transparent-signatures")!;
+    expect(bonsai.when).toContain(formatCount(NU8.activationHeight.mainnet!));
   });
 
   /** A scheduled step is live once mainnet reaches its height, and not one block before. */
   it("turns a scheduled step live at its mainnet height", () => {
-    const bonsai = QUANTUM_ROADMAP.find((s) => s.id === "bonsai-transparent-signatures")!;
-    expect(quantumStepAt(bonsai, 3_684_999)).toEqual({ status: "scheduled", stage: "testnet" });
-    expect(quantumStepAt(bonsai, 3_685_000)).toEqual({ status: "live", stage: "mainnet" });
-    expect(quantumStepAt(bonsai, null)).toEqual({ status: "scheduled", stage: "testnet" });
+    const scheduled = {
+      ...QUANTUM_ROADMAP[1]!,
+      status: "scheduled" as const,
+      stage: "testnet" as const,
+      mainnetHeight: 4_000_000,
+    };
+    expect(quantumStepAt(scheduled, 3_999_999)).toEqual({ status: "scheduled", stage: "testnet" });
+    expect(quantumStepAt(scheduled, 4_000_000)).toEqual({ status: "live", stage: "mainnet" });
+    expect(quantumStepAt(scheduled, null)).toEqual({ status: "scheduled", stage: "testnet" });
     const research = QUANTUM_ROADMAP[1]!;
     expect(quantumStepAt(research, 9_999_999).status).toBe("research");
   });
@@ -104,7 +110,9 @@ describe("the quantum roadmap", () => {
     const when = (id: string) => QUANTUM_ROADMAP.find((s) => s.id === id)!.when;
     expect(when("tachyon-ml-kem")).toMatch(/no ZIP submitted$/);
     // Bonsai's were submitted in December 2026. They are drafts, and the step says so.
-    expect(when("bonsai-transparent-signatures")).toMatch(/ZIPs 273, 274, 280 and 333 are drafts$/);
+    expect(when("bonsai-transparent-signatures")).toMatch(
+      /ZIPs 273, 274, 280 and 333 are still drafts$/,
+    );
     expect(JSON.stringify(QUANTUM_ROADMAP)).not.toMatch(/no ZIP(?! submitted)/);
   });
 

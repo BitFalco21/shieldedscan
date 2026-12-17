@@ -136,7 +136,7 @@ describe("what changes", () => {
   it("names both lockboxes as what ends, and NU8 as where the funding stream stopped", () => {
     const { container } = renderAt();
     expect(container.textContent).toMatch(/deposits into the NU6 and FDLDF lockboxes expire/);
-    expect(container.textContent).toMatch(/NU8 ends the funding stream at block 3,685,000/);
+    expect(container.textContent).toMatch(/NU8 ended the funding stream at block 3,685,000/);
     expect(container.textContent).toMatch(/miner revenue halves.*is wrong/s);
   });
 

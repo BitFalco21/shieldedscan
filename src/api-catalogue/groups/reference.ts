@@ -71,7 +71,7 @@ export const REFERENCE_GROUP: ApiGroup = {
     {
       "name": "roadmap",
       "entries": 10,
-      "about": "What Zcash is proposing rather than running: NU7's record, NU8's mainnet height, the coinholder vote on NU7's scope, the issuance proposals and Project Tachyon."
+      "about": "What Zcash is proposing rather than running, and the records of NU7 and NU8: the coinholder vote on NU7's scope, the issuance proposals and Project Tachyon."
     },
     {
       "name": "quantum",
@@ -90,7 +90,7 @@ export const REFERENCE_GROUP: ApiGroup = {
     },
     {
       "term": "shielded pool",
-      "definition": "Where shielded value lives, with amounts, addresses and memos encrypted on-chain. Zcash has four: Sprout (2016-10-28), Sapling (2018-10-29), Orchard (2022-05-31) and Ironwood (2026-07-28). Sprout has been closed to new value since Canopy (ZIP 211) and Orchard since NU6.3; NU8, at block 3,685,000, closes Sapling too (ZIP 219), leaving Ironwood as the one pool new shielded value enters."
+      "definition": "Where shielded value lives, with amounts, addresses and memos encrypted on-chain. Zcash has four: Sprout (2016-10-28), Sapling (2018-10-29), Orchard (2022-05-31) and Ironwood (2026-07-28). Sprout has been closed to new value since Canopy (ZIP 211), Orchard since NU6.3 and Sapling since NU8 at block 3,685,000 (ZIP 219), leaving Ironwood as the one pool new shielded value enters."
     }
   ],
   "asOf": 1791115200

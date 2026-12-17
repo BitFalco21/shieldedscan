@@ -47,6 +47,7 @@ export function UpgradePage({
   const height = upgrade.activationHeight.mainnet;
   const carrying = upgradeReleases.filter((r) => r.network === "mainnet");
   const declaring = s.ready.numerator + s.declares.numerator;
+  const activated = height !== null && (releases.tipHeight ?? 0) >= height;
 
   return (
     <div className="grid min-w-0 gap-4">
@@ -56,14 +57,16 @@ export function UpgradePage({
       >
         <p className="net-found" data-upgrade-headline>
           <b>{formatCount(s.ready.numerator)}</b> of {formatCount(s.answering)} answering nodes run
-          a release that can activate {upgrade.name}.
+          a release that carries {upgrade.name}.
         </p>
         <p className="mt-2 text-sm text-ink-dim">
           {height === null
             ? `None can yet: the mainnet activation height is ${upgrade.heightPending ?? "not yet set"}, and no release can carry it before then.`
             : carrying.length === 0
               ? `The mainnet activation height is ${formatCount(height)}. No release we have read carries it yet.`
-              : `The mainnet activation height is ${formatCount(height)}.`}
+              : activated
+                ? `${upgrade.name} activated on mainnet at block ${formatCount(height)}.`
+                : `The mainnet activation height is ${formatCount(height)}.`}
         </p>
         <div className="net-stats net-stats-4 mt-5">
           <Tile
