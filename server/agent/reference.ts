@@ -128,7 +128,7 @@ function quantumStepEntry(step: QuantumStep): ReferenceEntry {
   const linked = linkedSource(step.sources);
   const status =
     step.status === "live"
-      ? `Live on mainnet (stage: ${step.stage})`
+      ? `Live on mainnet (stage: ${step.stage}); any audit or ZIP status below is as read on ${step.verifiedOn}`
       : step.status === "scheduled"
         ? `As read on ${step.verifiedOn}, scheduled for mainnet at block ${(step.mainnetHeight ?? 0).toLocaleString("en-US")} (stage: ${step.stage}); whether mainnet has passed that block is the chain tip's to say, never this entry's`
         : `As read on ${step.verifiedOn}, ${step.status === "proposed" ? "proposed" : "in research"} (stage: ${step.stage}), not scheduled on mainnet`;
@@ -303,7 +303,7 @@ export const REFERENCE_TOPICS = {
         fact: "NU6.1 is a real mainnet upgrade and is easy to omit after NU6: ZIP 214's revision 2 takes effect at block 3,146,400, which is the NU6.1 activation. The full upgrade order is Overwinter, Sapling, Blossom, Heartwood, Canopy, NU5, NU6, NU6.1, NU6.2, NU6.3, NU7, NU8 — NU6.2 being the 2026 Orchard fix, the other one easily dropped, NU7 at block 3,543,405 on 2026-11-06 and NU8 at block 3,685,000 on 2026-12-17.",
         source: `${ZIPS}, ZIP 214 for NU6.1's height, ZIP 257 for NU6.2's place in the order, ZIP 259 and the index for NU7, and ZIP 280 for NU8`,
         href: "https://zips.z.cash/zip-0214",
-        verifiedOn: "2026-12-04",
+        verifiedOn: "2026-12-17",
       },
       {
         /*
@@ -440,7 +440,7 @@ export const REFERENCE_TOPICS = {
         fact: "ZIP 214 revision 1, from block 2,726,400 to 3,146,400 (NU6), directed 8% of the block subsidy to the Financial Privacy Foundation for Zcash Community Grants and 12% to a deferred pool, leaving 80% to the miner. Revision 2, from block 3,146,400 (NU6.1), keeps that same 8% / 12% / 80% split, and ZIP 214 sets both streams to run to the third halving; NU7 divides the amounts by 3 with the block time and leaves the shares alone. On mainnet ZIP 1018 ended the direct 8% at NU8 (block 3,685,000, 2026-12-17) and sends it to a second lockbox instead: see the NU8 entry. The deferred 12% is the lockbox: mined but not circulating, and no transaction can spend from it.",
         source: `${ZIPS}, ZIP 214`,
         href: "https://zips.z.cash/zip-0214",
-        verifiedOn: "2026-08-12",
+        verifiedOn: "2026-12-17",
       },
       {
         id: "dev-fund-expiry",
@@ -510,7 +510,7 @@ export const REFERENCE_TOPICS = {
          * names NU7, and the height to the domain's NU7 constant.
          */
         id: "nu7-activated",
-        fact: 'NU7 is a real mainnet upgrade: it activated at mainnet block 3,543,405, which this explorer\'s own node reports was mined 2026-11-06 02:34 UTC, and the ZIPs site\'s index, read on 2026-12-04, calls it "the most recent settled Network Upgrade on Mainnet". ZIP 259 "Deployment of the NU7 Network Upgrade" is Final and sets ACTIVATION_HEIGHT (NU7) to 3,543,405 on Mainnet and 4,465,026 on Testnet. Per ZIP 259, NU7 reduces the block target spacing from 75 seconds to 25 seconds with per-pool and global shielded action limits (ZIP 218), removes 60% of transaction fees from circulation (ZIP 235), introduces the Network Sustainability Mechanism (ZIP 237), whose reissuance does not begin until Mainnet block 8,939,664, deploys ZIP 2008 with ZIP 207 revision 2 and ZIP 214 revision 3, and makes version 4 transactions invalid (ZIP 2003) — which is why, in its words, "funds remaining in the Sprout pool became unspendable". It introduced no new transaction format, and ZIP 259 says it "does not deploy ZIP 233 or ZIP 234".',
+        fact: 'NU7 is a real mainnet upgrade: it activated at mainnet block 3,543,405, which this explorer\'s own node reports was mined 2026-11-06 02:34 UTC, and the ZIPs site\'s index, read on 2026-12-04, called it "the most recent settled Network Upgrade on Mainnet" (NU8 has activated since). ZIP 259 "Deployment of the NU7 Network Upgrade" is Final and sets ACTIVATION_HEIGHT (NU7) to 3,543,405 on Mainnet and 4,465,026 on Testnet. Per ZIP 259, NU7 reduces the block target spacing from 75 seconds to 25 seconds with per-pool and global shielded action limits (ZIP 218), removes 60% of transaction fees from circulation (ZIP 235), introduces the Network Sustainability Mechanism (ZIP 237), whose reissuance does not begin until Mainnet block 8,939,664, deploys ZIP 2008 with ZIP 207 revision 2 and ZIP 214 revision 3, and makes version 4 transactions invalid (ZIP 2003) — which is why, in its words, "funds remaining in the Sprout pool became unspendable". It introduced no new transaction format, and ZIP 259 says it "does not deploy ZIP 233 or ZIP 234".',
         source: `${ZIPS}, ZIP 259 "Deployment of the NU7 Network Upgrade" and the index's settled-upgrade line, with the block time from this explorer's own node`,
         href: "https://zips.z.cash/zip-0259",
         verifiedOn: "2026-12-04",

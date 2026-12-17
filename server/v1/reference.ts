@@ -38,7 +38,7 @@ export const GLOSSARY: readonly { term: string; definition: string }[] = [
   {
     term: "shielded pool",
     definition:
-      "Where shielded value lives, with amounts, addresses and memos encrypted on-chain. Zcash has four: Sprout (2016-10-28), Sapling (2018-10-29), Orchard (2022-05-31) and Ironwood (2026-07-28). Sprout has been closed to new value since Canopy (ZIP 211) and Orchard since NU6.3; NU8, at block 3,685,000, closes Sapling too (ZIP 219), leaving Ironwood as the one pool new shielded value enters.",
+      "Where shielded value lives, with amounts, addresses and memos encrypted on-chain. Zcash has four: Sprout (2016-10-28), Sapling (2018-10-29), Orchard (2022-05-31) and Ironwood (2026-07-28). Sprout has been closed to new value since Canopy (ZIP 211), Orchard since NU6.3 and Sapling since NU8 at block 3,685,000 (ZIP 219), leaving Ironwood as the one pool new shielded value enters.",
   },
   {
     term: "Ironwood",
@@ -137,7 +137,7 @@ const TOPIC_ABOUT: Readonly<Record<ReferenceTopicName, string>> = {
     "How the block subsidy has been split between the miner, the funding streams and the lockbox, era by era.",
   governance: "How Zcash changes: the ZIP process and the organisations named in it.",
   roadmap:
-    "What Zcash is proposing rather than running: NU7's record, NU8's mainnet height, the coinholder vote on NU7's scope, the issuance proposals and Project Tachyon.",
+    "What Zcash is proposing rather than running, and the records of NU7 and NU8: the coinholder vote on NU7's scope, the issuance proposals and Project Tachyon.",
   quantum:
     "Zcash's quantum readiness: Ironwood's recoverable notes, the main planned post-quantum steps with their status and sources, and what no pool protects yet.",
 };

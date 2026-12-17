@@ -18,6 +18,16 @@ describe("UpgradePage", () => {
     expect(container.textContent).toContain("the minimum, per Zakura v1.10.0's release notes");
   });
 
+  it("states the activation in the past tense once the tip has passed it", () => {
+    const at = (tipHeight: number) =>
+      render(<UpgradePage releases={{ ...releases, tipHeight }} />).container.textContent!;
+    expect(at(3_684_999)).toContain("The mainnet activation height is 3,685,000.");
+    const after = at(3_685_000);
+    expect(after).toContain("run a release that follows NU8.");
+    expect(after).toContain("NU8 activated on mainnet at block 3,685,000.");
+    expect(after).toContain("Zebra 8.0.0+");
+  });
+
   it("leads with the strict figure: declaring the protocol is not running a carrying release", () => {
     const { container } = render(
       <UpgradePage releases={releases} upgrade={NU7} upgradeReleases={NU7_RELEASES} />,

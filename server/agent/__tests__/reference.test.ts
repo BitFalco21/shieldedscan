@@ -13,7 +13,7 @@ import {
 import { SYSTEM_PROMPT } from "../prompt";
 import { sourceLinkFor } from "../tools";
 import { API_GROUPS, apiDocsHrefFor } from "@/api-catalogue";
-import { NU7_HEIGHT } from "@/domain";
+import { NU7_HEIGHT, NU8 } from "@/domain";
 
 /**
  * Every committed entry, flattened. Annotated rather than inferred: `REFERENCE_TOPICS` is `as const
@@ -280,6 +280,24 @@ describe("the committed reference corpus", () => {
       for (const e of REFERENCE_TOPICS.roadmap.entries) {
         expect(e.fact, `${e.id} still says ${String(stale)}`).not.toMatch(stale);
       }
+    }
+  });
+});
+
+describe("NU8 in the corpus", () => {
+  it("states NU8 as activated, at the domain's height, in the order and the digest", () => {
+    const height = NU8.activationHeight.mainnet!.toLocaleString("en-US");
+    const order = REFERENCE_TOPICS.history.entries.find((e) => e.id === "nu61-exists")!;
+    const digestOrder = /^- Network upgrade history, in order:.*$/m.exec(SYSTEM_PROMPT)![0];
+    expect(order.fact).toMatch(/\bNU7, NU8\b/);
+    expect(digestOrder).toContain(`NU8 (${height})`);
+    const roadmap: ReferenceTopic = REFERENCE_TOPICS.roadmap;
+    const nu8 = roadmap.entries.find((e) => e.id === "nu8-activated")!;
+    expect(nu8.inFlight, "an activated upgrade is settled, not in flight").toBeUndefined();
+    expect(nu8.fact).toContain(`activated at mainnet block ${height}`);
+    for (const text of [SYSTEM_PROMPT, roadmap.note, REFERENCE_TOPICS.quantum.note]) {
+      expect(text).not.toMatch(/NU8 (?:is set|HAS A MAINNET HEIGHT|will)/i);
+      expect(text).not.toMatch(/scheduled for mainnet with NU8/);
     }
   });
 });

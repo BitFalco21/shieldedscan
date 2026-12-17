@@ -194,7 +194,7 @@ export const CLAIMS: readonly Claim[] = [
     claim: "20% of every block goes to insiders, forever.",
     verdict: "misleading",
     answer: [
-      "The Founders' Reward ended in 2020. Miners get 80% of each block's subsidy and 12% goes to a lockbox that no transaction can spend; the other 8% goes to Zcash Community Grants until NU8 (block 3,685,000) and from then to a second lockbox, the FDLDF (ZIP 1018).",
+      "The Founders' Reward ended in 2020. Miners get 80% of each block's subsidy and 12% goes to a lockbox that no transaction can spend; the other 8% went to Zcash Community Grants until NU8 (block 3,685,000, 17 December 2026) and has gone to a second lockbox, the FDLDF (ZIP 1018), since.",
       "One upgrade has released lockbox funds: 78,750 ZEC in November 2025, to a multisig held by the Zcash Foundation, Electric Coin Company and Shielded Labs, for development grants.",
       "Both lockbox streams stop at block 6,132,390, the next halving (NU7's faster blocks moved it from 4,406,400 without moving its date).",
     ],
@@ -205,7 +205,7 @@ export const CLAIMS: readonly Claim[] = [
       zip(
         1018,
         "Future Dev and Legal Defense Fund Lockbox, and Removal of 50,000 ZEC of ZCG Funds to the Network Sustainability Mechanism",
-        "2026-12-14",
+        "2026-12-17",
       ),
       { label: "Today's subsidy split, from our node", href: "/halving", verifiedOn: "2026-09-27" },
       chainFact(
@@ -223,7 +223,7 @@ export const CLAIMS: readonly Claim[] = [
       "The total is exactly checkable: every pool's balance is public and nodes reject any block taking one below zero, so a counterfeit could only dilute its own pool, never add to the supply.",
       "Ironwood is formally verified against undetectable counterfeiting, within its model and assumptions, and a 2026 adversarial audit of the proof found no soundness bug escaping it.",
       "Orchard, whose counterfeiting bug was live from 2022 until a fix on 2026-06-01, is sealed: its funds can only leave through the turnstile, so a counterfeit there cannot circulate.",
-      "Still on trust: Sapling, not formally verified, on its 2018 setup, and open to deposits until NU8 (ZIP 219); and Sprout, until NU7 froze it. Whether either old bug (Sprout's, fixed 2018) was used cannot be proven from the chain.",
+      "Still on trust: Sapling, not formally verified, on its 2018 setup, closed to new deposits only since NU8 (ZIP 219); and Sprout, until NU7 froze it. Whether either old bug (Sprout's, fixed 2018) was used cannot be proven from the chain.",
     ],
     live: ["flawed-pools"],
     sources: [
@@ -235,7 +235,7 @@ export const CLAIMS: readonly Claim[] = [
       SPROUT_DISCLOSURE,
       zip(209, "Prohibit Out-of-Range Chain Value Pool Balances"),
       zip(2003, "Disallow version 4 transactions"),
-      zip(219, "Disabling Addition of New Value to the Sapling Chain Value Pool", "2026-12-14"),
+      zip(219, "Disabling Addition of New Value to the Sapling Chain Value Pool", "2026-12-17"),
     ],
   },
   {
@@ -375,7 +375,7 @@ export const CLAIMS: readonly Claim[] = [
     verdict: "misleading",
     answer: [
       "The specification defines Zcash's governance as social consensus on which node software faithfully implements the rules, and the implementations it names are maintained by different organisations.",
-      "Rule changes ship as public ZIPs, and a coinholder vote on the next upgrade's scope closed on 2026-09-14. It is fair to say a handful of organisations do most of the development.",
+      "Rule changes ship as public ZIPs, and a coinholder vote on NU7's scope closed on 2026-09-14. It is fair to say a handful of organisations do most of the development.",
     ],
     sources: [
       SPEC,

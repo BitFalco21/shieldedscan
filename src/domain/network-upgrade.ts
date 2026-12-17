@@ -129,7 +129,8 @@ export const NU7_RELEASES: readonly UpgradeRelease[] = [
 
 /**
  * Releases that can activate NU8 on Mainnet. Zakura v1.10.0's notes set the Mainnet height
- * (3,685,000) and advertise 170,210. Other clients are added only from their own release notes.
+ * (3,685,000) and advertise 170,210; Zebra 8.0.0's say the same. Other clients are added only from
+ * their own release notes.
  */
 export const NU8_RELEASES: readonly UpgradeRelease[] = [
   {
@@ -138,6 +139,13 @@ export const NU8_RELEASES: readonly UpgradeRelease[] = [
     network: "mainnet",
     source: "https://github.com/zakura-core/zakura/releases/tag/v1.10.0",
     verifiedOn: "2026-12-14",
+  },
+  {
+    client: "Zebra",
+    firstVersion: "8.0.0",
+    network: "mainnet",
+    source: "https://github.com/ZcashFoundation/zebra/releases/tag/v8.0.0",
+    verifiedOn: "2026-12-17",
   },
 ];
 

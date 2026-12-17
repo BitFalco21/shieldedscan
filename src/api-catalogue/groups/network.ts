@@ -186,7 +186,7 @@ export const NETWORK_GROUP: ApiGroup = {
       toolNotes: [
         "`estimatedAt` is an estimate at 25-second blocks; the halving height (6,132,390) is exact.",
         "`events` lists every subsidy change so far and the next halving. Blossom (653,600) and NU7 (3,543,405) are `block-time-change`, not halvings: issuance per day did not change.",
-        "`nextSubsidy` has no streams: grants end at NU8 (3,685,000), both lockboxes at the halving.",
+        "`nextSubsidy` has no streams: grants ended at NU8 (3,685,000), both lockboxes at the halving.",
         "`recipient` and `specification` are the node's own label and ZIP link for a stream, and can name an earlier revision; the amounts are consensus. Use the `*Share` fields rather than dividing.",
       ],
     },

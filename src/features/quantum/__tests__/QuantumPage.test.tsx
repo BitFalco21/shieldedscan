@@ -14,6 +14,7 @@ import { getSupplyBreakdown } from "@/fixtures";
 import { getSupplyDays } from "@/fixtures/chart-series";
 import { formatCount } from "@/lib/format";
 import { QUANTUM_LEDE, QuantumPage } from "../QuantumPage";
+import { RoadmapStep } from "../RoadmapStep";
 
 const ZEC = 100_000_000;
 const nu7 = NU7.activationHeight.mainnet!;
@@ -186,6 +187,22 @@ describe("the fixture's daily closes", () => {
     expect(bonsai.querySelector('[aria-current="step"]')!.textContent).toBe("mainnet");
     expect(bonsai.textContent).toContain("live");
     expect(text()).toMatch(/the FDLDF lockbox \(4 ZEC\)/);
+  });
+
+  /** No step is scheduled today; the next one must still read as scheduled until its height. */
+  it("renders a scheduled step as scheduled, then live at its height", () => {
+    const step = {
+      ...QUANTUM_ROADMAP[1]!,
+      status: "scheduled" as const,
+      stage: "testnet" as const,
+      mainnetHeight: 4_000_000,
+    };
+    const { container, rerender } = render(<RoadmapStep step={step} height={3_999_999} />);
+    expect(container.textContent).toContain("scheduled");
+    expect(container.querySelector('[aria-current="step"]')!.textContent).toBe("testnet");
+    rerender(<RoadmapStep step={step} height={4_000_000} />);
+    expect(container.textContent).not.toContain("scheduled");
+    expect(container.querySelector('[aria-current="step"]')!.textContent).toBe("mainnet");
   });
 
   it("leaves the FDLDF lockbox out of the note before NU8", () => {

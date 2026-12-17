@@ -177,7 +177,7 @@ export function HalvingPage({ schedule, dailyUsd, now, issuance = null }: Halvin
               {formatCount(FUNDING_EXPIRY_BEFORE_NU61)} until NU6.1 moved them to the next halving,
               and NU7&apos;s faster blocks moved that halving here.
               {fdldfRuns
-                ? ` NU8 ends the funding stream at block ${formatCount(NU8_MAINNET_HEIGHT)} and sends its 8% to the FDLDF lockbox (ZIP 1018).`
+                ? ` NU8 ended the funding stream at block ${formatCount(NU8_MAINNET_HEIGHT)} and sends its 8% to the FDLDF lockbox (ZIP 1018).`
                 : ""}{" "}
               A later upgrade could move them again.
             </p>

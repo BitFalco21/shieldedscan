@@ -370,7 +370,7 @@ export const CHARTS: ChartEntry[] = [
     title: `${CURRENT_UPGRADE.name} readiness`,
     category: "Network & nodes",
     api: null,
-    blurb: "Answering nodes ready for the next network upgrade, day by day.",
+    blurb: "Answering nodes on a release that carries the latest network upgrade, day by day.",
     description: [
       `The share of the nodes the crawler reached each day that run a release able to follow ${CURRENT_UPGRADE.name}, the share declaring its protocol version, and the share behind this explorer's tip.`,
       "Counts are floors: the crawler reaches only nodes that accept incoming connections, so the network is larger. Each day is the network as it stood at that day's last crawl.",
