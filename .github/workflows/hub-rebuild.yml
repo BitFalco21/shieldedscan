@@ -1,0 +1,96 @@
+name: Rebuild the hub enclave
+
+# Rebuilds the zero-indexer hub's enclave image from public source and compares it with the live hub.
+# Started by hand on main, after the operator updates the hub. It never edits the site: a person reads
+# the result, then adds it to enclave-releases.ts. A pull request only checks the scripts, because a
+# full run of changed scripts would look like evidence and prove nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      source_commit:
+        description: Commit of ShieldedLabs/zero-indexer (empty = the newest release we hold)
+        required: false
+      deployed_commit:
+        description: Commit the hub's manifest names (empty = the newest release we hold)
+        required: false
+  pull_request:
+    paths:
+      - .github/workflows/hub-rebuild.yml
+      - scripts/hub-rebuild/**
+
+# Other projects' build scripts run here, so the job gets a read-only token and no secret.
+permissions:
+  contents: read
+
+concurrency:
+  group: hub-rebuild-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: shellcheck scripts/hub-rebuild/rebuild.sh
+      - run: python3 -m py_compile scripts/hub-rebuild/eif-pcrs.py scripts/hub-rebuild/settings.py
+
+  rebuild:
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'workflow_dispatch'
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - name: Choose the commits
+        env:
+          SOURCE: ${{ inputs.source_commit }}
+          DEPLOYED: ${{ inputs.deployed_commit }}
+        run: |
+          node --experimental-strip-types --no-warnings --input-type=module >> "$GITHUB_ENV" <<'JS'
+          const { REPRODUCED_RELEASES } = await import(`${process.cwd()}/src/domain/enclave-releases.ts`);
+          const newest = REPRODUCED_RELEASES.at(-1);
+          const commits = {
+            SOURCE_COMMIT: process.env.SOURCE || newest.sourceCommit,
+            DEPLOYED_COMMIT: process.env.DEPLOYED || newest.deployedCommit,
+          };
+          for (const [name, commit] of Object.entries(commits)) {
+            if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`${name} is not a full commit hash`);
+            console.log(`${name}=${commit}`);
+          }
+          JS
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+      - name: Rebuild and compare
+        run: scripts/hub-rebuild/rebuild.sh "$SOURCE_COMMIT" "$DEPLOYED_COMMIT" "$RUNNER_TEMP/hub"
+      - name: Summary
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+        run: |
+          cd "$RUNNER_TEMP/hub/evidence"
+          {
+            echo "Result: **$RESULT**. Scripts at \`$GITHUB_REF_NAME\` \`$GITHUB_SHA\`."
+            echo "Source \`$SOURCE_COMMIT\`, deployed \`$DEPLOYED_COMMIT\`."
+            echo '```'
+            cat comparison.txt; echo
+            tail -n 8 program.log; echo
+            grep -E '^(✓|✗)' verify.log; echo
+            cat image.txt measurement.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: hub-rebuild-evidence
+          path: ${{ runner.temp }}/hub/evidence
+          if-no-files-found: ignore
+          retention-days: 90
