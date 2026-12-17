@@ -13,7 +13,7 @@ import {
 import { reconcileChainAmounts } from "../crosschain-chain-amounts";
 import { backfillFxRates, refreshRecentFxRates } from "../fx-history";
 import { hostPacer } from "../job-pacer";
-import { MempoolRecorder, PostgresMempoolStore } from "../mempool-recorder";
+import { MempoolRecorder, PostgresMempoolStore, mempoolRecorderPool } from "../mempool-recorder";
 import { HttpNodeRpc } from "../node-rpc";
 import { createPool } from "../pg-pool";
 import { NETWORK } from "./config";
@@ -233,15 +233,7 @@ export function startMempoolRecorder(
   nodeRpcUrl: string,
   log: Log,
 ): void {
-  const pool = createPool(databaseUrl, {
-    max: 2,
-    statement_timeout: 2_000,
-    // Client-side too: a Postgres that stops answering must fail the query, or the pass awaiting
-    // it would hold the poll forever.
-    query_timeout: 5_000,
-    connectionTimeoutMillis: 2_000,
-  });
-  pool.on("error", (error) => log(`mempool recorder pool: ${String(error)}`));
+  const pool = mempoolRecorderPool(databaseUrl);
   const pollRpc = new HttpNodeRpc(nodeRpcUrl, {
     timeoutMs: 2_500,
     limits: { maxInFlight: 2, maxWaitMs: 1_000 },
@@ -250,7 +242,7 @@ export function startMempoolRecorder(
     timeoutMs: 2_000,
     limits: { maxInFlight: 1, maxWaitMs: 2_000 },
   });
-  new MempoolRecorder({
+  const recorder = new MempoolRecorder({
     rpc: {
       mempool: () => pollRpc.getRawMempoolVerbose(),
       tip: async () => {
@@ -262,6 +254,11 @@ export function startMempoolRecorder(
     store: new PostgresMempoolStore(pool),
     network: NETWORK,
     log,
-  }).start();
+  });
+  pool.on("error", (error) => {
+    log(`mempool recorder pool: ${String(error)}`);
+    recorder.connectionLost();
+  });
+  recorder.start();
   log("mempool recorder started");
 }
