@@ -12,35 +12,48 @@ checked", so an update by the operator withdraws the match until the rebuild is 
 ## What the rebuild does
 
 [`rebuild.sh`](../../scripts/hub-rebuild/rebuild.sh) runs on a GitHub runner, in
-[this workflow](../../.github/workflows/hub-rebuild.yml):
+[this workflow](../../.github/workflows/hub-rebuild.yml). Only its runs started on `main` count. It
+stops at the first check that fails.
 
-1. Builds the hub's program twice from
-   [ShieldedLabs/zero-indexer](https://github.com/ShieldedLabs/zero-indexer). Both builds must equal
-   each other and the hash that repository publishes.
-2. Assembles the deployment from that source and compares it file by file with the tree the operator
-   published. The code must be identical. Differences in the settings file are listed.
-3. Builds Caution's verifier from a pinned commit, rebuilds the enclave image with it, and
-   challenges the live hub with a random number. The signed reply must carry the same measurement.
-4. Computes the measurement again from the image with
-   [our own script](../../scripts/hub-rebuild/eif-pcrs.py).
+1. Asks the live hub for a signed reply to a random number, and which commit it deployed.
+2. Assembles the deployment from its public source,
+   [ShieldedLabs/zero-indexer](https://github.com/ShieldedLabs/zero-indexer), and compares it file by
+   file with the tree the operator published. Only outgoing network rules may differ, and those are
+   listed. The start command and the platform sources the hub names must be the ones expected.
+3. Builds the hub's program twice. Both builds must equal each other and the hash the source
+   repository publishes.
+4. Builds Caution's verifier from a pinned commit.
+5. Rebuilds the enclave image with it and challenges the live hub. The signed reply must carry the
+   same measurement.
+6. Checks the image without the verifier: it holds the program from step 3 byte for byte, and
+   [our own script](../../scripts/hub-rebuild/eif-pcrs.py) computes the same measurement.
 
 ## Run it yourself
 
-On Linux x86-64 with Docker, git-lfs and about 20 GB of free disk:
+On Linux x86-64 with Docker, git-lfs and about 30 GB of free disk:
 
 ```sh
 scripts/hub-rebuild/rebuild.sh <source commit> <deployed commit> /tmp/hub
 ```
 
-The commits of each release are in `enclave-releases.ts`. Once the operator deploys a newer version,
-the old commits still build, and the comparison with the live hub fails.
+The commits of each release are in `enclave-releases.ts`. Once the operator deploys another version,
+the old one no longer runs anywhere, so step 1 refuses it.
 
 ## What it does not show
 
 - That the code has no bugs. Nobody here reviewed it line by line.
 - Who runs the indexer the hub sends transactions to, or who controls the domain. Those are steps 4
-  and 5 of the repository's [audit guide](https://github.com/ShieldedLabs/zero-indexer/blob/main/AUDITING.md).
-- Anything about network rules. The host applies them, outside the measured image.
+  and 5 of the repository's
+  [audit guide](https://github.com/ShieldedLabs/zero-indexer/blob/main/AUDITING.md).
+- Anything about outgoing network rules, the machine's size or its debug setting in the file. They are
+  not part of the measured image. AWS's reply shows separately that the enclave is not in debug mode.
 
-It also trusts AWS's Nitro hardware, and prebuilt parts pinned by hash that we did not build: the
-kernel, the boot program, Caddy, BusyBox, OpenSSL and socat, from StageX.
+What you still trust:
+
+- AWS's Nitro hardware and its signing key.
+- Caution's verifier, which checks AWS's signature. The site checks it a second time with its own
+  code.
+- Caution's platform inside the image (EnclaveOS, its boot proof and network helpers). It is built
+  from source here at pinned commits, and not reviewed.
+- Prebuilt parts from StageX, pinned by hash and not rebuilt: the compilers, the kernel, the boot
+  program, Caddy, BusyBox, OpenSSL and socat.

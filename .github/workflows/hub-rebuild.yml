@@ -1,8 +1,9 @@
 name: Rebuild the hub enclave
 
 # Rebuilds the zero-indexer hub's enclave image from public source and compares it with the live hub.
-# Started by hand after the operator updates the hub, and on a change to the rebuild itself.
-# It never edits the site: a person reads the result, then adds it to enclave-releases.ts.
+# Started by hand on main, after the operator updates the hub. It never edits the site: a person reads
+# the result, then adds it to enclave-releases.ts. A pull request only checks the scripts, because a
+# full run of changed scripts would look like evidence and prove nothing.
 on:
   workflow_dispatch:
     inputs:
@@ -26,9 +27,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  check:
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: shellcheck scripts/hub-rebuild/rebuild.sh
+      - run: python3 -m py_compile scripts/hub-rebuild/eif-pcrs.py scripts/hub-rebuild/settings.py
+
   rebuild:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    if: github.event_name == 'workflow_dispatch'
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -53,19 +65,26 @@ jobs:
             console.log(`${name}=${commit}`);
           }
           JS
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
       - name: Rebuild and compare
         run: scripts/hub-rebuild/rebuild.sh "$SOURCE_COMMIT" "$DEPLOYED_COMMIT" "$RUNNER_TEMP/hub"
       - name: Summary
         if: always()
+        env:
+          RESULT: ${{ job.status }}
         run: |
           cd "$RUNNER_TEMP/hub/evidence"
           {
-            echo "Source \`$SOURCE_COMMIT\`, deployed \`$DEPLOYED_COMMIT\`"
+            echo "Result: **$RESULT**. Scripts at \`$GITHUB_REF_NAME\` \`$GITHUB_SHA\`."
+            echo "Source \`$SOURCE_COMMIT\`, deployed \`$DEPLOYED_COMMIT\`."
             echo '```'
+            cat comparison.txt; echo
             tail -n 8 program.log; echo
-            cat settings.txt; echo
             grep -E '^(✓|✗)' verify.log; echo
-            cat measurement.txt
+            cat image.txt measurement.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
