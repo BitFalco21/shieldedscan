@@ -408,9 +408,9 @@ const LEDGER_CHECKS = `
 
 The transparent ledger is held to the chain block by block: the transparent pool's change equals
 the block's outputs less its inputs. Up to NU8 (block 3,685,000), the coinbase claims no more than
-the subsidy and fees, what coinbases left unclaimed, summed, equals \`supply_daily\`'s unclaimed
-figure, and each transaction's fee equals its value balance. From NU8 a version 7 transaction can
-also remove ZEC from circulation (ZIP 233); that amount is not published yet, so there its value
+the subsidy and fees, what coinbases left unclaimed, summed, equals \`supply_daily\`'s
+unclaimed figure, and each transaction's fee equals its value balance. From NU8 a version 7
+transaction can also remove ZEC from circulation (ZIP 233); that amount is not published yet, so there its value
 balance can exceed its fee. Only the newest range's files grow from one release to
 the next; a range the chain has passed is written once and never changes. If one is ever rebuilt
 by hand, any change to its rows is listed in \`manifest.json\`, like any other correction.`;
@@ -471,7 +471,8 @@ ${configs}
 # Zcash mainnet chain index
 
 The chain index behind [ShieldedScan](https://shieldedscan.xyz), a privacy-first Zcash explorer,
-as plain Parquet files: every block since 2016 with its pools' balances (NU8's FDLDF lockbox not yet included), every transaction's
+as plain Parquet files: every block since 2016 with its pools' balances (NU8's FDLDF lockbox is
+not included yet), every transaction's
 public values, every transparent address's balance, and the daily series behind the site's charts. Refreshed daily. Query it on your own machine: nobody sees your questions.
 
 ## Loading
