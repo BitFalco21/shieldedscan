@@ -18,7 +18,7 @@ const HOSTS: ReadonlySet<string> = new Set([
   "electriccoin.co",
 ]);
 
-/** GitHub repositories, as `owner/repo`: Zcash's own, the ones the reference set and docs name. */
+/** GitHub repositories, as `owner/repo`: the ones the reference set, the docs and a payload name. */
 const GITHUB_REPOS: ReadonlySet<string> = new Set([
   "zcash/zips",
   "zcash/zcash",
@@ -27,6 +27,9 @@ const GITHUB_REPOS: ReadonlySet<string> = new Set([
   "zcash/sapling-crypto",
   "zcash/halo2",
   "zcash/ironwood",
+  // The hub's source and our public record of rebuilding it, both named by the attestation payload.
+  "ShieldedLabs/zero-indexer",
+  "BitFalco21/shieldedscan",
 ]);
 
 /** Whether an absolute URL is one an answer may link: https, and an exact host or repository. */

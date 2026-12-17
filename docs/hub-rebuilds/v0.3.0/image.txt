@@ -1,0 +1,3 @@
+Manifest: the commit, platform sources and start command are the ones we compared
+The program in the image is the one built in step 3, byte for byte
+The hub's reply to our random number carries this measurement

@@ -9,6 +9,8 @@ source, and our image has the same measurement. The builds we did are listed in
 [`enclave-releases.ts`](../../src/domain/enclave-releases.ts). Any other measurement reads "not
 checked", so an update by the operator withdraws the match until the rebuild is repeated.
 
+Rebuilds so far: [v0.3.0](v0.3.0/README.md), 17 December 2026.
+
 ## What the rebuild does
 
 [`rebuild.sh`](../../scripts/hub-rebuild/rebuild.sh) runs on a GitHub runner, in

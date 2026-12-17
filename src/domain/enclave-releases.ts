@@ -26,6 +26,8 @@ export interface ReproducedRelease {
   difference: string | null;
   /** The UTC day we rebuilt it. */
   rebuiltOn: string;
+  /** The public record of that rebuild: its steps, logs and result, in docs/hub-rebuilds. */
+  evidenceUrl: string;
 }
 
 export const REPRODUCED_RELEASES: readonly ReproducedRelease[] = [
@@ -42,6 +44,7 @@ export const REPRODUCED_RELEASES: readonly ReproducedRelease[] = [
     difference:
       "The operator's settings file has one extra network rule, for the indexer it used before. It changes nothing in the measured image: the host applies network rules, outside the measurement.",
     rebuiltOn: "2026-12-17",
+    evidenceUrl: "https://github.com/BitFalco21/shieldedscan/tree/main/docs/hub-rebuilds/v0.3.0",
   },
 ];
 

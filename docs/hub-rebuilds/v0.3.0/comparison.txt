@@ -1,0 +1,4 @@
+Every file except caution.hcl, the settings file: identical
+Settings other than outgoing network rules: identical
+Outgoing rule only in the deployed file: egress { cidr_ipv4 = "45.77.213.114/32" port = 443 ip_protocol = "tcp" }
+Manifest: the commit, platform sources and start command are the ones we compared
