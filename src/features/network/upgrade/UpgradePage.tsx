@@ -57,7 +57,7 @@ export function UpgradePage({
       >
         <p className="net-found" data-upgrade-headline>
           <b>{formatCount(s.ready.numerator)}</b> of {formatCount(s.answering)} answering nodes run
-          a release that {activated ? "follows" : "can activate"} {upgrade.name}.
+          a release that carries {upgrade.name}.
         </p>
         <p className="mt-2 text-sm text-ink-dim">
           {height === null

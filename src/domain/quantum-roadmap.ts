@@ -245,7 +245,7 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
       NU8_PROPOSAL,
     ],
     // Re-read on its own day: the book, the z.cash page, the forum proposal and the ZIPs index.
-    verifiedOn: "2026-12-04",
+    verifiedOn: "2026-12-17",
   },
   {
     id: "epoch-pq-shielded-pool",

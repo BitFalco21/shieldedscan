@@ -68,7 +68,7 @@ export function factCheckFigures(
   return {
     lockbox: [
       {
-        label: "in the lockbox now",
+        label: "in the NU6 lockbox now",
         value: whole(lockbox),
         exact: exact(lockbox),
         readAt: atBlock,
