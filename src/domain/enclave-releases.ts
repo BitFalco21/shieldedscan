@@ -10,7 +10,8 @@ import type { EnclavePcrs } from "./enclave-attestation";
  *  2. the enclave image, rebuilt from `deployedCommit`, gives `pcrs`, equal to the live hub's;
  *  3. the deployed tree, assembled again from `sourceCommit`, compared file by file. Whatever
  *     differs goes in `difference`, or null when nothing does.
- * The procedure is the repository's own AUDITING.md.
+ * These are steps 1 to 3 of the repository's own AUDITING.md. Steps 4 (who runs each configured
+ * endpoint) and 5 (DNS) are not done, and no text here may suggest they are.
  */
 export interface ReproducedRelease {
   /** The release's name in the source repository. */
@@ -21,7 +22,7 @@ export interface ReproducedRelease {
   /** The commit of the deployed tree: what the endpoint's manifest names. */
   deployedCommit: string;
   pcrs: EnclavePcrs;
-  /** What the deployed tree has that the source commit does not, in one sentence. */
+  /** What the operator's published tree has that the source commit does not, and whether it is measured. */
   difference: string | null;
   /** The UTC day we rebuilt it. */
   rebuiltOn: string;
@@ -39,7 +40,7 @@ export const REPRODUCED_RELEASES: readonly ReproducedRelease[] = [
       pcr2: "21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a",
     },
     difference:
-      "The deployed settings differ from the public repository in one way: they also allow connections to the operator's previous indexer.",
+      "The operator's settings file has one extra network rule, for the indexer it used before. It changes nothing in the measured image: the host applies network rules, outside the measurement.",
     rebuiltOn: "2026-12-17",
   },
 ];

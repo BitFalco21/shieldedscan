@@ -78,8 +78,15 @@ describe("/v1/network/attestations", () => {
       stale: true,
       evidence: null,
       connection: null,
+      release: null,
+      rebuiltRelease: null,
     });
-    expect(body.unknowns).toMatchObject({ "data.evidence": "stale", "data.connection": "stale" });
+    expect(body.unknowns).toMatchObject({
+      "data.evidence": "stale",
+      "data.connection": "stale",
+      "data.release": "stale",
+      "data.rebuiltRelease": "stale",
+    });
   });
 
   it("emits every key when nothing is checked, with the reason beside each null", async () => {

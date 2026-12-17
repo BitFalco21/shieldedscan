@@ -68,16 +68,21 @@ export const CONNECTION_TEXT: Record<ConnectionReason, string> = {
 
 /** One caveat per row, shown whatever the status. */
 export const CONNECTION_CAVEAT =
-  "It proves our connection only: the operator controls DNS, and its TLS proxy is outside the measured code.";
+  "It proves our connection only: the operator controls DNS, so another reader may reach a different server.";
 export const RELEASE_UNCHECKED_TEXT =
   "Not checked: we have not rebuilt this version ourselves to compare its measurement.";
+export const RELEASE_NO_MEASUREMENT_TEXT =
+  "Not checked: this check gave no verified measurement to compare.";
 export const RELEASE_CAVEAT = "It shows which code runs, not that the code has no bugs.";
 
-/** "We rebuilt v0.3.0 from its public source on … and got this exact measurement." */
+/**
+ * Two facts, stated apart: the image's measurement, and the program inside it. The measurement
+ * cannot come from the public repository alone, since the image also holds the operator's manifest.
+ */
 export const releaseText = (r: ReproducedRelease): string =>
-  `We rebuilt ${r.version} from its public source on ${formatDateLong(
+  `We rebuilt this enclave image ourselves on ${formatDateLong(
     Date.parse(`${r.rebuiltOn}T00:00:00Z`) / 1000,
-  )} and got this exact measurement.`;
+  )} and got this exact measurement. The program in it is byte for byte our own build of ${r.version} from its public source.`;
 
 const EVIDENCE_LABEL = { verified: "verified", failed: "failed", unreachable: "unreachable" };
 const CONNECTION_LABEL = { bound: "bound", mismatch: "mismatch", "not-checked": "not checked" };

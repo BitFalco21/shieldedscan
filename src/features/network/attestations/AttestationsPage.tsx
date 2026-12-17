@@ -22,6 +22,7 @@ import {
   HEADLINE_TEXT,
   HEADLINE_TONE,
   RELEASE_CAVEAT,
+  RELEASE_NO_MEASUREMENT_TEXT,
   RELEASE_UNCHECKED_TEXT,
   connectionBadge,
   evidenceBadge,
@@ -92,7 +93,13 @@ function Checked({ report, latest }: CheckedProps) {
         <AttestationRow
           label="Code (release)"
           badge={releaseBadge(latest, stale)}
-          text={release ? releaseText(release) : RELEASE_UNCHECKED_TEXT}
+          text={
+            release
+              ? releaseText(release)
+              : latest.pcrs === null
+                ? RELEASE_NO_MEASUREMENT_TEXT
+                : RELEASE_UNCHECKED_TEXT
+          }
           caveat={release ? RELEASE_CAVEAT : undefined}
         />
       </div>

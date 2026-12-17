@@ -21,9 +21,11 @@ describe("AttestationsPage", () => {
     expect(h.getAttribute("data-attestation-headline")).toBe("code-matched");
     expect(h.className).toMatch(/\btext-green\b/);
     expect(screen.getByText("matched").className).toMatch(/\btext-green(?!-)/);
-    expect(container.textContent).toMatch(/We rebuilt v0\.3\.0 .* 17 December 2026/);
+    expect(container.textContent).toMatch(
+      /We rebuilt this enclave image ourselves on 17 December 2026 .*our own build of v0\.3\.0/,
+    );
     expect(container.textContent).toMatch(/not that the code has no bugs/);
-    expect(container.textContent).toMatch(/also allow connections to the operator's previous/);
+    expect(container.textContent).toMatch(/changes nothing in the measured image/);
     expect(container.textContent).toMatch(
       /commit 9cb5300\. Nothing signs that claim, but it is the/,
     );
@@ -144,6 +146,7 @@ describe("AttestationsPage", () => {
     const { container } = render(<AttestationsPage report={failed} />);
     expect(headline(container).textContent).toMatch(/did not verify/);
     expect(container.textContent).toMatch(/may be a replay/);
+    expect(container.textContent).toMatch(/gave no verified measurement to compare/);
   });
 
   it("says when nothing is checked, and shows no rows", () => {
