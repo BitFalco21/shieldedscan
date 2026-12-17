@@ -138,10 +138,10 @@ const TABLE_DESCRIPTIONS: Record<string, Record<string, string>> = {
     io: "in (a transparent input) or out (a transparent output).",
     ordinal: "Position among the transaction's inputs, or among its outputs, from 0.",
     address:
-      "Transparent address the output pays, or that the input's spent output paid. NULL when the script names no address (OP_RETURN) or several (multisig).",
+      "Transparent address the output pays, or that the input's spent output paid. NULL when the script names no address (OP_RETURN) or several (multisig), and for a post-quantum output, which has no address form here.",
     value_zat: "Value, zatoshis. For an input, the value of the output it spends.",
     script_type:
-      "Script type as the node names it (pubkeyhash, scripthash, pubkey, nulldata, multisig, nonstandard, …).",
+      "Script type as the node names it (pubkeyhash, scripthash, pubkey, nulldata, multisig, nonstandard, …). pq-bonsai is a post-quantum output (NU8, from block 3,685,000), which has no script.",
     prev_txid: "For an input, the transaction whose output it spends, hex; NULL for an output.",
     prev_vout: "For an input, that output's index; NULL for an output.",
   },
