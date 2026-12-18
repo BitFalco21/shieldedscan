@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { isTestnet } from "@/lib/network";
 
@@ -24,7 +25,9 @@ export function VoteBanner() {
     () => Date.now() < VOTE_CLOSES_MS,
     () => true,
   );
-  if (isTestnet || !open) return null;
+  // Zeno's console fills the window below the nav; a line above the nav would make it scroll.
+  const pathname = usePathname();
+  if (isTestnet || !open || pathname === "/ai-agent") return null;
   return (
     <div className="border-b border-edge-faint bg-panel px-6 py-2 text-center text-xs">
       <span className="text-ink-dim">Coinholder voting is open until 29 Dec, 20:00 UTC. </span>
