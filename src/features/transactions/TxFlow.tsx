@@ -3,6 +3,7 @@ import { poolMigration, txPools } from "@/domain";
 import { AmountZec } from "@/components/AmountZec";
 import { Panel } from "@/components/Panel";
 import { AddressLink } from "@/components/AddressLink";
+import { Badge } from "@/components/Badge";
 import { VeilPanel } from "@/components/VeilPanel";
 import { capitalise, formatCount, formatZec, shortHash } from "@/lib/format";
 import { txFlowSides } from "./txFlowSides";
@@ -24,6 +25,17 @@ function shieldedPoolTitle(tx: Transaction, side: "spending" | "receiving"): str
       : [migration.toPool]
     : txPools(tx);
   return `${pools.map(capitalise).join(" + ")} pool`;
+}
+
+/**
+ * What a transparent side holds: legacy entries, post-quantum ones (NU8), or both. Both are
+ * transparent value, so the word stays; the post-quantum ones are named because they are spent
+ * differently.
+ */
+function transparentKindTitle(entries: readonly { pqLock?: string }[]): string {
+  const pq = entries.filter((e) => e.pqLock !== undefined).length;
+  if (pq === 0) return "TRANSPARENT";
+  return pq === entries.length ? "TRANSPARENT · POST-QUANTUM" : "TRANSPARENT + POST-QUANTUM";
 }
 
 /**
@@ -54,15 +66,22 @@ function TransparentSide({
             className="hairline-b flex items-center justify-between gap-3 py-2 text-sm last:border-0"
           >
             {/* Named where somebody has named it, the address itself otherwise. The copy
-                button carries the address either way — see `AddressLink`. A post-quantum
-                entry (NU8) names no address: its lock is shown, elided and unlinked, because
-                a lock is not an address and has no page. */}
-            {e.pqLock !== undefined ? (
+                button carries the address either way — see `AddressLink`. A post-quantum entry
+                (NU8) is written at its lock's canonical `tu` address and marked as one; an entry
+                whose lock could not be encoded keeps the lock, unlinked. */}
+            {e.pqLock !== undefined && e.address === "" ? (
               <span className="font-mono text-ink-dim" title={e.pqLock}>
                 lock {shortHash(e.pqLock, 6)}
               </span>
             ) : (
-              <AddressLink address={e.address} edge={6} copyable />
+              <span className="inline-flex min-w-0 items-center gap-2">
+                <AddressLink address={e.address} edge={6} copyable />
+                {e.pqLock !== undefined ? (
+                  <Badge tone="bright" title="A post-quantum transparent address (ZIP 273)">
+                    PQ
+                  </Badge>
+                ) : null}
+              </span>
             )}
             <AmountZec zat={e.valueZat} />
           </li>
@@ -98,7 +117,11 @@ export function TxFlow({ tx }: TxFlowProps) {
       <p className="py-2 text-sm text-ink-dim">Newly issued coins — block subsidy, no inputs.</p>
     </Panel>
   ) : tx.transparentInputs.length > 0 ? (
-    <TransparentSide title="INPUTS — TRANSPARENT" entries={tx.transparentInputs} total={totalIn} />
+    <TransparentSide
+      title={`INPUTS — ${transparentKindTitle(tx.transparentInputs)}`}
+      entries={tx.transparentInputs}
+      total={totalIn}
+    />
   ) : spendingVeil ? (
     <div className="flex-1">
       <VeilPanel
@@ -111,7 +134,7 @@ export function TxFlow({ tx }: TxFlowProps) {
   const outputPanel =
     tx.transparentOutputs.length > 0 ? (
       <TransparentSide
-        title="OUTPUTS — TRANSPARENT"
+        title={`OUTPUTS — ${transparentKindTitle(tx.transparentOutputs)}`}
         entries={tx.transparentOutputs}
         total={totalOut}
       />

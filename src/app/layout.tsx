@@ -8,6 +8,7 @@ import { CommandPalette } from "@/components/CommandPalette";
 import { DismissPopovers } from "@/components/DismissPopovers";
 import { ThemeRestore } from "@/components/ThemeRestore";
 import { TestnetBanner } from "@/components/TestnetBanner";
+import { VoteBanner } from "@/components/VoteBanner";
 import { Zeno } from "@/features/agent/Zeno";
 import { ZenoBubble } from "@/features/agent/bubble/ZenoBubble";
 import { isAgentEnabled } from "@/lib/agent";
@@ -111,6 +112,7 @@ export default function RootLayout({
           Skip to content
         </a>
         <TestnetBanner />
+        <VoteBanner />
         <SiteNav />
         <main id="main" className="mx-auto min-h-[60vh] w-full max-w-6xl flex-1 px-6 pb-16">
           {children}

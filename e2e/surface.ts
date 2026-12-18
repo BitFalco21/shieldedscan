@@ -30,6 +30,11 @@ export const SHIELDED_ADDR = "zs1exampleshieldedsaplingaddressfixture00000000000
  */
 export const UNIFIED_ADDR =
   "u1a4w9rqrv2knrp58qa5cwak545ul30rq4txh0nfs7hytjxlpcpswhzpattjx9w7c6tcvdw4n5rk92qqln7wc7yfzsdf9g84wf4fr7dyd7p7hup0rc4rj5sxydj98wk750q97dymkgddqs3qlfw2pkrpunle725ldf8aznfmg98g88gu5n";
+/** The fixture chain's post-quantum address (NU8): a real mainnet `tu1`, paid by two transactions. */
+export const POST_QUANTUM_ADDR =
+  "tu1p8asl6jmwygq5uxklyuwunnv83fxrntnvxy2w32c6m665nepqp5rs8ttezzv4f2emkkthn3jylg98n2lfvkl37rk";
+/** A v7 transaction spending one post-quantum output into another. */
+export const POST_QUANTUM_TXID = "b0a5a10002".padEnd(64, "0");
 export const TIP_HEIGHT = 2_481_032;
 
 /** Every page a visitor can reach, with a seed that exists in the fixture chain. */
@@ -41,6 +46,7 @@ export const ROUTES: readonly string[] = [
   `/tx/${SHIELDED_TXID}`,
   `/tx/${SPROUT_TXID}`,
   `/tx/${MEMPOOL_TXID}`,
+  `/tx/${POST_QUANTUM_TXID}`,
   // Queued at a zero-indexer hub: in no node's mempool, so the page stands in for the
   // transaction. Only on a build that asks a hub; elsewhere it is a 404.
   ...(process.env.NEXT_PUBLIC_ZERO_INDEXER_HUB === "1" ? [`/tx/${HUB_QUEUED_TXID}`] : []),
@@ -49,6 +55,7 @@ export const ROUTES: readonly string[] = [
   `/address/${POOL_PAYOUT_ADDR}`,
   `/address/${SHIELDED_ADDR}`,
   `/address/${UNIFIED_ADDR}`,
+  `/address/${POST_QUANTUM_ADDR}`,
   "/shielded",
   // The shielded-pools view: a different page behind the same path, served by the proxy.
   "/shielded?view=shielded",

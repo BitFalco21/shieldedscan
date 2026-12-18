@@ -10,7 +10,7 @@ export const SUPPLY_GROUP: ApiGroup = {
       path: "/v1/supply",
       title: "The value-pool supply accounting",
       description:
-        "Every ZEC in existence in its value pools: the four shielded pools, transparent, and the lockboxes (NU6's, and from NU8 the FDLDF), holding mined ZEC that cannot circulate. From NU7, `nsmZat` is the ZEC moved into the NSM balance (ZIP 235), in no pool, and Sprout is marked unspendable (ZIP 2003). The pools plus `nsmZat` sum to `minedZat` by consensus, and `heightReadAt` names the block every figure was read at.",
+        "Every ZEC in its value pools: the four shielded pools, transparent, and the lockboxes (NU6's and NU8's FDLDF), whose ZEC cannot circulate. From NU7, `nsmZat` is ZEC in the NSM balance (ZIP 235), in no pool, and Sprout is unspendable (ZIP 2003). Pools plus `nsmZat` sum to `minedZat`; `heightReadAt` is the block read.",
       params: [],
       exampleResponse: `{
   "heightReadAt": 3429381,
@@ -57,6 +57,24 @@ export const SUPPLY_GROUP: ApiGroup = {
       notes: [
         "Without `format=json` the body is just the decimal — e.g. `16848251.82604480` — with all eight places, zatoshi-exact.",
       ],
+    },
+    {
+      id: "post-quantum",
+      method: "GET",
+      path: "/v1/post-quantum",
+      title: "Post-quantum totals",
+      description:
+        "ZEC in post-quantum coins (ZIP 273, NU8), spendable only with a Bonsai signature: `unspentZat` in `unspentOutputs` outputs at `fundedAddresses` addresses; `addressesEverPaid` and `spends` since NU8. Index tip `heightReadAt`; part of the transparent pool.",
+      params: [],
+      exampleResponse: `{
+  "heightReadAt": 3689282,
+  "unspentZat": 3712651831,
+  "unspentOutputs": 48,
+  "fundedAddresses": 33,
+  "addressesEverPaid": 60,
+  "spends": 108,
+  "asOf": 1797590400
+}`,
     },
   ],
 };

@@ -36,6 +36,8 @@ import {
 } from "./node-rpc";
 import { countKinds, entryFeeRateZatPerByte, summariseMempool } from "./chain-stats";
 import { POOL_NAMES } from "@/domain/pool";
+import { postQuantumSide } from "@/domain/unified";
+import { CHAIN_NETWORK } from "./chain-network";
 import { classifySearchQuery } from "@/domain/search";
 
 /**
@@ -799,7 +801,7 @@ export class NodeChainSource {
         const pqOut = ref.pq ? source?.pqvout?.find((o) => o.n === ref.prevVout) : undefined;
         if (pqOut !== undefined) {
           if (transparentInZat !== null) transparentInZat += pqOut.valueZat;
-          return { address: "", valueZat: pqOut.valueZat, pqLock: pqOut.commitment };
+          return postQuantumSide(pqOut.commitment, pqOut.valueZat, CHAIN_NETWORK);
         }
         const out = source?.vout.find((o) => o.n === ref.prevVout);
         if (out === undefined) {
@@ -836,7 +838,7 @@ export class NodeChainSource {
         transparentInputs,
         transparentOutputs: tx.outputs.flatMap((o) =>
           o.pqLock !== null
-            ? [{ address: "", valueZat: o.valueZat, pqLock: o.pqLock }]
+            ? [postQuantumSide(o.pqLock, o.valueZat, CHAIN_NETWORK)]
             : o.address === null
               ? []
               : [{ address: o.address, valueZat: o.valueZat }],

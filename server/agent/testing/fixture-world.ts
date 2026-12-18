@@ -453,6 +453,19 @@ function agentPool(
  * and falls back to the node only on a miss, so an override reaching only the chain port would be
  * invisible whenever it reuses a txid the index answers.
  */
+/** A real mainnet post-quantum address and its lock; the figures are made up. */
+export const PQ_ADDRESS =
+  "tu1p8asl6jmwygq5uxklyuwunnv83fxrntnvxy2w32c6m665nepqp5rs8ttezzv4f2emkkthn3jylg98n2lfvkl37rk";
+const PQ_LOCK = "36978e25b8c6e43786f921668dc4ac7b1add7dbd779a63f95ce66774ee5a3ca7";
+const PQ_SUMMARY = {
+  height: 3_689_282,
+  unspentZat: 3_712_651_831,
+  unspentOutputs: 48,
+  fundedAddresses: 33,
+  addressesEverPaid: 60,
+  spends: 108,
+};
+
 function chainIndexStub(tx?: Transaction): ChainIndexStore {
   const page = { items: [TX], nextCursor: null, prevCursor: null };
   return {
@@ -469,6 +482,29 @@ function chainIndexStub(tx?: Transaction): ChainIndexStore {
     tipHeight: async () => null,
     getTransaction: async (txid: string) =>
       tx !== undefined && txid === tx.txid ? tx : txid === TXID ? TX : undefined,
+    // Post-quantum coins (NU8), each read naming the tip it was taken at, as the real store's do.
+    postQuantumSummary: async () => PQ_SUMMARY,
+    pqLockSummary: async (lock: string) =>
+      lock === PQ_LOCK
+        ? {
+            tip: PQ_SUMMARY.height,
+            receivedZat: 19_236_540,
+            sentZat: 19_036_540,
+            txCount: 9,
+            spendCount: 5,
+            first: { height: 3_687_457, timestamp: 1_765_985_000 },
+            last: { height: 3_687_564, timestamp: 1_765_993_000 },
+          }
+        : {
+            tip: PQ_SUMMARY.height,
+            receivedZat: 0,
+            sentZat: 0,
+            txCount: 0,
+            spendCount: 0,
+            first: null,
+            last: null,
+          },
+    listTransactionsByPqLock: async () => ({ items: [], nextCursor: null, prevCursor: null }),
   } as unknown as ChainIndexStore;
 }
 

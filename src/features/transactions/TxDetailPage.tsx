@@ -1,12 +1,13 @@
 import { network } from "@/lib/network";
 import type { Transaction, ZcashTxCrossings } from "@/domain";
-import { publicValueZat, feeDestinationSentence, txAction } from "@/domain";
+import { publicValueZat, feeDestinationSentence, txAction, usesPostQuantum } from "@/domain";
 import { AmountZec } from "@/components/AmountZec";
 import { CopyButton } from "@/components/CopyButton";
 import { ExportJsonButton } from "@/components/ExportJsonButton";
 import { FactGrid, type Fact } from "@/components/FactGrid";
 import { HashLink } from "@/components/HashLink";
 import { KindPill } from "@/components/KindPill";
+import { Badge } from "@/components/Badge";
 import { ActionPanel } from "@/components/ActionPanel";
 import { PageHeader } from "@/components/PageHeader";
 import { Unmeasured } from "@/components/Unmeasured";
@@ -291,6 +292,14 @@ export function TxDetailPage({ tx, tipHeight, priceUsd, usdNow, crossings }: TxD
         actions={
           <>
             <KindPill tx={tx} />
+            {usesPostQuantum(tx) ? (
+              <Badge
+                tone="bright"
+                title="It has a post-quantum transparent input or output (ZIP 273, NU8)"
+              >
+                POST-QUANTUM
+              </Badge>
+            ) : null}
             {/* The hex is on the page once, below; both buttons read it from there rather than
                 carrying extra copies through the RSC payload. */}
             <ExportJsonButton

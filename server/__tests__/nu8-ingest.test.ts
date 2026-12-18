@@ -194,7 +194,7 @@ describeDb("NU8 ingest", () => {
     await lenient.rollbackAbove(4_731_184);
   });
 
-  it("reads a post-quantum side back as a lock, never an address, on a network with NU8", async () => {
+  it("reads a post-quantum side back with its lock, at the lock's canonical tutest address", async () => {
     vi.resetModules();
     vi.stubEnv("ZCASH_NETWORK", "testnet");
     try {
@@ -204,11 +204,15 @@ describeDb("NU8 ingest", () => {
       );
       expect(tx?.transparentOutputs).toEqual([
         {
-          address: "",
+          address:
+            "tutest1y8elsy3qflrpp3c4vtutjj06tvstlfhug82fuwnmy2df7tpd4xyhhmzzxt4mlptfdylt9hd3da9sn8umscafqjsk",
           valueZat: 26_006_666,
           pqLock: "4db96e282c4f53a49ac2018f992670ac5ec82f3ccb01595a9ca25d834f43c0bb",
         },
       ]);
+      // The address is the lock, encoded: decoding it gives the lock back.
+      const { pqLockOf } = await import("../pq-address");
+      expect(pqLockOf(tx!.transparentOutputs[0]!.address)).toBe(tx!.transparentOutputs[0]!.pqLock);
       expect(tx?.feeZat).toBe(20_000);
     } finally {
       vi.unstubAllEnvs();

@@ -6,7 +6,7 @@ import { QuantumPage } from "@/features/quantum/QuantumPage";
 import { nowSeconds } from "@/lib/clock";
 import { isTestnet, network } from "@/lib/network";
 import { pageShareMetadata } from "@/lib/share-card";
-import { nullIfTransient } from "@/lib/transient-upstream";
+import { nullIfTransient, nullIfTransientOrUnmounted } from "@/lib/transient-upstream";
 
 /**
  * Rendered on request, never at build, so a deploy cannot depend on the API; the edge cache
@@ -36,15 +36,18 @@ export default async function Page() {
   const data = getCachedDataSource();
   // Both reads are optional to the page: the plan and the exposures are static and sourced, so a
   // slow upstream costs the figures ("unavailable") and never the page. A shape error still throws.
-  const [supply, days] = await Promise.all([
+  const [supply, days, postQuantum] = await Promise.all([
     nullIfTransient(() => data.getSupplyBreakdown()),
     nullIfTransient(() => data.getSupplyDays()),
+    // A 404 is an API from before the route: the card says "unavailable" until it ships.
+    nullIfTransientOrUnmounted(() => data.getPostQuantumSummary()),
   ]);
 
   return (
     <QuantumPage
       supply={supply === null ? null : quantumSupply(supply, network)}
       shareSeries={days === null ? null : ironwoodShareSeries(days, nowSeconds())}
+      postQuantum={postQuantum}
     />
   );
 }

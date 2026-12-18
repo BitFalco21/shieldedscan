@@ -1,10 +1,18 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { classifyZcashAddress, parseZnsName, type ZnsRegistration } from "@/domain";
+import { notFound, redirect } from "next/navigation";
+import {
+  classifyZcashAddress,
+  transparentTargetOfUnified,
+  decodeUnifiedAddress,
+  parseZnsName,
+  postQuantumAddress,
+  type ZnsRegistration,
+} from "@/domain";
 import { getDataSource } from "@/data";
 import { SubjectUnavailable } from "@/components/SubjectUnavailable";
 import { ShieldedAddressPage } from "@/features/address/ShieldedAddressPage";
 import { TransparentAddressPage } from "@/features/address/TransparentAddressPage";
+import { PostQuantumAddressPage } from "@/features/address/PostQuantumAddressPage";
 import { shortHash } from "@/lib/format";
 import { isTestnet } from "@/lib/network";
 import { nullIfTransient } from "@/lib/transient-upstream";
@@ -40,6 +48,9 @@ export default async function Page({
   // and the node can reject a valid `u1…` as malformed. `/v1` and `/chain/search` answer from
   // the same classifier.
   const kind = classifyZcashAddress(addr);
+  // A `tu` address with one transparent receiver alone is that address; never the shielded page.
+  const transparentTarget = kind === null ? transparentTargetOfUnified(addr) : null;
+  if (transparentTarget !== null) redirect(`/address/${transparentTarget}`);
   const data = getDataSource();
   if (kind === "sapling" || kind === "unified") {
     return (
@@ -62,7 +73,7 @@ export default async function Page({
       />
     );
   }
-  if (known?.kind === "transparent") {
+  if (known?.kind === "transparent" || known?.kind === "post-quantum") {
     const [page, chain] = await Promise.all([
       nullIfTransient(() =>
         data.getAddressTransactions(known.address, { before, after, limit: 10 }),
@@ -73,15 +84,28 @@ export default async function Page({
     const base = `/address/${encodeURIComponent(known.address)}`;
     const href = (step?: CursorStep) =>
       step ? `${base}?${step.name}=${encodeURIComponent(step.value)}` : base;
-    return (
-      <TransparentAddressPage
-        info={known}
-        txs={loaded?.items ?? null}
-        now={chain?.lastBlockTimestamp ?? null}
-        priceUsd={chain?.priceUsd ?? null}
-        {...cursorNavHrefs(loaded ?? { nextCursor: null, prevCursor: null }, href)}
-      />
-    );
+    const history = {
+      txs: loaded?.items ?? null,
+      now: chain?.lastBlockTimestamp ?? null,
+      priceUsd: chain?.priceUsd ?? null,
+      ...cursorNavHrefs(loaded ?? { nextCursor: null, prevCursor: null }, href),
+    };
+    if (known.kind === "post-quantum") {
+      // The history is matched on the lock's canonical address, which every entry carries.
+      const decoded = decodeUnifiedAddress(known.address);
+      const network = decoded?.network ?? (isTestnet ? "testnet" : "mainnet");
+      const canonical = postQuantumAddress(known.lock, network) ?? known.address;
+      return (
+        <PostQuantumAddressPage
+          info={known}
+          canonicalAddress={canonical}
+          hasOrchard={decoded?.receivers.some((r) => r.kind === "orchard") ?? false}
+          expiry={decoded?.expiry ?? null}
+          {...history}
+        />
+      );
+    }
+    return <TransparentAddressPage info={known} {...history} />;
   }
   // The API can still answer with a shielded kind (the fixture source does); render it the
   // same way rather than treating it as unknown.

@@ -113,6 +113,7 @@ function buildUntagged(tipRevalidateSeconds?: number): ExplorerDataSource {
 
     getPools: () => chain.getPools(),
     getSupplyBreakdown: () => chain.getSupplyBreakdown(),
+    getPostQuantumSummary: () => chain.getPostQuantumSummary(),
     getOldestHeight: () => chain.getOldestHeight(),
     listLatestBlocks: (count) => chain.listLatestBlocks(count),
     listBlocks: (query) => chain.listBlocks(query),

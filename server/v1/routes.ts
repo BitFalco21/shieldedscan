@@ -1,4 +1,10 @@
 import { Hono, type Context } from "hono";
+import {
+  loadPostQuantumSummary,
+  loadPqAddress,
+  PqAddressTooLargeError,
+  pqLockOf,
+} from "../pq-address";
 import type { Pool } from "pg";
 import type { CrossChainStorePort } from "../crosschain-store";
 import { getReorgSummary, listReorgEvents } from "../reorg-routes";
@@ -36,6 +42,7 @@ import {
 } from "@/domain";
 import type {
   V1Address,
+  V1PostQuantum,
   V1ChainInfo,
   V1Fees,
   V1Halving,
@@ -275,6 +282,13 @@ function toV1Receiver(r: UnifiedReceiver): V1UnifiedReceiver {
     case "p2pkh":
     case "p2sh":
       return { type: `transparent-${r.kind}`, address: r.address };
+    case "post-quantum":
+      return {
+        type: "post-quantum",
+        address: r.address,
+        pqLock: r.lock,
+        note: "A post-quantum transparent receiver (ZIP 273, draft). Payments to it are public outputs locked to this commitment, spendable only with a post-quantum (Bonsai) signature.",
+      };
     default:
       return { type: "unknown", address: null, typecode: r.typecode };
   }
@@ -393,6 +407,28 @@ export function v1Routes(deps: V1Deps): Hono {
       ...(Object.keys(unknowns).length ? { unknowns } : {}),
       asOf: Math.floor(Date.now() / 1000),
     } satisfies V1Status);
+  });
+
+  // ---------------------------------------------------------------------- post-quantum
+
+  /**
+   * Post-quantum transparent coins (ZIP 273, NU8) across the chain, from the chain index: read at
+   * its tip, which `heightReadAt` names, never the node's.
+   */
+  app.get("/v1/post-quantum", async (c) => {
+    rejectUnknownParams(c, []);
+    if (!deps.chainIndex) return noChainIndex(c);
+    const s = await loadPostQuantumSummary(deps.chainIndex);
+    setCache(c, "tip");
+    return c.json({
+      heightReadAt: s.height,
+      unspentZat: s.unspentZat,
+      unspentOutputs: s.unspentOutputs,
+      fundedAddresses: s.fundedAddresses,
+      addressesEverPaid: s.addressesEverPaid,
+      spends: s.spends,
+      asOf: Math.floor(Date.now() / 1000),
+    } satisfies V1PostQuantum);
   });
 
   // ---------------------------------------------------------------------------- supply
@@ -737,6 +773,36 @@ export function v1Routes(deps: V1Deps): Hono {
         asOf: Math.floor(Date.now() / 1000),
       } satisfies V1Address);
     }
+    if (cls === "post-quantum") {
+      if (!deps.chainIndex) return noChainIndex(c);
+      const pq = await loadPqAddress(deps.chainIndex, addr).catch((error: unknown) => {
+        if (error instanceof PqAddressTooLargeError) return error;
+        throw error;
+      });
+      if (pq instanceof PqAddressTooLargeError) {
+        return c.json(errorBody(c, "too_large", pq.message), 422);
+      }
+      if (!pq) return c.json(errorBody(c, "not_found", "no such address"), 404);
+      const unknowns: V1Unknowns = {};
+      // No rows yet: the address has never been paid, as of the tip, so it has no first or last.
+      if (pq.firstSeen === null) unknowns.firstSeen = "nonexistent";
+      if (pq.lastSeen === null) unknowns.lastSeen = "nonexistent";
+      setCache(c, "tip");
+      return c.json({
+        kind: "post-quantum",
+        address: pq.address,
+        pqLock: pq.lock,
+        balanceZat: pq.balanceZat,
+        totalReceivedZat: pq.totalReceivedZat,
+        totalSentZat: pq.totalSentZat,
+        txCount: pq.txCount,
+        spendCount: pq.spendCount,
+        firstSeen: pq.firstSeen,
+        lastSeen: pq.lastSeen,
+        ...(Object.keys(unknowns).length > 0 ? { unknowns } : {}),
+        asOf: Math.floor(Date.now() / 1000),
+      } satisfies V1Address);
+    }
     if (!deps.chain) return noChainSource(c);
     const info = deps.chain.getAddressBalance
       ? await deps.chain.getAddressBalance(addr)
@@ -803,11 +869,17 @@ export function v1Routes(deps: V1Deps): Hono {
     }
     const cursors = cursorParams(c);
     const { before, after } = cursors;
-    const page = await deps.chainIndex.listTransactions(c.req.param("addr"), {
+    const addr = c.req.param("addr");
+    const lock = pqLockOf(addr);
+    const query = {
       limit: limitParam(c.req.query("limit")),
       ...(before ? { before } : {}),
       ...(after ? { after } : {}),
-    });
+    };
+    const page =
+      lock !== null
+        ? await deps.chainIndex.listTransactionsByPqLock(lock, query)
+        : await deps.chainIndex.listTransactions(addr, query);
     setCache(c, before || after ? "listCursored" : "listHead");
     return c.json({
       items: page.items.map(toTransactionListItem),
@@ -926,7 +998,11 @@ export function v1Routes(deps: V1Deps): Hono {
       if (txFound) return c.json(answer({ type: "transaction", txid: query.hash }));
       return c.json(answer(null));
     }
-    if (query.type === "transparent-address" || query.type === "shielded-address") {
+    if (
+      query.type === "transparent-address" ||
+      query.type === "post-quantum-address" ||
+      query.type === "shielded-address"
+    ) {
       setCache(c, "aggregate");
       return c.json(
         answer({

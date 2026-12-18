@@ -64,6 +64,7 @@ export function v1DescriptorRoutes(extensionEndpoints: readonly string[]): Hono 
     "GET /v1/status",
     "GET /v1/supply",
     "GET /v1/supply/circulating",
+    "GET /v1/post-quantum",
     "GET /v1/network/fees",
     "GET /v1/network/halving",
     "GET /v1/prices/daily",

@@ -64,7 +64,9 @@ export function v1AddressWindowRoutes(deps: V1AddressWindowDeps): Hono {
       "invalid_parameter",
       kind === null
         ? "address is not a Zcash address"
-        : "a shielded address has no public activity: its transactions are encrypted on-chain by design",
+        : kind === "post-quantum"
+          ? "a post-quantum address is public, but its activity windows are not served yet: read /v1/addresses/{address} and its transactions"
+          : "a shielded address has no public activity: its transactions are encrypted on-chain by design",
     );
   };
 

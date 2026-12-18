@@ -177,7 +177,7 @@ describe("the MCP tools are the /api-docs catalogue", () => {
     });
   });
 
-  it("costs an assistant at most 46 KB of tool definitions", () => {
+  it("costs an assistant at most 47 KB of tool definitions", () => {
     // The tool list is paid for in every conversation that connects (~44.7 KB for 35 tools since
     // analytics_miners became the five-view `miners` tool, paid for by shorter tool notes on
     // nodes, activity, pool usage, address windows and cross-chain totals). A
@@ -187,11 +187,13 @@ describe("the MCP tools are the /api-docs catalogue", () => {
     // reserves, coin age, block arrival and node history follow), each a view or field of an
     // existing tool, no new tool. The hub-attestation view (Dec 2026) was paid for by shorter
     // node and halving tool notes, and the mempool's waits view by shorter parameter and chain
-    // tool notes.
+    // tool notes. Raised again, 46 KB to 47 KB, for NU8's post-quantum coins (Dec 2026): a
+    // `post-quantum` view of `supply` and post-quantum addresses on `address`, after tightening the
+    // supply descriptions; the rest would have meant cutting caveats a model needs.
     const bytes = new TextEncoder().encode(
       JSON.stringify({ tools: tools.map((t) => t.tool) }),
     ).length;
-    expect(bytes).toBeLessThan(46 * 1024);
+    expect(bytes).toBeLessThan(47 * 1024);
   });
 });
 

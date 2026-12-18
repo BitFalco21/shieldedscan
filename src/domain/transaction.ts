@@ -1,7 +1,9 @@
 /**
  * A transparent input. `pqLock` marks a post-quantum one (NU8): it spent an output locked to a
- * commitment rather than an address, so `address` is `""` and the lock is carried instead. Absent
- * on every legacy input, and on wire data from an API that predates NU8.
+ * commitment rather than a key hash. Its `address` is that lock's canonical `tu` address (ZIP 273,
+ * `postQuantumAddress`), derived where the transaction is read since the chain stores only the
+ * lock; `""` when it could not be. Absent on every legacy input, and on wire data from an API that
+ * predates NU8.
  */
 export interface TransparentInput {
   address: string;
@@ -10,8 +12,9 @@ export interface TransparentInput {
 }
 
 /**
- * A transparent output. A post-quantum output (NU8) has `address` `""` and its 32-byte lock
- * commitment in `pqLock`: public, counted as transparent value, never shown as an address.
+ * A transparent output. A post-quantum output (NU8) carries its 32-byte lock commitment in
+ * `pqLock` and its canonical `tu` address in `address`, as an input does: public, and counted as
+ * transparent value.
  */
 export interface TransparentOutput {
   address: string;

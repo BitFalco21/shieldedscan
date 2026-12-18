@@ -62,7 +62,9 @@ export interface V1Error {
       /** `format` on an endpoint whose data may not leave as a file (cross-chain swaps). */
       | "not_exportable"
       /** An address export past its row cap; the body names the count, the cap and the dataset. */
-      | "export_too_large";
+      | "export_too_large"
+      /** A post-quantum address with more entries than one read totals; its transactions page. */
+      | "too_large";
     message: string;
   };
   requestId: string;
@@ -397,9 +399,25 @@ export interface V1TxSide {
 }
 
 /**
+ * Post-quantum transparent coins (ZIP 273, draft; NU8) across the chain, read from the chain index
+ * at `heightReadAt`. `unspentZat` is public value spendable only with a post-quantum (Bonsai)
+ * signature; an address is a lock, so `fundedAddresses` counts locks holding a balance.
+ */
+export interface V1PostQuantum {
+  heightReadAt: number;
+  unspentZat: number;
+  unspentOutputs: number;
+  fundedAddresses: number;
+  addressesEverPaid: number;
+  spends: number;
+  asOf: number;
+}
+
+/**
  * A transaction's transparent input or output. `pqLock` is the 32-byte lock commitment (hex) of a
- * post-quantum one (NU8): it names no address, so `address` is null, and the lock
- * is not an address. Null on every legacy entry.
+ * post-quantum one (NU8, ZIP 273), null on every legacy entry. A post-quantum entry's `address` is
+ * the lock's canonical `tu` address: the chain records only the lock, and this API writes it as the
+ * unified address holding that one post-quantum receiver.
  */
 export interface V1TxIoSide extends V1TxSide {
   pqLock: string | null;
@@ -475,6 +493,27 @@ export interface V1TransactionDetail {
  */
 export type V1Address =
   | {
+      /**
+       * A post-quantum transparent address (ZIP 273, draft; NU8): a `tu` unified address whose
+       * receiver locks outputs to `pqLock`. Its payments are public, found on chain by that lock.
+       * Totals are exact as of the indexed tip. `spendCount` counts spends of its outputs on chain:
+       * each carries at least one signature, so it is a floor on the signatures its key has made,
+       * which a post-quantum key may make a limited number of times (ZIP 274, draft).
+       */
+      kind: "post-quantum";
+      address: string;
+      pqLock: string;
+      balanceZat: number;
+      totalReceivedZat: number;
+      totalSentZat: number;
+      txCount: number;
+      spendCount: number;
+      firstSeen: { height: number; timestamp: number } | null;
+      lastSeen: { height: number; timestamp: number } | null;
+      unknowns?: V1Unknowns;
+      asOf: number;
+    }
+  | {
       kind: "transparent";
       address: string;
       balanceZat: number;
@@ -540,6 +579,8 @@ export interface V1UnifiedReceiver {
   address: string | null;
   note?: string;
   typecode?: number;
+  /** A post-quantum receiver's lock commitment (hex): what its outputs carry on chain. */
+  pqLock?: string;
 }
 
 /**
@@ -748,7 +789,7 @@ export interface V1TransferLeg {
   txHash: string | null;
   address: string | null;
   /** Zcash leg only: the address family, from the site's single classifier. */
-  addressKind?: "transparent" | "sapling" | "unified" | null;
+  addressKind?: "transparent" | "post-quantum" | "sapling" | "unified" | null;
 }
 
 export interface V1Transfer {
@@ -802,7 +843,7 @@ export interface V1FlowFigures {
 
 /** One landing family's completed transfers. */
 export interface V1DestinationBucket {
-  addressKind: "transparent" | "sapling" | "unified" | null;
+  addressKind: "transparent" | "post-quantum" | "sapling" | "unified" | null;
   shieldedCapable: boolean | null;
   transfers: number;
   zecAmountZat: number;

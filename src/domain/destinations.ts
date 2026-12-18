@@ -10,7 +10,7 @@ import type { ZcashAddressKind } from "./address";
 
 /** Whether an address family can receive shielded funds; null when no address was published. */
 export function isShieldedCapableKind(kind: ZcashAddressKind | null): boolean | null {
-  return kind === null ? null : kind !== "transparent";
+  return kind === null ? null : kind !== "transparent" && kind !== "post-quantum";
 }
 
 /** Inbound swaps from one counterpart chain that landed at one Zcash address family. */

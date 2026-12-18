@@ -47,6 +47,14 @@ export function searchSuggestions(raw: string): SearchSuggestion[] {
           detail: shortHash(query.address, 10),
         },
       ];
+    case "post-quantum-address":
+      return [
+        {
+          href: `/address/${query.address}`,
+          label: "Post-quantum address",
+          detail: shortHash(query.address, 10),
+        },
+      ];
     case "shielded-address":
       return [
         {

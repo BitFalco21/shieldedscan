@@ -450,8 +450,12 @@ export class ZnsTracker {
 
 class IdentityError extends Error {}
 
-const isMainnetAddress = (address: string): boolean =>
-  decodeUnifiedAddress(address)?.network === "mainnet";
+// Revision 0 (`u1…`) only, as before revision 2 was decoded: publishing names that point at
+// `tu1…` or `zu1…` addresses is its own decision, not a side effect of the decoder learning them.
+const isMainnetAddress = (address: string): boolean => {
+  const decoded = decodeUnifiedAddress(address);
+  return decoded?.network === "mainnet" && decoded.revision === 0;
+};
 
 function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));

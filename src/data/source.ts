@@ -91,6 +91,7 @@ import type {
   OrphanRateSeries,
   TransparentDayPoint,
   BlockArrivalSeries,
+  PostQuantumSummary,
 } from "@/domain";
 // Not part of the `@/domain` barrel; every consumer imports it from its own module.
 import type { CoinAgeSeries } from "@/domain/coin-age";
@@ -168,6 +169,8 @@ export interface ExplorerDataSource {
   getPools(): Promise<ShieldedPool[]>;
   /** Every value pool, including transparent and the lockbox — the whole supply. */
   getSupplyBreakdown(): Promise<SupplyBreakdown>;
+  /** Post-quantum transparent coins across the chain (ZIP 273), as of the index's tip. */
+  getPostQuantumSummary(): Promise<PostQuantumSummary>;
   getSupplySeries(): Promise<ShieldedSupplyPoint[]>;
   /** Transactions touching each pool per UTC day, all-time. NOT a partition — see the type. */
   getPoolUsageSeries(): Promise<PoolUsageDayPoint[]>;

@@ -44,6 +44,14 @@ export const ADDR_SAPLING = "zs1exampleshieldedsaplingaddressfixture000000000000
 export const ADDR_VAULT = "t1ThorVaultBoundaryFixture0001";
 
 /**
+ * A real mainnet post-quantum address (ZIP 273, NU8) and the lock its outputs carry: the address
+ * page, the transaction page's PQ entries and search all render from these.
+ */
+export const PQ_LOCK = "36978e25b8c6e43786f921668dc4ac7b1add7dbd779a63f95ce66774ee5a3ca7";
+export const ADDR_PQ =
+  "tu1p8asl6jmwygq5uxklyuwunnv83fxrntnvxy2w32c6m665nepqp5rs8ttezzv4f2emkkthn3jylg98n2lfvkl37rk";
+
+/**
  * A unified delivery address, for the one cross-chain crossing that lands on the shielded
  * side. `pulseZcashEnd` sends a unified or Sapling delivery to the boundary hub rather than
  * into the transparent box, and this fixture exercises that branch.

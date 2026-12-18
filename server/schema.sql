@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS crosschain_transfer (
     -- Derived at ingest by classifyZcashAddress, not by a SQL regex: the TypeScript classifier is
     -- the single source of truth (it also drives the UI). Stored so "what share of inbound ZEC
     -- lands somewhere shielded-capable" is a GROUP BY.
-  zcash_address_kind  TEXT CHECK (zcash_address_kind IN ('transparent', 'sapling', 'unified')),
+  zcash_address_kind  TEXT CHECK (zcash_address_kind IN ('transparent', 'sapling', 'unified', 'post-quantum')),
 
   zec_amount_zat      BIGINT NOT NULL,
   usd_value_at_swap   DOUBLE PRECISION,          -- venue's own price at swap time
@@ -63,6 +63,21 @@ ALTER TABLE crosschain_transfer
 ALTER TABLE crosschain_transfer
   ADD COLUMN IF NOT EXISTS zec_amount_basis TEXT NOT NULL DEFAULT 'venue'
     CHECK (zec_amount_basis IN ('venue', 'chain'));
+
+-- NU8's post-quantum `tu1` addresses are a fourth kind. Widened only while the stored constraint
+-- lacks it, so a boot does not re-validate the table under its lock every time.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'crosschain_transfer_zcash_address_kind_check'
+       AND pg_get_constraintdef(oid) NOT LIKE '%post-quantum%'
+  ) THEN
+    ALTER TABLE crosschain_transfer DROP CONSTRAINT crosschain_transfer_zcash_address_kind_check;
+    ALTER TABLE crosschain_transfer ADD CONSTRAINT crosschain_transfer_zcash_address_kind_check
+      CHECK (zcash_address_kind IN ('transparent', 'sapling', 'unified', 'post-quantum'));
+  END IF;
+END $$;
 
 -- The keyset index. Both columns DESC so `WHERE (timestamp, id) < ($ts, $id)
 -- ORDER BY timestamp DESC, id DESC` is one index scan with no sort.

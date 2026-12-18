@@ -3,6 +3,12 @@ import { blockRowsReader, type BlockRowsReader } from "./block-list";
 import type { ChainIndexStore } from "./chain-index-store";
 import { NoNodeError } from "./index-chain-source";
 import {
+  loadPostQuantumSummary,
+  loadPqAddress,
+  PqAddressTooLargeError,
+  pqLockOf,
+} from "./pq-address";
+import {
   classifySearchQuery,
   classifyZcashAddress,
   parseTxKindFilter,
@@ -116,6 +122,12 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
   });
 
   app.get("/chain/supply", async (c) => c.json(await source.getSupplyBreakdown()));
+
+  // Post-quantum coins across the chain (ZIP 273), from the index at its tip.
+  app.get("/chain/post-quantum", async (c) => {
+    if (!extras.chainIndex) return c.json({ error: "requires the chain index" }, 503);
+    return c.json(await loadPostQuantumSummary(extras.chainIndex));
+  });
 
   app.get("/chain/pools", async (c) => c.json(await source.getPools()));
 
@@ -231,6 +243,18 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
     // `ShieldedAddress`.
     const kind = classifyZcashAddress(address);
     if (kind === "sapling" || kind === "unified") return c.json({ kind, address });
+    // A post-quantum address is found by its lock, which only the index carries.
+    if (kind === "post-quantum") {
+      if (!extras.chainIndex) {
+        return c.json({ error: "post-quantum addresses require the chain index" }, 503);
+      }
+      const info = await loadPqAddress(extras.chainIndex, address).catch((error: unknown) => {
+        if (error instanceof PqAddressTooLargeError) return error;
+        throw error;
+      });
+      if (info instanceof PqAddressTooLargeError) return c.json({ error: info.message }, 422);
+      return info ? c.json(info) : c.json({ error: "not found" }, 404);
+    }
     const info = await source.getAddress(address);
     if (!info) return c.json({ error: "not found" }, 404);
     return c.json(info);
@@ -242,12 +266,17 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
       return c.json({ error: "address history requires the chain index" }, 503);
     }
     const { before, after, limit } = c.req.query();
+    const query = {
+      before: before || undefined,
+      after: after || undefined,
+      limit: sizeParam(limit, 25),
+    };
+    const address = c.req.param("address");
+    const lock = pqLockOf(address);
     return c.json(
-      await extras.chainIndex.listTransactions(c.req.param("address"), {
-        before: before || undefined,
-        after: after || undefined,
-        limit: sizeParam(limit, 25),
-      }),
+      lock !== null
+        ? await extras.chainIndex.listTransactionsByPqLock(lock, query)
+        : await extras.chainIndex.listTransactions(address, query),
     );
   });
 
@@ -299,6 +328,14 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
         if (block) return c.json({ type: "block", block });
         if (tx) return c.json({ type: "transaction", transaction: tx });
         return c.json({ type: "notFound", queryType: query.type }, 404);
+      }
+
+      case "post-quantum-address": {
+        if (!extras.chainIndex) return c.json({ type: "notFound", queryType: query.type }, 404);
+        const info = await loadPqAddress(extras.chainIndex, query.address);
+        return info
+          ? c.json({ type: "address", address: info })
+          : c.json({ type: "notFound", queryType: query.type }, 404);
       }
 
       case "transparent-address": {

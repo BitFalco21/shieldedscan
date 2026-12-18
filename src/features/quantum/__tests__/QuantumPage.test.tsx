@@ -42,8 +42,47 @@ const series: IronwoodSharePoint[] = [
 const text = () => document.body.textContent ?? "";
 
 describe("QuantumPage", () => {
+  it("states the ZEC in post-quantum coins at its block, and says so when it cannot be read", () => {
+    const pq = {
+      height: 3_689_282,
+      unspentZat: 3_712_651_831,
+      unspentOutputs: 48,
+      fundedAddresses: 33,
+      addressesEverPaid: 60,
+      spends: 108,
+    };
+    const { unmount } = render(
+      <QuantumPage
+        postQuantum={pq}
+        supply={quantumSupply(postNu7, "mainnet")}
+        shareSeries={series}
+      />,
+    );
+    const card = () => screen.getByText("In post-quantum coins").parentElement?.textContent ?? "";
+    expect(card()).toContain("37.12651831 ZEC");
+    // The block number is bound to its word with a non-breaking space, so it never wraps alone.
+    expect(text()).toContain(
+      "33 addresses · part of Transparent above · spendable only with a Bonsai signature · block\u00a03,689,282",
+    );
+    unmount();
+    render(
+      <QuantumPage
+        postQuantum={null}
+        supply={quantumSupply(postNu7, "mainnet")}
+        shareSeries={series}
+      />,
+    );
+    expect(card()).toContain("unavailable");
+  });
+
   it("opens with the exact sentence, one h1, and every live figure at its block", () => {
-    render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
+    render(
+      <QuantumPage
+        postQuantum={null}
+        supply={quantumSupply(postNu7, "mainnet")}
+        shareSeries={series}
+      />,
+    );
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(text()).toContain(
       "Zcash is not yet quantum-secure. This page tracks what is already built for a quantum future, what is still exposed, and the main planned steps, each with its source.",
@@ -59,7 +98,13 @@ describe("QuantumPage", () => {
   });
 
   it("shows the hero's parts adding up to its total, and names what circulating leaves out", () => {
-    render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
+    render(
+      <QuantumPage
+        postQuantum={null}
+        supply={quantumSupply(postNu7, "mainnet")}
+        shareSeries={series}
+      />,
+    );
     expect(text()).toContain("4,284,686 ZEC");
     expect(text()).toMatch(/25\.2% of circulating supply · 4,284,686 of 16,983,425 ZEC/);
     const rows = Array.from(document.querySelectorAll("[data-part]"));
@@ -80,7 +125,13 @@ describe("QuantumPage", () => {
   });
 
   it("states the three cards with both terms, and Sprout as frozen, not burned", () => {
-    render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
+    render(
+      <QuantumPage
+        postQuantum={null}
+        supply={quantumSupply(postNu7, "mainnet")}
+        shareSeries={series}
+      />,
+    );
     expect(text()).toContain("Ironwood's share of shielded value, Sprout excluded");
     // Sprout was spendable before NU7, so neither the card nor the chart claims "spendable".
     expect(text()).not.toMatch(/spendable shielded value/);
@@ -98,7 +149,13 @@ describe("QuantumPage", () => {
   });
 
   it("renders every step with a badge, a five-stage track, its sources and the day checked", () => {
-    render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
+    render(
+      <QuantumPage
+        postQuantum={null}
+        supply={quantumSupply(postNu7, "mainnet")}
+        shareSeries={series}
+      />,
+    );
     expect(text()).toContain("only live and scheduled rows have a mainnet height");
     const steps = document.querySelectorAll("li[data-step]");
     expect(steps).toHaveLength(QUANTUM_ROADMAP.length);
@@ -119,7 +176,13 @@ describe("QuantumPage", () => {
   });
 
   it("renders the four not-protected blocks as the constant words them", () => {
-    render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
+    render(
+      <QuantumPage
+        postQuantum={null}
+        supply={quantumSupply(postNu7, "mainnet")}
+        shareSeries={series}
+      />,
+    );
     expect(text()).toContain("Not protected yet");
     expect(text()).not.toContain("in every pool including Ironwood");
     for (const e of QUANTUM_EXPOSURES) {
@@ -129,7 +192,7 @@ describe("QuantumPage", () => {
   });
 
   it("states no figure when the reads fail, and keeps the plan and the exposures", () => {
-    render(<QuantumPage supply={null} shareSeries={null} />);
+    render(<QuantumPage postQuantum={null} supply={null} shareSeries={null} />);
     expect(text()).toContain("The pool balances could not be read just now");
     expect(text()).toContain("The daily pool balances could not be read just now");
     expect(screen.getAllByText("unavailable").length).toBeGreaterThanOrEqual(3);
@@ -145,7 +208,13 @@ describe("QuantumPage", () => {
   it("keeps Sprout in the bar while it is still spendable, on a chain before NU7", () => {
     const fixture = getSupplyBreakdown();
     expect(fixture.height).toBeLessThan(nu7);
-    render(<QuantumPage supply={quantumSupply(fixture, "mainnet")} shareSeries={series} />);
+    render(
+      <QuantumPage
+        postQuantum={null}
+        supply={quantumSupply(fixture, "mainnet")}
+        shareSeries={series}
+      />,
+    );
     const ids = Array.from(document.querySelectorAll("[data-part]")).map((r) =>
       r.getAttribute("data-part"),
     );
@@ -182,7 +251,13 @@ describe("the fixture's daily closes", () => {
       height: 3_685_100,
       pools: [...postNu7.pools, { pool: "fdldf", balanceZat: 101 * 4_166_666 }],
     };
-    render(<QuantumPage supply={quantumSupply(postNu8, "mainnet")} shareSeries={series} />);
+    render(
+      <QuantumPage
+        postQuantum={null}
+        supply={quantumSupply(postNu8, "mainnet")}
+        shareSeries={series}
+      />,
+    );
     const bonsai = document.querySelector('li[data-step="bonsai-transparent-signatures"]')!;
     expect(bonsai.querySelector('[aria-current="step"]')!.textContent).toBe("mainnet");
     expect(bonsai.textContent).toContain("live");
@@ -206,7 +281,13 @@ describe("the fixture's daily closes", () => {
   });
 
   it("leaves the FDLDF lockbox out of the note before NU8", () => {
-    render(<QuantumPage supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />);
+    render(
+      <QuantumPage
+        postQuantum={null}
+        supply={quantumSupply(postNu7, "mainnet")}
+        shareSeries={series}
+      />,
+    );
     expect(text()).not.toMatch(/FDLDF lockbox/);
   });
 });

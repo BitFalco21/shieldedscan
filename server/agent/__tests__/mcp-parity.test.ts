@@ -47,6 +47,7 @@ const REACHED_BY: Readonly<Record<string, Reach>> = {
   reference: { tool: "zcash_reference" },
   supply: { tool: "chain_status", via: "supply" },
   circulating: { tool: "chain_status", via: "supply" },
+  "post-quantum": { tool: "chain_status", via: "post-quantum" },
   fees: { tool: "chain_status", via: "fees" },
   prices: { tool: "zec_price_history" },
   halving: { tool: "chain_status", via: "halving" },

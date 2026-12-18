@@ -3,7 +3,7 @@ import { MAKE_CHART_PARAMETERS } from "../tools/chart-definition";
 import { EXPORT_DATA_PARAMETERS } from "../tools/export-definition";
 import { AgentTools, TOOL_NAMES, type ToolName } from "../tools";
 import { ALL_CASES } from "../evals/cases";
-import { makeChain, makeV1, FIXTURE_NOW_MS, TXID } from "../testing/fixture-world";
+import { makeChain, makeV1, FIXTURE_NOW_MS, TXID, PQ_ADDRESS } from "../testing/fixture-world";
 
 /**
  * Routing coverage. The failure class: a figure is already in a payload the agent can reach, but
@@ -89,6 +89,7 @@ const CALLS: { tool: ToolName; args: Record<string, unknown> }[] = [
   // payload, which `payloadsOf`'s caller reports as unreadable.
   { tool: "lookup_block", args: { heightOrHash: "3428150", withTransactions: true } },
   { tool: "lookup_address", args: { address: "t1KrG29yWzoi7Bs2pvsgXozZYPvGG4D3sGi" } },
+  { tool: "lookup_address", args: { address: PQ_ADDRESS } },
   // The period drill-down, whose payload carries quantities the lifetime summary does not: a
   // windowed transaction count, received and sent totals, and the lifetime denominator that keeps
   // the windowed count from reading as the whole.
@@ -152,6 +153,7 @@ const CALLS: { tool: ToolName; args: Record<string, unknown> }[] = [
   { tool: "chain_status", args: { include: ["node-history"] } },
   { tool: "chain_status", args: { include: ["node-software"] } },
   { tool: "chain_status", args: { include: ["attestations"] } },
+  { tool: "chain_status", args: { include: ["post-quantum"] } },
   { tool: "chain_activity", args: { mode: "pools", from: "2026-07-01", to: "2026-08-01" } },
   {
     tool: "chain_activity",

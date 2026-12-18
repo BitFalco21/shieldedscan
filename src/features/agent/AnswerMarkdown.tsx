@@ -193,7 +193,11 @@ function CodeSpan({ value }: { value: string }) {
 /** The page for an identifier, or null when the token is not one we can resolve honestly. */
 function identifierHref(value: string): string | null {
   const parsed = classifySearchQuery(value);
-  if (parsed.type === "transparent-address" || parsed.type === "shielded-address") {
+  if (
+    parsed.type === "transparent-address" ||
+    parsed.type === "post-quantum-address" ||
+    parsed.type === "shielded-address"
+  ) {
     return `/address/${encodeURIComponent(parsed.address)}`;
   }
   if (parsed.type === "hash64") return `/search?q=${encodeURIComponent(parsed.hash)}`;

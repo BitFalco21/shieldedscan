@@ -81,6 +81,7 @@ import type {
   TxKindFilter,
   ZipIndex,
   ZnsLookup,
+  PostQuantumSummary,
 } from "@/domain";
 import {
   EXCHANGES,
@@ -333,6 +334,25 @@ export function createChainApiSource(config: ChainApiConfig) {
       // none: unknown either way, never zero.
       const nsmZat = typeof body.nsmZat === "number" ? body.nsmZat : null;
       return { pools: body.pools, height: body.height, nsmZat };
+    },
+
+    async getPostQuantumSummary(): Promise<PostQuantumSummary> {
+      const body = await json<Partial<PostQuantumSummary>>(
+        await request(config, "/chain/post-quantum"),
+        "post-quantum",
+      );
+      const n = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+      if (
+        !n(body.height) ||
+        !n(body.unspentZat) ||
+        !n(body.unspentOutputs) ||
+        !n(body.fundedAddresses) ||
+        !n(body.addressesEverPaid) ||
+        !n(body.spends)
+      ) {
+        throw new Error("chain API returned an unrecognised post-quantum shape");
+      }
+      return body as PostQuantumSummary;
     },
 
     async getMonthlySeries(): Promise<ChainMonthPoint[]> {

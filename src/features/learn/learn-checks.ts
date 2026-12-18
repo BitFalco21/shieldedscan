@@ -140,6 +140,7 @@ export type AddressCheck =
   | { kind: "typo"; addressKind: "transparent" | "unified" }
   | { kind: "testnet" }
   | { kind: "transparent"; address: string }
+  | { kind: "post-quantum"; address: string }
   | { kind: "sapling"; address: string }
   | { kind: "unified"; address: string; receivers: readonly UnifiedReceiver[] };
 
@@ -168,12 +169,14 @@ export function checkAddress(raw: string): AddressCheck {
   }
   if (kind === "sapling")
     return text.startsWith("zs1") ? { kind: "sapling", address: text } : { kind: "testnet" };
-  if (kind === "unified") {
-    if (!text.startsWith("u1")) return { kind: "testnet" };
+  if (kind === "unified" || kind === "post-quantum") {
+    // `u1`, `zu1` and `tu1` are mainnet; the testnet forms end their prefix in `test`.
+    if (/^(?:u|zu|tu)test1/i.test(text)) return { kind: "testnet" };
     const decoded = decodeUnifiedAddress(text);
-    return decoded
-      ? { kind: "unified", address: text, receivers: decoded.receivers }
-      : { kind: "typo", addressKind: "unified" };
+    if (!decoded) return { kind: "typo", addressKind: "unified" };
+    return kind === "post-quantum"
+      ? { kind: "post-quantum", address: text }
+      : { kind: "unified", address: text, receivers: decoded.receivers };
   }
   return { kind: "invalid" };
 }

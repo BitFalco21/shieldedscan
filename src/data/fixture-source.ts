@@ -24,6 +24,9 @@ export const fixtureDataSource: ExplorerDataSource = {
   async getSupplyBreakdown() {
     return fixtures.getSupplyBreakdown();
   },
+  async getPostQuantumSummary() {
+    return fixtures.getPostQuantumSummary();
+  },
   async getSupplySeries() {
     return fixtures.getSupplySeries();
   },

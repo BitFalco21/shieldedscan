@@ -10,7 +10,19 @@ const U1 =
   "u103es06kwh0vumpqutx3kfyy5v8s0np5zyv2u3dq3gqxza78r2s2zh4vekx5x0dznkk2jvlufg0cruvektv588m4l70gcwa8yugd56e25";
 const ZS1 = "zs1exampleshieldedsaplingaddressfixture0000000000000001";
 
+// A real mainnet post-quantum address (ZIP 273 receiver in a ZIP 316 revision 2 `tu` address).
+const TU1 =
+  "tu1p8asl6jmwygq5uxklyuwunnv83fxrntnvxy2w32c6m665nepqp5rs8ttezzv4f2emkkthn3jylg98n2lfvkl37rk";
+
 describe("classifyZcashAddress", () => {
+  it("classifies a tu address carrying a post-quantum receiver as post-quantum, never shielded", () => {
+    expect(classifyZcashAddress(TU1)).toBe("post-quantum");
+    expect(zcashAddressKindLabel("post-quantum")).toBe("POST-QUANTUM");
+    expect(zcashAddressKindNote("post-quantum")).toMatch(/public/);
+    // A tu-shaped string that does not decode is not guessed at.
+    expect(classifyZcashAddress(`${TU1.slice(0, -1)}q`)).toBeNull();
+  });
+
   it("classifies the three address families", () => {
     expect(classifyZcashAddress(T1)).toBe("transparent");
     expect(classifyZcashAddress(U1)).toBe("unified");
