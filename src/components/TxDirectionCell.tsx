@@ -1,4 +1,6 @@
 import type { Transaction } from "@/domain";
+import { usesPostQuantum } from "@/domain";
+import { Badge } from "@/components/Badge";
 import type { TableColumn } from "@/components/DataTable";
 import { TxDirection } from "@/components/TxDirection";
 
@@ -35,6 +37,13 @@ export function TxDirectionCell({ tx, className = "" }: TxDirectionCellProps) {
     <td className={`${DIRECTION_CELL_CLASS} ${className}`.trim()}>
       <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
         <TxDirection tx={tx} />
+        {/* Post-quantum value is transparent, so the path already names it TRANSPARENT; the badge
+            says which kind (NU8, ZIP 273). */}
+        {usesPostQuantum(tx) ? (
+          <Badge tone="bright" title="It has a post-quantum transparent input or output (ZIP 273)">
+            PQ
+          </Badge>
+        ) : null}
       </span>
     </td>
   );

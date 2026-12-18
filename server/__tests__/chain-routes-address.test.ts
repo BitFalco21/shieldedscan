@@ -56,4 +56,39 @@ describe("/chain/addresses/:address", () => {
     const res = await app.request("/chain/addresses/zzzz-not-an-address");
     expect(res.status).toBe(404);
   });
+
+  it("finds a post-quantum address by its lock in the index, never the node", async () => {
+    const PQ =
+      "tu1p8asl6jmwygq5uxklyuwunnv83fxrntnvxy2w32c6m665nepqp5rs8ttezzv4f2emkkthn3jylg98n2lfvkl37rk";
+    const LOCK = "36978e25b8c6e43786f921668dc4ac7b1add7dbd779a63f95ce66774ee5a3ca7";
+    const asked: string[] = [];
+    const chainIndex = {
+      pqLockSummary: async (lock: string) => {
+        asked.push(lock);
+        return {
+          tip: 10,
+          receivedZat: 7,
+          sentZat: 2,
+          txCount: 2,
+          spendCount: 1,
+          first: null,
+          last: null,
+        };
+      },
+      listTransactionsByPqLock: async (lock: string) => {
+        asked.push(`list:${lock}`);
+        return { items: [], nextCursor: null, prevCursor: null };
+      },
+      listTransactions: async () => {
+        throw new Error("a post-quantum history is read by lock, never by address");
+      },
+    };
+    const app = chainRoutes(sourceStub(), { chainIndex: chainIndex as never });
+    const res = await app.request(`/chain/addresses/${PQ}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ kind: "post-quantum", lock: LOCK, balanceZat: 5 });
+    const list = await app.request(`/chain/addresses/${PQ}/transactions`);
+    expect(list.status).toBe(200);
+    expect(asked).toEqual([LOCK, `list:${LOCK}`]);
+  });
 });

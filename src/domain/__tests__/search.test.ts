@@ -22,6 +22,12 @@ describe("classifySearchQuery", () => {
     expect(classifySearchQuery("zs1exampleexampleexampleexample").type).toBe("shielded-address");
     expect(classifySearchQuery("u1exampleexampleexampleexample0").type).toBe("shielded-address");
   });
+  it("a post-quantum tu address is its own kind", () => {
+    const tu =
+      "tu1p8asl6jmwygq5uxklyuwunnv83fxrntnvxy2w32c6m665nepqp5rs8ttezzv4f2emkkthn3jylg98n2lfvkl37rk";
+    expect(classifySearchQuery(tu)).toMatchObject({ type: "post-quantum-address" });
+    expect(classifySearchQuery(` ${tu} `)).toEqual({ type: "post-quantum-address", address: tu });
+  });
   it("garbage is invalid", () => {
     expect(classifySearchQuery("hello world")).toEqual({ type: "invalid", query: "hello world" });
   });

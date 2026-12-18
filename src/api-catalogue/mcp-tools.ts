@@ -76,6 +76,12 @@ export interface McpViewTool {
 /** Tools that read several endpoints as views. */
 export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
   {
+    name: "supply",
+    title: "Supply by pool, or ZEC in post-quantum coins",
+    summary: "Supply accounting.",
+    views: { pools: "supply", "post-quantum": "post-quantum" },
+  },
+  {
     name: "block",
     title: "A block, or its transactions",
     summary: "One block by height or hash.",
@@ -100,7 +106,7 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
     },
     params: {
       address:
-        "A Zcash address: any kind for view=summary; a transparent one (t1…, t3…) for the other views, since a shielded address has no public history. (e.g. t1a7HnBdsBSvkGZQXD5vPYqoWRvnpG555Jy)",
+        "A Zcash address: any kind for view=summary; a transparent one (t1…, t3…) for the other views, since a shielded address has no public history. Post-quantum tu1…: summary, transactions. (e.g. t1a7HnBdsBSvkGZQXD5vPYqoWRvnpG555Jy)",
     },
   },
   {

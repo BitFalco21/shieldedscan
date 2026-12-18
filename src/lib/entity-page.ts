@@ -36,5 +36,7 @@ export function entityHrefIsRoutable(href: string): boolean {
   // A height and a hash are both legitimate ways to name a block. The height case goes through
   // the classifier rather than `Number()`, which accepts `-12`, `1e9` and ` 7 `.
   if (route === "block") return kind === "height" || kind === "hash64";
-  return kind === "transparent-address" || kind === "shielded-address";
+  return (
+    kind === "transparent-address" || kind === "post-quantum-address" || kind === "shielded-address"
+  );
 }

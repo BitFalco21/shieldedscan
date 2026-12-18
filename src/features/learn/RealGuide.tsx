@@ -109,7 +109,10 @@ export function RealGuide({ priceUsd, pageUrl }: RealGuideProps) {
     setResult("wallet", { kind: "address", check, example });
     if (
       !example &&
-      (check.kind === "transparent" || check.kind === "sapling" || check.kind === "unified")
+      (check.kind === "transparent" ||
+        check.kind === "post-quantum" ||
+        check.kind === "sapling" ||
+        check.kind === "unified")
     ) {
       setOwn(check);
       markDone("wallet");

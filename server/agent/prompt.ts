@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 70;
+export const SYSTEM_PROMPT_VERSION = 71;
 
 /**
  * Two numbers, because `AGENT_EXPORTS_ENABLED` changes the prompt: an agent without `export_data`
@@ -54,9 +54,10 @@ export const SYSTEM_PROMPT_VERSION = 70;
  * judge upgrade readiness against NU8, and stop numbering the value pools (NU8 adds the FDLDF);
  * v68, and v67 without exports, state NU8 as activated; v69, and v68 without exports, add
  * `chain_activity` 'mempool-waits'; v70, and v69 without exports, say 'attestations' can match the
- * hub's code to a build of ours.
+ * hub's code to a build of ours; v71, and v70 without exports, add `chain_status` 'post-quantum'
+ * and post-quantum `tu1` addresses to `lookup_address`.
  */
-export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 69;
+export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 70;
 
 /** The version of the prompt an agent with or without `export_data` runs on. */
 export const promptVersion = (exports: boolean): number =>

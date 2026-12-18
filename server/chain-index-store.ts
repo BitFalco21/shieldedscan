@@ -9,7 +9,8 @@ import type {
   TxKindFilter,
 } from "@/domain";
 import { blockRewardZatOf, fundingStreamsOf, type CoinbaseTerms } from "@/data/chain/parse";
-import { fdldfFallbackZat, isMixedDirectionFilter } from "@/domain";
+import { fdldfFallbackZat, isMixedDirectionFilter, postQuantumSide } from "@/domain";
+import type { PostQuantumSummary } from "@/domain";
 import { CHAIN_NETWORK } from "./chain-network";
 import type { CursorPage, CursorQuery } from "@/data/source";
 import {
@@ -182,8 +183,9 @@ function toSide(txid: string, r: IoRow): { address: string; valueZat: number; pq
   if (r.value_zat === null) {
     throw new Error(`unresolved ${r.io} on ${txid} — the index invariant is broken; repair fees`);
   }
-  // A post-quantum side names no address; its lock is carried instead, never dressed as one.
-  if (r.pq_lock !== null) return { address: "", valueZat: r.value_zat, pqLock: r.pq_lock };
+  // A post-quantum side is shown at its lock's canonical address (ZIP 273's `tu` receiver), derived
+  // here because the chain stores only the lock.
+  if (r.pq_lock !== null) return postQuantumSide(r.pq_lock, r.value_zat, CHAIN_NETWORK);
   return { address: r.address ?? "", valueZat: r.value_zat };
 }
 
@@ -285,6 +287,129 @@ export class ChainIndexStore {
   }
 
   async listTransactions(address: string, query: CursorQuery): Promise<CursorPage<Transaction>> {
+    return this.#listByIo("address", address, query);
+  }
+
+  /**
+   * A post-quantum address's history: every transaction with an output locked to `lock` or an input
+   * spending one, over `tx_transparent_io_pq_lock_idx` (`(pq_lock, block_height)`, partial on
+   * `pq_lock IS NOT NULL`). Same keyset and hydration as an address's history.
+   */
+  async listTransactionsByPqLock(
+    lock: string,
+    query: CursorQuery,
+  ): Promise<CursorPage<Transaction>> {
+    return this.#listByIo("pq_lock", lock, query);
+  }
+
+  /**
+   * A post-quantum lock's totals, read from its confirmed rows in the same statement as the index's
+   * tip, so the two describe one snapshot: received and sent, transactions, spends (each a
+   * signature from every key in the lock's script), and the first and last block it appears in.
+   * `tip` is null on an empty index. Bounded to `maxRows` rows: past that the walk stopped and the
+   * answer is null rather than partial.
+   */
+  async pqLockSummary(
+    lock: string,
+    maxRows: number,
+  ): Promise<{
+    tip: number | null;
+    receivedZat: number;
+    sentZat: number;
+    txCount: number;
+    spendCount: number;
+    first: { height: number; timestamp: number } | null;
+    last: { height: number; timestamp: number } | null;
+  } | null> {
+    const { rows } = await this.pool.query<{
+      tip: number | null;
+      n: number;
+      received: string;
+      sent: string;
+      txs: number;
+      spends: number;
+      first: number | null;
+      last: number | null;
+      first_ts: string | null;
+      last_ts: string | null;
+    }>(
+      `WITH r AS MATERIALIZED (
+         SELECT io, txid, value_zat, block_height FROM tx_transparent_io
+          WHERE pq_lock = $1 AND block_height IS NOT NULL
+          LIMIT $2)
+       SELECT (SELECT max(height) FROM block) AS tip,
+              count(*)::int AS n,
+              COALESCE(SUM(value_zat) FILTER (WHERE io = 'out'), 0)::text AS received,
+              COALESCE(SUM(value_zat) FILTER (WHERE io = 'in'), 0)::text AS sent,
+              count(DISTINCT txid)::int AS txs,
+              (count(*) FILTER (WHERE io = 'in'))::int AS spends,
+              min(block_height) AS first, max(block_height) AS last,
+              (SELECT timestamp FROM block WHERE height = (SELECT min(block_height) FROM r))::text AS first_ts,
+              (SELECT timestamp FROM block WHERE height = (SELECT max(block_height) FROM r))::text AS last_ts
+         FROM r`,
+      [lock, maxRows + 1],
+    );
+    const r = rows[0];
+    if (!r || r.n > maxRows) return null;
+    const point = (h: number | null, ts: string | null) =>
+      h === null || ts === null ? null : { height: h, timestamp: Number(ts) };
+    return {
+      tip: r.tip,
+      receivedZat: Number(r.received),
+      sentZat: Number(r.sent),
+      txCount: r.txs,
+      spendCount: r.spends,
+      first: point(r.first, r.first_ts),
+      last: point(r.last, r.last_ts),
+    };
+  }
+
+  /**
+   * Every post-quantum lock's confirmed rows, totalled in the same statement as the index's tip,
+   * which the summary names as its height; null on an empty index. The partial lock index holds
+   * only post-quantum rows, so this reads them alone.
+   */
+  async postQuantumSummary(): Promise<PostQuantumSummary | null> {
+    const { rows } = await this.pool.query<{
+      tip: number | null;
+      unspent: string;
+      outputs: number;
+      funded: number;
+      ever: number;
+      spends: number;
+    }>(
+      `WITH r AS MATERIALIZED (
+         SELECT io, pq_lock, value_zat FROM tx_transparent_io
+          WHERE pq_lock IS NOT NULL AND block_height IS NOT NULL),
+       per AS (
+         SELECT pq_lock,
+                SUM(CASE WHEN io = 'out' THEN value_zat ELSE -value_zat END) AS balance,
+                count(*) FILTER (WHERE io = 'out') AS outs
+           FROM r GROUP BY pq_lock)
+       SELECT (SELECT max(height) FROM block) AS tip,
+              COALESCE((SELECT SUM(balance) FROM per), 0)::text AS unspent,
+              ((SELECT count(*) FROM r WHERE io = 'out') - (SELECT count(*) FROM r WHERE io = 'in'))::int AS outputs,
+              (SELECT count(*) FROM per WHERE balance > 0)::int AS funded,
+              (SELECT count(*) FROM per WHERE outs > 0)::int AS ever,
+              (SELECT count(*) FROM r WHERE io = 'in')::int AS spends`,
+    );
+    const r = rows[0];
+    if (!r || r.tip === null) return null;
+    return {
+      height: r.tip,
+      unspentZat: Number(r.unspent),
+      unspentOutputs: r.outputs,
+      fundedAddresses: r.funded,
+      addressesEverPaid: r.ever,
+      spends: r.spends,
+    };
+  }
+
+  async #listByIo(
+    column: "address" | "pq_lock",
+    value: string,
+    query: CursorQuery,
+  ): Promise<CursorPage<Transaction>> {
     const limit = clampPageSize(query.limit);
     // `before` wins when both arrive, matching the crosschain store. A malformed or out-of-range
     // cursor resolves to the first page, never an error; this keyset sorts by
@@ -294,8 +419,8 @@ export class ChainIndexStore {
     const before = seekAt?.direction === "before";
     const after = seekAt?.direction === "after";
 
-    const params: unknown[] = [address, limit + 1];
-    let where = "address = $1";
+    const params: unknown[] = [value, limit + 1];
+    let where = `${column} = $1`;
     if (seek) {
       const op = before ? "<" : ">";
       where += ` AND (block_height, txid) ${op} ($3, $4)`;

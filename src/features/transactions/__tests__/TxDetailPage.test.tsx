@@ -464,3 +464,32 @@ describe("then / now on a transaction's dollar figures", () => {
     expect(screen.getAllByRole("button", { name: /instead of then/ })).toHaveLength(1);
   });
 });
+
+describe("TxDetailPage with post-quantum outputs", () => {
+  const LOCK = "36978e25b8c6e43786f921668dc4ac7b1add7dbd779a63f95ce66774ee5a3ca7";
+  const PQ =
+    "tu1p8asl6jmwygq5uxklyuwunnv83fxrntnvxy2w32c6m665nepqp5rs8ttezzv4f2emkkthn3jylg98n2lfvkl37rk";
+  const pq: Transaction = {
+    ...base,
+    version: 7,
+    transparentInputs: [{ address: PQ, valueZat: 8_915_270, pqLock: LOCK }],
+    transparentOutputs: [{ address: PQ, valueZat: 100_000, pqLock: LOCK }],
+    ironwood: { actions: 2, valueBalanceZat: -8_803_270 },
+  };
+
+  it("badges the transaction and names each post-quantum side, linking its tu address", () => {
+    renderPage(pq);
+    expect(screen.getAllByText("POST-QUANTUM").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("PQ").length).toBe(2);
+    const links = screen
+      .getAllByRole("link")
+      .filter((a) => a.getAttribute("href") === `/address/${PQ}`);
+    expect(links.length).toBeGreaterThan(0);
+  });
+
+  it("puts no post-quantum mark on an ordinary transparent transaction", () => {
+    renderPage(transparent);
+    expect(screen.queryByText("POST-QUANTUM")).toBeNull();
+    expect(screen.queryByText("PQ")).toBeNull();
+  });
+});

@@ -328,7 +328,7 @@ export function pulseEventForTx(
  * Shared by per-transfer pulses and per-ribbon aggregates so the two cannot disagree.
  */
 export function pulseZcashEnd(addressKind: ZcashAddressKind | null): PulseEnd {
-  return addressKind === "transparent" ? "transparent" : "hub";
+  return addressKind === "transparent" || addressKind === "post-quantum" ? "transparent" : "hub";
 }
 
 /**

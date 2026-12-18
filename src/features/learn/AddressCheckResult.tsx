@@ -67,6 +67,23 @@ export function AddressCheckResult({ check, example }: AddressCheckResultProps) 
           </p>
         </div>
       );
+    case "post-quantum":
+      return (
+        <div className="grid gap-3">
+          <p className="text-sm font-semibold text-ink-dim">post-quantum address</p>
+          <div className="flex items-center gap-2.5">
+            <PrivacyShield variant="transparent" />
+            <span className={`${CHIP} border-edge text-ink-bright`}>post-quantum</span>
+          </div>
+          <p className="max-w-[64ch] text-sm text-ink">
+            <b className="font-semibold text-ink-bright">
+              Payments to its post-quantum receiver are public,
+            </b>{" "}
+            like a t1… address, and only a post-quantum signature can spend them. For privacy, use
+            your wallet’s shielded address (u1…).
+          </p>
+        </div>
+      );
     case "sapling":
       return (
         <div className="grid gap-3">

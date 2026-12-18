@@ -120,7 +120,9 @@ function transparentAddress(c: Context): string {
     "invalid_parameter",
     kind === null
       ? "address is not a Zcash address"
-      : "a shielded address has no public history: its transactions are encrypted on-chain by design",
+      : kind === "post-quantum"
+        ? "a post-quantum address is public, but its export is not served yet: page /v1/addresses/{address}/transactions instead"
+        : "a shielded address has no public history: its transactions are encrypted on-chain by design",
     "rejection",
   );
 }

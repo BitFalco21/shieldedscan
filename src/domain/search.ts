@@ -1,4 +1,4 @@
-import { classifyZcashAddress } from "./address";
+import { classifyZcashAddress, transparentTargetOfUnified } from "./address";
 import { parseZnsName } from "./zns";
 
 export type SearchQuery =
@@ -6,6 +6,8 @@ export type SearchQuery =
   | { type: "height"; height: number }
   | { type: "hash64"; hash: string }
   | { type: "transparent-address"; address: string }
+  /** A post-quantum transparent address (ZIP 273): public history, found by its lock. */
+  | { type: "post-quantum-address"; address: string }
   | { type: "shielded-address"; address: string }
   /**
    * A Zcash Name System name (`zenith`, `zenith.zec` or `zenith.zcash`, any case), normalised to the bare name
@@ -36,7 +38,11 @@ export function classifySearchQuery(raw: string): SearchQuery {
   // Delegates to the shared address classifier so every surface agrees on what an address is.
   const kind = classifyZcashAddress(q);
   if (kind === "transparent") return { type: "transparent-address", address: q };
+  if (kind === "post-quantum") return { type: "post-quantum-address", address: q };
   if (kind !== null) return { type: "shielded-address", address: q };
+  // A `tu` address carrying one transparent receiver alone is that transparent address.
+  const target = transparentTargetOfUnified(q);
+  if (target !== null) return { type: "transparent-address", address: target };
   const name = parseZnsName(q);
   if (name !== null) return { type: "name", name, query: q };
   return { type: "invalid", query: q };

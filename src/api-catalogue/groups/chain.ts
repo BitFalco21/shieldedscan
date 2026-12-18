@@ -309,7 +309,7 @@ export const CHAIN_GROUP: ApiGroup = {
       path: "/v1/transactions/{txid}",
       title: "One transaction",
       description:
-        "The full structure: transparent inputs and outputs (`address: null` where a script names no single address; `pqLock`, otherwise null, holds a post-quantum entry's lock commitment, which is not an address), shielded bundles (`valueBalanceZat` is what the pool gained, negative when value left it), and the fee. `summary` says in one sentence what the transaction did, built only from what the chain states, and what it does not record; `crosschain` lists the public swaps it is the Zcash leg of. `lockTime` can be null on index-served rows: not carried in that view.",
+        "The full structure: transparent inputs and outputs (`address: null` where a script names no single address; a post-quantum entry carries its `tu` address and, in `pqLock` (otherwise null), the lock that address encodes), shielded bundles (`valueBalanceZat` is what the pool gained, negative when value left it), and the fee. `summary` says in one sentence what the transaction did, built only from what the chain states, and what it does not record; `crosschain` lists the public swaps it is the Zcash leg of. `lockTime` can be null on index-served rows: not carried in that view.",
       params: [
         {
           name: "txid",
@@ -380,12 +380,12 @@ export const CHAIN_GROUP: ApiGroup = {
       path: "/v1/addresses/{address}",
       title: "One address",
       description:
-        "A transparent address answers with exact balances, its `rank` on the transparent rich list and the number of transactions it appears in, and the first and last block it appears in. `balanceZat` and `txCount` (every address, emptied ones too) are current; `rank` is as of `rankAsOfHeight`, the height the rich list's balances cover. A shielded or unified address answers 200 with an explanation and NO balance keys: its history is encrypted by the protocol, not hidden by this API. A unified address also lists its `receivers`, public because they are the address; which one a payment used is not.",
+        "A transparent address answers with exact balances, its `rank` on the transparent rich list and the number of transactions it appears in, and the first and last block it appears in. `balanceZat` and `txCount` (every address, emptied ones too) are current; `rank` is as of `rankAsOfHeight`, the height the rich list's balances cover. A shielded or unified address answers 200 with an explanation and NO balance keys: its history is encrypted by the protocol, not hidden by this API. A unified address also lists its `receivers`, public because they are the address; which one a payment used is not. A post-quantum `tu1…` address (NU8) is public like a transparent one: balances, `txCount`, `spendCount` (spends on chain, at least one signature each) and its `pqLock`.",
       params: [
         {
           name: "address",
           kind: "path",
-          type: "t1… | zs… | u1…",
+          type: "t1… | tu1… | zs… | u1…",
           required: true,
           description: "Any Zcash address.",
           example: "t1a7HnBdsBSvkGZQXD5vPYqoWRvnpG555Jy",

@@ -10,6 +10,8 @@ import {
   ADDR_MINER_C,
   ADDR_SAPLING,
   ADDR_VAULT,
+  ADDR_PQ,
+  PQ_LOCK,
   hex64,
 } from "./ids";
 import { transactions } from "./transactions";
@@ -93,4 +95,38 @@ export const addresses: AddressInfo[] = [
     txids: [hex64("aa07"), hex64("aa01")],
   },
   { kind: "sapling", address: ADDR_SAPLING },
+  postQuantumPayee(),
 ];
+
+/** The post-quantum fixture address, totalled from the transactions that touch its lock. */
+function postQuantumPayee(): AddressInfo {
+  const touching = transactions.filter(
+    (tx) =>
+      tx.transparentInputs.some((i) => i.pqLock === PQ_LOCK) ||
+      tx.transparentOutputs.some((o) => o.pqLock === PQ_LOCK),
+  );
+  const sum = (sides: { valueZat: number; pqLock?: string }[]) =>
+    sides.reduce((total, s) => (s.pqLock === PQ_LOCK ? total + s.valueZat : total), 0);
+  const received = touching.reduce((t, tx) => t + sum(tx.transparentOutputs), 0);
+  const sent = touching.reduce((t, tx) => t + sum(tx.transparentInputs), 0);
+  const heights = touching.map((tx) => tx.blockHeight ?? 0).sort((a, b) => a - b);
+  const at = (h: number | undefined) => {
+    const tx = touching.find((t) => t.blockHeight === h);
+    return h === undefined || !tx ? null : { height: h, timestamp: tx.timestamp };
+  };
+  return {
+    kind: "post-quantum",
+    address: ADDR_PQ,
+    lock: PQ_LOCK,
+    balanceZat: received - sent,
+    totalReceivedZat: received,
+    totalSentZat: sent,
+    txCount: touching.length,
+    spendCount: touching.reduce(
+      (n, tx) => n + tx.transparentInputs.filter((i) => i.pqLock === PQ_LOCK).length,
+      0,
+    ),
+    firstSeen: at(heights[0]),
+    lastSeen: at(heights[heights.length - 1]),
+  };
+}

@@ -1,4 +1,5 @@
 import type { Transaction } from "@/domain";
+import { postQuantumSide } from "@/domain/unified";
 import {
   ADDR_ALICE,
   ADDR_BOB,
@@ -11,6 +12,7 @@ import {
   ADDR_EXCHANGE,
   ADDR_UNNAMED,
   ADDR_VAULT,
+  PQ_LOCK,
   TIP_HEIGHT,
   TIP_TIME,
   fakeRawHex,
@@ -104,6 +106,55 @@ function coinbase(height: number): Transaction {
 // Kept in sync with the block count in ./blocks.ts — every block needs a coinbase.
 const BLOCK_COUNT = 40;
 const HEIGHTS = Array.from({ length: BLOCK_COUNT }, (_, i) => TIP_HEIGHT - (BLOCK_COUNT - 1) + i);
+
+/**
+ * The two shapes a post-quantum address takes part in, modelled on mainnet 7bfd9bf5… and its
+ * funding: Ironwood paying a post-quantum output (an unshielding), and that output spent back into
+ * Ironwood with change to the same address (a shielding). Both v7, as NU8 requires.
+ */
+const PQ_FUNDED = 8_915_270;
+const postQuantum: Transaction[] = [
+  {
+    txid: hex64("b0a5a10001"),
+    blockHeight: TIP_HEIGHT - 3,
+    blockHash: blockHashAt(TIP_HEIGHT - 3),
+    timestamp: ts(TIP_HEIGHT - 3),
+    isCoinbase: false,
+    version: 7,
+    sizeBytes: 9_431,
+    lockTime: 0,
+    expiryHeight: TIP_HEIGHT + 37,
+    rawHex: fakeRawHex(hex64("b0a5a10001")),
+    feeZat: 15_000,
+    bindingSigValid: true,
+    transparentInputs: [],
+    transparentOutputs: [postQuantumSide(PQ_LOCK, PQ_FUNDED, "mainnet")],
+    sprout: null,
+    sapling: null,
+    orchard: null,
+    ironwood: { actions: 2, valueBalanceZat: -(PQ_FUNDED + 15_000) },
+  },
+  {
+    txid: hex64("b0a5a10002"),
+    blockHeight: TIP_HEIGHT - 2,
+    blockHash: blockHashAt(TIP_HEIGHT - 2),
+    timestamp: ts(TIP_HEIGHT - 2),
+    isCoinbase: false,
+    version: 7,
+    sizeBytes: 17_159,
+    lockTime: 0,
+    expiryHeight: TIP_HEIGHT + 38,
+    rawHex: fakeRawHex(hex64("b0a5a10002")),
+    feeZat: 12_000,
+    bindingSigValid: true,
+    transparentInputs: [postQuantumSide(PQ_LOCK, PQ_FUNDED, "mainnet")],
+    transparentOutputs: [postQuantumSide(PQ_LOCK, 100_000, "mainnet")],
+    sprout: null,
+    sapling: null,
+    orchard: null,
+    ironwood: { actions: 2, valueBalanceZat: PQ_FUNDED - 100_000 - 12_000 },
+  },
+];
 
 const interesting: Transaction[] = [
   /**
@@ -414,6 +465,10 @@ const interesting: Transaction[] = [
   },
 ];
 
-export const transactions: Transaction[] = [...HEIGHTS.map(coinbase), ...interesting];
+export const transactions: Transaction[] = [
+  ...HEIGHTS.map(coinbase),
+  ...interesting,
+  ...postQuantum,
+];
 
 export const transactionsById = new Map(transactions.map((t) => [t.txid, t]));

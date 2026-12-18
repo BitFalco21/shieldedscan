@@ -194,6 +194,25 @@ describeDb("PostgresStorePort matches the in-memory store", () => {
     expect(unified?.transfers).toBe(1);
   });
 
+  it("stores a swap paid to a post-quantum address, and widens an older constraint once", async () => {
+    // A database migrated before NU8 carries the three-kind constraint; the migration widens it.
+    const admin = createPool(DATABASE_URL);
+    await admin.query(`ALTER TABLE crosschain_transfer DROP CONSTRAINT crosschain_transfer_zcash_address_kind_check;
+      ALTER TABLE crosschain_transfer ADD CONSTRAINT crosschain_transfer_zcash_address_kind_check
+        CHECK (zcash_address_kind IN ('transparent', 'sapling', 'unified'))`);
+    await admin.end();
+    await pg.migrate("server/schema.sql");
+    await pg.upsert([
+      transfer("near-pq", 1_784_000_100, {
+        zcashAddress:
+          "tu1p8asl6jmwygq5uxklyuwunnv83fxrntnvxy2w32c6m665nepqp5rs8ttezzv4f2emkkthn3jylg98n2lfvkl37rk",
+      }),
+    ]);
+    const edges = await pg.crossChainEdges(null);
+    expect(edges.find((b) => b.addressKind === "post-quantum")?.transfers).toBe(1);
+    await pg.migrate("server/schema.sql");
+  });
+
   it("keeps numeric columns numeric — a string here turns every total into concatenation", async () => {
     const row = await pg.get("maya-0");
     expect(typeof row?.zecAmountZat).toBe("number");

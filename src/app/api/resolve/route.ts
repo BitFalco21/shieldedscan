@@ -69,12 +69,17 @@ export async function GET(request: Request): Promise<NextResponse> {
           detail: shortHash(hit.address, 6),
         });
       }
-    } else if (query.type === "transparent-address") {
+    } else if (query.type === "transparent-address" || query.type === "post-quantum-address") {
       const info = await data.getAddress(query.address);
       if (info) {
         found.push({
           href: `/address/${query.address}`,
-          label: "Address — on chain",
+          label:
+            info.kind === "post-quantum"
+              ? info.txCount === 0
+                ? "Post-quantum address — never paid yet"
+                : "Post-quantum address — on chain"
+              : "Address — on chain",
           detail: shortHash(query.address, 6),
         });
       }

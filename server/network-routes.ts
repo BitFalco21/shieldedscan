@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { Pool } from "pg";
 import {
   BAND_BOUNDARIES_ZEC,
@@ -16,6 +16,7 @@ import {
   type RichListEntry,
   type RichListSummary,
   type SubsidySplit,
+  classifyZcashAddress,
 } from "@/domain";
 import { addressValueExtremes } from "./address-extremes";
 import { addressActivityWindow } from "./address-activity";
@@ -491,6 +492,19 @@ export async function loadHalvingEvents(
   }));
 }
 
+/**
+ * A post-quantum address keeps its rows by lock, with no address on them, so a read by address
+ * here would total nothing and call it complete. Refused in words rather than answered with zeros.
+ */
+const pqNotServed = (c: Context) =>
+  c.json(
+    {
+      error:
+        "a post-quantum address is public, but this read is not served for it yet: its summary and transactions are",
+    },
+    422,
+  );
+
 export function networkRoutes(chain: HalvingChainSource, connection?: string): Hono {
   const POOL = { max: 2, statement_timeout: 30_000 } as const;
   const pool = createPool(connection, POOL);
@@ -595,9 +609,10 @@ export function networkRoutes(chain: HalvingChainSource, connection?: string): H
    * One address's value extrema, the agent's per-address "biggest transaction" read. Bounded by
    * construction (see `address-extremes.ts`); token-gated like every /chain path.
    */
-  app.get("/chain/addresses/:address/value-extremes", async (c) =>
-    c.json(await addressValueExtremes(pool, c.req.param("address"))),
-  );
+  app.get("/chain/addresses/:address/value-extremes", async (c) => {
+    if (classifyZcashAddress(c.req.param("address")) === "post-quantum") return pqNotServed(c);
+    return c.json(await addressValueExtremes(pool, c.req.param("address")));
+  });
 
   /**
    * One address's activity over a period: the windowed counterpart of the lifetime totals.
@@ -611,6 +626,7 @@ export function networkRoutes(chain: HalvingChainSource, connection?: string): H
    * history under a heading naming a month.
    */
   app.get("/chain/addresses/:address/activity", async (c) => {
+    if (classifyZcashAddress(c.req.param("address")) === "post-quantum") return pqNotServed(c);
     const from = parseUtcDayStart(c.req.query("from"));
     const to = parseUtcDayStart(c.req.query("to"));
     if (from === null || to === null || to <= from) {

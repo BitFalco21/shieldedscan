@@ -3,6 +3,7 @@ import {
   QUANTUM_EXPOSURES,
   QUANTUM_ROADMAP,
   type IronwoodSharePoint,
+  type PostQuantumSummary,
   type QuantumSupply,
 } from "@/domain";
 import { DataUnavailable } from "@/components/DataUnavailable";
@@ -20,6 +21,8 @@ export interface QuantumPageProps {
   supply: QuantumSupply | null;
   /** Null when the daily closes could not be read. */
   shareSeries: IronwoodSharePoint[] | null;
+  /** Post-quantum coins across the chain; null when they could not be read. */
+  postQuantum: PostQuantumSummary | null;
 }
 
 /** "daily closes since NU6.3 (28 Jul 2026)": the chart's start, from the activation constant. */
@@ -37,7 +40,7 @@ export const QUANTUM_LEDE =
  * daily closes. The plan and the exposures are committed text from `domain/quantum-roadmap.ts`,
  * the same constant Zeno answers from, each step with its sources and the day they were read.
  */
-export function QuantumPage({ supply, shareSeries }: QuantumPageProps) {
+export function QuantumPage({ supply, shareSeries, postQuantum }: QuantumPageProps) {
   return (
     <>
       <PageHeader
@@ -50,7 +53,7 @@ export function QuantumPage({ supply, shareSeries }: QuantumPageProps) {
       />
 
       <QuantumHero supply={supply} />
-      <QuantumStats supply={supply} />
+      <QuantumStats supply={supply} postQuantum={postQuantum} />
 
       <Panel
         className="mt-4"

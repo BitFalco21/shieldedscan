@@ -53,7 +53,7 @@ export function PageHeader({
     ) : (
       <div className="mt-1 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <h1 className={`min-w-0 ${TITLE[titleVariant]}`}>{title}</h1>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
       </div>
     );
 

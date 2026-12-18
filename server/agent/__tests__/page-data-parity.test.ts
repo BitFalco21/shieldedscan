@@ -137,6 +137,7 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
       "the gossip graph's drawing (hubs and who advertised whom); it holds no figure beyond the counts chain_status 'nodes' carries",
   },
   "/chain/pools": status("supply"),
+  "/chain/post-quantum": status("post-quantum"),
   "/chain/pulse/frame": { excluded: PULSE },
   "/chain/pulse/pending": { excluded: PULSE },
   "/chain/pulse/ribbons": { excluded: PULSE },

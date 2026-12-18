@@ -58,7 +58,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
       }
       break;
     }
-    case "transparent-address": {
+    case "transparent-address":
+    case "post-quantum-address": {
       if (await data.getAddress(parsed.address)) redirect(`/address/${parsed.address}`);
       state = { kind: "not-found" };
       break;

@@ -25,7 +25,7 @@ const VALID_ROUTES: readonly RegExp[] = [
   /^\/block\/(\d+|[0-9a-f]{64})$/,
   /^\/txs$/,
   /^\/tx\/[0-9a-f]{64}$/,
-  /^\/address\/(t[13][a-zA-Z0-9]{20,40}|zs1[a-z0-9]{20,300}|u1[a-z0-9]{20,300})$/,
+  /^\/address\/(t[13][a-zA-Z0-9]{20,40}|zs1[a-z0-9]{20,300}|u1[a-z0-9]{20,300}|tu1[a-z0-9]{20,500})$/,
   // Both views; `?view=` is stripped with every other query before matching.
   /^\/shielded$/,
   /^\/cross-chain$/,

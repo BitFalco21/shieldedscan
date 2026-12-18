@@ -18,6 +18,7 @@ const HINTS: Partial<Record<SearchQuery["type"], string>> = {
   height: "BLOCK HEIGHT",
   hash64: "HASH — BLOCK OR TRANSACTION",
   "transparent-address": "TRANSPARENT ADDRESS",
+  "post-quantum-address": "POST-QUANTUM ADDRESS",
   "shielded-address": "SHIELDED ADDRESS",
   name: "ZCASH NAME",
   invalid: "NOT RECOGNISED",

@@ -25,7 +25,7 @@ export const API_ERRORS: ApiErrorRow[] = [
   {
     status: "422",
     meaning:
-      "An address export past its 10,000-transaction cap (`export_too_large`). The body carries the count and a DuckDB query over the open dataset that returns the same rows.",
+      "An address export past its 10,000-transaction cap (`export_too_large`). The body carries the count and a DuckDB query over the open dataset that returns the same rows. A post-quantum address with more entries than one read totals (`too_large`): its transactions still page.",
   },
   {
     status: "429",

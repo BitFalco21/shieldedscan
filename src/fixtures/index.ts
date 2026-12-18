@@ -38,6 +38,7 @@ import type {
   OrchardDrain,
   ShieldingFlowPoint,
   FeeDistribution,
+  PostQuantumSummary,
 } from "@/domain";
 import {
   buildProtocolSummary,
@@ -103,6 +104,31 @@ export function getPools(): ShieldedPool[] {
  * The shielded pool fixtures plus a transparent side that makes the total the schedule's, read at
  * the halving schedule's tip, where the supply series closes too.
  */
+/** Totalled from the fixture transactions' post-quantum sides, as the index totals its rows. */
+export function getPostQuantumSummary(): PostQuantumSummary {
+  const sides = transactions.flatMap((t) => [
+    ...t.transparentOutputs.filter((o) => o.pqLock !== undefined).map((o) => ({ ...o, out: true })),
+    ...t.transparentInputs.filter((i) => i.pqLock !== undefined).map((i) => ({ ...i, out: false })),
+  ]);
+  const byLock = new Map<string, { balance: number; outs: number }>();
+  for (const s of sides) {
+    const e = byLock.get(s.pqLock!) ?? { balance: 0, outs: 0 };
+    e.balance += s.out ? s.valueZat : -s.valueZat;
+    if (s.out) e.outs += 1;
+    byLock.set(s.pqLock!, e);
+  }
+  const outs = sides.filter((s) => s.out).length;
+  const ins = sides.length - outs;
+  return {
+    height: Math.max(...transactions.map((t) => t.blockHeight ?? 0)),
+    unspentZat: [...byLock.values()].reduce((t, e) => t + e.balance, 0),
+    unspentOutputs: outs - ins,
+    fundedAddresses: [...byLock.values()].filter((e) => e.balance > 0).length,
+    addressesEverPaid: [...byLock.values()].filter((e) => e.outs > 0).length,
+    spends: ins,
+  };
+}
+
 export function getSupplyBreakdown(): SupplyBreakdown {
   return {
     height: HALVING_TIP_HEIGHT,
@@ -223,11 +249,17 @@ export function getAddressTransactions(
   query: { before?: string; after?: string; limit: number },
 ): { items: Transaction[]; nextCursor: string | null; prevCursor: string | null } {
   const info = addresses.find((a) => a.address === address);
-  if (!info || info.kind !== "transparent") {
+  if (!info || (info.kind !== "transparent" && info.kind !== "post-quantum")) {
     return { items: [], nextCursor: null, prevCursor: null };
   }
-  const sorted = info.txids
-    .flatMap((id) => transactionsById.get(id) ?? [])
+  // A post-quantum address's history is found by its lock, as the index finds it.
+  const touching =
+    info.kind === "post-quantum"
+      ? transactions.filter((t) =>
+          [...t.transparentInputs, ...t.transparentOutputs].some((s) => s.pqLock === info.lock),
+        )
+      : info.txids.flatMap((id) => transactionsById.get(id) ?? []);
+  const sorted = touching
     .map(withoutRawHex)
     .sort((a, b) => (b.blockHeight ?? 0) - (a.blockHeight ?? 0) || b.txid.localeCompare(a.txid));
   return cursorSlice(sorted, (t) => ({ sortKey: t.blockHeight ?? 0, id: t.txid }), query);

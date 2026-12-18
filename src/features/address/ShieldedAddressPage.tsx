@@ -55,8 +55,7 @@ export function ShieldedAddressPage({ address, kind, searchedName }: ShieldedAdd
   const components = unified ? decodeUnifiedAddress(address) : null;
   // Honesty tag when the address belongs to the OTHER network — the classifier accepts
   // both, and a testnet address rendered under mainnet chrome unlabelled is a small lie.
-  const addressNetwork =
-    address.startsWith("utest1") || address.startsWith("ztestsapling1") ? "testnet" : "mainnet";
+  const addressNetwork = /^(?:u|zu|tu)test1|^ztestsapling1/.test(address) ? "testnet" : "mainnet";
   const networkTag = addressNetwork === network ? "" : ` (${addressNetwork.toUpperCase()})`;
   return (
     <>
@@ -182,9 +181,8 @@ export function ShieldedAddressPage({ address, kind, searchedName }: ShieldedAdd
         <Strip label="THIS ADDRESS">
           {unified ? (
             <>
-              A <code className="text-ink">u1…</code> unified address bundles Orchard, Sapling and
-              optionally transparent receivers behind one string. Which one a payment used is also
-              private.
+              A unified address bundles Orchard, Sapling and optionally transparent receivers behind
+              one string. Which one a payment used is also private.
             </>
           ) : (
             <>

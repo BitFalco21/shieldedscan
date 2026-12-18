@@ -244,7 +244,7 @@ const toV1Side = (s: { address: string; valueZat: number }): V1TxSide => ({
   valueZat: s.valueZat,
 });
 
-/** A transaction side, with a post-quantum one's lock beside a null address. */
+/** A transaction side; a post-quantum one carries its lock beside its canonical `tu` address. */
 const toV1IoSide = (s: { address: string; valueZat: number; pqLock?: string }): V1TxIoSide => ({
   ...toV1Side(s),
   pqLock: s.pqLock ?? null,

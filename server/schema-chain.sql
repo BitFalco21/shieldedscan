@@ -270,6 +270,12 @@ CREATE TABLE IF NOT EXISTS tx_transparent_io (
 -- copied onto the input that spends it at resolution. NULL on every legacy row. A PQ row has a
 -- NULL address and a `pq-bonsai` script type: it is transparent value, never an address.
 ALTER TABLE tx_transparent_io ADD COLUMN IF NOT EXISTS pq_lock TEXT;
+-- A post-quantum address's page: its rows by lock (ZIP 273's `tu` receiver is the lock, encoded).
+-- Partial, so it holds only PQ rows. On a populated database build it by hand first, with
+-- CREATE INDEX CONCURRENTLY: this file runs at follower start, where a plain build would hold
+-- ingestion for the length of a scan of the whole table.
+CREATE INDEX IF NOT EXISTS tx_transparent_io_pq_lock_idx
+  ON tx_transparent_io (pq_lock, block_height) WHERE pq_lock IS NOT NULL;
 
 -- The address-page index; without it every address query scans the whole table.
 --
