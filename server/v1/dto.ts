@@ -497,8 +497,9 @@ export type V1Address =
        * A post-quantum transparent address (ZIP 273, draft; NU8): a `tu` unified address whose
        * receiver locks outputs to `pqLock`. Its payments are public, found on chain by that lock.
        * Totals are exact as of the indexed tip. `spendCount` counts spends of its outputs on chain:
-       * each carries at least one signature, so it is a floor on the signatures its key has made,
-       * which a post-quantum key may make a limited number of times (ZIP 274, draft).
+       * for a single-key address each carries that key's signature, so it is a floor on the
+       * signatures the key has made, which a post-quantum key may make a limited number of times
+       * (ZIP 274, draft).
        */
       kind: "post-quantum";
       address: string;

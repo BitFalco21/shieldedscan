@@ -1,3 +1,4 @@
+import type { PqPolicy } from "./pq-spend";
 import type { Transaction } from "./transaction";
 import { decodeUnifiedAddress } from "./unified";
 
@@ -15,8 +16,9 @@ export interface TransparentAddress {
  * outputs to a commitment instead of a key hash. Its payments are public, like any transparent
  * output, and found on chain by `lock`, the commitment every output paying it carries.
  *
- * `spendCount` is how many of its outputs have been spent. Each spend carries one signature from
- * every key in the lock's script, and a post-quantum key can sign a limited number of times.
+ * `spendCount` is how many of its outputs have been spent. A post-quantum key can sign a limited
+ * number of times, but how many signatures a spend carries depends on the lock's script: see
+ * `policy`.
  */
 export interface PostQuantumAddress {
   kind: "post-quantum";
@@ -29,6 +31,13 @@ export interface PostQuantumAddress {
   spendCount: number;
   firstSeen: { height: number; timestamp: number } | null;
   lastSeen: { height: number; timestamp: number } | null;
+  /**
+   * Who must sign to spend from this address, read off a spend's script: every spend reveals the
+   * same body, since the lock commits to it. Null when it was read and the body is not a template
+   * this explorer reads. Absent when it was not read: never spent from, the read failed, or an API
+   * older than the field.
+   */
+  policy?: PqPolicy | null;
 }
 
 /** Shielded addresses have no public history, by design. */

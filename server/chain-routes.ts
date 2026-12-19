@@ -19,6 +19,7 @@ import type { NodeChainSource } from "./chain-source";
 import type { PriceTracker, Stats24hTracker } from "./chain-stats";
 import { clampPageSize } from "./page-size";
 import { ParamError, parseTxListPool } from "./v1/params";
+import { pqPolicyOf, pqSpendsOf, type PqScriptReader } from "./pq-spends";
 
 /**
  * What the routes read from a chain source: `NodeChainSource`, or `IndexChainSource` on an API with
@@ -54,6 +55,11 @@ export interface ChainRouteExtras {
   chainIndex?: ChainIndexStore;
   /** The block list; built from the node and `chainIndex` when absent, injected by tests. */
   blockRows?: BlockRowsReader;
+  /**
+   * Reads post-quantum input scripts from the node, on a client of its own with a short timeout
+   * (`nodePqScriptReader`). Absent with no node: then no spend details are sent.
+   */
+  pqScripts?: PqScriptReader;
 }
 
 /**
@@ -98,6 +104,8 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
   const blockRows =
     extras.blockRows ??
     blockRowsReader({ node: source, ...(extras.chainIndex ? { index: extras.chainIndex } : {}) });
+
+  const { pqScripts } = extras;
 
   const app = new Hono();
 
@@ -231,7 +239,9 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
       (extras.chainIndex ? await extras.chainIndex.getTransaction(txid) : undefined) ??
       (await source.getTransaction(txid));
     if (!tx) return c.json({ error: "not found" }, 404);
-    return c.json(tx);
+    // A post-quantum input's script is in no index row: read it from the node, when there is one.
+    const pqSpends = await pqSpendsOf(tx, pqScripts, extras.chainIndex);
+    return c.json(pqSpends === undefined ? tx : { ...tx, pqSpends });
   });
 
   app.get("/chain/addresses/:address", async (c) => {
@@ -253,7 +263,11 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
         throw error;
       });
       if (info instanceof PqAddressTooLargeError) return c.json({ error: info.message }, 422);
-      return info ? c.json(info) : c.json({ error: "not found" }, 404);
+      if (!info) return c.json({ error: "not found" }, 404);
+      // Omitted when unread; null when read and the body is no template.
+      const policy =
+        info.spendCount > 0 ? await pqPolicyOf(info.lock, pqScripts, extras.chainIndex) : undefined;
+      return c.json(policy === undefined ? info : { ...info, policy });
     }
     const info = await source.getAddress(address);
     if (!info) return c.json({ error: "not found" }, 404);

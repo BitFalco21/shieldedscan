@@ -78,3 +78,45 @@ describe("PostQuantumAddressPage", () => {
     expect(text()).toContain("Wallets stop paying this address after block\u00a03,700,000.");
   });
 });
+
+describe("PostQuantumAddressPage signing budget by spending policy", () => {
+  const KEYS = ["aa".repeat(40), "bb".repeat(40), "cc".repeat(40)];
+
+  it("claims a per-key floor for a single-key address", () => {
+    renderPage({ policy: { required: 1, keys: [KEYS[0]!] } });
+    expect(text()).toMatch(/so at least\s*5\s*of a regular key's/);
+  });
+
+  it("claims no per-key count when only some keys need to sign", () => {
+    renderPage({ policy: { required: 2, keys: KEYS } });
+    expect(text()).toMatch(/Spending takes\s*2 of 3\s*keys, and each key has its own budget/);
+    expect(text()).not.toContain("so at least");
+  });
+
+  it("applies the floor to each key when every key must sign", () => {
+    renderPage({ policy: { required: 3, keys: KEYS } });
+    expect(text()).toMatch(/so at least\s*5\s*of each key's/);
+  });
+});
+
+describe("PostQuantumAddressPage signing budget when the policy is not known", () => {
+  it("states the spend count alone, with no floor and no bar, when the policy was not read", () => {
+    renderPage();
+    expect(text()).toMatch(/5\s*spends on chain\./);
+    expect(text()).not.toContain("so at least");
+    expect(document.querySelector('svg[viewBox^="0 0 100 "]')).toBeNull();
+  });
+
+  it("says a non-standard spending script gives no key's count", () => {
+    renderPage({ policy: null });
+    expect(text()).toContain("not a standard form");
+    expect(text()).not.toContain("so at least");
+  });
+});
+
+describe("PostQuantumAddressPage budget bar", () => {
+  it("draws the bar for a single-key address", () => {
+    renderPage({ policy: { required: 1, keys: ["aa".repeat(40)] } });
+    expect(document.querySelector('svg[viewBox^="0 0 100 "]')).not.toBeNull();
+  });
+});

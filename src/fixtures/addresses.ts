@@ -1,4 +1,4 @@
-import type { AddressInfo } from "@/domain";
+import type { AddressInfo, PqPolicy } from "@/domain";
 import {
   ADDR_ALICE,
   ADDR_BOB,
@@ -11,7 +11,11 @@ import {
   ADDR_SAPLING,
   ADDR_VAULT,
   ADDR_PQ,
+  ADDR_PQ_MULTI,
+  PQ_KEY,
   PQ_LOCK,
+  PQ_MULTI_KEYS,
+  PQ_MULTI_LOCK,
   hex64,
 } from "./ids";
 import { transactions } from "./transactions";
@@ -95,18 +99,22 @@ export const addresses: AddressInfo[] = [
     txids: [hex64("aa07"), hex64("aa01")],
   },
   { kind: "sapling", address: ADDR_SAPLING },
-  postQuantumPayee(),
+  postQuantumPayee(PQ_LOCK, ADDR_PQ, { required: 1, keys: [PQ_KEY] }),
+  postQuantumPayee(PQ_MULTI_LOCK, ADDR_PQ_MULTI, {
+    required: 2,
+    keys: PQ_MULTI_KEYS,
+  }),
 ];
 
-/** The post-quantum fixture address, totalled from the transactions that touch its lock. */
-function postQuantumPayee(): AddressInfo {
+/** A post-quantum fixture address, totalled from the transactions that touch its lock. */
+function postQuantumPayee(lock: string, address: string, policy: PqPolicy): AddressInfo {
   const touching = transactions.filter(
     (tx) =>
-      tx.transparentInputs.some((i) => i.pqLock === PQ_LOCK) ||
-      tx.transparentOutputs.some((o) => o.pqLock === PQ_LOCK),
+      tx.transparentInputs.some((i) => i.pqLock === lock) ||
+      tx.transparentOutputs.some((o) => o.pqLock === lock),
   );
   const sum = (sides: { valueZat: number; pqLock?: string }[]) =>
-    sides.reduce((total, s) => (s.pqLock === PQ_LOCK ? total + s.valueZat : total), 0);
+    sides.reduce((total, s) => (s.pqLock === lock ? total + s.valueZat : total), 0);
   const received = touching.reduce((t, tx) => t + sum(tx.transparentOutputs), 0);
   const sent = touching.reduce((t, tx) => t + sum(tx.transparentInputs), 0);
   const heights = touching.map((tx) => tx.blockHeight ?? 0).sort((a, b) => a - b);
@@ -116,17 +124,18 @@ function postQuantumPayee(): AddressInfo {
   };
   return {
     kind: "post-quantum",
-    address: ADDR_PQ,
-    lock: PQ_LOCK,
+    address,
+    lock: lock,
     balanceZat: received - sent,
     totalReceivedZat: received,
     totalSentZat: sent,
     txCount: touching.length,
     spendCount: touching.reduce(
-      (n, tx) => n + tx.transparentInputs.filter((i) => i.pqLock === PQ_LOCK).length,
+      (n, tx) => n + tx.transparentInputs.filter((i) => i.pqLock === lock).length,
       0,
     ),
     firstSeen: at(heights[0]),
     lastSeen: at(heights[heights.length - 1]),
+    policy,
   };
 }

@@ -23,6 +23,8 @@ import type {
   PulseBlockPools,
   PulseEvent,
   PulseLedgerRow,
+  PqInputSpend,
+  PqPolicy,
   Transaction,
   ZnsNameEvent,
   ZnsRegistration,
@@ -103,6 +105,53 @@ export function blockListRow(value: unknown): BlockSummary | null {
   if (isBlockSummary(value)) return value;
   if (isBlock(value)) return blockSummaryOf(value);
   return null;
+}
+
+const HEX = /^[0-9a-f]+$/;
+
+/** A spend policy as the API sends it: `required` of distinct 40-byte keys. */
+export function isPqPolicy(value: unknown): value is PqPolicy {
+  if (typeof value !== "object" || value === null) return false;
+  const p = value as Record<string, unknown>;
+  return (
+    Array.isArray(p.keys) &&
+    p.keys.length > 0 &&
+    p.keys.every((k) => typeof k === "string" && k.length === 80 && HEX.test(k)) &&
+    Number.isInteger(p.required) &&
+    (p.required as number) >= 1 &&
+    (p.required as number) <= p.keys.length
+  );
+}
+
+/** One post-quantum input's spend details, with `signed` lined up against the policy's keys. */
+export function isPqInputSpend(value: unknown): value is PqInputSpend {
+  if (typeof value !== "object" || value === null) return false;
+  const s = value as Record<string, unknown>;
+  const count = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
+  if (!count(s.inputIndex) || !count(s.scriptBytes)) return false;
+  if (!(s.addressSpends === null || count(s.addressSpends))) return false;
+  if (s.policy === null) return s.signed === null && s.signatures === null;
+  return (
+    isPqPolicy(s.policy) &&
+    Array.isArray(s.signed) &&
+    s.signed.length === s.policy.keys.length &&
+    s.signed.every((b) => typeof b === "boolean") &&
+    s.signatures === s.signed.filter(Boolean).length
+  );
+}
+
+/**
+ * A transaction's spend details, kept when well formed and read as unavailable (null) when not:
+ * they annotate the page, and an answer this build cannot read must not take the transaction down.
+ * An absent key stays absent, which is what an API older than the field sends.
+ */
+export function withCheckedPqSpends(tx: Transaction): Transaction {
+  if (!("pqSpends" in tx) || tx.pqSpends === undefined) return tx;
+  const ok =
+    tx.pqSpends === null ||
+    (Array.isArray(tx.pqSpends) &&
+      tx.pqSpends.every((s) => isPqInputSpend(s) && s.inputIndex < tx.transparentInputs.length));
+  return ok ? tx : { ...tx, pqSpends: null };
 }
 
 export function isTransaction(value: unknown): value is Transaction {

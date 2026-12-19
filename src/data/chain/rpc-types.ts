@@ -90,12 +90,14 @@ export interface RpcJoinSplit {
 /**
  * A post-quantum transparent input (NU8, ZIP 273 "Bonsai"), from a v7 transaction's `pqvin`.
  * Shaped like a legacy input: a reference to the output it spends, resolved the same way. Its
- * script is not carried in the verbose body (`scriptSig.hex` is empty, with only a length).
+ * input script (the signatures and the body that hashes to the spent coin's lock) is in
+ * `scriptSig.hex` on Zakura 1.10.0. Optional, since the parser never needs it.
  */
 export interface RpcPqVin {
   txid: string;
   vout: number;
   sequence?: number;
+  scriptSig?: { hex?: string };
 }
 
 /**

@@ -61,7 +61,7 @@ import { classifySearchQuery } from "@/domain/search";
  * route answers 503 instead of claiming a real block does not exist. A 503 is never a 404; under
  * load, catching everything would turn refused calls into 404s and short pages that look whole.
  */
-function nodeSaysNotFound(error: unknown): boolean {
+export function nodeSaysNotFound(error: unknown): boolean {
   return error instanceof NodeRpcError && (error.code === -5 || error.code === -8);
 }
 
