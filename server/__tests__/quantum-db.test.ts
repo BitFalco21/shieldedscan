@@ -148,6 +148,34 @@ describeDb("quantum tracker", () => {
     expect(logs.join()).toMatch(/does not add up/);
   });
 
+  it("refuses a post-quantum row that also carries an address, and a block with no pool", async () => {
+    await seed();
+    await pool.query("UPDATE tx_transparent_io SET address = 't1x' WHERE pq_lock = 'L1'");
+    const logs: string[] = [];
+    expect(await recordKeyStatus(pool, ts(110), (m) => logs.push(m))).toBeNull();
+    expect(logs.join()).toMatch(/counted twice/);
+    await pool.query("UPDATE tx_transparent_io SET address = NULL WHERE pq_lock = 'L1'");
+    await pool.query("UPDATE block SET transparent_pool_zat = NULL WHERE height = 110");
+    expect(await recordKeyStatus(pool, ts(110), (m) => logs.push(m))).toBeNull();
+    expect(logs.at(-1)).toMatch(/no transparent pool/);
+    expect(await loadKeyStatusDays(pool)).toEqual([]);
+  });
+
+  it("leaves the other parts when one read fails", async () => {
+    await seed();
+    await recordKeyStatus(pool, ts(110));
+    // The cost table gone: its read fails, the rest still answer.
+    await pool.query("ALTER TABLE quantum_spend_cost RENAME TO quantum_spend_cost_gone");
+    try {
+      const read = await loadQuantumChainAnalytics(pool, NU8);
+      expect(read.spendCost).toBeNull();
+      expect(read.keyStatus?.height).toBe(110);
+      expect(read.postQuantum?.balanceZat).toBe(7);
+    } finally {
+      await pool.query("ALTER TABLE quantum_spend_cost_gone RENAME TO quantum_spend_cost");
+    }
+  });
+
   it("splits the medians by whether the one input is post-quantum", async () => {
     await seed();
     const cost = await computeSpendCost(pool, NU8, ts(110) + 60);

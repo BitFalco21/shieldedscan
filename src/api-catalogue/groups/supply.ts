@@ -94,7 +94,7 @@ export const SUPPLY_GROUP: ApiGroup = {
     "name": "ShieldedScan",
     "url": "https://shieldedscan.xyz/api-docs#analytics-quantum"
   },
-  "basis": "keyStatus splits the transparent pool at one block into four parts that add up to the node's transparent pool to the zatoshi: addresses that have spent before (a transparent spend puts the public key on chain; for a P2SH address, the key or the script), addresses never spent from (only a hash of the key is on chain), outputs with no address (bare public keys, multisig, OP_RETURN) and post-quantum outputs. keyOnChain is a floor: a spend of exactly zero is not seen. Counted by address, not by owner. keyShareHistory is the key-on-chain share at the last read of each UTC day, recorded from its first day; nothing before it is reconstructed. postQuantum is read from the index at its tip: hourly balance steps while NU8 is under 14 days old, daily closes after. spendCost compares non-coinbase transparent transactions with one input and one or two outputs, split by whether the input is post-quantum, since NU8 while that is under 30 days and over the trailing 30 days after.",
+  "basis": "keyStatus splits the transparent pool at one block into four parts that add up to the node's transparent pool to the zatoshi: addresses that have spent (a transparent spend puts the public key on chain; for a P2SH address, the key or the script), addresses never spent from (no spend has shown their key), other scripts with no address (bare keys and multisig carry the key in the script itself, so it is on chain by construction; OP_RETURN holds nothing spendable) and post-quantum outputs. keyOnChain is a floor: a spend of exactly zero is not seen. Counted by address, not by owner. keyShareHistory is the key-on-chain share at the last read of each UTC day, recorded from its first day, with no row for a day not read; nothing before it is reconstructed. postQuantum is read from the index at its tip: points[].at is a bucket's start and balance the balance at its close, hourly while NU8 is under 14 days old and daily after. spendCost compares non-coinbase transparent transactions with one input and one or two outputs, split by whether the input is post-quantum, over blocks fromHeight to toHeight (since NU8 while that is under 30 days, the trailing 30 days after), as computed at computedAt.",
   "data": {
     "keyStatus": {
       "height": 3693877,
@@ -158,7 +158,11 @@ export const SUPPLY_GROUP: ApiGroup = {
         {
           "day": "2026-12-19",
           "height": 3693877,
-          "keyOnChainPct": 55.54
+          "keyOnChainShare": {
+            "pct": 55.5358,
+            "numerator": 672302713871580,
+            "denominator": 1210576055817809
+          }
         }
       ]
     },
@@ -232,13 +236,15 @@ export const SUPPLY_GROUP: ApiGroup = {
       }
     }
   },
-  "unknowns": {},
+  "unknowns": {
+    "data.keyStatus.otherScripts.addresses": "nonexistent"
+  },
   "asOf": 1797700260
 }`,
       notes: [
-        "`keyStatus`'s four parts add up to the node's transparent pool at `height`, to the zatoshi. A transparent spend puts the public key on chain (for a P2SH address, the key or the script), so `keyOnChain` is at least what it says: a zero-value spend is not seen. Counted by address, not by owner.",
-        "`keyShareHistory` is the share at the last read of each UTC day, recorded from `recordingFrom`; nothing before it is reconstructed. `postQuantum.points` is shortened here: the response carries every hour since NU8 (every day once NU8 is 14 days old).",
-        "`spendCost` compares non-coinbase transparent transactions with one input and one or two outputs, split by whether the input is post-quantum: since NU8 while that is under 30 days, then the trailing 30 days. Recomputed hourly.",
+        "`keyStatus`'s four parts add up to the node's transparent pool at `height`, to the zatoshi. A transparent spend puts the public key on chain (for a P2SH address, the key or the script), so `keyOnChain` is at least what it says: a zero-value spend is not seen. Bare keys and multisig carry the key in the script itself. Counted by address, not by owner.",
+        "`keyShareHistory` is the share at the last read of each UTC day, recorded from `recordingFrom`; nothing before it is reconstructed. `postQuantum.points[].at` is a bucket's start and `balance` the balance at its close; shortened here, the response carries every hour since NU8 (every day once NU8 is 14 days old).",
+        "`spendCost` compares non-coinbase transparent transactions with one input and one or two outputs, split by whether the input is post-quantum, over `fromHeight` to `toHeight`: since NU8 while that is under 30 days, then the trailing 30 days. Recomputed hourly; `computedAt` dates it.",
       ],
       toolNotes: [
         "keyStatus parts sum to the transparent pool; keyOnChain is a floor, counted by address, not owner: say the public key is on chain.",

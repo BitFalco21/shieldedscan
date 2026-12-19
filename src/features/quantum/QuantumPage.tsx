@@ -3,7 +3,6 @@ import {
   QUANTUM_EXPOSURES,
   QUANTUM_ROADMAP,
   type IronwoodSharePoint,
-  type PostQuantumSummary,
   type QuantumChainAnalytics,
   type QuantumSupply,
 } from "@/domain";
@@ -25,8 +24,6 @@ export interface QuantumPageProps {
   supply: QuantumSupply | null;
   /** Null when the daily closes could not be read. */
   shareSeries: IronwoodSharePoint[] | null;
-  /** Post-quantum coins across the chain; null when they could not be read. */
-  postQuantum: PostQuantumSummary | null;
   /** The chain sections (key split, post-quantum coins, spend cost); null when the read failed. */
   chain: QuantumChainAnalytics | null;
 }
@@ -46,7 +43,7 @@ export const QUANTUM_LEDE =
  * daily closes. The plan and the exposures are committed text from `domain/quantum-roadmap.ts`,
  * the same constant Zeno answers from, each step with its sources and the day they were read.
  */
-export function QuantumPage({ supply, shareSeries, postQuantum, chain }: QuantumPageProps) {
+export function QuantumPage({ supply, shareSeries, chain }: QuantumPageProps) {
   return (
     <>
       <PageHeader
@@ -66,7 +63,7 @@ export function QuantumPage({ supply, shareSeries, postQuantum, chain }: Quantum
         <SpendCostPanel cost={chain?.spendCost ?? null} />
       </div>
 
-      <QuantumStats supply={supply} postQuantum={postQuantum} />
+      <QuantumStats supply={supply} />
 
       <Panel
         className="mt-4"

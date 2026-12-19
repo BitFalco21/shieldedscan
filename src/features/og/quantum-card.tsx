@@ -23,6 +23,7 @@ const S: Record<string, CSSProperties> = {
   figure: { display: "flex", flexDirection: "column", marginRight: 48 },
   label: { fontSize: 16, letterSpacing: 2, color: OG.inkFaint },
   value: { marginTop: 6, fontSize: 30, color: OG.inkBright },
+  window: { marginTop: 6, fontSize: 14, letterSpacing: 1, color: OG.inkFaint },
   host: { fontSize: 22, color: OG.green },
 };
 
@@ -50,7 +51,7 @@ export function QuantumCard({ facts }: QuantumCardProps) {
       <div style={S.body}>
         <div style={S.share}>{facts.share}</div>
         <div style={S.sentence}>
-          of transparent ZEC sits at addresses whose public key is already on chain.
+          of transparent ZEC, at least, sits at addresses whose public key is already on chain.
         </div>
         <div style={S.bar}>
           <div style={onChain} />
@@ -60,16 +61,15 @@ export function QuantumCard({ facts }: QuantumCardProps) {
 
       <div style={S.bottom}>
         <div style={S.figures}>
-          {facts.postQuantum === null ? null : (
-            <div style={S.figure}>
-              <div style={S.label}>IN POST-QUANTUM COINS</div>
-              <div style={S.value}>{facts.postQuantum}</div>
-            </div>
-          )}
-          {facts.spendMultiple === null ? null : (
+          <div style={S.figure}>
+            <div style={S.label}>IN POST-QUANTUM COINS</div>
+            <div style={S.value}>{facts.postQuantum}</div>
+          </div>
+          {facts.spend === null ? null : (
             <div style={S.figure}>
               <div style={S.label}>A POST-QUANTUM SPEND</div>
-              <div style={S.value}>{facts.spendMultiple}</div>
+              <div style={S.value}>{facts.spend.multiple}</div>
+              <div style={S.window}>{facts.spend.window}</div>
             </div>
           )}
         </div>

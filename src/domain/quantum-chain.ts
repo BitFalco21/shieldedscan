@@ -19,9 +19,11 @@ export interface QuantumKeyPart {
  * that did not is never stored.
  *
  * An address whose received total exceeds its balance has spent, and a transparent spend puts the
- * public key on chain (for a P2SH address, the key or the script). An address that has never
- * spent has published only a hash of its key. A spend of exactly zero would be missed, so the
- * first part is a floor.
+ * public key on chain (for a P2SH address, the key or the script). An address no spend has come
+ * from has published only a hash of its key. A spend of exactly zero would be missed, so the first
+ * part is a floor. Outputs with no address (bare public keys, multisig) carry their keys in the
+ * output script itself, so their keys are on chain by construction; OP_RETURN outputs carry none
+ * and hold nothing spendable.
  */
 export interface QuantumKeyStatus {
   height: number;
@@ -30,8 +32,9 @@ export interface QuantumKeyStatus {
   /** The node's transparent pool at `height`. */
   transparentPoolZat: number;
   keyOnChain: QuantumKeyPart;
+  /** No spend has come from the address, so no spend has shown its key. */
   neverSpent: QuantumKeyPart;
-  /** Outputs with no address: bare public keys, multisig and OP_RETURN. `addresses` is null. */
+  /** Outputs with no address: bare keys and multisig (key in the script), OP_RETURN. No addresses. */
   otherScripts: QuantumKeyPart;
   /** Post-quantum (Bonsai) outputs; `addresses` counts funded locks. */
   postQuantum: QuantumKeyPart;
@@ -48,7 +51,7 @@ export interface QuantumKeyShareDay {
 
 /** One step of the post-quantum balance: the balance at the close of a bucket. */
 export interface QuantumPqPoint {
-  /** Start of the bucket, unix seconds. */
+  /** Start of the bucket, unix seconds; `balanceZat` is the balance at its close. */
   at: number;
   balanceZat: number;
 }
@@ -101,8 +104,8 @@ export interface QuantumSpendCost {
 /** Everything `/quantum`'s chain sections read, each part null when it could not be read. */
 export interface QuantumChainAnalytics {
   keyStatus: QuantumKeyStatus | null;
-  /** Oldest first. Empty until the tracker's first day. */
-  keyShareHistory: QuantumKeyShareDay[];
+  /** Oldest first. Empty until the tracker's first day; null when it could not be read. */
+  keyShareHistory: QuantumKeyShareDay[] | null;
   postQuantum: QuantumPostQuantum | null;
   spendCost: QuantumSpendCost | null;
 }
@@ -180,18 +183,19 @@ export function pqBalanceSteps(
 ): { grain: QuantumPqGrain; points: QuantumPqPoint[] } {
   const grain: QuantumPqGrain = until - nu8Timestamp < PQ_HOURLY_DAYS * DAY ? "hour" : "day";
   const size = grain === "hour" ? HOUR : DAY;
+  const first = Math.floor(nu8Timestamp / size) * size;
+  const last = Math.floor(until / size) * size;
   const byBucket = new Map<number, number>();
   for (const d of hourlyDeltas) {
-    const bucket = Math.floor(d.hour / size) * size;
+    // Miner timestamps are loosely ordered: a block stamped past `until` or before NU8's own
+    // stamp still moved the balance, so it lands in the nearest bucket rather than going missing
+    // and leaving the last step short of the balance.
+    const bucket = Math.min(last, Math.max(first, Math.floor(d.hour / size) * size));
     byBucket.set(bucket, (byBucket.get(bucket) ?? 0) + d.deltaZat);
   }
   const points: QuantumPqPoint[] = [];
   let balance = 0;
-  for (
-    let at = Math.floor(nu8Timestamp / size) * size;
-    at <= Math.floor(until / size) * size;
-    at += size
-  ) {
+  for (let at = first; at <= last; at += size) {
     balance += byBucket.get(at) ?? 0;
     points.push({ at, balanceZat: balance });
   }
@@ -243,4 +247,38 @@ export function keyStatusShown(status: QuantumKeyStatus): {
     })),
     totalWholeZec,
   };
+}
+
+/**
+ * When a bucket's balance was read: its end, or `until` for the bucket still open. A step is
+ * labelled by this, never by its start, which for the first bucket falls before NU8 activated.
+ */
+export function pqBucketClose(at: number, grain: QuantumPqGrain, until: number): number {
+  return Math.min(at + (grain === "hour" ? HOUR : DAY), until);
+}
+
+/** The key-on-chain share rounded DOWN to one decimal, for the "at least" headline. */
+export function keyOnChainShareFloorPct(status: QuantumKeyStatus): number | null {
+  const pct = keyOnChainSharePct(status);
+  return pct === null ? null : Math.floor(pct * 10) / 10;
+}
+
+/** UTC days from the first stored to the last, each the stored day or null where none was kept. */
+export function keyShareDaysFilled(
+  days: readonly QuantumKeyShareDay[],
+): { day: string; record: QuantumKeyShareDay | null }[] {
+  const first = days[0];
+  const last = days.at(-1);
+  if (!first || !last) return [];
+  const byDay = new Map(days.map((d) => [d.day, d]));
+  const out: { day: string; record: QuantumKeyShareDay | null }[] = [];
+  for (
+    let t = Date.parse(`${first.day}T00:00:00Z`);
+    t <= Date.parse(`${last.day}T00:00:00Z`);
+    t += DAY * 1000
+  ) {
+    const day = new Date(t).toISOString().slice(0, 10);
+    out.push({ day, record: byDay.get(day) ?? null });
+  }
+  return out;
 }

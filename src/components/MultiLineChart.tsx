@@ -101,6 +101,12 @@ export interface MultiLineChartProps {
    */
   markers?: boolean;
   /**
+   * The most the chart may stand on the page, in CSS pixels, given `renderedWidth`: for a small
+   * series beside a table, where the default frame would draw a strip a third of the page tall.
+   * Ticks keep their readable size; only the plot gets shorter.
+   */
+  maxHeightPx?: number;
+  /**
    * `"log"` puts the y axis on powers of ten, for series of one measure that differ by orders of
    * magnitude. A value at or below zero has no place on it and draws as a gap; the readout still
    * states it. `baseline` and `yMax` describe a linear axis and are ignored.
@@ -140,6 +146,7 @@ export function MultiLineChart({
   renderedWidth,
   yMax,
   markers = false,
+  maxHeightPx,
   scale = "linear",
   fill = false,
 }: MultiLineChartProps) {
@@ -161,7 +168,12 @@ export function MultiLineChart({
    */
   const low = values.length > 0 ? Math.min(...values) : 0;
   const min = baseline === "data" && low > 0 ? Math.max(0, low - (max - low) * 0.1) : 0;
-  const { tickFont, height } = chartSize(phone, renderedWidth);
+  const size = chartSize(phone, renderedWidth);
+  const { tickFont } = size;
+  const height =
+    maxHeightPx !== undefined && renderedWidth !== undefined && renderedWidth > 0
+      ? Math.min(size.height, (maxHeightPx * CHART_W) / renderedWidth)
+      : size.height;
   const frame = log
     ? logAxisFrame(labels.length, Math.min(...positives), max, formatTick, tickFont, height)
     : axisFrame(labels.length, max, formatTick, min, tickFont, height);

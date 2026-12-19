@@ -1,14 +1,12 @@
-import { NU7, type PostQuantumSummary, type QuantumSupply } from "@/domain";
+import { NU7, type QuantumSupply } from "@/domain";
 import { StatCard } from "@/components/StatCard";
 import { StatGrid } from "@/components/StatGrid";
 import { Unmeasured } from "@/components/Unmeasured";
-import { formatCount, formatSharePct, formatZec, formatZecWhole } from "@/lib/format";
+import { formatCount, formatSharePct, formatZecWhole } from "@/lib/format";
 import { SHARE_TITLE, formatWholeZec } from "./quantum-format";
 
 export interface QuantumStatsProps {
   supply: QuantumSupply | null;
-  /** Post-quantum coins across the chain; null when they could not be read. */
-  postQuantum: PostQuantumSummary | null;
 }
 
 /** NU7's mainnet height, from the deployment constant rather than restated. */
@@ -22,11 +20,11 @@ const NU7_BLOCK = NU7_AT === null ? "NU7" : `NU7, block\u00a0${formatCount(NU7_A
  * both terms, and the whole-ZEC figures are the hero's apportioned ones, so they add up across
  * the page.
  */
-export function QuantumStats({ supply, postQuantum }: QuantumStatsProps) {
+export function QuantumStats({ supply }: QuantumStatsProps) {
   const ironwood = supply?.parts.find((p) => p.id === "ironwood") ?? null;
   const os = supply?.parts.find((p) => p.id === "orchard-sapling") ?? null;
   return (
-    <StatGrid columns={4} className="mt-4">
+    <StatGrid columns={3} className="mt-4">
       <StatCard
         label={SHARE_TITLE}
         value={
@@ -64,17 +62,6 @@ export function QuantumStats({ supply, postQuantum }: QuantumStatsProps) {
             : supply.sproutSpendable
               ? `Unspendable from ${NU7_BLOCK}.`
               : `Unspendable since ${NU7_BLOCK}. Not burned, and may never be re-enabled.`
-        }
-      />
-      {/* Read from the chain index at its own tip, so it prints that block rather than borrowing
-          the supply read's. Part of the transparent pool, not a pool of its own. */}
-      <StatCard
-        label="In post-quantum coins"
-        value={postQuantum ? formatZec(postQuantum.unspentZat) : <Unmeasured />}
-        sub={
-          postQuantum
-            ? `${formatCount(postQuantum.fundedAddresses)} ${postQuantum.fundedAddresses === 1 ? "address" : "addresses"} · part of Transparent above · spendable only with a Bonsai signature · block ${formatCount(postQuantum.height)}`
-            : undefined
         }
       />
     </StatGrid>

@@ -6,7 +6,10 @@ import {
   keyOnChainSharePct,
   keyStatusReconciles,
   keyStatusShown,
+  keyOnChainShareFloorPct,
+  keyShareDaysFilled,
   pqBalanceSteps,
+  pqBucketClose,
   spendSizeExtraBytes,
   spendSizeMultiple,
 } from "../quantum-chain";
@@ -39,6 +42,25 @@ describe("the key split", () => {
       "postQuantum",
     ]);
     expect(keyOnChainSharePct(status)).toBeCloseTo(55.5358, 3);
+    expect(
+      keyOnChainShareFloorPct({
+        ...status,
+        keyOnChain: { zat: 5_559, addresses: 1 },
+        transparentPoolZat: 10_000,
+      }),
+    ).toBe(55.5);
+  });
+
+  it("fills the days no read was stored with nothing, so a line never crosses them", () => {
+    const d = (day: string) => ({ day, height: 1, keyOnChainZat: 1, transparentPoolZat: 2 });
+    expect(
+      keyShareDaysFilled([d("2026-12-30"), d("2027-01-02")]).map((x) => [x.day, x.record !== null]),
+    ).toEqual([
+      ["2026-12-30", true],
+      ["2026-12-31", false],
+      ["2027-01-01", false],
+      ["2027-01-02", true],
+    ]);
   });
 });
 
@@ -66,6 +88,27 @@ describe("post-quantum steps", () => {
     expect(grain).toBe("day");
     expect(points.every((p) => p.at % 86_400 === 0)).toBe(true);
     expect(points.at(-1)?.balanceZat).toBe(5);
+  });
+
+  it("keeps a delta stamped past the tip or before NU8 in range, so the steps end on the balance", () => {
+    const until = nu8 + 3 * 3_600;
+    const { points } = pqBalanceSteps(
+      [
+        { hour: 1_797_476_400 - 3_600, deltaZat: 20 },
+        { hour: 1_797_476_400, deltaZat: 80 },
+        { hour: until + 7_200, deltaZat: 50 },
+      ],
+      nu8,
+      until,
+    );
+    expect(points[0]?.balanceZat).toBe(100);
+    expect(points.at(-1)?.balanceZat).toBe(150);
+  });
+
+  it("labels a step by when its balance was read, never before NU8", () => {
+    const first = Math.floor(nu8 / 3_600) * 3_600;
+    expect(pqBucketClose(first, "hour", nu8 + 10_000)).toBe(first + 3_600);
+    expect(pqBucketClose(first, "hour", first + 600)).toBe(first + 600);
   });
 
   it("the fixture's steps end on its balance", () => {

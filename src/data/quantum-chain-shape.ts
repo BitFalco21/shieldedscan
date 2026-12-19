@@ -87,8 +87,8 @@ export function isQuantumChainAnalytics(v: unknown): v is QuantumChainAnalytics 
   return (
     obj(v) &&
     (v.keyStatus === null || isKeyStatus(v.keyStatus)) &&
-    Array.isArray(v.keyShareHistory) &&
-    v.keyShareHistory.every(isDay) &&
+    (v.keyShareHistory === null ||
+      (Array.isArray(v.keyShareHistory) && v.keyShareHistory.every(isDay))) &&
     (v.postQuantum === null || isPostQuantum(v.postQuantum)) &&
     (v.spendCost === null || isSpendCost(v.spendCost))
   );

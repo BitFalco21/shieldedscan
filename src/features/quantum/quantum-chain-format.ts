@@ -29,8 +29,8 @@ export function formatMultiple(multiple: number): string {
 
 export const KEY_PART_LABEL: Record<QuantumKeyPartId, string> = {
   keyOnChain: "Key on chain (spent before)",
-  neverSpent: "Key not on chain yet (never spent)",
-  otherScripts: "Other scripts (bare keys, multisig)",
+  neverSpent: "Never spent (no spend has shown its key)",
+  otherScripts: "Other scripts (key written in the script)",
   postQuantum: "Post-quantum coins",
 };
 

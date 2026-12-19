@@ -47,7 +47,11 @@ const KEY_STATUS_SQL = `
   SELECT m.h AS height, b.timestamp::text AS ts, b.transparent_pool_zat::text AS pool,
          m.unattributed_zat::text AS unattributed, a.spent_n, a.spent_zat, a.never_n, a.never_zat,
          COALESCE((SELECT sum(bal) FROM pq), 0)::text AS pq_zat,
-         (SELECT count(*) FROM pq WHERE bal > 0)::int AS pq_n
+         (SELECT count(*) FROM pq WHERE bal > 0)::int AS pq_n,
+         -- A post-quantum row carrying an address would sit in both the address balances and the
+         -- post-quantum net, counted twice. Read off the partial pq_lock index: a few hundred rows.
+         EXISTS (SELECT 1 FROM tx_transparent_io
+                  WHERE pq_lock IS NOT NULL AND address IS NOT NULL) AS pq_with_address
     FROM m JOIN block b ON b.height = m.h CROSS JOIN a`;
 
 interface KeyStatusRow {
@@ -61,6 +65,7 @@ interface KeyStatusRow {
   never_zat: string;
   pq_zat: string;
   pq_n: number;
+  pq_with_address: boolean;
 }
 
 /** The pure step from the snapshot row to the split, so the arithmetic is tested alone. */
@@ -93,13 +98,20 @@ export async function recordKeyStatus(
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
     await client.query("SET LOCAL statement_timeout = '60s'");
     const { rows } = await client.query<KeyStatusRow>(KEY_STATUS_SQL);
-    const status = rows[0] ? keyStatusFromRow(rows[0]) : null;
-    if (status === null || !keyStatusReconciles(status)) {
+    const row = rows[0];
+    const refuse = async (why: string) => {
       await client.query("ROLLBACK");
-      if (status !== null) {
-        log(`quantum: the key split at ${status.height} does not add up to the pool; not stored`);
-      }
+      log(`quantum: ${why}; not stored`);
       return null;
+    };
+    if (!row) return await refuse("no rich-list height to read the split at");
+    if (row.pool === null) return await refuse(`block ${row.height} has no transparent pool`);
+    if (row.pq_with_address) {
+      return await refuse("a post-quantum row carries an address, so it would be counted twice");
+    }
+    const status = keyStatusFromRow(row);
+    if (status === null || !keyStatusReconciles(status)) {
+      return await refuse(`the key split at ${row.height} does not add up to the pool`);
     }
     await client.query(
       `INSERT INTO quantum_key_status_day AS d
@@ -147,8 +159,8 @@ export const SPEND_COST_WINDOW_DAYS = 30;
 
 /**
  * Medians over simple transparent spends in heights `$1`..`$2`: non-coinbase, one input, one or two
- * outputs, split by whether the input is post-quantum. Input and output counts are primary-key
- * probes per transaction of the window. Plus the share of all transactions, and of their bytes,
+ * outputs, split by whether the input is post-quantum. Input and output counts are one
+ * primary-key range read per transaction of the window. Plus the share of all transactions, and of their bytes,
  * that touched a post-quantum coin.
  */
 const SPEND_COST_SQL = `
@@ -158,10 +170,12 @@ const SPEND_COST_SQL = `
     SELECT txid, bool_or(io = 'in') AS spends_pq FROM tx_transparent_io
      WHERE pq_lock IS NOT NULL AND block_height BETWEEN $1 AND $2 GROUP BY txid),
   shape AS MATERIALIZED (
-    SELECT w.txid, w.size_bytes, w.fee_zat,
-           (SELECT count(*) FROM tx_transparent_io r WHERE r.txid = w.txid AND r.io = 'in') AS ins,
-           (SELECT count(*) FROM tx_transparent_io r WHERE r.txid = w.txid AND r.io = 'out') AS outs
-      FROM win w WHERE NOT w.is_coinbase AND w.kind = 'transparent'),
+    SELECT w.txid, w.size_bytes, w.fee_zat, c.ins, c.outs
+      FROM win w
+      CROSS JOIN LATERAL (
+        SELECT count(*) FILTER (WHERE r.io = 'in') AS ins, count(*) FILTER (WHERE r.io = 'out') AS outs
+          FROM tx_transparent_io r WHERE r.txid = w.txid) c
+     WHERE NOT w.is_coinbase AND w.kind = 'transparent'),
   simple AS (
     SELECT s.size_bytes, s.fee_zat, COALESCE(p.spends_pq, false) AS pq
       FROM shape s LEFT JOIN pqtx p USING (txid)
@@ -211,9 +225,12 @@ export async function spendCostWindow(
     nu8_ts: string | null;
     first: number | null;
   }>(
-    `SELECT (SELECT max(height) FROM block) AS tip,
+    // The fence makes the window an index scan on block_timestamp_idx; a bare min() over a
+    // timestamp filter becomes a walk of block_pkey from genesis (see `blockHeightRange`).
+    `WITH w AS MATERIALIZED (SELECT height FROM block WHERE timestamp >= $2::bigint)
+     SELECT (SELECT max(height) FROM block) AS tip,
             (SELECT timestamp FROM block WHERE height = $1)::text AS nu8_ts,
-            (SELECT min(height) FROM block WHERE timestamp >= $2) AS first`,
+            (SELECT min(height) FROM w) AS first`,
     [nu8Height, since],
   );
   const r = rows[0];
@@ -371,19 +388,32 @@ export async function loadSpendCost(pool: Query): Promise<QuantumSpendCost | nul
 
 /**
  * Everything the sections read: three short reads of the tracker's tables and the live
- * post-quantum read. Null `nu8Height` (a network without NU8) leaves the post-quantum part null.
+ * post-quantum read. Each part fails alone and is then null, so one slow read costs its own
+ * section and not the page; only when every read fails does this throw, an outage the route
+ * answers as one. Null `nu8Height` (a network without NU8) leaves the post-quantum part null.
  */
 export async function loadQuantumChainAnalytics(
   pool: Query,
   nu8Height: number | null,
 ): Promise<QuantumChainAnalytics> {
-  const [keyStatus, keyShareHistory, spendCost, postQuantum] = await Promise.all([
+  const settled = await Promise.allSettled([
     loadLatestKeyStatus(pool),
     loadKeyStatusDays(pool),
     loadSpendCost(pool),
     nu8Height === null ? Promise.resolve(null) : loadPostQuantumSince(pool, nu8Height),
-  ]);
-  return { keyStatus, keyShareHistory, postQuantum, spendCost };
+  ] as const);
+  const first = settled[0];
+  if (first.status === "rejected" && settled.every((r) => r.status === "rejected")) {
+    throw first.reason;
+  }
+  const value = <T>(r: PromiseSettledResult<T>): T | null =>
+    r.status === "fulfilled" ? r.value : null;
+  return {
+    keyStatus: value(settled[0]),
+    keyShareHistory: value(settled[1]),
+    spendCost: value(settled[2]),
+    postQuantum: value(settled[3]),
+  };
 }
 
 /**
@@ -415,9 +445,11 @@ export interface QuantumTrackerDeps {
 }
 
 /**
- * Hourly on the primary: the key split (one scan of the ~860,000 funded addresses, a second or
- * two) and the spend cost (a probe per transaction of the window). The host pacer runs before each
- * and may skip the hour when ingestion is behind.
+ * Hourly on the primary: the key split (one scan of the ~860,000 funded addresses, 0.4 s
+ * measured) and the spend cost (one primary-key read per transaction of the window: 3–5 s over a
+ * full 30-day window on the production box, against the pool's 60 s bound). The host pacer runs
+ * before each and may skip the hour when ingestion is behind. A pass that fails is logged and the
+ * stored rows keep their dates, which every surface prints.
  */
 export class QuantumTracker {
   #running = false;

@@ -40,11 +40,10 @@ export default async function Page() {
   const data = getCachedDataSource();
   // Both reads are optional to the page: the plan and the exposures are static and sourced, so a
   // slow upstream costs the figures ("unavailable") and never the page. A shape error still throws.
-  const [supply, days, postQuantum, chain] = await Promise.all([
+  const [supply, days, chain] = await Promise.all([
     nullIfTransient(() => data.getSupplyBreakdown()),
     nullIfTransient(() => data.getSupplyDays()),
-    // A 404 is an API from before the route: the card says "unavailable" until it ships.
-    nullIfTransientOrUnmounted(() => data.getPostQuantumSummary()),
+    // A 404 is an API from before the route: the sections say "unavailable" until it ships.
     nullIfTransientOrUnmounted(() => data.getQuantumChainAnalytics()),
   ]);
 
@@ -52,7 +51,6 @@ export default async function Page() {
     <QuantumPage
       supply={supply === null ? null : quantumSupply(supply, network)}
       shareSeries={days === null ? null : ironwoodShareSeries(days, nowSeconds())}
-      postQuantum={postQuantum}
       chain={chain}
     />
   );

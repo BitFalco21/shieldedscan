@@ -104,7 +104,7 @@ test.describe("/quantum", () => {
       const names = [
         "Public key on chain",
         "Post-quantum coins since NU8",
-        "The cost of a quantum-safe spend",
+        "The cost of a post-quantum spend",
       ];
       const panels = Array.from(document.querySelectorAll("section.panel")).filter((s) =>
         names.includes(s.querySelector("h2")?.textContent ?? ""),

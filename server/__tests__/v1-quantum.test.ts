@@ -15,7 +15,8 @@ describe("/v1/analytics/quantum", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.coverage).toEqual({ status: "complete", notes: [] });
-    expect(body.unknowns).toEqual({});
+    expect(body.unknowns).toEqual({ "data.keyStatus.otherScripts.addresses": "nonexistent" });
+    expect(body.data.keyShareHistory.points[0].keyOnChainShare.denominator).toBeGreaterThan(0);
     const k = body.data.keyStatus;
     expect(
       k.keyOnChain.value.zat +
@@ -50,6 +51,25 @@ describe("/v1/analytics/quantum", () => {
       "data.keyStatus": "unmeasured",
       "data.postQuantum": "unmeasured",
       "data.spendCost": "unmeasured",
+    });
+    expect(body.coverage.notes).toContain("The post-quantum coins could not be read just now.");
+  });
+
+  it("labels an unread history and a comparison with no sample", async () => {
+    const cost = read.spendCost!;
+    const res = await app(async () => ({
+      ...read,
+      keyShareHistory: null,
+      spendCost: { ...cost, postQuantum: { spends: 0, medianBytes: null, medianFeeZat: null } },
+    })).request(V1_QUANTUM_PATH);
+    const body = await res.json();
+    expect(body.data.keyShareHistory.points).toBeNull();
+    expect(body.data.spendCost.sizeMultiple).toBeNull();
+    expect(body.unknowns).toMatchObject({
+      "data.keyShareHistory.points": "unmeasured",
+      "data.spendCost.postQuantum.medianBytes": "unmeasured",
+      "data.spendCost.postQuantum.medianFee": "unmeasured",
+      "data.spendCost.sizeMultiple": "unmeasured",
     });
   });
 

@@ -19,8 +19,9 @@ const NUM = "text-right tabular-nums";
 export function KeySplitTable({ parts, totalWholeZec }: KeySplitTableProps) {
   return (
     <div role="table" aria-label="The transparent pool by whether its public key is on chain">
-      <div role="row" className={`${ROW} hairline-b microlabel text-ink-faint`}>
-        <span role="columnheader" className="hidden sm:block">
+      <div role="row" className={`${ROW} hairline-b microlabel whitespace-nowrap text-ink-faint`}>
+        {/* Read by a screen reader at every width, so each row's first cell keeps its header. */}
+        <span role="columnheader" className="sr-only sm:not-sr-only">
           Status
         </span>
         <span role="columnheader" className={NUM}>

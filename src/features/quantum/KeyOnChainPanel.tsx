@@ -1,5 +1,5 @@
 import {
-  keyOnChainSharePct,
+  keyOnChainShareFloorPct,
   keyStatusShown,
   type QuantumKeyShareDay,
   type QuantumKeyStatus,
@@ -18,18 +18,19 @@ import { formatDayShort } from "./quantum-format";
 export interface KeyOnChainPanelProps {
   /** Null until the first read is stored, or when the read failed. */
   status: QuantumKeyStatus | null;
-  history: readonly QuantumKeyShareDay[];
+  /** Null when the daily record could not be read. */
+  history: readonly QuantumKeyShareDay[] | null;
 }
 
 export const KEY_NOTE =
-  "Counted by address, not by owner: one exchange holds many addresses. A key also reaches the chain the moment its owner spends, so “not on chain yet” lasts only until then.";
+  "Counted by address, not by owner: one exchange holds many addresses. A key also reaches the chain the moment its owner spends, so “never spent” lasts only until then.";
 
 /**
  * How much transparent ZEC sits at addresses whose public key is already on chain: the pool split
  * four ways at one block, adding up to it exactly, and the share each recorded day.
  */
 export function KeyOnChainPanel({ status, history }: KeyOnChainPanelProps) {
-  const first = history[0];
+  const first = history?.[0];
   return (
     <Panel
       className="mt-4"
@@ -56,7 +57,9 @@ export function KeyOnChainPanel({ status, history }: KeyOnChainPanelProps) {
             <span className="text-xs text-ink-faint">{`Recording from ${formatDayShort(Date.parse(`${first.day}T00:00:00Z`) / 1000)}`}</span>
           ) : null}
         </div>
-        {history.length >= 2 ? (
+        {history === null ? (
+          <p className="mt-2 text-sm text-ink-dim">The daily record could not be read just now.</p>
+        ) : history.length >= 2 ? (
           <div className="mt-2">
             <KeyShareChart days={history} />
           </div>
@@ -72,8 +75,9 @@ export function KeyOnChainPanel({ status, history }: KeyOnChainPanelProps) {
 
 function KeySplit({ status }: { status: QuantumKeyStatus }) {
   const shown = keyStatusShown(status);
-  const share = keyOnChainSharePct(status);
-  const keyOnChain = shown.parts[0]!;
+  // Both rounded down: the sentence says "at least".
+  const share = keyOnChainShareFloorPct(status);
+  const atLeastZec = Math.floor(status.keyOnChain.zat / 1e8);
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -81,7 +85,7 @@ function KeySplit({ status }: { status: QuantumKeyStatus }) {
           {share === null ? <Unmeasured /> : formatSharePct(share, 1)}
         </span>
         <p className="max-w-xl text-sm leading-relaxed text-ink-dim">
-          {`of transparent ZEC, at least ${formatCount(keyOnChain.wholeZec)} ${coinTicker}, sits at addresses whose public key is already on the Zcash chain.`}
+          {`of transparent ZEC, at least ${formatCount(atLeastZec)} ${coinTicker}, sits at addresses whose public key is already on the Zcash chain.`}
         </p>
       </div>
       <div className="mt-4">

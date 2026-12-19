@@ -3,7 +3,7 @@ import { DataUnavailable } from "@/components/DataUnavailable";
 import { Panel } from "@/components/Panel";
 import { formatCount } from "@/lib/format";
 import { PostQuantumChart } from "./PostQuantumChart";
-import { formatZec2 } from "./quantum-chain-format";
+import { formatZec2, readAt } from "./quantum-chain-format";
 
 export interface PostQuantumPanelProps {
   /** Null when the index could not be read. */
@@ -16,7 +16,17 @@ const CHIP = "rounded border border-edge-faint px-2 py-0.5 text-xs text-ink-dim 
 /** ZEC moved into post-quantum (Bonsai) coins since NU8, at the index's tip, and its path. */
 export function PostQuantumPanel({ pq }: PostQuantumPanelProps) {
   return (
-    <Panel title="Post-quantum coins since NU8" fill>
+    <Panel
+      title="Post-quantum coins since NU8"
+      action={
+        pq ? (
+          <span className="text-right text-xs text-ink-faint">
+            {readAt(pq.height, pq.timestamp)}
+          </span>
+        ) : undefined
+      }
+      fill
+    >
       {pq === null ? (
         <DataUnavailable what="The post-quantum coins" inset />
       ) : (
@@ -33,7 +43,7 @@ export function PostQuantumPanel({ pq }: PostQuantumPanelProps) {
           </div>
           {pq.points.length >= 2 ? (
             <div className="mt-4">
-              <PostQuantumChart points={pq.points} grain={pq.grain} />
+              <PostQuantumChart points={pq.points} grain={pq.grain} until={pq.timestamp} />
             </div>
           ) : null}
         </>

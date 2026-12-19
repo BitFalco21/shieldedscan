@@ -1310,3 +1310,46 @@ export function withoutFlowPoints(payload: unknown): unknown {
         }),
   };
 }
+
+/** The most post-quantum balance steps one quantum read hands the model: the newest ones. */
+export const QUANTUM_PQ_POINTS = 48;
+/** The most recorded days of the key-on-chain share it hands over: the newest, as for series. */
+export const QUANTUM_HISTORY_DAYS = 90;
+
+/**
+ * `/v1/analytics/quantum` for the model: the post-quantum balance steps trimmed to the newest
+ * `QUANTUM_PQ_POINTS` and the daily record to the newest `QUANTUM_HISTORY_DAYS`, each with how
+ * many there were, and each step's bucket start in UTC beside the unix second (`at` names no time
+ * suffix the generic sibling rule would recognise).
+ */
+export function enrichQuantum(payload: unknown): unknown {
+  if (typeof payload !== "object" || payload === null) return payload;
+  const p = payload as {
+    data?: {
+      postQuantum?: { points?: unknown } | null;
+      keyShareHistory?: { points?: unknown } | null;
+    };
+  };
+  if (!p.data) return payload;
+  const data: Record<string, unknown> = { ...p.data };
+  const pq = p.data.postQuantum;
+  if (pq && Array.isArray(pq.points)) {
+    const all = pq.points as { at?: unknown }[];
+    const kept = all.slice(-QUANTUM_PQ_POINTS).map((point) => ({
+      ...point,
+      ...(typeof point.at === "number" ? { atUtc: new Date(point.at * 1000).toISOString() } : {}),
+    }));
+    data.postQuantum = { ...pq, points: kept, pointsShown: kept.length, pointsTotal: all.length };
+  }
+  const history = p.data.keyShareHistory;
+  if (history && Array.isArray(history.points)) {
+    const kept = history.points.slice(-QUANTUM_HISTORY_DAYS);
+    data.keyShareHistory = {
+      ...history,
+      points: kept,
+      pointsShown: kept.length,
+      pointsTotal: history.points.length,
+    };
+  }
+  return { ...p, data };
+}

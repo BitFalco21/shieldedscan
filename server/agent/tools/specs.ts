@@ -15,6 +15,7 @@ import {
   enrichPrices,
   enrichRichListSummary,
   enrichRichListTop,
+  enrichQuantum,
   enrichShieldingFlow,
   recentNodeHistory,
   withoutGeographyCells,
@@ -40,6 +41,7 @@ import {
   NODE_SOFTWARE_NOTE,
   ORPHAN_RATE_NOTE,
   PRICE_HISTORY_NOTE,
+  QUANTUM_NOTE,
   RECORDS_NOTE,
 } from "./notes";
 import {
@@ -599,6 +601,8 @@ export const MAX_CROSSCHAIN_ROWS = 10;
  */
 export const FACET_AGGREGATES: Readonly<Record<string, AggregateSpec>> = {
   "/v1/analytics/records": { note: RECORDS_NOTE },
+  // /quantum's chain sections, ridden along on the 'post-quantum' facet.
+  "/v1/analytics/quantum": { note: QUANTUM_NOTE, enrich: enrichQuantum },
   "/v1/network/mining": { note: MINING_TERMS_NOTE },
   "/v1/network/attestations": { note: ATTESTATIONS_NOTE },
   "/v1/nodes": { note: NODES_NOTE },

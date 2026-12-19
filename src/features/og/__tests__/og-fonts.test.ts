@@ -91,8 +91,8 @@ function everyCardString(): string[] {
   // The /quantum card, over the fixture read.
   const q = quantumCardFacts(getQuantumChainAnalytics())!;
   out.push("QUANTUM READINESS", "IN POST-QUANTUM COINS", "A POST-QUANTUM SPEND");
-  out.push("of transparent ZEC sits at addresses whose public key is already on chain.");
-  out.push(q.stamp, q.share, q.postQuantum ?? "", q.spendMultiple ?? "", q.host);
+  out.push("of transparent ZEC, at least, sits at addresses whose public key is already on chain.");
+  out.push(q.stamp, q.share, q.postQuantum, q.spend?.multiple ?? "", q.spend?.window ?? "", q.host);
   return out;
 }
 
