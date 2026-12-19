@@ -16,8 +16,9 @@ export interface TransparentAddress {
  * outputs to a commitment instead of a key hash. Its payments are public, like any transparent
  * output, and found on chain by `lock`, the commitment every output paying it carries.
  *
- * `spendCount` is how many of its outputs have been spent. Each spend carries one signature from
- * every key in the lock's script, and a post-quantum key can sign a limited number of times.
+ * `spendCount` is how many of its outputs have been spent. A post-quantum key can sign a limited
+ * number of times, but how many signatures a spend carries depends on the lock's script: see
+ * `policy`.
  */
 export interface PostQuantumAddress {
   kind: "post-quantum";

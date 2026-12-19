@@ -115,9 +115,14 @@ describe("pqSpendsOf", () => {
     expect(Date.now() - started).toBeLessThan(1_000);
   });
 
-  it("gives up at its deadline when the spend count never arrives", async () => {
-    const stuck = { pqLockSummary: never };
-    expect(await pqSpendsOf(tx([LOCK]), async () => [script(BODY)], stuck, 50)).toBeNull();
+  it("keeps the scripts and drops only the spend count when the count never arrives", async () => {
+    const stuck = { pqLockSummary: vi.fn(never) };
+    const spends = await pqSpendsOf(tx([LOCK]), async () => [script(BODY)], stuck, 50);
+    expect(spends?.[0]?.policy?.required).toBe(1);
+    expect(spends?.[0]?.addressSpends).toBeNull();
+    // A count that ran late is not asked for again on the next view.
+    await pqSpendsOf(tx([LOCK]), async () => [script(BODY)], stuck, 50);
+    expect(stuck.pqLockSummary).toHaveBeenCalledTimes(1);
   });
 
   it("reads a confirmed transaction's scripts once, its spend counts every time", async () => {

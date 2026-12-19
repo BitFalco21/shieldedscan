@@ -165,37 +165,45 @@ export async function pqSpendsOf(
   );
   if (locks.length === 0 || scripts === undefined) return undefined;
 
-  const work = async (): Promise<PqInputSpend[] | null> => {
-    const read = await readScripts(tx.txid, tx.blockHeight !== null, locks, scripts);
-    if (read === null) return null;
-    const lockOf = new Map(locks.map((l) => [l.inputIndex, l.lock]));
-    const counted = [
-      ...new Set(
-        read
-          .filter((r) => r.policy !== null && everyKeySigns(r.policy))
-          .map((r) => lockOf.get(r.inputIndex)!),
-      ),
-    ];
-    const counts = new Map(
-      await Promise.all(
-        counted.map(async (lock): Promise<[string, number | null]> => {
-          if (!index) return [lock, null];
-          try {
-            const summary = await index.pqLockSummary(lock, PQ_ADDRESS_MAX_ROWS);
-            return [lock, summary?.spendCount ?? null];
-          } catch {
-            return [lock, null];
-          }
-        }),
-      ),
-    );
-    return read.map((r) => ({
-      ...r,
-      addressSpends: counts.get(lockOf.get(r.inputIndex)!) ?? null,
-    }));
-  };
-  const result = await withDeadline(work(), deadlineMs);
-  return result === TIMED_OUT ? null : result;
+  const started = Date.now();
+  const read = await withDeadline(
+    readScripts(tx.txid, tx.blockHeight !== null, locks, scripts),
+    deadlineMs,
+  );
+  if (read === TIMED_OUT || read === null) return null;
+
+  // The spend counts share what is left of the deadline, and a late one costs only its own line:
+  // the scripts were read, so the panel still shows them. A count that ran late is not asked for
+  // again for a minute, so a busy lock does not leave one more query running on every view.
+  const remaining = Math.max(0, deadlineMs - (Date.now() - started));
+  const lockOf = new Map(locks.map((l) => [l.inputIndex, l.lock]));
+  const counted = [
+    ...new Set(
+      read
+        .filter((r) => r.policy !== null && everyKeySigns(r.policy))
+        .map((r) => lockOf.get(r.inputIndex)!),
+    ),
+  ];
+  const counts = new Map(
+    await Promise.all(
+      counted.map(async (lock): Promise<[string, number | null]> => {
+        if (!index || recentlyFailed(`count:${lock}`)) return [lock, null];
+        const summary = await withDeadline(
+          index.pqLockSummary(lock, PQ_ADDRESS_MAX_ROWS).catch(() => undefined),
+          remaining,
+        );
+        if (summary === TIMED_OUT || summary === undefined) {
+          failures.set(`count:${lock}`, Date.now());
+          return [lock, null];
+        }
+        return [lock, summary?.spendCount ?? null];
+      }),
+    ),
+  );
+  return read.map((r) => ({
+    ...r,
+    addressSpends: counts.get(lockOf.get(r.inputIndex)!) ?? null,
+  }));
 }
 
 /**
