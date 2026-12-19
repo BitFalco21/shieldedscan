@@ -8,6 +8,8 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-term);
+  /* Literal characters: `--`, `->` and `===` in copyable commands must read as typed. */
+  font-variant-ligatures: none;
 }
 
 /* Terminal caret in every input. */
