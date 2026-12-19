@@ -16,6 +16,9 @@ import { loadReserveRows } from "./exchange-reserves";
 import { loadFeeConvention, toFeeConventionSeries } from "./fee-convention";
 import { defaultMempoolWindow, loadMempoolWaitFrame, loadMempoolWaits } from "./mempool-waits-read";
 import { loadCoinAgeSeries } from "./v1/coin-age";
+import { nu8Height } from "@/domain/consensus";
+import { CHAIN_NETWORK } from "./chain-network";
+import { cachedQuantumChainAnalytics } from "./quantum";
 import { createPool } from "./pg-pool";
 import "./pg-types";
 
@@ -28,6 +31,7 @@ export const EXCHANGE_RESERVES_PATH = "/chain/analytics/exchange-reserves";
 export const COIN_AGE_PATH = "/chain/analytics/coin-age";
 export const FEE_CONVENTION_SERIES_PATH = "/chain/analytics/fee-convention";
 export const MEMPOOL_WAITS_PATH = "/chain/mempool/waits";
+export const QUANTUM_PATH = "/chain/analytics/quantum";
 
 /**
  * The private series behind the chart library's newer charts, one route each.
@@ -58,6 +62,14 @@ export function chartSeriesRoutes(connection?: string, injected?: Pool): Hono {
    * counted as the API failing.
    */
   app.get(COIN_AGE_PATH, async (c) => c.json(await coinAge.get(() => loadCoinAgeSeries(pool))));
+
+  /**
+   * `/quantum`'s chain sections, the same read `/v1/analytics/quantum` serves: the tracker's key
+   * split and spend cost, and the live post-quantum balance, held a minute.
+   */
+  app.get(QUANTUM_PATH, async (c) =>
+    c.json(await cachedQuantumChainAnalytics(pool, nu8Height(CHAIN_NETWORK))),
+  );
 
   /**
    * Fees against ZIP 317's convention per kind, every month and the trailing complete days, from

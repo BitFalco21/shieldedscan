@@ -907,3 +907,32 @@ CREATE TABLE IF NOT EXISTS enclave_attestation_check (
 );
 CREATE INDEX IF NOT EXISTS enclave_attestation_check_endpoint_time
   ON enclave_attestation_check (endpoint, checked_at DESC);
+
+-- Quantum readiness (`server/quantum.ts`), kept by the primary's quantum tracker, never the
+-- follower. One row per UTC day of the block read: the transparent pool split by whether the
+-- public key behind it is on chain, rewritten each hour until the day ends. A read whose four
+-- parts do not add up to `transparent_pool_zat` is never stored.
+CREATE TABLE IF NOT EXISTS quantum_key_status_day (
+  day                  DATE    PRIMARY KEY,
+  height               INTEGER NOT NULL,
+  block_timestamp      BIGINT  NOT NULL,
+  transparent_pool_zat BIGINT  NOT NULL,
+  key_on_chain_zat     BIGINT  NOT NULL,
+  key_on_chain_addr    INTEGER NOT NULL,
+  never_spent_zat      BIGINT  NOT NULL,
+  never_spent_addr     INTEGER NOT NULL,
+  other_scripts_zat    BIGINT  NOT NULL,
+  post_quantum_zat     BIGINT  NOT NULL,
+  post_quantum_addr    INTEGER NOT NULL,
+  computed_at          BIGINT  NOT NULL,
+  CHECK (key_on_chain_zat + never_spent_zat + other_scripts_zat + post_quantum_zat
+         = transparent_pool_zat)
+);
+
+-- The newest cost of a post-quantum spend against a legacy one (`QuantumSpendCost`), one row,
+-- rewritten hourly by the same tracker.
+CREATE TABLE IF NOT EXISTS quantum_spend_cost (
+  id          BOOLEAN PRIMARY KEY DEFAULT true CHECK (id),
+  computed_at BIGINT  NOT NULL,
+  cost        JSONB   NOT NULL
+);

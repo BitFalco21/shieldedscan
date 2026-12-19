@@ -1,6 +1,7 @@
 import { blockSummaryOf } from "@/domain";
 import { wokenWindow } from "@/domain/awakenings";
 import { getCoinAge, getWokenSeries } from "@/fixtures/coin-age";
+import { getQuantumChainAnalytics } from "@/fixtures/quantum-chain";
 import { getFeeConvention } from "@/fixtures/fee-convention";
 import { getMempoolWaits } from "@/fixtures/mempool-waits";
 import { nowSeconds } from "@/lib/clock";
@@ -215,6 +216,9 @@ export const fixtureDataSource: ExplorerDataSource = {
   },
   async getCoinAge() {
     return getCoinAge();
+  },
+  async getQuantumChainAnalytics() {
+    return getQuantumChainAnalytics();
   },
   async getFeeConvention() {
     return getFeeConvention();

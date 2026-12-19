@@ -43,14 +43,14 @@ OUT = ROOT / "src/features/og/fonts.generated.ts"
 
 # Uppercase Latin and digits carry the card; lowercase is the wordmark and the host; the
 # marks are the ones the card's own strings use — the arrow of a flow path, the middot
-# separators, the ≈ that qualifies a converted figure.
+# separators, the ≈ that qualifies a converted figure, the × of a size multiple.
 CHARS = "".join(
     sorted(
         set(
             "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
             "abcdefghijklmnopqrstuvwxyz"
             "0123456789"
-            " ./,:—…·→≈$%()[]-+_"
+            " ./,:—…·→≈$%()[]-+_×"
         )
     )
 )

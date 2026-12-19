@@ -31,6 +31,11 @@ export interface MultiLineSeries {
    * same chart: drawn dotted, a pattern no reference line uses.
    */
   dotted?: boolean;
+  /**
+   * A level that holds until it changes (a running balance read at bucket closes): drawn as steps,
+   * flat to the next point and then straight up or down, never a slope between two closes.
+   */
+  step?: boolean;
 }
 
 export interface MultiLineChartProps {
@@ -96,6 +101,12 @@ export interface MultiLineChartProps {
    */
   markers?: boolean;
   /**
+   * The most the chart may stand on the page, in CSS pixels, given `renderedWidth`: for a small
+   * series beside a table, where the default frame would draw a strip a third of the page tall.
+   * Ticks keep their readable size; only the plot gets shorter.
+   */
+  maxHeightPx?: number;
+  /**
    * `"log"` puts the y axis on powers of ten, for series of one measure that differ by orders of
    * magnitude. A value at or below zero has no place on it and draws as a gap; the readout still
    * states it. `baseline` and `yMax` describe a linear axis and are ignored.
@@ -135,6 +146,7 @@ export function MultiLineChart({
   renderedWidth,
   yMax,
   markers = false,
+  maxHeightPx,
   scale = "linear",
   fill = false,
 }: MultiLineChartProps) {
@@ -156,7 +168,16 @@ export function MultiLineChart({
    */
   const low = values.length > 0 ? Math.min(...values) : 0;
   const min = baseline === "data" && low > 0 ? Math.max(0, low - (max - low) * 0.1) : 0;
-  const { tickFont, height } = chartSize(phone, renderedWidth);
+  const size = chartSize(phone, renderedWidth);
+  const { tickFont } = size;
+  // Before the width is measured (the server render) the frame is drawn as if one unit were a
+  // pixel, so a capped chart starts near its cap rather than at the full frame and then shrinking.
+  const height =
+    maxHeightPx === undefined
+      ? size.height
+      : renderedWidth !== undefined && renderedWidth > 0
+        ? Math.min(size.height, (maxHeightPx * CHART_W) / renderedWidth)
+        : Math.min(size.height, maxHeightPx);
   const frame = log
     ? logAxisFrame(labels.length, Math.min(...positives), max, formatTick, tickFont, height)
     : axisFrame(labels.length, max, formatTick, min, tickFont, height);
@@ -179,17 +200,22 @@ export function MultiLineChart({
     if (current.length > 0) out.push(current);
     return out;
   };
-  const line = (run: { i: number; v: number }[]) =>
-    run.map((p, k) => `${k ? "L" : "M"}${frame.x(p.i).toFixed(1)} ${frame.y(p.v).toFixed(1)}`);
-  const segments = (values: (number | null)[]): string[] =>
-    runs(values).map((r) => line(r).join(" "));
+  const line = (run: { i: number; v: number }[], step = false) =>
+    run.map((p, k) => {
+      const x = frame.x(p.i).toFixed(1);
+      const y = frame.y(p.v).toFixed(1);
+      if (k === 0) return `M${x} ${y}`;
+      return step ? `L${x} ${frame.y(run[k - 1]!.v).toFixed(1)} L${x} ${y}` : `L${x} ${y}`;
+    });
+  const segments = (values: (number | null)[], step = false): string[] =>
+    runs(values).map((r) => line(r, step).join(" "));
   /** A run closed down to the axis floor (zero unless `baseline` clips it), for `fill`. */
-  const areas = (values: (number | null)[]): string[] =>
+  const areas = (values: (number | null)[], step = false): string[] =>
     runs(values).map((r) => {
       const base = frame.y(min).toFixed(1);
       const first = frame.x(r[0]!.i).toFixed(1);
       const last = frame.x(r[r.length - 1]!.i).toFixed(1);
-      return `${line(r).join(" ")} L${last} ${base} L${first} ${base} Z`;
+      return `${line(r, step).join(" ")} L${last} ${base} L${first} ${base} Z`;
     });
 
   return (
@@ -227,7 +253,7 @@ export function MultiLineChart({
         <XAxis frame={frame} labels={labels} />
         {fill && !log
           ? series.map((s) =>
-              areas(s.values).map((d, i) => (
+              areas(s.values, s.step).map((d, i) => (
                 <path
                   key={`${s.name}-fill-${i}`}
                   d={d}
@@ -240,7 +266,7 @@ export function MultiLineChart({
             )
           : null}
         {series.map((s) =>
-          segments(s.values).map((d, i) => (
+          segments(s.values, s.step).map((d, i) => (
             <path
               key={`${s.name}-${i}`}
               d={d}

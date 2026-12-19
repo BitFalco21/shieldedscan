@@ -9,6 +9,8 @@ import { getMarketSnapshot } from "@/fixtures/market";
 import { compareCardFacts } from "../compare-card-facts";
 import { getZnsName } from "@/fixtures/zns";
 import { nameCardFacts } from "../name-card-facts";
+import { getQuantumChainAnalytics } from "@/fixtures/quantum-chain";
+import { quantumCardFacts } from "../quantum-card-facts";
 
 /**
  * Every character the share card can print, against the font that has to draw it.
@@ -86,6 +88,11 @@ function everyCardString(): string[] {
     }
     out.push(facts.multiple, facts.impliedPrice, facts.source, facts.url);
   }
+  // The /quantum card, over the fixture read.
+  const q = quantumCardFacts(getQuantumChainAnalytics())!;
+  out.push("QUANTUM READINESS", "IN POST-QUANTUM COINS", "A POST-QUANTUM SPEND");
+  out.push("of transparent ZEC, at least, sits at addresses whose public key is already on chain.");
+  out.push(q.stamp, q.share, q.postQuantum, q.spend?.multiple ?? "", q.spend?.window ?? "", q.host);
   return out;
 }
 

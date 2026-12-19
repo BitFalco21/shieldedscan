@@ -145,6 +145,7 @@ function buildUntagged(tipRevalidateSeconds?: number): ExplorerDataSource {
     getOrphanRate: () => chain.getOrphanRate(),
     getBlockArrival: () => chain.getBlockArrival(),
     getCoinAge: () => chain.getCoinAge(),
+    getQuantumChainAnalytics: () => chain.getQuantumChainAnalytics(),
     getFeeConvention: () => chain.getFeeConvention(),
     getBlocksDaily: () => chain.getBlocksDaily(),
     getSupplyDays: () => chain.getSupplyDays(),

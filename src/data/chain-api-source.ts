@@ -1,4 +1,5 @@
 import { COIN_AGE_BANDS, type CoinAgePoint, type CoinAgeSeries } from "@/domain/coin-age";
+import { isQuantumChainAnalytics, type QuantumChainAnalytics } from "./quantum-chain-shape";
 import { type HubQueueStatus, isHubQueueStatus } from "@/domain/hub-queue";
 import {
   type EnclaveAttestationReport,
@@ -829,6 +830,17 @@ export function createChainApiSource(config: ChainApiConfig) {
         throw new Error("chain API returned an unrecognised block arrival shape");
       }
       return series;
+    },
+
+    async getQuantumChainAnalytics(): Promise<QuantumChainAnalytics> {
+      const body = await json<unknown>(
+        await request(config, "/chain/analytics/quantum"),
+        "quantum",
+      );
+      if (!isQuantumChainAnalytics(body)) {
+        throw new Error("chain API returned an unrecognised quantum shape");
+      }
+      return body;
     },
 
     async getCoinAge(): Promise<CoinAgeSeries> {
