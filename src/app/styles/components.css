@@ -1260,7 +1260,7 @@
   /* Four tabs fit one row on a 360px phone; wider rows still wrap. */
   @media (max-width: 639px) {
     .tabs a {
-      padding-inline: 0.5rem;
+      padding-inline: 0.375rem;
       letter-spacing: 0.12em;
     }
   }

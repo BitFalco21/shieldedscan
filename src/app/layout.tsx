@@ -29,6 +29,9 @@ const jetbrainsMono = localFont({
   ],
   variable: "--font-jetbrains",
   display: "swap",
+  // No size-adjusted Arial while the file downloads: scaled to the mono's width it wraps
+  // headings and tabs on a phone, then reflows when the real face lands.
+  adjustFontFallback: false,
 });
 
 /**
@@ -76,14 +79,16 @@ export default function RootLayout({
     // `suppressHydrationWarning` is scoped to this element's attributes: the head script below
     // stamps `data-theme` before React hydrates, so the attribute React sees differs from the
     // one it rendered. It does not reach the children.
-    <html lang="en" suppressHydrationWarning>
+    // The font variable sits on <html>: `--font-term` is declared on :root and reads it there,
+    // so a variable set only on <body> leaves the root on the fallback stack.
+    <html lang="en" className={jetbrainsMono.variable} suppressHydrationWarning>
       <head>
         {/* Stamps the chosen colour theme before first paint, so a violet reader never sees a
             green flash. Under 400 bytes, try/catch'd, and it writes only a known theme id —
             see THEME_BOOT_SCRIPT. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
-      <body className={`${jetbrainsMono.variable} flex min-h-screen flex-col antialiased`}>
+      <body className="flex min-h-screen flex-col antialiased">
         {/*
           Organization data, for the logo Google shows beside a brand. A favicon only feeds
           the small search-result icon; `logo` must be a raster of at least 112px, hence the

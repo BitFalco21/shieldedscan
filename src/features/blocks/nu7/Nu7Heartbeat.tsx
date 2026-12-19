@@ -56,10 +56,16 @@ export function Nu7Heartbeat({
     };
 
     draw();
+    // A canvas keeps the face it was drawn in; redraw once the web font has arrived.
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live) draw();
+    });
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(draw);
     resize?.observe(el);
     const timer = reducedMotion ? undefined : setInterval(draw, 1_000);
     return () => {
+      live = false;
       resize?.disconnect();
       if (timer !== undefined) clearInterval(timer);
     };

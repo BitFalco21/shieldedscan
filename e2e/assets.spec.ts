@@ -33,6 +33,22 @@ test.describe("styles and fonts actually applied", () => {
 
       const bodyFont = await page.locator("body").evaluate((el) => getComputedStyle(el).fontFamily);
       if (!EXPECTED_FONT.test(bodyFont)) failures.push(`${route}: body font is "${bodyFont}"`);
+      // The name above is also in the fallback stack, so it proves nothing alone: the
+      // self-hosted face must lead the stack and actually load.
+      const selfHosted = await page.evaluate(async () => {
+        await document.fonts.ready;
+        const lead = getComputedStyle(document.body).fontFamily.split(",")[0]?.trim() ?? "";
+        const loaded = [...document.fonts].some(
+          (f) =>
+            f.status === "loaded" && lead.replace(/['"]/g, "") === f.family.replace(/['"]/g, ""),
+        );
+        return { lead, loaded };
+      });
+      if (!selfHosted.loaded) {
+        failures.push(
+          `${route}: the self-hosted font is not in use (stack starts "${selfHosted.lead}")`,
+        );
+      }
 
       // A page where everything is bold has lost its weight scale — the all-bold signature.
       const weights = await page.locator("main *").evaluateAll((els) => {
