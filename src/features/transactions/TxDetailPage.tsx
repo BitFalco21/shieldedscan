@@ -1,6 +1,13 @@
 import { network } from "@/lib/network";
 import type { Transaction, ZcashTxCrossings } from "@/domain";
-import { publicValueZat, feeDestinationSentence, txAction, usesPostQuantum } from "@/domain";
+import {
+  publicValueZat,
+  feeDestinationSentence,
+  pqDirection,
+  txAction,
+  usesPostQuantum,
+  type PqDirection,
+} from "@/domain";
 import { AmountZec } from "@/components/AmountZec";
 import { CopyButton } from "@/components/CopyButton";
 import { ExportJsonButton } from "@/components/ExportJsonButton";
@@ -14,6 +21,7 @@ import { Unmeasured } from "@/components/Unmeasured";
 import { privacyVariantFor } from "@/components/PrivacyShield";
 import { formatBytes, formatCount, formatUtc, formatZatUsd, formatZec } from "@/lib/format";
 import { TxFlow } from "./TxFlow";
+import { PostQuantumPanel } from "./PostQuantumPanel";
 import { SwapLegLines } from "@/features/crosschain/SwapLegLines";
 import Link from "@/components/Link";
 import { UsdThenNow } from "@/components/UsdThenNow";
@@ -147,6 +155,17 @@ function feeHint(height: number | null): string {
   return height === null ? base : `${base} ${feeDestinationSentence(network, height)}`;
 }
 
+/** The word beside the POST-QUANTUM badge: which way value moves relative to those coins. */
+const DIRECTION_BADGE: Record<PqDirection, { label: string; title: string }> = {
+  into: { label: "ENTERING", title: "Value moves into post-quantum coins" },
+  out: { label: "LEAVING", title: "Value moves out of post-quantum coins" },
+  within: {
+    label: "IN AND OUT",
+    title: "It spends post-quantum coins and pays some back into them",
+  },
+  mined: { label: "MINED", title: "The block reward is paid into post-quantum coins" },
+};
+
 /** The one element carrying the raw hex; both buttons read it from the DOM by this id. */
 const RAW_HEX_ID = "raw-hex";
 
@@ -265,6 +284,7 @@ export function TxDetailPage({ tx, tipHeight, priceUsd, usdNow, crossings }: TxD
   ];
 
   const action = txAction(tx);
+  const direction = pqDirection(tx);
 
   return (
     <>
@@ -298,6 +318,11 @@ export function TxDetailPage({ tx, tipHeight, priceUsd, usdNow, crossings }: TxD
                 title="It has a post-quantum transparent input or output (ZIP 273, NU8)"
               >
                 POST-QUANTUM
+              </Badge>
+            ) : null}
+            {direction !== null ? (
+              <Badge tone="dim" title={DIRECTION_BADGE[direction].title}>
+                {DIRECTION_BADGE[direction].label}
               </Badge>
             ) : null}
             {/* The hex is on the page once, below; both buttons read it from there rather than
@@ -355,6 +380,8 @@ export function TxDetailPage({ tx, tipHeight, priceUsd, usdNow, crossings }: TxD
       </PageHeader>
 
       <TxFlow tx={tx} />
+
+      <PostQuantumPanel tx={tx} />
 
       <FactGrid className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" facts={facts} />
 

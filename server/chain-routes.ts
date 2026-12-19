@@ -19,6 +19,7 @@ import type { NodeChainSource } from "./chain-source";
 import type { PriceTracker, Stats24hTracker } from "./chain-stats";
 import { clampPageSize } from "./page-size";
 import { ParamError, parseTxListPool } from "./v1/params";
+import { pqPolicyOf, pqSpendsOf, type PqScriptReader } from "./pq-spends";
 
 /**
  * What the routes read from a chain source: `NodeChainSource`, or `IndexChainSource` on an API with
@@ -39,7 +40,11 @@ export type ChainRouteSource = Pick<
   | "getAddress"
   | "getMempoolStats"
   | "listMempool"
-> & { getBlock(idOrHeight: string): Promise<BlockDetail | undefined> };
+> & {
+  getBlock(idOrHeight: string): Promise<BlockDetail | undefined>;
+  /** A node's post-quantum input scripts; absent on a source with no node. */
+  getPqInputScripts?(txid: string): Promise<string[] | undefined>;
+};
 
 export interface ChainRouteExtras {
   // Structural, so a replica's readers of the primary's state (`live-state.ts`) fit as well.
@@ -98,6 +103,8 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
   const blockRows =
     extras.blockRows ??
     blockRowsReader({ node: source, ...(extras.chainIndex ? { index: extras.chainIndex } : {}) });
+
+  const pqScripts: PqScriptReader | undefined = source.getPqInputScripts?.bind(source);
 
   const app = new Hono();
 
@@ -231,7 +238,9 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
       (extras.chainIndex ? await extras.chainIndex.getTransaction(txid) : undefined) ??
       (await source.getTransaction(txid));
     if (!tx) return c.json({ error: "not found" }, 404);
-    return c.json(tx);
+    // A post-quantum input's script is in no index row: read it from the node, when there is one.
+    const pqSpends = await pqSpendsOf(tx, pqScripts, extras.chainIndex);
+    return c.json(pqSpends === undefined ? tx : { ...tx, pqSpends });
   });
 
   app.get("/chain/addresses/:address", async (c) => {
@@ -253,7 +262,10 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
         throw error;
       });
       if (info instanceof PqAddressTooLargeError) return c.json({ error: info.message }, 422);
-      return info ? c.json(info) : c.json({ error: "not found" }, 404);
+      if (!info) return c.json({ error: "not found" }, 404);
+      const policy =
+        info.spendCount > 0 ? await pqPolicyOf(info.lock, pqScripts, extras.chainIndex) : null;
+      return c.json({ ...info, policy });
     }
     const info = await source.getAddress(address);
     if (!info) return c.json({ error: "not found" }, 404);

@@ -11,6 +11,7 @@ import {
   ADDR_SAPLING,
   ADDR_VAULT,
   ADDR_PQ,
+  PQ_KEY,
   PQ_LOCK,
   hex64,
 } from "./ids";
@@ -128,5 +129,6 @@ function postQuantumPayee(): AddressInfo {
     ),
     firstSeen: at(heights[0]),
     lastSeen: at(heights[heights.length - 1]),
+    policy: { required: 1, keys: [PQ_KEY] },
   };
 }

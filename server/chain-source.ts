@@ -381,6 +381,21 @@ export class NodeChainSource {
     return raw.height === undefined ? { ...withHex, blockHeight: null } : withHex;
   }
 
+  /**
+   * The input scripts of a transaction's post-quantum inputs, in `pqvin` order: the one part of a
+   * post-quantum spend the index does not store. Undefined when the node does not know the
+   * transaction; an entry is `""` when the node sent no script for that input.
+   */
+  async getPqInputScripts(txid: string): Promise<string[] | undefined> {
+    try {
+      const raw = await this.rpc.getRawTransaction(txid);
+      return (raw.pqvin ?? []).map((vin) => vin.scriptSig?.hex ?? "");
+    } catch (error) {
+      if (nodeSaysNotFound(error)) return undefined;
+      throw error;
+    }
+  }
+
   /** The raw hex and nothing else — see `V1ChainPort.getRawTransactionHex` for why this exists. */
   async getRawTransactionHex(txid: string): Promise<string | null | undefined> {
     try {

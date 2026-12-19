@@ -493,3 +493,20 @@ describe("TxDetailPage with post-quantum outputs", () => {
     expect(screen.queryByText("PQ")).toBeNull();
   });
 });
+
+describe("TxDetailPage post-quantum direction", () => {
+  const LOCK = "36978e25b8c6e43786f921668dc4ac7b1add7dbd779a63f95ce66774ee5a3ca7";
+  const PQ =
+    "tu1p8asl6jmwygq5uxklyuwunnv83fxrntnvxy2w32c6m665nepqp5rs8ttezzv4f2emkkthn3jylg98n2lfvkl37rk";
+
+  it("labels which way value moves beside the POST-QUANTUM badge", () => {
+    renderPage({
+      ...base,
+      version: 7,
+      transparentInputs: [{ address: PQ, valueZat: 1_900_000, pqLock: LOCK }],
+      transparentOutputs: [{ address: "t1x", valueZat: 1_880_000 }],
+    });
+    expect(screen.getByText("LEAVING")).toBeTruthy();
+    expect(screen.getAllByText("POST-QUANTUM").length).toBeGreaterThan(0);
+  });
+});

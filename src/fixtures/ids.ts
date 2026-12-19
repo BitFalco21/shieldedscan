@@ -51,6 +51,21 @@ export const PQ_LOCK = "36978e25b8c6e43786f921668dc4ac7b1add7dbd779a63f95ce66774
 export const ADDR_PQ =
   "tu1p8asl6jmwygq5uxklyuwunnv83fxrntnvxy2w32c6m665nepqp5rs8ttezzv4f2emkkthn3jylg98n2lfvkl37rk";
 
+/** The one key behind `PQ_LOCK`: its single-key body hashes to the lock (read off a mainnet spend). */
+export const PQ_KEY =
+  "496ee0d851db3a0d24efaaee84cc479747e166d436366d56aeafbcbe74a42e07558a0c184fb06185";
+
+/**
+ * A real 2-of-3 lock and its three keys, from the body testnet transaction 8990a0f1… revealed.
+ * The fixture chain spends it to show a threshold spend; its address there is mainnet-encoded.
+ */
+export const PQ_MULTI_LOCK = "db749830eec58a6734965ca1dee232e9342ad26813fbe7b77ca9d261f95d39eb";
+export const PQ_MULTI_KEYS = [
+  "5d2c996ba3becf7d349d1bcfead1dac875d653d31790d09e85c95f38f835c95d88e2c05687f23eb2",
+  "bfa67a22b4dc307f2b0bb41541acba140973d2c715bb8587bf19ea8e1275ba092ea58498173849e7",
+  "d06f536f075060cb46364ed07dcde8890df7622064bbe3de3af6670fbafbe5f5cd9f400c21ceb3f1",
+];
+
 /**
  * A unified delivery address, for the one cross-chain crossing that lands on the shielded
  * side. `pulseZcashEnd` sends a unified or Sapling delivery to the boundary hub rather than

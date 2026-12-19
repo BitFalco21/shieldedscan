@@ -78,3 +78,23 @@ describe("PostQuantumAddressPage", () => {
     expect(text()).toContain("Wallets stop paying this address after block\u00a03,700,000.");
   });
 });
+
+describe("PostQuantumAddressPage signing budget by spending policy", () => {
+  const KEYS = ["aa".repeat(40), "bb".repeat(40), "cc".repeat(40)];
+
+  it("claims a per-key floor for a single-key address", () => {
+    renderPage({ policy: { required: 1, keys: [KEYS[0]!] } });
+    expect(text()).toMatch(/so at least\s*5\s*of a regular key's/);
+  });
+
+  it("claims no per-key count when only some keys need to sign", () => {
+    renderPage({ policy: { required: 2, keys: KEYS } });
+    expect(text()).toMatch(/Spending takes\s*2 of 3\s*keys, and each key has its own budget/);
+    expect(text()).not.toContain("so at least");
+  });
+
+  it("applies the floor to each key when every key must sign", () => {
+    renderPage({ policy: { required: 3, keys: KEYS } });
+    expect(text()).toMatch(/so at least\s*5\s*of each key's/);
+  });
+});

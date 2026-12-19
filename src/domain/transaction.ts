@@ -1,3 +1,5 @@
+import type { PqInputSpend } from "./pq-spend";
+
 /**
  * A transparent input. `pqLock` marks a post-quantum one (NU8): it spent an output locked to a
  * commitment rather than a key hash. Its `address` is that lock's canonical `tu` address (ZIP 273,
@@ -91,4 +93,10 @@ export interface Transaction {
    * NU6.3, where the field does not exist. Both mean nothing moved through Ironwood.
    */
   ironwood: IronwoodBundle | null;
+  /**
+   * What each post-quantum input's script shows (ZIP 273), on the single-transaction path only.
+   * Absent where it is not read (list paths, a transaction with no post-quantum input, an API
+   * older than the field); null when it could not be read.
+   */
+  pqSpends?: PqInputSpend[] | null;
 }

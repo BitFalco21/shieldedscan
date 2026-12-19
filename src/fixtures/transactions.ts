@@ -12,7 +12,10 @@ import {
   ADDR_EXCHANGE,
   ADDR_UNNAMED,
   ADDR_VAULT,
+  PQ_KEY,
   PQ_LOCK,
+  PQ_MULTI_KEYS,
+  PQ_MULTI_LOCK,
   TIP_HEIGHT,
   TIP_TIME,
   fakeRawHex,
@@ -153,6 +156,51 @@ const postQuantum: Transaction[] = [
     sapling: null,
     orchard: null,
     ironwood: { actions: 2, valueBalanceZat: PQ_FUNDED - 100_000 - 12_000 },
+    // As mainnet 7bfd9bf5…'s script reads: the single-key body, one signature.
+    pqSpends: [
+      {
+        inputIndex: 0,
+        scriptBytes: 7_858,
+        signatures: 1,
+        policy: { required: 1, keys: [PQ_KEY] },
+        signed: [true],
+        addressSpends: 1,
+      },
+    ],
+  },
+  /**
+   * A 2-of-3 spend out of post-quantum coins, modelled on testnet 8990a0f1…: two of the three keys
+   * signed, and the script is nearly all of the transaction.
+   */
+  {
+    txid: hex64("b0a5a10003"),
+    blockHeight: TIP_HEIGHT - 1,
+    blockHash: blockHashAt(TIP_HEIGHT - 1),
+    timestamp: ts(TIP_HEIGHT - 1),
+    isCoinbase: false,
+    version: 7,
+    sizeBytes: 15_895,
+    lockTime: 0,
+    expiryHeight: TIP_HEIGHT + 39,
+    rawHex: fakeRawHex(hex64("b0a5a10003")),
+    feeZat: 20_000,
+    bindingSigValid: null,
+    transparentInputs: [postQuantumSide(PQ_MULTI_LOCK, 1_900_000, "mainnet")],
+    transparentOutputs: [{ address: ADDR_ALICE, valueZat: 1_880_000 }],
+    sprout: null,
+    sapling: null,
+    orchard: null,
+    ironwood: null,
+    pqSpends: [
+      {
+        inputIndex: 0,
+        scriptBytes: 15_761,
+        signatures: 2,
+        policy: { required: 2, keys: PQ_MULTI_KEYS },
+        signed: [true, false, true],
+        addressSpends: 1,
+      },
+    ],
   },
 ];
 

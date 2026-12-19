@@ -119,6 +119,11 @@ describeDb("post-quantum address reads", () => {
     expect(await loadPqAddress(index, "t1NotAPostQuantumAddress0000000000")).toBeUndefined();
   });
 
+  it("finds a transaction that spent a lock, and none for a lock never spent from", async () => {
+    expect(await index.pqLockSpendTxid(LOCK)).toBe(txid(3));
+    expect(await index.pqLockSpendTxid(OTHER_LOCK)).toBeNull();
+  });
+
   it("pages the history newest first, entries written at the lock's canonical address", async () => {
     const first = await index.listTransactionsByPqLock(LOCK, { limit: 2 });
     expect(first.items.map((t) => t.txid)).toEqual([txid(3), txid(2)]);

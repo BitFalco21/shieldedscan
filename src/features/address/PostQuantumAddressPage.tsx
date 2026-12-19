@@ -1,6 +1,6 @@
 import Link from "@/components/Link";
 import type { PostQuantumAddress, Transaction } from "@/domain";
-import { BONSAI_SIGNING_BUDGET, signingBudgetUsedPct } from "@/domain";
+import { BONSAI_SIGNING_BUDGET, everyKeySigns, signingBudgetUsedPct } from "@/domain";
 import { Badge } from "@/components/Badge";
 import { CopyButton } from "@/components/CopyButton";
 import { FactGrid } from "@/components/FactGrid";
@@ -39,8 +39,9 @@ export interface PostQuantumAddressPageProps {
 }
 
 const SIGNING_HINT =
-  `Every spend on chain carries at least one signature from this address's key, so the count is a floor: ` +
+  `Every spend on chain carries a signature from each key it needs, so for a key that signs every spend the count is a floor: ` +
   `signatures a wallet made for transactions never mined are not seen. ` +
+  `An address that needs only some of its keys does not say which signed how often. ` +
   `A post-quantum (Bonsai) key keeps its full security for ${formatCount(BONSAI_SIGNING_BUDGET.regular)} signatures, ` +
   `or ${formatCount(BONSAI_SIGNING_BUDGET.highVolume)} for a high-volume key (ZIP 274, draft). This explorer does not read ` +
   `which kind a key is, so the bar measures against the smaller.`;
@@ -91,6 +92,7 @@ export function PostQuantumAddressPage({
 }: PostQuantumAddressPageProps) {
   const alsoOrchard = hasOrchard;
   const usedPct = signingBudgetUsedPct(info.spendCount);
+  const policy = info.policy ?? null;
   return (
     <>
       <PageHeader
@@ -168,18 +170,35 @@ export function PostQuantumAddressPage({
         className="mt-3"
         hint={<InfoTip text={SIGNING_HINT} label="the signing budget" />}
       >
-        <p className="text-sm text-ink">
-          <span className="text-lg text-ink-bright tabular-nums">
-            {formatCount(info.spendCount)}
-          </span>{" "}
-          {info.spendCount === 1 ? "spend" : "spends"} on chain, so at least{" "}
-          <span className="tabular-nums">{formatCount(info.spendCount)}</span> of a regular
-          key&apos;s{" "}
-          <span className="tabular-nums">{formatCount(BONSAI_SIGNING_BUDGET.regular)}</span>{" "}
-          signatures{" "}
-          <span className="text-ink-dim tabular-nums">({formatSharePct(usedPct, 2)})</span>
-        </p>
-        <ShareBar pct={usedPct} className="mt-3 h-1.5 w-full" fillClassName="text-green" />
+        {policy && !everyKeySigns(policy) ? (
+          <p className="text-sm text-ink">
+            <span className="text-lg text-ink-bright tabular-nums">
+              {formatCount(info.spendCount)}
+            </span>{" "}
+            {info.spendCount === 1 ? "spend" : "spends"} on chain. Spending takes{" "}
+            <span className="tabular-nums">
+              {policy.required} of {policy.keys.length}
+            </span>{" "}
+            keys, and each key has its own budget of{" "}
+            <span className="tabular-nums">{formatCount(BONSAI_SIGNING_BUDGET.regular)}</span>{" "}
+            signatures.
+          </p>
+        ) : (
+          <>
+            <p className="text-sm text-ink">
+              <span className="text-lg text-ink-bright tabular-nums">
+                {formatCount(info.spendCount)}
+              </span>{" "}
+              {info.spendCount === 1 ? "spend" : "spends"} on chain, so at least{" "}
+              <span className="tabular-nums">{formatCount(info.spendCount)}</span> of{" "}
+              {policy && policy.keys.length > 1 ? "each key's" : "a regular key's"}{" "}
+              <span className="tabular-nums">{formatCount(BONSAI_SIGNING_BUDGET.regular)}</span>{" "}
+              signatures{" "}
+              <span className="text-ink-dim tabular-nums">({formatSharePct(usedPct, 2)})</span>
+            </p>
+            <ShareBar pct={usedPct} className="mt-3 h-1.5 w-full" fillClassName="text-green" />
+          </>
+        )}
         <p className="mt-3 text-xs leading-relaxed text-ink-dim">
           Move funds to a new address well before a key runs out.
         </p>

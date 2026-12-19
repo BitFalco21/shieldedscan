@@ -137,6 +137,8 @@ import {
   isPulseEvent,
   isPulseLedgerRow,
   isTransaction,
+  isPqPolicy,
+  withCheckedPqSpends,
   isZnsNameEvent,
   isZnsRegistration,
 } from "./shape-guards";
@@ -1145,7 +1147,7 @@ export function createChainApiSource(config: ChainApiConfig) {
       if (!isTransaction(body)) {
         throw new Error("chain API returned an unrecognised transaction shape");
       }
-      return body;
+      return withCheckedPqSpends(body);
     },
 
     /**
@@ -1169,6 +1171,10 @@ export function createChainApiSource(config: ChainApiConfig) {
       const body = await json<AddressInfo>(res, "address");
       if (typeof body !== "object" || body === null || !("kind" in body)) {
         throw new Error("chain API returned an unrecognised address shape");
+      }
+      // A policy this build cannot read is shown as unknown, never trusted.
+      if (body.kind === "post-quantum" && body.policy != null && !isPqPolicy(body.policy)) {
+        return { ...body, policy: null };
       }
       return body;
     },

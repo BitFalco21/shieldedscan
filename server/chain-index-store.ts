@@ -304,8 +304,8 @@ export class ChainIndexStore {
 
   /**
    * A post-quantum lock's totals, read from its confirmed rows in the same statement as the index's
-   * tip, so the two describe one snapshot: received and sent, transactions, spends (each a
-   * signature from every key in the lock's script), and the first and last block it appears in.
+   * tip, so the two describe one snapshot: received and sent, transactions, spends (each carrying
+   * at least one signature), and the first and last block it appears in.
    * `tip` is null on an empty index. Bounded to `maxRows` rows: past that the walk stopped and the
    * answer is null rather than partial.
    */
@@ -362,6 +362,20 @@ export class ChainIndexStore {
       first: point(r.first, r.first_ts),
       last: point(r.last, r.last_ts),
     };
+  }
+
+  /**
+   * The newest confirmed transaction spending a coin locked to `lock`, or null when none has. Every
+   * spend of a lock reveals the same body, the script the lock commits to, so any one shows it.
+   */
+  async pqLockSpendTxid(lock: string): Promise<string | null> {
+    const { rows } = await this.pool.query<{ txid: string }>(
+      `SELECT txid FROM tx_transparent_io
+        WHERE pq_lock = $1 AND io = 'in' AND block_height IS NOT NULL
+        ORDER BY block_height DESC LIMIT 1`,
+      [lock],
+    );
+    return rows[0]?.txid ?? null;
   }
 
   /**
