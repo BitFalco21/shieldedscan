@@ -40,11 +40,7 @@ export type ChainRouteSource = Pick<
   | "getAddress"
   | "getMempoolStats"
   | "listMempool"
-> & {
-  getBlock(idOrHeight: string): Promise<BlockDetail | undefined>;
-  /** A node's post-quantum input scripts; absent on a source with no node. */
-  getPqInputScripts?(txid: string): Promise<string[] | undefined>;
-};
+> & { getBlock(idOrHeight: string): Promise<BlockDetail | undefined> };
 
 export interface ChainRouteExtras {
   // Structural, so a replica's readers of the primary's state (`live-state.ts`) fit as well.
@@ -59,6 +55,11 @@ export interface ChainRouteExtras {
   chainIndex?: ChainIndexStore;
   /** The block list; built from the node and `chainIndex` when absent, injected by tests. */
   blockRows?: BlockRowsReader;
+  /**
+   * Reads post-quantum input scripts from the node, on a client of its own with a short timeout
+   * (`nodePqScriptReader`). Absent with no node: then no spend details are sent.
+   */
+  pqScripts?: PqScriptReader;
 }
 
 /**
@@ -104,7 +105,7 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
     extras.blockRows ??
     blockRowsReader({ node: source, ...(extras.chainIndex ? { index: extras.chainIndex } : {}) });
 
-  const pqScripts: PqScriptReader | undefined = source.getPqInputScripts?.bind(source);
+  const { pqScripts } = extras;
 
   const app = new Hono();
 
@@ -263,9 +264,10 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
       });
       if (info instanceof PqAddressTooLargeError) return c.json({ error: info.message }, 422);
       if (!info) return c.json({ error: "not found" }, 404);
+      // Omitted when unread; null when read and the body is no template.
       const policy =
-        info.spendCount > 0 ? await pqPolicyOf(info.lock, pqScripts, extras.chainIndex) : null;
-      return c.json({ ...info, policy });
+        info.spendCount > 0 ? await pqPolicyOf(info.lock, pqScripts, extras.chainIndex) : undefined;
+      return c.json(policy === undefined ? info : { ...info, policy });
     }
     const info = await source.getAddress(address);
     if (!info) return c.json({ error: "not found" }, 404);

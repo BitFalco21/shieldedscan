@@ -84,6 +84,25 @@ describe("PostQuantumPanel", () => {
     expect(text()).toMatch(/This key has signed at least\s*1\s*time on chain/);
   });
 
+  it("states no signing count for an unconfirmed spend or a zero count, and leaves no empty line", () => {
+    const single: PqInputSpend = {
+      ...multi,
+      scriptBytes: 7_858,
+      signatures: 1,
+      policy: { required: 1, keys: [KEYS[0]!] },
+      signed: [true],
+      addressSpends: 1,
+    };
+    const { container, rerender } = render(
+      <PostQuantumPanel tx={tx({ blockHeight: null, pqSpends: [single] })} />,
+    );
+    expect(text()).not.toContain("at least");
+    rerender(<PostQuantumPanel tx={tx({ pqSpends: [{ ...single, addressSpends: 0 }] })} />);
+    expect(text()).not.toContain("at least");
+    const empty = [...container.querySelectorAll("p")].filter((p) => p.textContent === "");
+    expect(empty).toHaveLength(0);
+  });
+
   it("lists no keys for a script outside the standard forms", () => {
     const other: PqInputSpend = { ...multi, signatures: null, policy: null, signed: null };
     render(<PostQuantumPanel tx={tx({ pqSpends: [other] })} />);
@@ -94,14 +113,14 @@ describe("PostQuantumPanel", () => {
 
   it("says when the details could not be read, and says nothing extra when they were not sent", () => {
     render(<PostQuantumPanel tx={tx({ pqSpends: null })} />);
-    expect(text()).toContain("Spend details are unavailable right now.");
+    expect(text()).toContain("Spend details unavailable right now.");
     document.body.innerHTML = "";
     render(<PostQuantumPanel tx={tx()} />);
     expect(text()).not.toContain("unavailable");
     expect(text()).not.toContain("Spend data");
   });
 
-  it("names a coinbase paying post-quantum coins, and a spend paying some back", () => {
+  it("names a coinbase paying post-quantum coins, and a spend paying into them", () => {
     render(
       <PostQuantumPanel
         tx={tx({
@@ -118,6 +137,6 @@ describe("PostQuantumPanel", () => {
         tx={tx({ transparentOutputs: [{ address: ADDR, valueZat: 1_000, pqLock: LOCK }] })}
       />,
     );
-    expect(text()).toMatch(/spent from post-quantum coins, .* paid back into them\./);
+    expect(text()).toMatch(/spent from post-quantum coins, .* paid into post-quantum coins\./);
   });
 });

@@ -32,9 +32,9 @@ export interface PostQuantumAddress {
   lastSeen: { height: number; timestamp: number } | null;
   /**
    * Who must sign to spend from this address, read off a spend's script: every spend reveals the
-   * same body, since the lock commits to it. Absent from an API older than the field; null when
-   * the address was never spent from, its body is not a template this explorer reads, or the
-   * read failed.
+   * same body, since the lock commits to it. Null when it was read and the body is not a template
+   * this explorer reads. Absent when it was not read: never spent from, the read failed, or an API
+   * older than the field.
    */
   policy?: PqPolicy | null;
 }

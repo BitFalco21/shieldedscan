@@ -304,8 +304,8 @@ export class ChainIndexStore {
 
   /**
    * A post-quantum lock's totals, read from its confirmed rows in the same statement as the index's
-   * tip, so the two describe one snapshot: received and sent, transactions, spends (each carrying
-   * at least one signature), and the first and last block it appears in.
+   * tip, so the two describe one snapshot: received and sent, transactions, spends (one per input;
+   * how many signatures each carries depends on the lock's body), and the first and last block.
    * `tip` is null on an empty index. Bounded to `maxRows` rows: past that the walk stopped and the
    * answer is null rather than partial.
    */

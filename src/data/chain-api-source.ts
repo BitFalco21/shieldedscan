@@ -1172,9 +1172,10 @@ export function createChainApiSource(config: ChainApiConfig) {
       if (typeof body !== "object" || body === null || !("kind" in body)) {
         throw new Error("chain API returned an unrecognised address shape");
       }
-      // A policy this build cannot read is shown as unknown, never trusted.
+      // A policy this build cannot read is treated as unread (absent), never trusted.
       if (body.kind === "post-quantum" && body.policy != null && !isPqPolicy(body.policy)) {
-        return { ...body, policy: null };
+        const { policy: _unread, ...rest } = body;
+        return rest;
       }
       return body;
     },

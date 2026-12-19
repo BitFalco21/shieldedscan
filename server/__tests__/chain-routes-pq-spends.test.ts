@@ -54,17 +54,15 @@ const chainIndex = {
   pqLockSpendTxid: async () => SPEND_TXID,
 } as unknown as ChainIndexStore;
 
-const source = (scripts?: (txid: string) => Promise<string[] | undefined>) =>
-  ({ ...(scripts ? { getPqInputScripts: scripts } : {}) }) as unknown as NodeChainSource;
+const source = {} as unknown as NodeChainSource;
+const routes = (pqScripts?: (txid: string) => Promise<string[] | undefined>) =>
+  chainRoutes(source, { chainIndex, ...(pqScripts ? { pqScripts } : {}) });
 
 beforeEach(() => resetPqSpendCaches());
 
 describe("post-quantum spend details on the private routes", () => {
   it("attaches each post-quantum input's details to a transaction", async () => {
-    const app = chainRoutes(
-      source(async () => [SCRIPT]),
-      { chainIndex },
-    );
+    const app = routes(async () => [SCRIPT]);
     const body = (await (
       await app.request(`/chain/transactions/${SPEND_TXID}`)
     ).json()) as Transaction;
@@ -81,29 +79,41 @@ describe("post-quantum spend details on the private routes", () => {
   });
 
   it("sends no details when there is no node to read them from", async () => {
-    const app = chainRoutes(source(), { chainIndex });
+    const app = routes();
     const body = await (await app.request(`/chain/transactions/${SPEND_TXID}`)).json();
     expect("pqSpends" in body).toBe(false);
   });
 
   it("sends null when the node cannot answer", async () => {
-    const app = chainRoutes(
-      source(async () => {
-        throw new Error("node down");
-      }),
-      { chainIndex },
-    );
+    const app = routes(async () => {
+      throw new Error("node down");
+    });
     const body = (await (
       await app.request(`/chain/transactions/${SPEND_TXID}`)
     ).json()) as Transaction;
     expect(body.pqSpends).toBeNull();
   });
 
+  it("never holds the page for a node that does not answer", async () => {
+    const app = routes(() => new Promise<never>(() => {}));
+    const started = Date.now();
+    const res = await app.request(`/chain/transactions/${SPEND_TXID}`);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Transaction).pqSpends).toBeNull();
+    expect(Date.now() - started).toBeLessThan(4_000);
+  }, 10_000);
+
+  it("omits an address's policy when it could not be read", async () => {
+    const app = routes(async () => {
+      throw new Error("node down");
+    });
+    const body = await (await app.request(`/chain/addresses/${PQ}`)).json();
+    expect("policy" in body).toBe(false);
+    expect(body.spendCount).toBe(1);
+  });
+
   it("gives a spent-from address its policy", async () => {
-    const app = chainRoutes(
-      source(async () => [SCRIPT]),
-      { chainIndex },
-    );
+    const app = routes(async () => [SCRIPT]);
     const body = await (await app.request(`/chain/addresses/${PQ}`)).json();
     expect(body.policy).toEqual({ required: 1, keys: [KEY] });
     expect(body.spendCount).toBe(1);

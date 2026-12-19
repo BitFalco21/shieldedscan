@@ -2,6 +2,8 @@ import type { Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ChainIndexStore } from "../chain-index-store";
 import { chainRoutes } from "../chain-routes";
+import { HttpNodeRpc } from "../node-rpc";
+import { nodePqScriptReader, PQ_READ_DEADLINE_MS } from "../pq-spends";
 import { type IndexChainSource, NoNodeError } from "../index-chain-source";
 import type { CrossChainStorePort } from "../crosschain-store";
 import { KrakenTracker } from "../kraken";
@@ -47,7 +49,17 @@ export function mountNodeRoutes(
   const { live, chainIndex, store, netmapReader, log } = deps;
   const { rpc, chainSource, price, stats24h } = live;
 
-  app.route("/", chainRoutes(chainSource, { price, stats24h, chainIndex }));
+  // Post-quantum spend details annotate a page: their node reads get a client of their own, cut at
+  // the same deadline the routes give them, so a slow node never holds the page.
+  const pqScripts = NODE_RPC_URL
+    ? nodePqScriptReader(
+        new HttpNodeRpc(NODE_RPC_URL, {
+          timeoutMs: PQ_READ_DEADLINE_MS,
+          limits: { maxInFlight: 4, maxWaitMs: 500 },
+        }),
+      )
+    : undefined;
+  app.route("/", chainRoutes(chainSource, { price, stats24h, chainIndex, pqScripts }));
   log(`chain routes mounted against ${NODE_RPC_URL}`);
   // What a replica reads from this process: the two figures only its memory holds.
   if (IS_PRIMARY) {

@@ -60,6 +60,9 @@ export const PQ_KEY =
  * The fixture chain spends it to show a threshold spend; its address there is mainnet-encoded.
  */
 export const PQ_MULTI_LOCK = "db749830eec58a6734965ca1dee232e9342ad26813fbe7b77ca9d261f95d39eb";
+/** `PQ_MULTI_LOCK`'s mainnet address, as `postQuantumAddress` encodes it. */
+export const ADDR_PQ_MULTI =
+  "tu1lvpafwrhycecllj9wz2qc9kyk3tpefd99934xh60q8aflcu0exf3guc23hmf875sej8l9a06suetzmtj4y5mynxe";
 export const PQ_MULTI_KEYS = [
   "5d2c996ba3becf7d349d1bcfead1dac875d653d31790d09e85c95f38f835c95d88e2c05687f23eb2",
   "bfa67a22b4dc307f2b0bb41541acba140973d2c715bb8587bf19ea8e1275ba092ea58498173849e7",

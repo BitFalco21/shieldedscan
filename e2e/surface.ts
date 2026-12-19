@@ -35,6 +35,10 @@ export const POST_QUANTUM_ADDR =
   "tu1p8asl6jmwygq5uxklyuwunnv83fxrntnvxy2w32c6m665nepqp5rs8ttezzv4f2emkkthn3jylg98n2lfvkl37rk";
 /** A v7 transaction spending one post-quantum output into another. */
 export const POST_QUANTUM_TXID = "b0a5a10002".padEnd(64, "0");
+/** A 2-of-3 post-quantum spend, and the address of the coin it spends. */
+export const POST_QUANTUM_MULTI_TXID = "b0a5a10003".padEnd(64, "0");
+export const POST_QUANTUM_MULTI_ADDR =
+  "tu1lvpafwrhycecllj9wz2qc9kyk3tpefd99934xh60q8aflcu0exf3guc23hmf875sej8l9a06suetzmtj4y5mynxe";
 export const TIP_HEIGHT = 2_481_032;
 
 /** Every page a visitor can reach, with a seed that exists in the fixture chain. */
@@ -47,6 +51,7 @@ export const ROUTES: readonly string[] = [
   `/tx/${SPROUT_TXID}`,
   `/tx/${MEMPOOL_TXID}`,
   `/tx/${POST_QUANTUM_TXID}`,
+  `/tx/${POST_QUANTUM_MULTI_TXID}`,
   // Queued at a zero-indexer hub: in no node's mempool, so the page stands in for the
   // transaction. Only on a build that asks a hub; elsewhere it is a 404.
   ...(process.env.NEXT_PUBLIC_ZERO_INDEXER_HUB === "1" ? [`/tx/${HUB_QUEUED_TXID}`] : []),
@@ -56,6 +61,7 @@ export const ROUTES: readonly string[] = [
   `/address/${SHIELDED_ADDR}`,
   `/address/${UNIFIED_ADDR}`,
   `/address/${POST_QUANTUM_ADDR}`,
+  `/address/${POST_QUANTUM_MULTI_ADDR}`,
   "/shielded",
   // The shielded-pools view: a different page behind the same path, served by the proxy.
   "/shielded?view=shielded",

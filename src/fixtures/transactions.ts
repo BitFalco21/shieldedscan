@@ -113,9 +113,12 @@ const HEIGHTS = Array.from({ length: BLOCK_COUNT }, (_, i) => TIP_HEIGHT - (BLOC
 /**
  * The two shapes a post-quantum address takes part in, modelled on mainnet 7bfd9bf5… and its
  * funding: Ironwood paying a post-quantum output (an unshielding), and that output spent back into
- * Ironwood with change to the same address (a shielding). Both v7, as NU8 requires.
+ * Ironwood with change to the same address (a shielding). Both v7, as NU8 requires. The funding
+ * also pays the 2-of-3 coin a later transaction spends, so its address page has a history.
  */
 const PQ_FUNDED = 8_915_270;
+/** What the 2-of-3 coin holds until `b0a5a10003` spends it. */
+const PQ_MULTI_FUNDED = 1_900_000;
 const postQuantum: Transaction[] = [
   {
     txid: hex64("b0a5a10001"),
@@ -131,11 +134,14 @@ const postQuantum: Transaction[] = [
     feeZat: 15_000,
     bindingSigValid: true,
     transparentInputs: [],
-    transparentOutputs: [postQuantumSide(PQ_LOCK, PQ_FUNDED, "mainnet")],
+    transparentOutputs: [
+      postQuantumSide(PQ_LOCK, PQ_FUNDED, "mainnet"),
+      postQuantumSide(PQ_MULTI_LOCK, PQ_MULTI_FUNDED, "mainnet"),
+    ],
     sprout: null,
     sapling: null,
     orchard: null,
-    ironwood: { actions: 2, valueBalanceZat: -(PQ_FUNDED + 15_000) },
+    ironwood: { actions: 2, valueBalanceZat: -(PQ_FUNDED + PQ_MULTI_FUNDED + 15_000) },
   },
   {
     txid: hex64("b0a5a10002"),
@@ -185,7 +191,7 @@ const postQuantum: Transaction[] = [
     rawHex: fakeRawHex(hex64("b0a5a10003")),
     feeZat: 20_000,
     bindingSigValid: null,
-    transparentInputs: [postQuantumSide(PQ_MULTI_LOCK, 1_900_000, "mainnet")],
+    transparentInputs: [postQuantumSide(PQ_MULTI_LOCK, PQ_MULTI_FUNDED, "mainnet")],
     transparentOutputs: [{ address: ADDR_ALICE, valueZat: 1_880_000 }],
     sprout: null,
     sapling: null,

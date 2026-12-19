@@ -2,6 +2,7 @@ import type { PqDirection, Transaction } from "@/domain";
 import { pqDirection, pqSideTotals } from "@/domain";
 import { InfoTip } from "@/components/InfoTip";
 import { Panel } from "@/components/Panel";
+import { Unmeasured } from "@/components/Unmeasured";
 import { formatBytes, formatSharePct, formatZec } from "@/lib/format";
 import { PqSpendRow } from "./PqSpendRow";
 
@@ -20,7 +21,7 @@ function directionSentence(direction: PqDirection, inZat: number, outZat: number
     case "out":
       return `${formatZec(inZat)} comes out of post-quantum coins.`;
     case "within":
-      return `${formatZec(inZat)} spent from post-quantum coins, ${formatZec(outZat)} paid back into them.`;
+      return `${formatZec(inZat)} spent from post-quantum coins, ${formatZec(outZat)} paid into post-quantum coins.`;
     case "mined":
       return `${formatZec(outZat)} of the block reward is paid into post-quantum coins.`;
   }
@@ -44,7 +45,9 @@ export function PostQuantumPanel({ tx }: PostQuantumPanelProps) {
     >
       <p className="text-sm text-ink">{directionSentence(direction, inZat, outZat)}</p>
       {spends === null ? (
-        <p className="mt-3 text-xs text-ink-dim">Spend details are unavailable right now.</p>
+        <p className="mt-3 text-xs text-ink-dim">
+          Spend details <Unmeasured /> right now.
+        </p>
       ) : spends !== undefined && spends.length > 0 ? (
         <>
           <ul className="mt-3 space-y-3">
@@ -53,6 +56,7 @@ export function PostQuantumPanel({ tx }: PostQuantumPanelProps) {
                 key={spend.inputIndex}
                 spend={spend}
                 address={tx.transparentInputs[spend.inputIndex]?.address ?? ""}
+                confirmed={tx.blockHeight !== null}
               />
             ))}
           </ul>

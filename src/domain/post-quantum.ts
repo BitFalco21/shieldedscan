@@ -3,14 +3,14 @@ import type { Transaction } from "./transaction";
 /**
  * Bonsai's signing budgets (ZIP 274, draft): how many signatures one post-quantum key may make
  * before its security starts to fall. A regular key (hardware wallets, phones) builds part of the
- * structure; a high-volume key (exchanges, pools) all of it. Nothing on chain says which kind a
- * key is, so this explorer measures against the smaller.
+ * structure; a high-volume key (exchanges, pools) all of it. This explorer does not read which
+ * kind a key is, so it measures against the smaller.
  */
 export const BONSAI_SIGNING_BUDGET = { regular: 2 ** 21, highVolume: 2 ** 28 } as const;
 
 /**
- * Spends on chain, as a percentage of a regular key's budget: the smaller of the two, since the
- * chain does not say which kind of key signed. A key that signs every spend (`everyKeySigns`) has
+ * Spends on chain, as a percentage of a regular key's budget: the smaller of the two, since this
+ * explorer does not read which kind of key signed. A key that signs every spend (`everyKeySigns`) has
  * made at least one signature per spend, and a wallet may sign transactions never mined, so for it
  * this is a floor.
  */

@@ -142,6 +142,19 @@ describe("readPqInputScript", () => {
     });
   });
 
+  it("reads a small-number push as an argument, as an IF-branch selector is written", () => {
+    // OP_1 (0x51) and OP_1NEGATE (0x4f) push one value each: a script that uses them is still
+    // all pushes, and must pair with its input rather than be dropped.
+    const body = hexToBytes("63" + ZIP_BODY + "68");
+    const script = push(SIG) + "51" + "4f" + push(body);
+    expect(readPqInputScript(script, pqCommitment(body))).toEqual({
+      scriptBytes: 7_815 + 2 + 1 + body.length,
+      signatures: null,
+      policy: null,
+      signed: null,
+    });
+  });
+
   it("states only the size when the arguments do not fit the template", () => {
     const script = push(SIG) + push(SIG) + push(hexToBytes(ZIP_BODY));
     const read = readPqInputScript(script, ZIP_LOCK);
@@ -157,5 +170,12 @@ describe("the fixture chain's post-quantum keys", () => {
     expect(pqCommitment(hexToBytes(`28${PQ_KEY}ba`))).toBe(PQ_LOCK);
     expect(PQ_MULTI_LOCK).toBe(TWO_OF_THREE_LOCK);
     expect(pqBodyPolicy(hexToBytes(TWO_OF_THREE))?.keys).toEqual(PQ_MULTI_KEYS);
+  });
+
+  it("encode to the addresses the fixture chain names", async () => {
+    const { ADDR_PQ, ADDR_PQ_MULTI, PQ_LOCK, PQ_MULTI_LOCK } = await import("@/fixtures/ids");
+    const { postQuantumAddress } = await import("../unified");
+    expect(postQuantumAddress(PQ_LOCK, "mainnet")).toBe(ADDR_PQ);
+    expect(postQuantumAddress(PQ_MULTI_LOCK, "mainnet")).toBe(ADDR_PQ_MULTI);
   });
 });

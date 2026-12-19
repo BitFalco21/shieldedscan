@@ -37,8 +37,9 @@ export interface PqInputSpend {
   /** Whether each of `policy.keys` signed this spend; null with the policy. */
   signed: boolean[] | null;
   /**
-   * Spends of this input's address on chain as of when it was read: one per input, each with at
-   * least one signature. Null when it could not be read.
+   * Spends of this input's address on chain as of when it was read, one per input. Sent only when
+   * every key of the policy signs every spend, where it is a floor on each key's signatures; null
+   * otherwise, or when it could not be read.
    */
   addressSpends: number | null;
 }
@@ -51,6 +52,13 @@ function pushes(bytes: Uint8Array): Uint8Array[] | null {
     const op = bytes[i]!;
     let length: number;
     let header: number;
+    if (op === 0x4f || (op >= 0x51 && op <= 0x60)) {
+      // OP_1NEGATE and OP_1..OP_16 push one byte. ZIP 273's shortest-push rule makes them the
+      // only encoding of those values, an OP_IF selector of 0x01 among them.
+      items.push(Uint8Array.of(op === 0x4f ? 0x81 : op - 0x50));
+      i += 1;
+      continue;
+    }
     if (op === 0) {
       length = 0;
       header = 1;

@@ -24,6 +24,6 @@ regexes = [
 description = "Bonsai public keys (40 bytes, ZIP 273) read off post-quantum spends, in fixtures and tests"
 regexTarget = "line"
 regexes = [
-  '''export const PQ_KEY =''',
+  '''export const PQ_KEY =\s*"[0-9a-f]{80}"''',
   '''const KEY = "[0-9a-f]{80}"''',
 ]

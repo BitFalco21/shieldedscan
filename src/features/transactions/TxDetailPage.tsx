@@ -161,7 +161,7 @@ const DIRECTION_BADGE: Record<PqDirection, { label: string; title: string }> = {
   out: { label: "LEAVING", title: "Value moves out of post-quantum coins" },
   within: {
     label: "IN AND OUT",
-    title: "It spends post-quantum coins and pays some back into them",
+    title: "It spends post-quantum coins and pays into post-quantum coins",
   },
   mined: { label: "MINED", title: "The block reward is paid into post-quantum coins" },
 };
