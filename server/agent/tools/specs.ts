@@ -101,7 +101,7 @@ export const CHAIN_STATUS_FACETS = {
   chain: { surface: "v1", paths: ["/v1/chain"] },
   supply: { surface: "v1", paths: ["/v1/supply"] },
   // NU8's post-quantum coins across the chain, from the index: what /quantum prints.
-  "post-quantum": { surface: "v1", paths: ["/v1/post-quantum"] },
+  "post-quantum": { surface: "v1", paths: ["/v1/post-quantum", "/v1/analytics/quantum"] },
   status: { surface: "v1", paths: ["/v1/status"] },
   halving: { surface: "v1", paths: ["/v1/network/halving"] },
   fees: { surface: "v1", paths: ["/v1/network/fees"] },

@@ -77,9 +77,9 @@ export interface McpViewTool {
 export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
   {
     name: "supply",
-    title: "Supply by pool, or ZEC in post-quantum coins",
+    title: "Supply by pool, post-quantum coins, or quantum readiness",
     summary: "Supply accounting.",
-    views: { pools: "supply", "post-quantum": "post-quantum" },
+    views: { pools: "supply", "post-quantum": "post-quantum", quantum: "analytics-quantum" },
   },
   {
     name: "block",

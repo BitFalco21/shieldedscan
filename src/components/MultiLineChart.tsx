@@ -31,6 +31,11 @@ export interface MultiLineSeries {
    * same chart: drawn dotted, a pattern no reference line uses.
    */
   dotted?: boolean;
+  /**
+   * A level that holds until it changes (a running balance read at bucket closes): drawn as steps,
+   * flat to the next point and then straight up or down, never a slope between two closes.
+   */
+  step?: boolean;
 }
 
 export interface MultiLineChartProps {
@@ -179,17 +184,22 @@ export function MultiLineChart({
     if (current.length > 0) out.push(current);
     return out;
   };
-  const line = (run: { i: number; v: number }[]) =>
-    run.map((p, k) => `${k ? "L" : "M"}${frame.x(p.i).toFixed(1)} ${frame.y(p.v).toFixed(1)}`);
-  const segments = (values: (number | null)[]): string[] =>
-    runs(values).map((r) => line(r).join(" "));
+  const line = (run: { i: number; v: number }[], step = false) =>
+    run.map((p, k) => {
+      const x = frame.x(p.i).toFixed(1);
+      const y = frame.y(p.v).toFixed(1);
+      if (k === 0) return `M${x} ${y}`;
+      return step ? `L${x} ${frame.y(run[k - 1]!.v).toFixed(1)} L${x} ${y}` : `L${x} ${y}`;
+    });
+  const segments = (values: (number | null)[], step = false): string[] =>
+    runs(values).map((r) => line(r, step).join(" "));
   /** A run closed down to the axis floor (zero unless `baseline` clips it), for `fill`. */
-  const areas = (values: (number | null)[]): string[] =>
+  const areas = (values: (number | null)[], step = false): string[] =>
     runs(values).map((r) => {
       const base = frame.y(min).toFixed(1);
       const first = frame.x(r[0]!.i).toFixed(1);
       const last = frame.x(r[r.length - 1]!.i).toFixed(1);
-      return `${line(r).join(" ")} L${last} ${base} L${first} ${base} Z`;
+      return `${line(r, step).join(" ")} L${last} ${base} L${first} ${base} Z`;
     });
 
   return (
@@ -227,7 +237,7 @@ export function MultiLineChart({
         <XAxis frame={frame} labels={labels} />
         {fill && !log
           ? series.map((s) =>
-              areas(s.values).map((d, i) => (
+              areas(s.values, s.step).map((d, i) => (
                 <path
                   key={`${s.name}-fill-${i}`}
                   d={d}
@@ -240,7 +250,7 @@ export function MultiLineChart({
             )
           : null}
         {series.map((s) =>
-          segments(s.values).map((d, i) => (
+          segments(s.values, s.step).map((d, i) => (
             <path
               key={`${s.name}-${i}`}
               d={d}

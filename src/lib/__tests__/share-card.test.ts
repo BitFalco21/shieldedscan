@@ -26,6 +26,14 @@ describe("share cards", () => {
     expect(m.twitter).toMatchObject({ title: "A title", description: "A description" });
   });
 
+  it("pageShareMetadata takes a page's own 1200x630 card for both previews", () => {
+    const m = pageShareMetadata("A title", "A description", { url: "/page/card", alt: "A card" });
+    expect(m.openGraph?.images).toEqual([
+      { url: "/page/card", alt: "A card", width: 1200, height: 630 },
+    ]);
+    expect(m.twitter).toMatchObject({ card: "summary_large_image", images: ["/page/card"] });
+  });
+
   it("no route writes an openGraph object without an image", () => {
     const offenders: string[] = [];
     for (const file of routeFiles(join(process.cwd(), "src/app"))) {

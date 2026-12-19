@@ -53,6 +53,7 @@ describe("QuantumPage", () => {
     };
     const { unmount } = render(
       <QuantumPage
+        chain={null}
         postQuantum={pq}
         supply={quantumSupply(postNu7, "mainnet")}
         shareSeries={series}
@@ -67,6 +68,7 @@ describe("QuantumPage", () => {
     unmount();
     render(
       <QuantumPage
+        chain={null}
         postQuantum={null}
         supply={quantumSupply(postNu7, "mainnet")}
         shareSeries={series}
@@ -78,15 +80,14 @@ describe("QuantumPage", () => {
   it("opens with the exact sentence, one h1, and every live figure at its block", () => {
     render(
       <QuantumPage
+        chain={null}
         postQuantum={null}
         supply={quantumSupply(postNu7, "mainnet")}
         shareSeries={series}
       />,
     );
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(text()).toContain(
-      "Zcash is not yet quantum-secure. This page tracks what is already built for a quantum future, what is still exposed, and the main planned steps, each with its source.",
-    );
+    expect(text()).toContain(QUANTUM_LEDE);
     expect(QUANTUM_LEDE).toMatch(/^Zcash is not yet quantum-secure\./);
     expect(text()).toContain(`Pool balances at block ${formatCount(postNu7.height)}`);
     expect(text()).toContain(`The Ironwood pool, at block ${formatCount(postNu7.height)}.`);
@@ -100,6 +101,7 @@ describe("QuantumPage", () => {
   it("shows the hero's parts adding up to its total, and names what circulating leaves out", () => {
     render(
       <QuantumPage
+        chain={null}
         postQuantum={null}
         supply={quantumSupply(postNu7, "mainnet")}
         shareSeries={series}
@@ -127,6 +129,7 @@ describe("QuantumPage", () => {
   it("states the three cards with both terms, and Sprout as frozen, not burned", () => {
     render(
       <QuantumPage
+        chain={null}
         postQuantum={null}
         supply={quantumSupply(postNu7, "mainnet")}
         shareSeries={series}
@@ -144,13 +147,15 @@ describe("QuantumPage", () => {
     expect(text()).toContain(
       `Unspendable since NU7, block\u00a0${formatCount(nu7)}. Not burned, and may never be re-enabled.`,
     );
-    // The card the figure for which is not built yet does not ship, not even as a placeholder.
-    expect(text()).not.toMatch(/public key on chain|measuring/i);
+    // Without the chain read, the chain sections say so rather than estimate anything.
+    expect(text()).toContain("The split of the transparent pool could not be read just now.");
+    expect(text()).not.toMatch(/measuring/i);
   });
 
   it("renders every step with a badge, a five-stage track, its sources and the day checked", () => {
     render(
       <QuantumPage
+        chain={null}
         postQuantum={null}
         supply={quantumSupply(postNu7, "mainnet")}
         shareSeries={series}
@@ -178,6 +183,7 @@ describe("QuantumPage", () => {
   it("renders the four not-protected blocks as the constant words them", () => {
     render(
       <QuantumPage
+        chain={null}
         postQuantum={null}
         supply={quantumSupply(postNu7, "mainnet")}
         shareSeries={series}
@@ -192,7 +198,7 @@ describe("QuantumPage", () => {
   });
 
   it("states no figure when the reads fail, and keeps the plan and the exposures", () => {
-    render(<QuantumPage postQuantum={null} supply={null} shareSeries={null} />);
+    render(<QuantumPage chain={null} postQuantum={null} supply={null} shareSeries={null} />);
     expect(text()).toContain("The pool balances could not be read just now");
     expect(text()).toContain("The daily pool balances could not be read just now");
     expect(screen.getAllByText("unavailable").length).toBeGreaterThanOrEqual(3);
@@ -210,6 +216,7 @@ describe("QuantumPage", () => {
     expect(fixture.height).toBeLessThan(nu7);
     render(
       <QuantumPage
+        chain={null}
         postQuantum={null}
         supply={quantumSupply(fixture, "mainnet")}
         shareSeries={series}
@@ -253,6 +260,7 @@ describe("the fixture's daily closes", () => {
     };
     render(
       <QuantumPage
+        chain={null}
         postQuantum={null}
         supply={quantumSupply(postNu8, "mainnet")}
         shareSeries={series}
@@ -283,6 +291,7 @@ describe("the fixture's daily closes", () => {
   it("leaves the FDLDF lockbox out of the note before NU8", () => {
     render(
       <QuantumPage
+        chain={null}
         postQuantum={null}
         supply={quantumSupply(postNu7, "mainnet")}
         shareSeries={series}

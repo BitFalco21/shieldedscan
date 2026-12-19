@@ -48,6 +48,7 @@ export * from "./network-upgrade";
 export * from "./consensus";
 export * from "./all-pools";
 export * from "./quantum";
+export * from "./quantum-chain";
 export * from "./quantum-roadmap";
 export * from "./learn";
 export * from "./time";

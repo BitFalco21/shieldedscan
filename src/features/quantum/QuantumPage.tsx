@@ -4,6 +4,7 @@ import {
   QUANTUM_ROADMAP,
   type IronwoodSharePoint,
   type PostQuantumSummary,
+  type QuantumChainAnalytics,
   type QuantumSupply,
 } from "@/domain";
 import { DataUnavailable } from "@/components/DataUnavailable";
@@ -11,6 +12,9 @@ import { PageHeader } from "@/components/PageHeader";
 import { Panel } from "@/components/Panel";
 import { formatCount } from "@/lib/format";
 import { IronwoodShareChart } from "./IronwoodShareChart";
+import { KeyOnChainPanel } from "./KeyOnChainPanel";
+import { PostQuantumPanel } from "./PostQuantumPanel";
+import { SpendCostPanel } from "./SpendCostPanel";
 import { QuantumHero } from "./QuantumHero";
 import { QuantumStats } from "./QuantumStats";
 import { RoadmapStep } from "./RoadmapStep";
@@ -23,6 +27,8 @@ export interface QuantumPageProps {
   shareSeries: IronwoodSharePoint[] | null;
   /** Post-quantum coins across the chain; null when they could not be read. */
   postQuantum: PostQuantumSummary | null;
+  /** The chain sections (key split, post-quantum coins, spend cost); null when the read failed. */
+  chain: QuantumChainAnalytics | null;
 }
 
 /** "daily closes since NU6.3 (28 Jul 2026)": the chart's start, from the activation constant. */
@@ -31,7 +37,7 @@ const SINCE_NU63 = `daily closes since NU6.3 (${formatDayShort(
 )})`;
 
 export const QUANTUM_LEDE =
-  "Zcash is not yet quantum-secure. This page tracks what is already built for a quantum future, what is still exposed, and the main planned steps, each with its source.";
+  "Zcash is not yet quantum-secure. What is already on chain, what moved to post-quantum coins and what that costs, and the main planned steps, each with its source.";
 
 /**
  * `/quantum` — what is built for a quantum future, what is still exposed, and the main planned steps.
@@ -40,7 +46,7 @@ export const QUANTUM_LEDE =
  * daily closes. The plan and the exposures are committed text from `domain/quantum-roadmap.ts`,
  * the same constant Zeno answers from, each step with its sources and the day they were read.
  */
-export function QuantumPage({ supply, shareSeries, postQuantum }: QuantumPageProps) {
+export function QuantumPage({ supply, shareSeries, postQuantum, chain }: QuantumPageProps) {
   return (
     <>
       <PageHeader
@@ -53,6 +59,13 @@ export function QuantumPage({ supply, shareSeries, postQuantum }: QuantumPagePro
       />
 
       <QuantumHero supply={supply} />
+
+      <KeyOnChainPanel status={chain?.keyStatus ?? null} history={chain?.keyShareHistory ?? []} />
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <PostQuantumPanel pq={chain?.postQuantum ?? null} />
+        <SpendCostPanel cost={chain?.spendCost ?? null} />
+      </div>
+
       <QuantumStats supply={supply} postQuantum={postQuantum} />
 
       <Panel

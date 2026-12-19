@@ -3,7 +3,7 @@ import { AddressCountTracker } from "../address-counts";
 import { BlockArrivalTracker } from "../block-arrival";
 import { ReserveTracker } from "../exchange-reserves";
 import { LabelFlowTracker } from "../label-flows";
-import { ADDRESS_LABELS, EXCHANGE_MEMBERS } from "@/domain";
+import { ADDRESS_LABELS, EXCHANGE_MEMBERS, nu8Height } from "@/domain";
 import { CoinAgeTracker } from "../coin-age";
 import {
   FeeConventionTracker,
@@ -19,6 +19,7 @@ import { HttpNodeRpc } from "../node-rpc";
 import { createPool } from "../pg-pool";
 import { NETWORK } from "./config";
 import { PoolUsageTracker, chainDayExtent } from "../pool-usage";
+import { QuantumTracker } from "../quantum";
 import { backfillPriceHistory, refreshRecentPrices } from "../price-history";
 import { TransparentTracker, transparentDaysToCompute } from "../transparent-daily";
 
@@ -206,6 +207,19 @@ export function startChainTrackers(databaseUrl: string | undefined, nodeRpcUrl: 
   const coinAgePool = createPool(databaseUrl, { max: 2, statement_timeout: 60_000 });
   new CoinAgeTracker({ pool: coinAgePool, pacer: pacerFor(coinAgePool), log }).start();
   log("coin age tracker started");
+
+  // Quantum readiness: the transparent pool split by whether its public keys are on chain, and the
+  // cost of a post-quantum spend, hourly. /quantum is mainnet's page, so the tracker is too.
+  if (NETWORK === "mainnet") {
+    const quantumPool = createPool(databaseUrl, { max: 1, statement_timeout: 60_000 });
+    new QuantumTracker({
+      pool: quantumPool,
+      nu8Height: nu8Height("mainnet"),
+      pacer: pacerFor(quantumPool),
+      log,
+    }).start();
+    log("quantum tracker started");
+  }
 
   // NEAR Intents payouts into Zcash set from the chain, for those the follower indexed since the
   // last pass. Three days back covers a payout indexed late; the history is the repair's.
