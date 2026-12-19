@@ -1,4 +1,4 @@
-import type { QuantumKeyPartId } from "@/domain";
+import { pqBucketClose, type QuantumKeyPartId, type QuantumPqGrain } from "@/domain";
 import { formatCount, formatSharePct } from "@/lib/format";
 import { coinTicker } from "@/lib/network";
 import { formatDayShort } from "./quantum-format";
@@ -48,3 +48,31 @@ export const KEY_PART_INK: Record<
   otherScripts: { fill: "fill-ink-faint", opacity: 0.35 },
   postQuantum: { fill: "fill-none", stroke: "stroke-ink" },
 };
+
+/** "19 Dec 17:06": a UTC day and minute. */
+export function formatDayMinute(t: number): string {
+  const d = new Date(t * 1000);
+  const day = d.toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
+  const hm = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  return `${day} ${hm}`;
+}
+
+/**
+ * A post-quantum step's axis label and hover line, named by when its balance was read: an hourly
+ * step by its close, a daily one by its day, and a bucket still open at the tip by the tip's time,
+ * never as a day's close it has not reached.
+ */
+export function pqStepLabel(
+  at: number,
+  grain: QuantumPqGrain,
+  until: number,
+): { axis: string; readout: string } {
+  const close = pqBucketClose(at, grain, until);
+  const open = close < at + (grain === "hour" ? 3_600 : 86_400);
+  if (grain === "hour")
+    return { axis: formatDayMinute(close), readout: `by ${formatDayMinute(close)} UTC` };
+  return {
+    axis: formatDayShort(at),
+    readout: open ? `by ${formatDayMinute(close)} UTC` : `close of ${formatDayShort(at)}`,
+  };
+}

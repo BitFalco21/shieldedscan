@@ -170,10 +170,14 @@ export function MultiLineChart({
   const min = baseline === "data" && low > 0 ? Math.max(0, low - (max - low) * 0.1) : 0;
   const size = chartSize(phone, renderedWidth);
   const { tickFont } = size;
+  // Before the width is measured (the server render) the frame is drawn as if one unit were a
+  // pixel, so a capped chart starts near its cap rather than at the full frame and then shrinking.
   const height =
-    maxHeightPx !== undefined && renderedWidth !== undefined && renderedWidth > 0
-      ? Math.min(size.height, (maxHeightPx * CHART_W) / renderedWidth)
-      : size.height;
+    maxHeightPx === undefined
+      ? size.height
+      : renderedWidth !== undefined && renderedWidth > 0
+        ? Math.min(size.height, (maxHeightPx * CHART_W) / renderedWidth)
+        : Math.min(size.height, maxHeightPx);
   const frame = log
     ? logAxisFrame(labels.length, Math.min(...positives), max, formatTick, tickFont, height)
     : axisFrame(labels.length, max, formatTick, min, tickFont, height);

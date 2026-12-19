@@ -4,6 +4,7 @@ import {
   daysSinceNu8,
   spendSizeMultiple,
   type QuantumChainAnalytics,
+  type QuantumChainPart,
   type QuantumKeyStatus,
   type QuantumPostQuantum,
   type QuantumSpendCost,
@@ -26,7 +27,7 @@ import { rejectUnknown } from "./params";
 export const V1_QUANTUM_PATH = "/v1/analytics/quantum";
 
 export const QUANTUM_BASIS =
-  "keyStatus splits the transparent pool at one block into four parts that add up to the node's transparent pool to the zatoshi: addresses that have spent (a transparent spend puts the public key on chain; for a P2SH address, the key or the script), addresses never spent from (no spend has shown their key), other scripts with no address (bare keys and multisig carry the key in the script itself, so it is on chain by construction; OP_RETURN holds nothing spendable) and post-quantum outputs. keyOnChain is a floor: a spend of exactly zero is not seen. Counted by address, not by owner. keyShareHistory is the key-on-chain share at the last read of each UTC day, recorded from its first day, with no row for a day not read; nothing before it is reconstructed. postQuantum is read from the index at its tip: points[].at is a bucket's start and balance the balance at its close, hourly while NU8 is under 14 days old and daily after. spendCost compares non-coinbase transparent transactions with one input and one or two outputs, split by whether the input is post-quantum, over blocks fromHeight to toHeight (since NU8 while that is under 30 days, the trailing 30 days after), as computed at computedAt.";
+  "keyStatus splits the transparent pool at one block into four parts that add up to the node's transparent pool to the zatoshi: addresses that have spent (a transparent spend puts the public key on chain; for a P2SH address, the key or the script), addresses never spent from (no spend has shown their key), other scripts with no address (bare keys and multisig carry the key in the script itself, so it is on chain by construction; OP_RETURN holds nothing spendable) and post-quantum outputs. keyOnChain is a floor: a spend of exactly zero is not seen. Counted by address, not by owner. keyShareHistory is the key-on-chain share at the last read of each UTC day, recorded from its first day, with no row for a day not read; nothing before it is reconstructed. postQuantum is read from the index at its tip; daysSinceNu8 counts NU8's activation day (nu8Timestamp) as day 1; points[].at is a bucket's start and balance the balance at its close, hourly while NU8 is under 14 days old and daily after. spendCost compares non-coinbase transparent transactions with one input and one or two outputs, split by whether the input is post-quantum, over blocks fromHeight to toHeight (since NU8 while that is under 30 days, the trailing 30 days after), as computed at computedAt.";
 
 type Share = { pct: number; numerator: number; denominator: number };
 
@@ -70,6 +71,7 @@ export interface V1QuantumData {
     fundedAddresses: number;
     spends: number;
     nu8Height: number;
+    nu8Timestamp: number;
     daysSinceNu8: number;
     grain: "hour" | "day";
     points: { at: number; balance: { zat: number; zec: string } }[];
@@ -112,6 +114,7 @@ function wirePostQuantum(p: QuantumPostQuantum): V1QuantumData["postQuantum"] {
     fundedAddresses: p.fundedAddresses,
     spends: p.spends,
     nu8Height: p.nu8Height,
+    nu8Timestamp: p.nu8Timestamp,
     daysSinceNu8: daysSinceNu8(p.nu8Timestamp, p.timestamp),
     grain: p.grain,
     points: p.points.map((x) => ({ at: x.at, balance: amount(x.balanceZat) })),
@@ -147,34 +150,62 @@ export function buildQuantum(read: QuantumChainAnalytics): {
 } {
   const unknowns: Record<string, "unmeasured" | "nonexistent"> = {};
   const notes: string[] = [];
+  const failed = new Set(read.failed ?? []);
+  /** Why a part is null: a read that failed just now, or nothing stored yet. */
+  const missing = (part: QuantumChainPart, key: string, what: string, empty: string) => {
+    unknowns[key] = "unmeasured";
+    notes.push(failed.has(part) ? `${what} could not be read just now.` : empty);
+  };
   if (read.keyStatus === null) {
-    unknowns["data.keyStatus"] = "unmeasured";
-    notes.push("The key split has not been computed yet.");
+    missing(
+      "keyStatus",
+      "data.keyStatus",
+      "The key split",
+      "The key split has not been computed yet.",
+    );
   } else {
     // Bare keys, multisig and OP_RETURN outputs have no address to count.
     unknowns["data.keyStatus.otherScripts.addresses"] = "nonexistent";
   }
   if (read.keyShareHistory === null) {
-    unknowns["data.keyShareHistory.points"] = "unmeasured";
-    notes.push("The daily record could not be read just now.");
+    missing("keyShareHistory", "data.keyShareHistory.points", "The daily record", "");
+    unknowns["data.keyShareHistory.recordingFrom"] = "unmeasured";
+  } else if (read.keyShareHistory.length === 0) {
+    unknowns["data.keyShareHistory.recordingFrom"] = "unmeasured";
+    notes.push("No day has been recorded yet.");
   }
   if (read.postQuantum === null) {
-    unknowns["data.postQuantum"] = "unmeasured";
-    notes.push("The post-quantum coins could not be read just now.");
+    missing(
+      "postQuantum",
+      "data.postQuantum",
+      "The post-quantum coins",
+      "This network has no NU8 activation to count post-quantum coins from.",
+    );
   }
   if (read.spendCost === null) {
-    unknowns["data.spendCost"] = "unmeasured";
-    notes.push("The spend cost has not been computed yet.");
+    missing(
+      "spendCost",
+      "data.spendCost",
+      "The spend cost",
+      "The spend cost has not been computed yet.",
+    );
   } else {
     for (const side of ["postQuantum", "legacy"] as const) {
-      if (read.spendCost[side].medianBytes === null)
-        unknowns[`data.spendCost.${side}.medianBytes`] = "unmeasured";
-      if (read.spendCost[side].medianFeeZat === null)
-        unknowns[`data.spendCost.${side}.medianFee`] = "unmeasured";
+      const m = read.spendCost[side];
+      // No spend of that kind in the window: there is no median to state. A sample whose fees are
+      // all unknown is a figure we could not measure.
+      const none = m.spends === 0 ? "nonexistent" : "unmeasured";
+      if (m.medianBytes === null) unknowns[`data.spendCost.${side}.medianBytes`] = none;
+      if (m.medianFeeZat === null) unknowns[`data.spendCost.${side}.medianFee`] = none;
     }
-    if (spendSizeMultiple(read.spendCost) === null)
-      unknowns["data.spendCost.sizeMultiple"] = "unmeasured";
+    if (spendSizeMultiple(read.spendCost) === null) {
+      unknowns["data.spendCost.sizeMultiple"] =
+        read.spendCost.postQuantum.spends === 0 || read.spendCost.legacy.spends === 0
+          ? "nonexistent"
+          : "unmeasured";
+    }
   }
+  const out = notes.filter((n) => n !== "");
   return {
     data: {
       keyStatus: read.keyStatus === null ? null : wireKeyStatus(read.keyStatus),
@@ -191,7 +222,7 @@ export function buildQuantum(read: QuantumChainAnalytics): {
       spendCost: read.spendCost === null ? null : wireSpendCost(read.spendCost),
     },
     unknowns,
-    notes,
+    notes: out,
   };
 }
 

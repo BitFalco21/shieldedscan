@@ -1,11 +1,12 @@
-import type {
-  QuantumChainAnalytics,
-  QuantumKeyPart,
-  QuantumKeyShareDay,
-  QuantumKeyStatus,
-  QuantumPostQuantum,
-  QuantumSpendCost,
-  QuantumSpendMedians,
+import {
+  QUANTUM_CHAIN_PARTS,
+  type QuantumChainAnalytics,
+  type QuantumKeyPart,
+  type QuantumKeyShareDay,
+  type QuantumKeyStatus,
+  type QuantumPostQuantum,
+  type QuantumSpendCost,
+  type QuantumSpendMedians,
 } from "@/domain/quantum-chain";
 
 export type { QuantumChainAnalytics };
@@ -83,9 +84,14 @@ function isSpendCost(v: unknown): v is QuantumSpendCost {
   );
 }
 
+const PARTS: readonly string[] = QUANTUM_CHAIN_PARTS;
+
 export function isQuantumChainAnalytics(v: unknown): v is QuantumChainAnalytics {
   return (
     obj(v) &&
+    // Absent from an API older than the field: no part known to have failed.
+    (v.failed === undefined ||
+      (Array.isArray(v.failed) && v.failed.every((p) => PARTS.includes(p as string)))) &&
     (v.keyStatus === null || isKeyStatus(v.keyStatus)) &&
     (v.keyShareHistory === null ||
       (Array.isArray(v.keyShareHistory) && v.keyShareHistory.every(isDay))) &&

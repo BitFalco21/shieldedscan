@@ -64,6 +64,37 @@ describe("QuantumPage", () => {
     expect(panel().textContent).toContain("could not be read");
   });
 
+  it("tells an unread daily record and a split not stored yet from a quiet one", () => {
+    const read = getQuantumChainAnalytics();
+    const { unmount } = render(
+      <QuantumPage
+        chain={{ ...read, keyShareHistory: null, failed: ["keyShareHistory"] }}
+        supply={quantumSupply(postNu7, "mainnet")}
+        shareSeries={series}
+      />,
+    );
+    expect(text()).toContain("The daily record could not be read just now.");
+    expect(text()).not.toContain("Nothing recorded yet.");
+    unmount();
+    const second = render(
+      <QuantumPage chain={null} supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />,
+    );
+    expect(text()).toContain("The daily record could not be read just now.");
+    expect(text()).toContain("The split of the transparent pool could not be read just now.");
+    second.unmount();
+    render(
+      <QuantumPage
+        chain={{ ...read, keyStatus: null, spendCost: null, keyShareHistory: [], failed: [] }}
+        supply={quantumSupply(postNu7, "mainnet")}
+        shareSeries={series}
+      />,
+    );
+    expect(screen.getAllByText("Computed hourly; the first read is not stored yet.")).toHaveLength(
+      2,
+    );
+    expect(text()).toContain("Nothing recorded yet.");
+  });
+
   it("opens with the exact sentence, one h1, and every live figure at its block", () => {
     render(
       <QuantumPage chain={null} supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />,

@@ -5,6 +5,10 @@ import { getQuantumChainAnalytics } from "@/fixtures/quantum-chain";
 import { KEY_NOTE, KeyOnChainPanel } from "../KeyOnChainPanel";
 import { PostQuantumPanel } from "../PostQuantumPanel";
 import { SpendCostPanel } from "../SpendCostPanel";
+import { KeyShareChart } from "../KeyShareChart";
+import { KeySplitBar } from "../KeySplitBar";
+import { pqStepLabel } from "../quantum-chain-format";
+import { keyStatusShown } from "@/domain";
 
 const read = getQuantumChainAnalytics();
 
@@ -50,6 +54,35 @@ describe("Public key on chain", () => {
   });
 });
 
+describe("the split's bar and the daily chart", () => {
+  it("never reads a part holding something as 0.00% to a screen reader", () => {
+    const { container } = render(<KeySplitBar parts={keyStatusShown(read.keyStatus!).parts} />);
+    expect(container.querySelector("svg")?.getAttribute("aria-label")).toContain(
+      "Post-quantum coins <0.01%",
+    );
+  });
+
+  it("starts at its capped height before it has measured its width", () => {
+    const { container } = render(<KeyShareChart days={read.keyShareHistory!} />);
+    expect(container.querySelector("svg[role=img]")?.getAttribute("viewBox")).toBe("0 0 1000 140");
+  });
+});
+
+describe("post-quantum step labels", () => {
+  const nu8 = 1_797_478_390;
+  it("names a closed day by its day and the open one at the tip by its time, at day 20", () => {
+    const until = nu8 + 19 * 86_400 + 5 * 3_600;
+    const dayStart = Math.floor(until / 86_400) * 86_400;
+    expect(pqStepLabel(dayStart - 86_400, "day", until).readout).toMatch(/^close of /);
+    expect(pqStepLabel(dayStart, "day", until).readout).toBe("by 5 Jan 08:33 UTC");
+  });
+
+  it("names an hourly step by its close, never before NU8", () => {
+    const first = Math.floor(nu8 / 3_600) * 3_600;
+    expect(pqStepLabel(first, "hour", nu8 + 86_400).readout).toBe("by 17 Dec 04:00 UTC");
+  });
+});
+
 describe("Post-quantum coins since NU8", () => {
   it("states the balance, the addresses, the spends and NU8's day", () => {
     render(<PostQuantumPanel pq={read.postQuantum} />);
@@ -78,6 +111,22 @@ describe("The cost of a post-quantum spend", () => {
     expect(container.textContent).toContain(
       "1 input, 1–2 outputs, since NU8: 40 post-quantum and 4,131 legacy spends. Post-quantum transactions are 1.7% of transactions and 5.2% of transaction bytes since NU8.",
     );
+  });
+
+  it("says there was no post-quantum spend, and when fees are unknown", () => {
+    const cost = read.spendCost!;
+    const { container } = render(
+      <SpendCostPanel
+        cost={{
+          ...cost,
+          postQuantum: { spends: 0, medianBytes: null, medianFeeZat: null },
+          legacy: { ...cost.legacy, medianFeeZat: null },
+        }}
+      />,
+    );
+    expect(container.textContent).toContain("No post-quantum spend since NU8 yet.");
+    expect(container.textContent).toContain("fee unknown");
+    expect(container.textContent).not.toContain("unavailable");
   });
 
   it("says unavailable rather than inventing a cost", () => {

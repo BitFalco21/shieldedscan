@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import {
   keyStatusReconciles,
   pqBalanceSteps,
+  QUANTUM_CHAIN_PARTS,
   type QuantumChainAnalytics,
   type QuantumKeyShareDay,
   type QuantumKeyStatus,
@@ -388,50 +389,79 @@ export async function loadSpendCost(pool: Query): Promise<QuantumSpendCost | nul
 
 /**
  * Everything the sections read: three short reads of the tracker's tables and the live
- * post-quantum read. Each part fails alone and is then null, so one slow read costs its own
- * section and not the page; only when every read fails does this throw, an outage the route
- * answers as one. Null `nu8Height` (a network without NU8) leaves the post-quantum part null.
+ * post-quantum read. Each part fails alone. A failed part keeps its value from `previous`, the last
+ * good read, which still names its own block; with none it is null and listed in `failed`, so a
+ * failure is never described as "not computed yet". Each failure is logged by part. Only when every
+ * read fails does this throw, an outage the route answers as one. Null `nu8Height` (a network
+ * without NU8) leaves the post-quantum part null.
  */
 export async function loadQuantumChainAnalytics(
   pool: Query,
   nu8Height: number | null,
+  previous: QuantumChainAnalytics | null = null,
+  log: (m: string) => void = () => undefined,
 ): Promise<QuantumChainAnalytics> {
   const settled = await Promise.allSettled([
     loadLatestKeyStatus(pool),
     loadKeyStatusDays(pool),
-    loadSpendCost(pool),
     nu8Height === null ? Promise.resolve(null) : loadPostQuantumSince(pool, nu8Height),
+    loadSpendCost(pool),
   ] as const);
   const first = settled[0];
   if (first.status === "rejected" && settled.every((r) => r.status === "rejected")) {
     throw first.reason;
   }
-  const value = <T>(r: PromiseSettledResult<T>): T | null =>
-    r.status === "fulfilled" ? r.value : null;
-  return {
-    keyStatus: value(settled[0]),
-    keyShareHistory: value(settled[1]),
-    spendCost: value(settled[2]),
-    postQuantum: value(settled[3]),
+  const out: QuantumChainAnalytics = {
+    keyStatus: null,
+    keyShareHistory: null,
+    postQuantum: null,
+    spendCost: null,
+    failed: [],
   };
+  QUANTUM_CHAIN_PARTS.forEach((part, i) => {
+    const r = settled[i]!;
+    if (r.status === "fulfilled") {
+      (out as unknown as Record<string, unknown>)[part] = r.value;
+      return;
+    }
+    log(`quantum: the ${part} read failed — ${String(r.reason)}`);
+    const kept = previous?.[part] ?? null;
+    (out as unknown as Record<string, unknown>)[part] = kept;
+    if (kept === null) out.failed!.push(part);
+  });
+  return out;
 }
 
 /**
  * One cache per pool: the read is held a minute and shared by concurrent callers, so a page load
  * never waits on more than one read a minute whatever the traffic. Every figure names its block.
+ * The last read is passed to the next, so one part timing out keeps its earlier figure rather than
+ * replacing it with "unavailable" for the cache's minute.
  */
-const caches = new WeakMap<object, Cached<QuantumChainAnalytics>>();
+const caches = new WeakMap<
+  object,
+  { cached: Cached<QuantumChainAnalytics>; last: QuantumChainAnalytics | null }
+>();
 
 export function cachedQuantumChainAnalytics(
   pool: Query,
   nu8Height: number | null,
+  log: (m: string) => void = (m) => console.warn(m),
 ): Promise<QuantumChainAnalytics> {
-  let cached = caches.get(pool);
-  if (!cached) {
-    cached = new Cached<QuantumChainAnalytics>(60_000, { staleMs: 10 * 60_000 });
-    caches.set(pool, cached);
+  let entry = caches.get(pool);
+  if (!entry) {
+    entry = {
+      cached: new Cached<QuantumChainAnalytics>(60_000, { staleMs: 10 * 60_000 }),
+      last: null,
+    };
+    caches.set(pool, entry);
   }
-  return cached.get(() => loadQuantumChainAnalytics(pool, nu8Height));
+  const held = entry;
+  return held.cached.get(async () => {
+    const read = await loadQuantumChainAnalytics(pool, nu8Height, held.last, log);
+    held.last = read;
+    return read;
+  });
 }
 
 // ------------------------------------------------------------------------------- tracker

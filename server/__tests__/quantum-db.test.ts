@@ -164,6 +164,7 @@ describeDb("quantum tracker", () => {
   it("leaves the other parts when one read fails", async () => {
     await seed();
     await recordKeyStatus(pool, ts(110));
+    const cost = await computeSpendCost(pool, NU8, ts(110));
     // The cost table gone: its read fails, the rest still answer.
     await pool.query("ALTER TABLE quantum_spend_cost RENAME TO quantum_spend_cost_gone");
     try {
@@ -171,6 +172,18 @@ describeDb("quantum tracker", () => {
       expect(read.spendCost).toBeNull();
       expect(read.keyStatus?.height).toBe(110);
       expect(read.postQuantum?.balanceZat).toBe(7);
+      expect(read.failed).toEqual(["spendCost"]);
+      // With an earlier good read, the failed part keeps it, and the failure is logged by name.
+      const logs: string[] = [];
+      const kept = await loadQuantumChainAnalytics(
+        pool,
+        NU8,
+        { ...read, spendCost: { ...cost!, computedAt: 1 } },
+        (m) => logs.push(m),
+      );
+      expect(kept.spendCost?.computedAt).toBe(1);
+      expect(kept.failed).toEqual([]);
+      expect(logs.join()).toMatch(/the spendCost read failed/);
     } finally {
       await pool.query("ALTER TABLE quantum_spend_cost_gone RENAME TO quantum_spend_cost");
     }

@@ -22,7 +22,9 @@ export function KeyShareChart({ days }: KeyShareChartProps) {
   const [ref, width] = useElementWidth<HTMLDivElement>();
   const filled = keyShareDaysFilled(days);
   return (
-    <div ref={ref}>
+    // The box holds the chart's final height from the first paint, so nothing below it moves when
+    // the chart measures its width.
+    <div ref={ref} className="min-h-[140px]">
       <MultiLineChart
         labels={filled.map((d) => dayLabel(d.day))}
         series={[

@@ -4,6 +4,7 @@ import {
   spendSizeExtraBytes,
   spendSizeMultiple,
   type QuantumSpendCost,
+  type QuantumSpendMedians,
 } from "@/domain";
 import { DataUnavailable } from "@/components/DataUnavailable";
 import { Panel } from "@/components/Panel";
@@ -16,6 +17,8 @@ import { formatDayShort } from "./quantum-format";
 export interface SpendCostPanelProps {
   /** Null until the tracker's first pass, or when it could not be read. */
   cost: QuantumSpendCost | null;
+  /** True when no comparison is stored yet, rather than its read having failed. */
+  notYet?: boolean;
 }
 
 /** "19 Dec 2026 17:10 UTC": when the stored comparison was computed, so a stale row shows its age. */
@@ -28,10 +31,12 @@ const windowWords = (cost: QuantumSpendCost) =>
   cost.window === "since-nu8" ? "since NU8" : "over the last 30 days";
 
 /** What a post-quantum spend costs against a legacy one, at the medians, with the samples. */
-export function SpendCostPanel({ cost }: SpendCostPanelProps) {
+export function SpendCostPanel({ cost, notYet = false }: SpendCostPanelProps) {
   return (
     <Panel title="The cost of a post-quantum spend" fill>
-      {cost === null ? (
+      {cost === null && notYet ? (
+        <p className="text-sm text-ink-dim">Computed hourly; the first read is not stored yet.</p>
+      ) : cost === null ? (
         <DataUnavailable what="The spend comparison" inset />
       ) : (
         <SpendCost cost={cost} />
@@ -45,14 +50,23 @@ function SpendCost({ cost }: { cost: QuantumSpendCost }) {
   const extra = spendSizeExtraBytes(cost);
   const txShare = postQuantumTxSharePct(cost);
   const byteShare = postQuantumByteSharePct(cost);
-  const bytes = (b: number | null) => (b === null ? "no sample" : `${formatCount(b)} bytes`);
-  const fee = (z: number | null) => (z === null ? "no sample" : formatZec(z));
+  // With no spend of a kind there is no median to show; with spends whose fees are all unknown,
+  // the fee is a figure we could not measure.
+  const bytes = (m: QuantumSpendMedians) =>
+    m.medianBytes === null ? "none" : `${formatCount(m.medianBytes)} bytes`;
+  const fee = (m: QuantumSpendMedians) =>
+    m.medianFeeZat !== null ? formatZec(m.medianFeeZat) : m.spends === 0 ? "none" : "fee unknown";
+  const noPq = cost.postQuantum.spends === 0;
   return (
     <>
-      <p className="text-3xl leading-none font-light text-ink-bright">
-        {multiple === null ? <Unmeasured /> : formatMultiple(multiple)}
-      </p>
-      {extra !== null && extra > 0 ? (
+      {noPq ? (
+        <p className="text-sm text-ink-dim">{`No post-quantum spend ${windowWords(cost)} yet.`}</p>
+      ) : (
+        <p className="text-3xl leading-none font-light text-ink-bright">
+          {multiple === null ? <Unmeasured /> : formatMultiple(multiple)}
+        </p>
+      )}
+      {multiple !== null && extra !== null && extra > 0 ? (
         <p className="mt-2 text-sm text-ink-dim">
           {`than a legacy spend, at the median: its hash-based signature adds ${formatBytes(extra)}.`}
         </p>
@@ -64,13 +78,13 @@ function SpendCost({ cost }: { cost: QuantumSpendCost }) {
             {
               name: "Post-quantum",
               value: cost.postQuantum.medianBytes ?? 0,
-              text: bytes(cost.postQuantum.medianBytes),
+              text: bytes(cost.postQuantum),
               emphasis: true,
             },
             {
               name: "Legacy",
               value: cost.legacy.medianBytes ?? 0,
-              text: bytes(cost.legacy.medianBytes),
+              text: bytes(cost.legacy),
             },
           ]}
         />
@@ -80,13 +94,13 @@ function SpendCost({ cost }: { cost: QuantumSpendCost }) {
             {
               name: "Post-quantum",
               value: cost.postQuantum.medianFeeZat ?? 0,
-              text: fee(cost.postQuantum.medianFeeZat),
+              text: fee(cost.postQuantum),
               emphasis: true,
             },
             {
               name: "Legacy",
               value: cost.legacy.medianFeeZat ?? 0,
-              text: fee(cost.legacy.medianFeeZat),
+              text: fee(cost.legacy),
             },
           ]}
         />

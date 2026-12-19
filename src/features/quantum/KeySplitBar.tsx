@@ -1,5 +1,5 @@
 import type { QuantumKeyPartShown } from "@/domain";
-import { KEY_PART_INK, KEY_PART_LABEL } from "./quantum-chain-format";
+import { KEY_PART_INK, KEY_PART_LABEL, formatHundredths } from "./quantum-chain-format";
 
 export interface KeySplitBarProps {
   parts: readonly QuantumKeyPartShown[];
@@ -28,7 +28,7 @@ export function KeySplitBar({ parts }: KeySplitBarProps) {
       className="block h-3 w-full"
       role="img"
       aria-label={parts
-        .map((p) => `${KEY_PART_LABEL[p.id]} ${(p.hundredths / 100).toFixed(2)}%`)
+        .map((p) => `${KEY_PART_LABEL[p.id]} ${formatHundredths(p.hundredths, p.zat)}`)
         .join(", ")}
     >
       {parts.map((p, i) => {

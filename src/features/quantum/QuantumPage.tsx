@@ -4,6 +4,7 @@ import {
   QUANTUM_ROADMAP,
   type IronwoodSharePoint,
   type QuantumChainAnalytics,
+  type QuantumChainPart,
   type QuantumSupply,
 } from "@/domain";
 import { DataUnavailable } from "@/components/DataUnavailable";
@@ -44,6 +45,9 @@ export const QUANTUM_LEDE =
  * the same constant Zeno answers from, each step with its sources and the day they were read.
  */
 export function QuantumPage({ supply, shareSeries, chain }: QuantumPageProps) {
+  // A part that is null without having failed is one the tracker has not stored yet.
+  const notYet = (part: QuantumChainPart) =>
+    chain !== null && chain[part] === null && !(chain.failed ?? []).includes(part);
   return (
     <>
       <PageHeader
@@ -57,10 +61,14 @@ export function QuantumPage({ supply, shareSeries, chain }: QuantumPageProps) {
 
       <QuantumHero supply={supply} />
 
-      <KeyOnChainPanel status={chain?.keyStatus ?? null} history={chain?.keyShareHistory ?? []} />
+      <KeyOnChainPanel
+        status={chain?.keyStatus ?? null}
+        history={chain === null ? null : chain.keyShareHistory}
+        notYet={notYet("keyStatus")}
+      />
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <PostQuantumPanel pq={chain?.postQuantum ?? null} />
-        <SpendCostPanel cost={chain?.spendCost ?? null} />
+        <SpendCostPanel cost={chain?.spendCost ?? null} notYet={notYet("spendCost")} />
       </div>
 
       <QuantumStats supply={supply} />

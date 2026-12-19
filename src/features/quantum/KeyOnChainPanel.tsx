@@ -20,6 +20,8 @@ export interface KeyOnChainPanelProps {
   status: QuantumKeyStatus | null;
   /** Null when the daily record could not be read. */
   history: readonly QuantumKeyShareDay[] | null;
+  /** True when no split is stored yet, rather than its read having failed. */
+  notYet?: boolean;
 }
 
 export const KEY_NOTE =
@@ -29,7 +31,7 @@ export const KEY_NOTE =
  * How much transparent ZEC sits at addresses whose public key is already on chain: the pool split
  * four ways at one block, adding up to it exactly, and the share each recorded day.
  */
-export function KeyOnChainPanel({ status, history }: KeyOnChainPanelProps) {
+export function KeyOnChainPanel({ status, history, notYet = false }: KeyOnChainPanelProps) {
   const first = history?.[0];
   return (
     <Panel
@@ -43,7 +45,9 @@ export function KeyOnChainPanel({ status, history }: KeyOnChainPanelProps) {
         ) : undefined
       }
     >
-      {status === null ? (
+      {status === null && notYet ? (
+        <p className="text-sm text-ink-dim">Computed hourly; the first read is not stored yet.</p>
+      ) : status === null ? (
         <DataUnavailable what="The split of the transparent pool" inset />
       ) : (
         <KeySplit status={status} />

@@ -49,10 +49,11 @@ describe("/v1/analytics/quantum", () => {
     expect(body.data.keyShareHistory).toEqual({ recordingFrom: null, points: [] });
     expect(body.unknowns).toEqual({
       "data.keyStatus": "unmeasured",
+      "data.keyShareHistory.recordingFrom": "unmeasured",
       "data.postQuantum": "unmeasured",
       "data.spendCost": "unmeasured",
     });
-    expect(body.coverage.notes).toContain("The post-quantum coins could not be read just now.");
+    expect(body.coverage.notes).toContain("The key split has not been computed yet.");
   });
 
   it("labels an unread history and a comparison with no sample", async () => {
@@ -60,6 +61,8 @@ describe("/v1/analytics/quantum", () => {
     const res = await app(async () => ({
       ...read,
       keyShareHistory: null,
+      postQuantum: null,
+      failed: ["keyShareHistory", "postQuantum"],
       spendCost: { ...cost, postQuantum: { spends: 0, medianBytes: null, medianFeeZat: null } },
     })).request(V1_QUANTUM_PATH);
     const body = await res.json();
@@ -67,10 +70,17 @@ describe("/v1/analytics/quantum", () => {
     expect(body.data.spendCost.sizeMultiple).toBeNull();
     expect(body.unknowns).toMatchObject({
       "data.keyShareHistory.points": "unmeasured",
-      "data.spendCost.postQuantum.medianBytes": "unmeasured",
-      "data.spendCost.postQuantum.medianFee": "unmeasured",
-      "data.spendCost.sizeMultiple": "unmeasured",
+      "data.keyShareHistory.recordingFrom": "unmeasured",
+      // No post-quantum spend in the window: nothing to take a median of.
+      "data.spendCost.postQuantum.medianBytes": "nonexistent",
+      "data.spendCost.postQuantum.medianFee": "nonexistent",
+      "data.spendCost.sizeMultiple": "nonexistent",
     });
+    expect(body.coverage.notes).toEqual([
+      "The daily record could not be read just now.",
+      "The post-quantum coins could not be read just now.",
+    ]);
+    expect(body.data.keyStatus).not.toBeNull();
   });
 
   it("refuses an unknown parameter", async () => {

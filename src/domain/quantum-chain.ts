@@ -101,8 +101,24 @@ export interface QuantumSpendCost {
   computedAt: number;
 }
 
-/** Everything `/quantum`'s chain sections read, each part null when it could not be read. */
+/** The four parts of the chain read, each read on its own. */
+export type QuantumChainPart = "keyStatus" | "keyShareHistory" | "postQuantum" | "spendCost";
+
+export const QUANTUM_CHAIN_PARTS: readonly QuantumChainPart[] = [
+  "keyStatus",
+  "keyShareHistory",
+  "postQuantum",
+  "spendCost",
+];
+
+/**
+ * Everything `/quantum`'s chain sections read. A part is null when nothing is stored yet or when
+ * its read failed with no earlier good value to keep; `failed` says which, so the two are never
+ * described alike. A part kept from an earlier read still names its own block.
+ */
 export interface QuantumChainAnalytics {
+  /** Parts whose newest read failed with nothing earlier to show. Absent from an older API. */
+  failed?: QuantumChainPart[];
   keyStatus: QuantumKeyStatus | null;
   /** Oldest first. Empty until the tracker's first day; null when it could not be read. */
   keyShareHistory: QuantumKeyShareDay[] | null;
