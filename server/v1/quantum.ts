@@ -151,6 +151,17 @@ export function buildQuantum(read: QuantumChainAnalytics): {
   const unknowns: Record<string, "unmeasured" | "nonexistent"> = {};
   const notes: string[] = [];
   const failed = new Set(read.failed ?? []);
+  const KEPT_NAMES: Record<QuantumChainPart, string> = {
+    keyStatus: "The key split",
+    keyShareHistory: "The daily record",
+    postQuantum: "The post-quantum coins",
+    spendCost: "The spend cost",
+  };
+  for (const part of read.kept ?? []) {
+    notes.push(
+      `${KEPT_NAMES[part]} could not be read just now; an earlier read is shown, at its own block.`,
+    );
+  }
   /** Why a part is null: a read that failed just now, or nothing stored yet. */
   const missing = (part: QuantumChainPart, key: string, what: string, empty: string) => {
     unknowns[key] = "unmeasured";
@@ -171,7 +182,7 @@ export function buildQuantum(read: QuantumChainAnalytics): {
     missing("keyShareHistory", "data.keyShareHistory.points", "The daily record", "");
     unknowns["data.keyShareHistory.recordingFrom"] = "unmeasured";
   } else if (read.keyShareHistory.length === 0) {
-    unknowns["data.keyShareHistory.recordingFrom"] = "unmeasured";
+    unknowns["data.keyShareHistory.recordingFrom"] = "nonexistent";
     notes.push("No day has been recorded yet.");
   }
   if (read.postQuantum === null) {
@@ -179,7 +190,7 @@ export function buildQuantum(read: QuantumChainAnalytics): {
       "postQuantum",
       "data.postQuantum",
       "The post-quantum coins",
-      "This network has no NU8 activation to count post-quantum coins from.",
+      "The index has not reached NU8's block yet.",
     );
   }
   if (read.spendCost === null) {

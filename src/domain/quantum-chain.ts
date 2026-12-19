@@ -119,6 +119,8 @@ export const QUANTUM_CHAIN_PARTS: readonly QuantumChainPart[] = [
 export interface QuantumChainAnalytics {
   /** Parts whose newest read failed with nothing earlier to show. Absent from an older API. */
   failed?: QuantumChainPart[];
+  /** Parts whose newest read failed and that show an earlier read instead. Absent from an older API. */
+  kept?: QuantumChainPart[];
   keyStatus: QuantumKeyStatus | null;
   /** Oldest first. Empty until the tracker's first day; null when it could not be read. */
   keyShareHistory: QuantumKeyShareDay[] | null;

@@ -49,11 +49,23 @@ describe("/v1/analytics/quantum", () => {
     expect(body.data.keyShareHistory).toEqual({ recordingFrom: null, points: [] });
     expect(body.unknowns).toEqual({
       "data.keyStatus": "unmeasured",
-      "data.keyShareHistory.recordingFrom": "unmeasured",
+      "data.keyShareHistory.recordingFrom": "nonexistent",
       "data.postQuantum": "unmeasured",
       "data.spendCost": "unmeasured",
     });
     expect(body.coverage.notes).toContain("The key split has not been computed yet.");
+    expect(body.coverage.notes).toContain("The index has not reached NU8's block yet.");
+  });
+
+  it("says when a part shows an earlier read", async () => {
+    const res = await app(async () => ({ ...read, kept: ["postQuantum"] })).request(
+      V1_QUANTUM_PATH,
+    );
+    const body = await res.json();
+    expect(body.coverage.status).toBe("partial");
+    expect(body.coverage.notes).toEqual([
+      "The post-quantum coins could not be read just now; an earlier read is shown, at its own block.",
+    ]);
   });
 
   it("labels an unread history and a comparison with no sample", async () => {

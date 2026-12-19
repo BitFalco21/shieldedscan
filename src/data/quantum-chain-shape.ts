@@ -92,6 +92,8 @@ export function isQuantumChainAnalytics(v: unknown): v is QuantumChainAnalytics 
     // Absent from an API older than the field: no part known to have failed.
     (v.failed === undefined ||
       (Array.isArray(v.failed) && v.failed.every((p) => PARTS.includes(p as string)))) &&
+    (v.kept === undefined ||
+      (Array.isArray(v.kept) && v.kept.every((p) => PARTS.includes(p as string)))) &&
     (v.keyStatus === null || isKeyStatus(v.keyStatus)) &&
     (v.keyShareHistory === null ||
       (Array.isArray(v.keyShareHistory) && v.keyShareHistory.every(isDay))) &&

@@ -4,6 +4,7 @@ import {
   pqBalanceSteps,
   QUANTUM_CHAIN_PARTS,
   type QuantumChainAnalytics,
+  type QuantumChainPart,
   type QuantumKeyShareDay,
   type QuantumKeyStatus,
   type QuantumPostQuantum,
@@ -390,8 +391,10 @@ export async function loadSpendCost(pool: Query): Promise<QuantumSpendCost | nul
 /**
  * Everything the sections read: three short reads of the tracker's tables and the live
  * post-quantum read. Each part fails alone. A failed part keeps its value from `previous`, the last
- * good read, which still names its own block; with none it is null and listed in `failed`, so a
- * failure is never described as "not computed yet". Each failure is logged by part. Only when every
+ * good read, which still names its own block, and is listed in `kept`; with none, or once
+ * `keepable` refuses it, it is null and listed in `failed`, so a failure is never described as
+ * "not computed yet" and an old read is never served as a current one. Each failure is logged by
+ * part. Only when every
  * read fails does this throw, an outage the route answers as one. Null `nu8Height` (a network
  * without NU8) leaves the post-quantum part null.
  */
@@ -400,6 +403,7 @@ export async function loadQuantumChainAnalytics(
   nu8Height: number | null,
   previous: QuantumChainAnalytics | null = null,
   log: (m: string) => void = () => undefined,
+  keepable: (part: QuantumChainPart) => boolean = () => true,
 ): Promise<QuantumChainAnalytics> {
   const settled = await Promise.allSettled([
     loadLatestKeyStatus(pool),
@@ -417,6 +421,7 @@ export async function loadQuantumChainAnalytics(
     postQuantum: null,
     spendCost: null,
     failed: [],
+    kept: [],
   };
   QUANTUM_CHAIN_PARTS.forEach((part, i) => {
     const r = settled[i]!;
@@ -425,9 +430,9 @@ export async function loadQuantumChainAnalytics(
       return;
     }
     log(`quantum: the ${part} read failed — ${String(r.reason)}`);
-    const kept = previous?.[part] ?? null;
+    const kept = keepable(part) ? (previous?.[part] ?? null) : null;
     (out as unknown as Record<string, unknown>)[part] = kept;
-    if (kept === null) out.failed!.push(part);
+    (kept === null ? out.failed! : out.kept!).push(part);
   });
   return out;
 }
@@ -436,29 +441,50 @@ export async function loadQuantumChainAnalytics(
  * One cache per pool: the read is held a minute and shared by concurrent callers, so a page load
  * never waits on more than one read a minute whatever the traffic. Every figure names its block.
  * The last read is passed to the next, so one part timing out keeps its earlier figure rather than
- * replacing it with "unavailable" for the cache's minute.
+ * replacing it with "unavailable" for the cache's minute — for at most `KEEP_PART_MS` after that
+ * part's last good read, so a part that keeps failing surfaces as a failure, never as an old figure
+ * served until the next restart.
  */
+const KEEP_PART_MS = 10 * 60_000;
+
 const caches = new WeakMap<
   object,
-  { cached: Cached<QuantumChainAnalytics>; last: QuantumChainAnalytics | null }
+  {
+    cached: Cached<QuantumChainAnalytics>;
+    last: QuantumChainAnalytics | null;
+    goodAt: Partial<Record<QuantumChainPart, number>>;
+  }
 >();
 
 export function cachedQuantumChainAnalytics(
   pool: Query,
   nu8Height: number | null,
   log: (m: string) => void = (m) => console.warn(m),
+  now: () => number = Date.now,
 ): Promise<QuantumChainAnalytics> {
   let entry = caches.get(pool);
   if (!entry) {
     entry = {
       cached: new Cached<QuantumChainAnalytics>(60_000, { staleMs: 10 * 60_000 }),
       last: null,
+      goodAt: {},
     };
     caches.set(pool, entry);
   }
   const held = entry;
   return held.cached.get(async () => {
-    const read = await loadQuantumChainAnalytics(pool, nu8Height, held.last, log);
+    const at = now();
+    const read = await loadQuantumChainAnalytics(
+      pool,
+      nu8Height,
+      held.last,
+      log,
+      (part) => at - (held.goodAt[part] ?? -Infinity) <= KEEP_PART_MS,
+    );
+    for (const part of QUANTUM_CHAIN_PARTS) {
+      const bad = read.failed?.includes(part) || read.kept?.includes(part);
+      if (!bad) held.goodAt[part] = at;
+    }
     held.last = read;
     return read;
   });

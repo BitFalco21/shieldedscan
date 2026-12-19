@@ -183,7 +183,19 @@ describeDb("quantum tracker", () => {
       );
       expect(kept.spendCost?.computedAt).toBe(1);
       expect(kept.failed).toEqual([]);
+      expect(kept.kept).toEqual(["spendCost"]);
       expect(logs.join()).toMatch(/the spendCost read failed/);
+      // Past the keep window the earlier read is no longer served: the part is a failure.
+      const expired = await loadQuantumChainAnalytics(
+        pool,
+        NU8,
+        { ...read, spendCost: { ...cost!, computedAt: 1 } },
+        () => undefined,
+        () => false,
+      );
+      expect(expired.spendCost).toBeNull();
+      expect(expired.failed).toEqual(["spendCost"]);
+      expect(expired.kept).toEqual([]);
     } finally {
       await pool.query("ALTER TABLE quantum_spend_cost_gone RENAME TO quantum_spend_cost");
     }
