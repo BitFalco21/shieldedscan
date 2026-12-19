@@ -75,6 +75,71 @@ test.describe("/quantum", () => {
     }
   });
 
+  test("the key split's rows add up to the total line, at a named block", async ({ page }) => {
+    await page.goto("/quantum");
+    const panel = page.locator("section.panel", {
+      has: page.getByRole("heading", { name: "Public key on chain" }),
+    });
+    await expect(panel.getByText(/^block\s[\d,]+ · \d+\s\w{3}\s\d{4}$/)).toBeVisible();
+    const table = panel.getByRole("table");
+    const rows = table.getByRole("row");
+    // A header, four parts and the total.
+    await expect(rows).toHaveCount(6);
+    let sum = 0;
+    for (let i = 1; i <= 4; i += 1) {
+      sum += num((await rows.nth(i).getByRole("cell").nth(0).textContent()) ?? "");
+    }
+    const total = num((await rows.nth(5).getByRole("cell").nth(0).textContent()) ?? "");
+    expect(sum).toBe(total);
+    await expect(
+      panel.getByText(/^of transparent ZEC, at least [\d,]+ ZEC, sits at/),
+    ).toBeVisible();
+    await expect(page.getByText(/exposed to|at risk/i)).toHaveCount(0);
+  });
+
+  test("text in the chain sections stays at least 11px on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 900 });
+    await page.goto("/quantum");
+    const tooSmall = await page.evaluate(() => {
+      const names = [
+        "Public key on chain",
+        "Post-quantum coins since NU8",
+        "The cost of a post-quantum spend",
+      ];
+      const panels = Array.from(document.querySelectorAll("section.panel")).filter((s) =>
+        names.includes(s.querySelector("h2")?.textContent ?? ""),
+      );
+      const out: string[] = [];
+      for (const panel of panels) {
+        for (const el of Array.from(panel.querySelectorAll<HTMLElement>("*"))) {
+          if (el.closest("svg")) continue;
+          const own = Array.from(el.childNodes).some(
+            (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+          );
+          if (own && el.getBoundingClientRect().width > 0) {
+            const size = parseFloat(getComputedStyle(el).fontSize);
+            if (size < 11) out.push(`${size}px: ${el.textContent?.trim().slice(0, 40)}`);
+          }
+        }
+      }
+      return { panels: panels.length, out };
+    });
+    expect(tooSmall.panels).toBe(3);
+    expect(tooSmall.out).toEqual([]);
+  });
+
+  test("its link previews as its own card, at 1200x630", async ({ page }) => {
+    await page.goto("/quantum");
+    const content = await page.locator('meta[property="og:image"]').first().getAttribute("content");
+    expect(new URL(content!, page.url()).pathname).toBe("/quantum/card");
+    const res = await page.request.get("/quantum/card");
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain("image/png");
+    const png = Buffer.from(await res.body());
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+    expect(png.byteLength).toBeGreaterThan(5_000);
+  });
+
   for (const width of [360, 375, 390, 414, 1440]) {
     test(`no sideways scroll and nothing outside its panel at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });

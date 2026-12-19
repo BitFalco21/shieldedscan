@@ -70,6 +70,8 @@ import { V1_EXCHANGE_RESERVES_PATH, v1ExchangeReservesRoutes } from "../../v1/ex
 import { flowFixture } from "./flow-fixture";
 import { reserveFixture } from "@/fixtures/exchange-reserves";
 import { V1_COIN_AGE_PATH, v1CoinAgeRoutes } from "../../v1/coin-age";
+import { V1_QUANTUM_PATH, v1QuantumRoutes } from "../../v1/quantum";
+import { getQuantumChainAnalytics } from "@/fixtures/quantum-chain";
 import { getCoinAge, getWokenSeries } from "@/fixtures/coin-age";
 import { V1_COIN_AGE_SPENT_PATH, v1CoinAgeSpentRoutes } from "../../v1/coin-age-spent";
 import { INSIGHT_TOPICS, type ChainRequester } from "../tools";
@@ -675,6 +677,15 @@ export function makeV1(
           tip: async () => getWokenSeries().applied?.height ?? null,
         }),
         endpoints: [V1_COIN_AGE_SPENT_PATH],
+      },
+      // And the quantum read the 'post-quantum' facet adds.
+      {
+        routes: v1QuantumRoutes({
+          pool: {} as Pool,
+          now: () => FIXTURE_NOW_MS,
+          load: async () => getQuantumChainAnalytics(),
+        }),
+        endpoints: [V1_QUANTUM_PATH],
       },
       // The published series the records, mining, nodes and pool facets read.
       { routes: publishedSeriesRoutes(), endpoints: [...PUBLISHED_SERIES_PATHS] },

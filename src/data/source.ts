@@ -95,6 +95,7 @@ import type {
 } from "@/domain";
 // Not part of the `@/domain` barrel; every consumer imports it from its own module.
 import type { CoinAgeSeries } from "@/domain/coin-age";
+import type { QuantumChainAnalytics } from "@/domain/quantum-chain";
 import type { FeeConventionSeries } from "@/domain/fee-convention";
 import type { SocialPost, SocialSnapshot } from "@/domain/social";
 import type { SwapFigures } from "@/domain/swap";
@@ -401,6 +402,11 @@ export interface ExplorerDataSource {
   getBlockArrival(): Promise<BlockArrivalSeries>;
   /** Transparent coin age at every month-end and the newest block the table covers. */
   getCoinAge(): Promise<CoinAgeSeries>;
+  /**
+   * /quantum's chain sections: the transparent pool split by whether its public keys are on chain,
+   * the share each day, post-quantum coins since NU8 and the cost of a post-quantum spend.
+   */
+  getQuantumChainAnalytics(): Promise<QuantumChainAnalytics>;
   /** Fees against ZIP 317's convention per kind: every month and the trailing complete days. */
   getFeeConvention(): Promise<FeeConventionSeries>;
   /** The mempool is unbounded on a busy chain — always paginated. */

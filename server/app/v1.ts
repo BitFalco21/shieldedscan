@@ -34,6 +34,7 @@ import {
 import { V1_EXCHANGE_RESERVES_PATH, v1ExchangeReservesRoutes } from "../v1/exchange-reserves";
 import { V1_COIN_AGE_PATH, v1CoinAgeRoutes } from "../v1/coin-age";
 import { V1_COIN_AGE_SPENT_PATH, v1CoinAgeSpentRoutes } from "../v1/coin-age-spent";
+import { V1_QUANTUM_PATH, v1QuantumRoutes } from "../v1/quantum";
 import { PostgresAnalyticsData } from "../v1/windowed/data";
 import { V1_MEMPOOL_WAITS_PATH, v1MempoolWaitsRoutes } from "../v1/mempool-waits";
 import { createWindowAdmission } from "../v1/windowed/admission";
@@ -178,6 +179,9 @@ function v1Extensions(
       routes: v1CoinAgeSpentRoutes({ pool: seriesPool }),
       endpoints: [V1_COIN_AGE_SPENT_PATH],
     });
+    // Quantum readiness: the quantum tracker's key split and spend cost, and the live
+    // post-quantum balance, held a minute.
+    out.push({ routes: v1QuantumRoutes({ pool: seriesPool }), endpoints: [V1_QUANTUM_PATH] });
   }
   // The crawler is mainnet-only; the node list reads the snapshot the /network page reads.
   if (deps.netmapReader && !IS_TESTNET) {

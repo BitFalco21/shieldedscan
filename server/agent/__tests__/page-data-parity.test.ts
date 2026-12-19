@@ -138,6 +138,7 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
   },
   "/chain/pools": status("supply"),
   "/chain/post-quantum": status("post-quantum"),
+  "/chain/analytics/quantum": status("post-quantum"),
   "/chain/pulse/frame": { excluded: PULSE },
   "/chain/pulse/pending": { excluded: PULSE },
   "/chain/pulse/ribbons": { excluded: PULSE },

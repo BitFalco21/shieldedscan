@@ -20,19 +20,32 @@ export const siteShareName = isTestnet ? "shieldedscan testnet" : "shieldedscan"
 
 export const siteTwitterCard = isTestnet ? "summary" : "summary_large_image";
 
-/** A page's own preview title and description, with the site's image and card kept. */
+/** A 1200x630 card of a page's own, for `pageShareMetadata`. */
+export interface PageShareImage {
+  url: string;
+  alt: string;
+}
+
+/**
+ * A page's own preview title and description, with the site's image and card kept, or the page's
+ * own 1200x630 card where it has one (mainnet only: testnet keeps the site's).
+ */
 export function pageShareMetadata(
   title: string,
   description: string,
+  image?: PageShareImage,
 ): Pick<Metadata, "openGraph" | "twitter"> {
+  const own = image !== undefined && !isTestnet;
   return {
     openGraph: {
       type: "website",
       siteName: siteShareName,
       title,
       description,
-      images: siteShareImages,
+      images: own ? [{ ...image, width: 1200, height: 630 }] : siteShareImages,
     },
-    twitter: { card: siteTwitterCard, title, description },
+    twitter: own
+      ? { card: "summary_large_image", title, description, images: [image.url] }
+      : { card: siteTwitterCard, title, description },
   };
 }
