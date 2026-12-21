@@ -397,8 +397,11 @@ api-testnet.shieldedscan.xyz {
 # Cloudflare's rules by going to this box directly. The ranges are Cloudflare's published list
 # (https://www.cloudflare.com/ips/); check it when this block is next touched.
 #
-# The certificate is a Cloudflare origin certificate (valid only between Cloudflare and this box,
-# for *.shieldedscan.xyz and the apex), copied into the caddy_data volume with `docker cp`.
+# The certificate is a Cloudflare origin certificate (valid only between Cloudflare and this box),
+# copied into the caddy_data volume with `docker cp`. It must name its hosts one by one and never
+# be a wildcard: Caddy serves a loaded certificate for every name it covers and then stops
+# managing those names itself, so a *.shieldedscan.xyz one would replace the API's public
+# certificates with one that only Cloudflare trusts.
 #
 # The site's own per-visitor limit reads the first X-Forwarded-For hop, so it is set to the
 # visitor's address as Cloudflare reports it. Safe only because Cloudflare is the sole client.
