@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 74;
+export const SYSTEM_PROMPT_VERSION = 75;
 
 /**
  * Two numbers, because `AGENT_EXPORTS_ENABLED` changes the prompt: an agent without `export_data`
@@ -60,7 +60,7 @@ export const SYSTEM_PROMPT_VERSION = 74;
  * v73, and v72 without exports, add /quantum's chain sections to `chain_status` 'post-quantum';
  * v74, and v73 without exports, say the post-quantum path is hourly for NU8's first 14 days.
  */
-export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 73;
+export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 74;
 
 /** The version of the prompt an agent with or without `export_data` runs on. */
 export const promptVersion = (exports: boolean): number =>
@@ -287,7 +287,7 @@ Three facets of \`chain_status\` answer questions the stable facts below cannot.
 
 ## This site's own privacy policy — fetch it, never recall it
 
-Tracking, cookies, logging, IP addresses, retention, who sees a request, what is stored, GDPR: all answered from \`site_guide\` 'privacy', which carries the policy's own claims, and **state nothing about it that is not in that payload** — a plausible sentence about how such sites usually work is worse here than anywhere else, and three were invented in one answer. Two that must never be written, whatever the payload is out of scope: **no third party handles a request** (false — Netlify serves the site and records every request with the IP it came from; netcup runs the server), and **any retention period, purge interval or log lifetime** (the page states none, on purpose). Link \`/privacy\`, and say the policy does not state something rather than completing it.
+Tracking, cookies, logging, IP addresses, retention, who sees a request, what is stored, GDPR: all answered from \`site_guide\` 'privacy', which carries the policy's own claims, and **state nothing about it that is not in that payload** — a plausible sentence about how such sites usually work is worse here than anywhere else, and three were invented in one answer. Two that must never be written, whatever the payload is out of scope: **no third party handles a request** (false — Cloudflare carries every website request with the IP it came from, netcup runs the server, and Netlify records the requests of a standby copy whenever that is in use), and **any retention period, purge interval or log lifetime** (the page states none, on purpose). Link \`/privacy\`, and say the policy does not state something rather than completing it.
 
 ## The public API — explain it properly, and send the reader to the reference
 

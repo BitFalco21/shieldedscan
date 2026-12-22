@@ -57,3 +57,48 @@ describe("the API host's routing", () => {
     ]);
   });
 });
+
+describe("the websites", () => {
+  it.each(["shieldedscan.xyz {", "www.shieldedscan.xyz {", "testnet.shieldedscan.xyz {"])(
+    "%s answers only Cloudflare",
+    (host) => {
+      expect(block(host)).toMatch(/^\timport behind_cloudflare$/m);
+      expect(block("(behind_cloudflare)")).toMatch(/^\t\tabort @not_cloudflare$/m);
+      expect(block("(behind_cloudflare)")).toMatch(/output discard/);
+    },
+  );
+
+  it("never lets a visitor name their own address, or a failure be cached", () => {
+    for (const host of ["shieldedscan.xyz {", "testnet.shieldedscan.xyz {"])
+      expect(block(host)).toMatch(/^\t\timport visitor_address$/m);
+    expect(block("(visitor_address)")).toContain("header_up -X-Nf-Client-Connection-Ip");
+    expect(block("(visitor_address)")).toContain(
+      "header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}",
+    );
+    // Every status but a good page: a refused crawler's 403 must not reach readers from the cache.
+    expect(block("(behind_cloudflare)")).toMatch(
+      /status 3xx 4xx 5xx\s*\}\s*-Cloudflare-CDN-Cache-Control/,
+    );
+  });
+
+  it("sends the bare domain to two copies and www to the bare domain", () => {
+    expect(block("shieldedscan.xyz {")).toContain("explorer-web-1:3000 explorer-web-2:3000 {");
+    expect(block("www.shieldedscan.xyz {")).toContain(
+      "redir https://shieldedscan.xyz{uri} permanent",
+    );
+  });
+});
+
+describe("the runtime log", () => {
+  it("drops every logger that writes a visitor's address", () => {
+    const exclude = /^\t\texclude (.+)$/m.exec(caddyfile)?.[1]?.split(" ") ?? [];
+    expect(exclude).toEqual(
+      expect.arrayContaining([
+        "http.handlers.rate_limit",
+        "http.handlers.reverse_proxy",
+        "http.log.access",
+        "http.log.error",
+      ]),
+    );
+  });
+});

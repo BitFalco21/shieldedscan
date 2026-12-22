@@ -9,9 +9,9 @@
  *  - Everyone else is rate-limited on the expensive paths only (`RateLimiter`). The homepage,
  *    static pages, docs and the live-feed poll are never counted.
  *
- * Counters live in the isolate's memory only, written to no disk or log (no visitor logs). The
- * limit is per isolate and therefore approximate; its job is to make a crawl expensive, not to
- * count exactly. A request with no client identifier is not limited, so a platform change
+ * Counters live in the process's memory only, written to no disk or log (no visitor logs). On our
+ * own server Caddy keeps a visitor on one copy of the site, so the count is exact; on Netlify it is
+ * per isolate and approximate. A request with no client identifier is not limited, so a platform change
  * cannot lock everyone out.
  */
 

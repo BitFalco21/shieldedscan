@@ -1,6 +1,7 @@
 /**
- * The shared edge cache for server-rendered pages: how long Netlify's CDN may answer a route
- * without asking the function, and which query parameters make a different page.
+ * The shared edge cache for server-rendered pages: how long a CDN may answer a route without asking
+ * the server, and which query parameters make a different page. Two CDNs read it, each through a
+ * header only it understands: Cloudflare in front of our own server, Netlify on the standby copy.
  *
  * Emitted from `next.config.ts` so the headers ride the function's own response, which is what the
  * CDN stores. `src/proxy.ts` cannot do this: on Netlify it runs as an edge function in front of the
@@ -128,4 +129,28 @@ export function edgeCacheHeaders(policy: EdgeCachePolicy): EdgeCacheHeader[] {
       ? [{ key: "Netlify-Vary", value: `query=${policy.query.join("|")}` }]
       : []),
   ];
+}
+
+/**
+ * The longest stale copy Cloudflare may serve. Netlify's day-long windows rely on a warmer that keeps
+ * the copy young; Cloudflare keeps one per city, so the first visitor there after a quiet night
+ * would get last night's page. Five minutes still covers a restart of the server.
+ */
+export const CLOUDFLARE_MAX_STALE_SECONDS = 300;
+
+/**
+ * The same policy for Cloudflare, which consumes this header and never forwards it. It takes effect
+ * only on paths a Cache Rule makes eligible. Cloudflare keys on the whole query string, so no
+ * parameter list is needed.
+ *
+ * Two answers must not carry it, because Cloudflare ignores `Vary: RSC` and stores what it is told
+ * to: a flight request's (`next.config.ts` leaves it off, so neither kind of answer can fill the
+ * other's URL) and anything but a good page (`server/Caddyfile` removes it from a 3xx, 4xx or 5xx).
+ */
+export function cloudflareCacheHeader(policy: EdgeCachePolicy): EdgeCacheHeader {
+  const stale = Math.min(policy.staleSeconds, CLOUDFLARE_MAX_STALE_SECONDS);
+  return {
+    key: "Cloudflare-CDN-Cache-Control",
+    value: `public, max-age=${policy.freshSeconds}${stale > 0 ? `, stale-while-revalidate=${stale}` : ""}`,
+  };
 }

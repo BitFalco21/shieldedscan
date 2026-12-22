@@ -10,7 +10,7 @@ import { PrivacyPage } from "../PrivacyPage";
 describe("PrivacyPage", () => {
   it("scopes the no-access-logs claim to this project's own servers", () => {
     render(<PrivacyPage />);
-    // The no-logging claim names whose servers it covers: Netlify serves the site.
+    // The no-logging claim names whose servers it covers: Cloudflare and Netlify keep their own.
     expect(screen.getByText(/This project’s own servers keep no access logs\./)).toBeTruthy();
   });
 

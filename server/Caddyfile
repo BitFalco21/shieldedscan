@@ -10,9 +10,11 @@
 	# ---------------------------------------------------------------- no visitor IPs
 	#
 	# The per-site `log { output discard }` blocks below only configure each site's access log.
-	# Three other sources write client IPs to the runtime log and are excluded here:
+	# Four other sources write client IPs to the runtime log and are excluded here:
 	#
 	#   - `http.handlers.rate_limit` logs `remote_ip` at INFO every time it limits a request.
+	#   - `http.handlers.reverse_proxy` logs the whole request, address headers included, whenever a
+	#     reader closes a page before it has finished arriving.
 	#   - `http.log.access` covers Caddy's automatic HTTP->HTTPS redirect server (requests to the
 	#     bare IP), which is synthesised outside the site blocks and never sees `output discard`.
 	#   - `http.log.error` logs a handler error (a 502 while the API restarts, for instance) with
@@ -24,7 +26,7 @@
 	#
 	# After any change, verify by triggering a 429 and checking the container log for `remote_ip`.
 	log default {
-		exclude http.handlers.rate_limit http.log.access http.log.error
+		exclude http.handlers.rate_limit http.handlers.reverse_proxy http.log.access http.log.error
 	}
 }
 
@@ -388,12 +390,12 @@ api-testnet.shieldedscan.xyz {
 	reverse_proxy explorer-api-testnet:8080
 }
 
-# ---------------------------------------------------------------- testnet website
+# ---------------------------------------------------------------- the websites
 #
-# The testnet site, served from this box behind Cloudflare's proxy (orange cloud). Netlify bills
-# every page a crawler loads; here a page costs ~33 ms of CPU, under the container's core cap.
+# Both sites, served from this box behind Cloudflare's proxy (orange cloud). Netlify bills every
+# page a crawler loads; here a page costs CPU, under each container's core cap.
 #
-# Only Cloudflare may connect. Any other address is dropped, so nobody reaches the site around
+# Only Cloudflare may connect. Any other address is dropped, so nobody reaches a site around
 # Cloudflare's rules by going to this box directly. The ranges are Cloudflare's published list
 # (https://www.cloudflare.com/ips/); check it when this block is next touched.
 #
@@ -402,20 +404,79 @@ api-testnet.shieldedscan.xyz {
 # be a wildcard: Caddy serves a loaded certificate for every name it covers and then stops
 # managing those names itself, so a *.shieldedscan.xyz one would replace the API's public
 # certificates with one that only Cloudflare trusts.
-#
-# The site's own per-visitor limit reads the first X-Forwarded-For hop, so it is set to the
-# visitor's address as Cloudflare reports it. Safe only because Cloudflare is the sole client.
-testnet.shieldedscan.xyz {
-	tls /data/origin/shieldedscan-origin.pem /data/origin/shieldedscan-origin.key
-
+(behind_cloudflare) {
 	log {
 		output discard
 	}
 
+	# In a `route`, which keeps file order: a bare `redir` would run before a bare `abort`.
 	@not_cloudflare not remote_ip 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
-	abort @not_cloudflare
+	route {
+		abort @not_cloudflare
+	}
+
+	# Cloudflare stores only good pages. The site's cache header is set before a request can fail or
+	# be refused, so a crawler's 403 would otherwise be served to every reader.
+	header {
+		match {
+			status 3xx 4xx 5xx
+		}
+		-Cloudflare-CDN-Cache-Control
+	}
+	header {
+		match {
+			status 5xx
+		}
+		Cache-Control "no-store"
+	}
+	# A page that reads no data says it may be kept for a year; a new release must show sooner.
+	header {
+		match {
+			header Cache-Control *s-maxage=31536000*
+		}
+		Cloudflare-CDN-Cache-Control "public, max-age=300"
+	}
+}
+
+# The site's own per-visitor limit reads the visitor's address from these headers, so the first is
+# removed (only Netlify sets it, and a visitor could invent one) and the second is set to what
+# Cloudflare reports. Safe only because Cloudflare is the sole client.
+(visitor_address) {
+	header_up -X-Nf-Client-Connection-Ip
+	header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+}
+
+shieldedscan.xyz {
+	tls /data/origin/shieldedscan-mainnet.pem /data/origin/shieldedscan-mainnet.key
+	import behind_cloudflare
+
+	# Two copies of one image: Next renders on one core, and one copy can restart behind the other.
+	# A visitor stays on one copy, because each counts its own visitors.
+	reverse_proxy explorer-web-1:3000 explorer-web-2:3000 {
+		import visitor_address
+		lb_policy header CF-Connecting-IP
+		lb_try_duration 5s
+		fail_duration 10s
+		health_uri /terms
+		health_interval 5s
+		health_timeout 3s
+		health_fails 2
+	}
+}
+
+www.shieldedscan.xyz {
+	tls /data/origin/shieldedscan-mainnet.pem /data/origin/shieldedscan-mainnet.key
+	import behind_cloudflare
+	route {
+		redir https://shieldedscan.xyz{uri} permanent
+	}
+}
+
+testnet.shieldedscan.xyz {
+	tls /data/origin/shieldedscan-origin.pem /data/origin/shieldedscan-origin.key
+	import behind_cloudflare
 
 	reverse_proxy explorer-web-testnet:3000 {
-		header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+		import visitor_address
 	}
 }

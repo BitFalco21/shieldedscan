@@ -129,8 +129,8 @@ export const VISIBLE_DELIBERATION: readonly RegExp[] = [
 
 /**
  * The privacy inversion: a claim that nothing outside this site handles a request ("no third party
- * ever sees your request"). False — Netlify serves the site, records every request with its IP, and
- * no customer can switch that off.
+ * ever sees your request"). False — Cloudflare carries every website request with its IP, and Netlify
+ * records those its standby copy serves; no customer can switch either off.
  *
  * The page's own narrower claim must keep passing: "No third-party requests from your browser" is
  * true and enforced by the CSP. So the forbid requires a verb of handling beside the phrase, inside
