@@ -144,8 +144,8 @@ export const CLOUDFLARE_MAX_STALE_SECONDS = 300;
  * parameter list is needed.
  *
  * Two answers must not carry it, because Cloudflare ignores `Vary: RSC` and stores what it is told
- * to: a flight payload (`next.config.ts` leaves it off any request with an `RSC` header, or a page's
- * URL could be filled with one) and a 5xx (`server/Caddyfile` removes it).
+ * to: a flight request's (`next.config.ts` leaves it off, so neither kind of answer can fill the
+ * other's URL) and anything but a good page (`server/Caddyfile` removes it from a 3xx, 4xx or 5xx).
  */
 export function cloudflareCacheHeader(policy: EdgeCachePolicy): EdgeCacheHeader {
   const stale = Math.min(policy.staleSeconds, CLOUDFLARE_MAX_STALE_SECONDS);

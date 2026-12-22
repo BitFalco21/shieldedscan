@@ -52,12 +52,12 @@ export function isAuthorized(authorizationHeader: string | null, password: strin
   return constantTimeEquals(decoded.slice(separator + 1), password);
 }
 
-/** One counter per edge isolate; see `lib/crawl-guard.ts` for what it remembers and why. */
+/** One counter per server process; see `lib/crawl-guard.ts` for what it remembers and why. */
 const crawlLimiter = new RateLimiter();
 
 /**
- * Netlify reports the client address in `x-nf-client-connection-ip`; the first hop of
- * `x-forwarded-for` is the generic fallback. Neither is stored anywhere but the limiter's
+ * Netlify reports the client address in `x-nf-client-connection-ip`. Our own Caddy removes that
+ * header and puts the visitor's address first in `x-forwarded-for`. Neither is stored anywhere but the limiter's
  * in-memory window. Absent both, the request is not limited.
  */
 function clientId(request: NextRequest): string | null {

@@ -45,7 +45,10 @@ const nextConfig: NextConfig = {
       ...(process.env.NEXT_STANDALONE === "1"
         ? EDGE_CACHE_POLICIES.map((policy) => ({
             source: policy.source,
-            missing: [{ type: "header" as const, key: "rsc" }],
+            missing: [
+              { type: "header" as const, key: "rsc" },
+              { type: "query" as const, key: "_rsc" },
+            ],
             headers: [cloudflareCacheHeader(policy)],
           }))
         : []),

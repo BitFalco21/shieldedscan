@@ -63,7 +63,7 @@ describe("the websites", () => {
     "%s answers only Cloudflare",
     (host) => {
       expect(block(host)).toMatch(/^\timport behind_cloudflare$/m);
-      expect(block("(behind_cloudflare)")).toMatch(/^\tabort @not_cloudflare$/m);
+      expect(block("(behind_cloudflare)")).toMatch(/^\t\tabort @not_cloudflare$/m);
       expect(block("(behind_cloudflare)")).toMatch(/output discard/);
     },
   );
@@ -75,7 +75,10 @@ describe("the websites", () => {
     expect(block("(visitor_address)")).toContain(
       "header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}",
     );
-    expect(block("(behind_cloudflare)")).toContain("-Cloudflare-CDN-Cache-Control");
+    // Every status but a good page: a refused crawler's 403 must not reach readers from the cache.
+    expect(block("(behind_cloudflare)")).toMatch(
+      /status 3xx 4xx 5xx\s*\}\s*-Cloudflare-CDN-Cache-Control/,
+    );
   });
 
   it("sends the bare domain to two copies and www to the bare domain", () => {
