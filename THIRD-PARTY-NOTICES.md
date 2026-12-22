@@ -5,7 +5,7 @@ below is included under its own terms, which continue to apply.
 
 ## Fonts
 
-- **JetBrains Mono** (`public/fonts/`, and the subset embedded in `src/features/og/`) —
+- **JetBrains Mono** (`brand/fonts/`, and the subsets in `public/fonts/` and `src/features/og/`) —
   © The JetBrains Mono Project Authors, SIL Open Font License 1.1.
   https://github.com/JetBrains/JetBrainsMono
 

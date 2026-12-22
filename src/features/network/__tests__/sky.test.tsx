@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fixtureDataSource } from "@/data/fixture-source";
-import { HUB_RADIUS, hash01, layoutSky } from "../topology/sky-layout";
+import { layoutSky } from "../topology/sky-layout";
+import { HUB_RADIUS, hash01 } from "../topology/settle-hubs";
 import { DEFAULT_CAMERA } from "../topology/sky-camera";
 import { NO_MARKS, drawSky, pickSky, projectPoint } from "../topology/sky-draw";
 import type { SkyPalette } from "../topology/sky-draw";

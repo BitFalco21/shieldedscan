@@ -1149,17 +1149,24 @@ export function createChainApiSource(config: ChainApiConfig) {
      * count after a shallow reorg — cosmetic, self-healing and rare.
      */
     async getTransaction(txid: string): Promise<Transaction | undefined> {
-      const res = await request(
-        config,
-        `/chain/transactions/${encodeURIComponent(txid)}`,
-        REVALIDATE_IMMUTABLE_SECONDS,
-      );
-      if (res.status === 404) return undefined;
-      const body = await json<unknown>(res, "transaction");
-      if (!isTransaction(body)) {
-        throw new Error("chain API returned an unrecognised transaction shape");
-      }
-      return withCheckedPqSpends(body);
+      const read = async (revalidate: number) => {
+        const res = await request(
+          config,
+          `/chain/transactions/${encodeURIComponent(txid)}`,
+          revalidate,
+        );
+        if (res.status === 404) return undefined;
+        const body = await json<unknown>(res, "transaction");
+        if (!isTransaction(body)) {
+          throw new Error("chain API returned an unrecognised transaction shape");
+        }
+        return withCheckedPqSpends(body);
+      };
+      const stored = await read(REVALIDATE_IMMUTABLE_SECONDS);
+      // Unconfirmed is the one answer that expires, and only the body says so, after the cache has
+      // stored it. It is asked again uncached, or a mined transaction would read "in the mempool"
+      // for as long as the stored copy lasts.
+      return stored?.blockHeight === null ? read(0) : stored;
     },
 
     /**

@@ -4,7 +4,7 @@ import { PrivacyPage } from "@/features/legal/PrivacyPage";
 export const metadata: Metadata = {
   title: "Privacy",
   description:
-    "No cookies, no analytics, no browser storage and no third-party requests — plus an honest account of what is unavoidably processed to serve a page, and your rights under the GDPR.",
+    "What this project does not collect, what Cloudflare does in front of the website (cookies and a browser check, to keep bots out), and your rights under the GDPR.",
 };
 
 export default function Page() {

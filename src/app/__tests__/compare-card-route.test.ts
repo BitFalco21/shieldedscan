@@ -9,7 +9,7 @@ describe("GET /compare/card", () => {
     for (const q of ["?vs=not-a-real-asset", "?vs=Bitcoin", "?vs=%20bitcoin", "?vs=<x>"]) {
       const res = await call(q);
       expect(res.status, q).toBe(302);
-      expect(res.headers.get("location"), q).toBe("http://localhost/og.png");
+      expect(res.headers.get("location"), q).toBe("/og.png");
       expect(res.headers.get("cache-control"), q).toBe("no-store");
     }
   });
@@ -18,5 +18,7 @@ describe("GET /compare/card", () => {
     const res = await call("?vs=bitcoin");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("image/png");
+    expect(res.headers.get("cache-control")).toContain("s-maxage=300");
+    expect(res.headers.get("netlify-vary")).toBe("query=vs");
   });
 });

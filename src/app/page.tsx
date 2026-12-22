@@ -7,8 +7,8 @@ import { nullIfTransient } from "@/lib/transient-upstream";
 /**
  * Rendered on request, never at build, so a deploy cannot depend on the API; the edge cache
  * (`lib/edge-cache.ts`) shares one render among readers. The homepage's live panels poll
- * `/api/live` on top, so a reader is current within seconds whatever the HTML's age, and the warmer
- * refreshes it every two minutes.
+ * `/api/live` on top, so a reader is current within seconds whatever the HTML's age, and a
+ * warmer keeps it requested.
  *
  * The chain facts head the page (height, price, supply); every other read is one card or panel
  * and degrades on its own.

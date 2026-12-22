@@ -51,7 +51,7 @@ describe("PrivacyPage", () => {
     expect(text).toMatch(/\btheme\b/);
     expect(text).toMatch(/localStorage/);
     expect(text).toMatch(/never (sent|transmitted)/i);
-    // Cookies are still a flat no — that bullet is untouched and still true.
-    expect(text).toMatch(/No cookies\./);
+    // This project's own cookies are a flat no; Cloudflare's are described beside it.
+    expect(text).toMatch(/No cookies of our own\./);
   });
 });

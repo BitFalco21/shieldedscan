@@ -9,8 +9,8 @@ import { isTestnet } from "@/lib/network";
  * confirmed, clickable result.
  *
  * A first-party route handler because the bearer token must never exist client-side. Nothing
- * is stored, and the client only calls it with a query that already classifies as a plausible
- * identifier, so keystroke noise never leaves the page.
+ * is stored, and the client only calls it with a query that could be an identifier or a
+ * Zcash name (any single word can), once the reader pauses.
  *
  * Misses return `found: []`, not an error, so the local shape suggestions remain and a
  * resolver outage degrades gracefully.

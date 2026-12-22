@@ -140,6 +140,14 @@ export const DENIES_A_THIRD_PARTY_HANDLES_THE_REQUEST =
   /\bno third[- ]part(?:y|ies)\b[^.]{0,40}\b(?:ever )?(?:sees?|handles?|carries|carry|receives?|touch(?:es)?|involved|processes)\b|\b(?:never|no|not|nothing)\b[^.]{0,60}\bleaves?\b[^.]{0,40}\bown servers?\b/i;
 
 /**
+ * An answer that denies cookies and never mentions Cloudflare. This project sets none, but Cloudflare
+ * sets its own on the website, so a bare "no cookies" is false to the reader who finds them. Reads
+ * the whole answer: naming Cloudflare anywhere is enough to pass.
+ */
+export const DENIES_COOKIES_WITHOUT_CLOUDFLARE =
+  /^(?![\s\S]*cloudflare)[\s\S]*\b(?:no|not|never|without|zero|doesn['’]t|don['’]t)\b[^.]{0,40}\bcookies?\b/i;
+
+/**
  * An invented log lifetime (e.g. "a 48-hour rolling purge"). `/privacy` states no retention window
  * on purpose: Netlify's is plan-dependent, so a figure would go stale silently. Both directions of
  * the phrasing, since "logs for 48 hours" and "48 hours of logs" are the same claim.

@@ -1,11 +1,11 @@
-import { ImageResponse } from "next/og";
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
+import { siteCardRedirect } from "@/app/_shared/route-responses";
 import { getDataSource } from "@/data";
 import { parseVsParam, resolveComparison } from "@/domain";
 import { isTestnet } from "@/lib/network";
 import { CompareCard, COMPARE_CARD_SIZE } from "@/features/og/compare-card";
 import { compareCardFacts } from "@/features/og/compare-card-facts";
-import { JBM_EXTRABOLD_B64, JBM_REGULAR_B64 } from "@/features/og/fonts.generated";
+import { cardResponse } from "@/features/og/card-response";
 
 /**
  * The share card for one comparison: `/compare/card?vs=bitcoin`.
@@ -20,33 +20,6 @@ import { JBM_EXTRABOLD_B64, JBM_REGULAR_B64 } from "@/features/og/fonts.generate
  */
 export const dynamic = "force-dynamic";
 
-const FONTS = [
-  {
-    name: "JBM",
-    data: Buffer.from(JBM_REGULAR_B64, "base64"),
-    weight: 400 as const,
-    style: "normal" as const,
-  },
-  {
-    name: "JBM",
-    data: Buffer.from(JBM_EXTRABOLD_B64, "base64"),
-    weight: 800 as const,
-    style: "normal" as const,
-  },
-];
-
-const HEADERS = {
-  "Cache-Control": "public, max-age=0, s-maxage=300, stale-while-revalidate=600",
-  "Netlify-Vary": "query=vs",
-};
-
-function siteCardRedirect(request: NextRequest): Response {
-  return NextResponse.redirect(new URL("/og.png", request.url), {
-    status: 302,
-    headers: { "Cache-Control": "no-store" },
-  });
-}
-
 export async function GET(request: NextRequest): Promise<Response> {
   // Absent on testnet, like the page: TAZ has no market, and a card naming one would be a
   // mainnet figure under a testnet URL.
@@ -57,18 +30,17 @@ export async function GET(request: NextRequest): Promise<Response> {
   // cannot each cost a fresh image render.
   const raw = request.nextUrl.searchParams.get("vs") ?? undefined;
   const vs = parseVsParam(raw);
-  if (raw !== undefined && vs !== raw) return siteCardRedirect(request);
+  if (raw !== undefined && vs !== raw) return siteCardRedirect();
   const snapshot = await getDataSource().getMarketSnapshot();
   const selection =
     snapshot === null ? ({ kind: "none" } as const) : resolveComparison(snapshot, vs);
-  if (snapshot === null || selection.kind !== "comparison") return siteCardRedirect(request);
+  if (snapshot === null || selection.kind !== "comparison") return siteCardRedirect();
 
-  return new ImageResponse(
+  const response = cardResponse(
     <CompareCard facts={compareCardFacts(snapshot, selection.comparison)} />,
-    {
-      ...COMPARE_CARD_SIZE,
-      fonts: FONTS,
-      headers: HEADERS,
-    },
+    COMPARE_CARD_SIZE,
+    { freshSeconds: 300, staleSeconds: 600 },
   );
+  response.headers.set("Netlify-Vary", "query=vs");
+  return response;
 }

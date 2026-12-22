@@ -67,6 +67,7 @@ ignored, so a run never adds them back.
 | `node brand/render-alerts.mjs`         | `shieldedscan-alerts-1600x900.png`                        |
 | `python3 brand/hero-city-derive.py`    | `public/hero-city/` (the homepage backdrop cuts)          |
 | `python3 brand/subset-og-fonts.py`     | `src/features/og/fonts.generated.ts`                      |
+| `python3 brand/subset-web-fonts.py`    | `public/fonts/`, from the full faces in `brand/fonts/`    |
 | `python3 brand/derive-zebra-badge.py`  | `src/components/zebra-badge.generated.ts`                 |
 | `python3 brand/derive-zcashd-badge.py` | `src/components/zcashd-badge.generated.ts`                |
 | `python3 brand/derive-mcp-icon.py`     | `server/mcp-icon.generated.ts`                            |

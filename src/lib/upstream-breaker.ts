@@ -2,14 +2,22 @@
  * A circuit breaker for the read-only API, shared by every adapter that talks to it.
  *
  * Without it, a dead backend makes every server render wait out its full retry budget, and
- * serverless billing makes an outage cost in proportion to its duration. After `threshold`
- * consecutive failed requests the circuit opens and every call fails at once, with no fetch,
- * for `openMs`; then one probe is let through, and its outcome closes or reopens the circuit.
+ * a waiting render holds a connection for as long as it waits. When `threshold` different routes
+ * have failed within `failureMs`, each with no success of its own since, the circuit opens and
+ * every call fails at once, with no fetch, for `openMs`; then one probe is let through, and its
+ * outcome closes or reopens the circuit.
+ *
+ * Different routes, because one address or block the API is slow to read says nothing about the
+ * rest of it, and repeating that one request must not take every page down. An API that cannot be
+ * reached at all says so on any route, so an `unreachable` failure counts every time.
+ *
+ * A success clears its own route only. Next answers some requests from its cache without saying so,
+ * so a success on one route is no evidence that an API which has stopped answering is back.
  *
  * What a reader sees does not change: the rejection is classified by `isTransientUpstream`
  * like any outage, and nothing here is cached or a fallback.
  *
- * State is module-scoped, i.e. per warm function instance. It counts failed requests, not
+ * State is module-scoped, i.e. per server process. It counts failed requests, not
  * failed attempts, so the retries inside one request still run while the circuit is closed
  * and a single stall is absorbed as before.
  */
@@ -22,9 +30,27 @@ export class UpstreamOpenError extends Error {
   }
 }
 
+/** Routes that end in a caller's identifier; every identifier counts as the one route. */
+const IDENTIFIER_ROUTE =
+  /^(\/chain\/(?:blocks|transactions|addresses|hub-queue|miners\/pools|zns\/name|social\/post)|\/crosschain\/transfers)\/.+$/;
+
+/** The route a request path belongs to: no query, and no identifier. */
+export function breakerRoute(path: string): string {
+  const pathname = path.split(/[?#]/, 1)[0] ?? "";
+  return pathname.replace(IDENTIFIER_ROUTE, "$1/:id");
+}
+
+export interface UpstreamFailure {
+  path: string;
+  /** The connection itself failed, so no route of this API can answer. */
+  unreachable: boolean;
+}
+
 export interface UpstreamBreakerOptions {
-  /** Consecutive failed requests before the circuit opens. */
+  /** Failures on different routes, or failed connections, before the circuit opens. */
   threshold?: number;
+  /** How long a failure counts towards the threshold. */
+  failureMs?: number;
   /** How long the circuit stays open before one probe is allowed through. */
   openMs?: number;
   /** Test seam for the clock. */
@@ -33,20 +59,24 @@ export interface UpstreamBreakerOptions {
 
 export class UpstreamBreaker {
   readonly #threshold: number;
+  readonly #failureMs: number;
   readonly #openMs: number;
   readonly #now: () => number;
-  #failures = 0;
+  /** Recent failures: at most one per route, plus every failed connection. */
+  #failures: { route: string; unreachable: boolean; at: number }[] = [];
   #openedAt: number | null = null;
   #probing = false;
 
   constructor({
     threshold = 3,
+    failureMs = 30_000,
     openMs = 30_000,
     // Read the global at call time: binding `Date.now` here would pin the real clock even
     // after a test installs fake timers.
     now = () => Date.now(),
   }: UpstreamBreakerOptions = {}) {
     this.#threshold = threshold;
+    this.#failureMs = failureMs;
     this.#openMs = openMs;
     this.#now = now;
   }
@@ -66,23 +96,44 @@ export class UpstreamBreaker {
     throw new UpstreamOpenError(path, Math.max(0, this.#openMs - elapsed));
   }
 
-  /** A request completed with any answer that is not a server failure — 200 and 404 alike. */
-  recordSuccess(): void {
-    this.#failures = 0;
-    this.#openedAt = null;
-    this.#probing = false;
+  /**
+   * A request completed with any answer that is not a server failure — 200 and 404 alike. While the
+   * circuit is open that request is the probe (or was already under way), and it closes the circuit.
+   */
+  recordSuccess(path: string): void {
+    if (this.#openedAt !== null) {
+      this.reset();
+      return;
+    }
+    const route = breakerRoute(path);
+    this.#failures = this.#failures.filter((failure) => failure.route !== route);
   }
 
   /** A request exhausted its attempts, or the probe failed. */
-  recordFailure(): void {
-    this.#failures += 1;
+  recordFailure({ path, unreachable }: UpstreamFailure): void {
+    const route = breakerRoute(path);
     this.#probing = false;
-    if (this.#failures >= this.#threshold) this.#openedAt = this.#now();
+    if (this.#openedAt !== null) {
+      // A probe that asked about one identifier may have failed for its own sake: the window is
+      // not renewed, and the next request probes instead.
+      if (unreachable || !route.endsWith("/:id")) this.#openedAt = this.#now();
+      return;
+    }
+    const at = this.#now();
+    this.#failures = this.#failures.filter(
+      (failure) =>
+        at - failure.at < this.#failureMs &&
+        (unreachable || failure.unreachable || failure.route !== route),
+    );
+    this.#failures.push({ route, unreachable, at });
+    if (this.#failures.length >= this.#threshold) this.#openedAt = at;
   }
 
-  /** Test seam: forget everything, as a fresh instance would. */
+  /** Forget everything, as a fresh instance would. */
   reset(): void {
-    this.recordSuccess();
+    this.#failures = [];
+    this.#openedAt = null;
+    this.#probing = false;
   }
 
   /** Test and diagnostics seam. */

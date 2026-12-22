@@ -118,8 +118,8 @@
   --scrim: rgba(0, 0, 0, 0.7);
 
   --font-term:
-    var(--font-jetbrains, ui-monospace), ui-monospace, "JetBrains Mono", "Fira Code",
-    "Cascadia Code", Menlo, Consolas, monospace;
+    var(--font-jetbrains, ui-monospace), var(--font-jetbrains-more, ui-monospace), ui-monospace,
+    "JetBrains Mono", "Fira Code", "Cascadia Code", Menlo, Consolas, monospace;
 }
 
 /* Browsers without oklch() get Phosphor green whatever the theme. A separate block because

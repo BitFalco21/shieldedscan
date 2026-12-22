@@ -131,6 +131,7 @@ export function usePulseReplay({
       for (const [index, from] of wanted.entries()) {
         try {
           const res = await fetch(`/api/pulse/window?from=${from}&to=${to(from)}`, {
+            cache: "no-store",
             signal: controller.signal,
           });
           if (!res.ok) throw new Error(`pulse window failed: ${res.status}`);

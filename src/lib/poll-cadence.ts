@@ -2,7 +2,11 @@
  * The one cadence rule for every live poller (`use-live-feed.ts`, `usePulseLive.ts`,
  * `useLiveStats.ts`). Each counts consecutive failures, derives "unavailable" from the count,
  * and backs off once unavailable: a 5xx is not CDN-cacheable, so every poll against an outage
- * is a billed origin invocation. One shared function keeps the back-off from being forgotten.
+ * reaches the origin. One shared function keeps the back-off from being forgotten.
+ *
+ * Every poll asks with `cache: "no-store"`: a browser cache lifetime added in front of the site
+ * would otherwise answer each poll with the first one, and the page would stand still while it
+ * says it is live. The CDN's shared copy is unaffected; it ignores what a request asks for.
  */
 
 /**

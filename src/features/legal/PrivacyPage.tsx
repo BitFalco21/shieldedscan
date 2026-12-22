@@ -1,9 +1,12 @@
 import Link from "@/components/Link";
 import { Panel } from "@/components/Panel";
-import { LEGAL_LAST_UPDATED, X_PROJECT_HANDLE, X_PROJECT_URL } from "@/lib/links";
+import { PRIVACY_LAST_UPDATED, X_PROJECT_HANDLE, X_PROJECT_URL } from "@/lib/links";
 import { isAgentEnabled } from "@/lib/agent";
 import { PrivacyText } from "./PrivacyText";
 import {
+  PRIVACY_CLOUDFLARE,
+  PRIVACY_CLOUDFLARE_INTRO,
+  PRIVACY_CORRECTION,
   PRIVACY_EGRESS_INTRO,
   PRIVACY_LEGAL_BASIS,
   PRIVACY_NOT_DONE,
@@ -39,7 +42,7 @@ export function PrivacyPage() {
   return (
     <>
       <PageHeader eyebrow="LEGAL" title="Privacy" lede={<PrivacyText text={PRIVACY_SUMMARY} />}>
-        <p className="mt-2 text-xs text-ink-faint">Last updated {LEGAL_LAST_UPDATED}.</p>
+        <p className="mt-2 text-xs text-ink-faint">Last updated {PRIVACY_LAST_UPDATED}.</p>
       </PageHeader>
 
       <Panel title="WHO IS RESPONSIBLE">
@@ -50,9 +53,18 @@ export function PrivacyPage() {
         </div>
       </Panel>
 
-      <Panel title="WHAT THIS SITE DOES NOT DO" className="mt-3">
+      <Panel title="WHAT THIS PROJECT DOES NOT DO" className="mt-3">
         <div className="max-w-2xl space-y-3 py-1 text-sm leading-relaxed text-ink-dim">
           <ClaimList claims={PRIVACY_NOT_DONE} />
+        </div>
+      </Panel>
+
+      <Panel title="WHAT CLOUDFLARE DOES IN YOUR BROWSER" className="mt-3">
+        <div className="max-w-2xl space-y-3 py-1 text-sm leading-relaxed text-ink-dim">
+          <p>
+            <PrivacyText text={PRIVACY_CLOUDFLARE_INTRO} />
+          </p>
+          <ClaimList claims={PRIVACY_CLOUDFLARE} />
         </div>
       </Panel>
 
@@ -92,13 +104,15 @@ export function PrivacyPage() {
             <span className="text-ink">
               Looking up an address here does not tell this site that the address is yours
             </span>
-            , and no record is kept associating a visitor with anything they viewed.
+            , and this project keeps no record associating a visitor with anything they viewed.
+            Cloudflare, which carries the request, does see which page was asked for.
           </p>
           <p>
             Because the chain is public, be aware of the general point: searching a{" "}
             <span className="text-ink">transparent</span> address on any explorer, including this
-            one, reveals that address to whoever operates it. That is a property of transparent
-            addresses rather than of this site, and it is one reason shielded addresses exist.
+            one, reveals that address to whoever operates it and to whoever carries the request.
+            That is a property of transparent addresses rather than of this site, and it is one
+            reason shielded addresses exist.
           </p>
           <p>
             Donations are on-chain payments to a published address. This project sees only what the
@@ -134,6 +148,9 @@ export function PrivacyPage() {
             rather than slipped in — retiring a promise quietly is not the same as removing it.
           </p>
           <p>
+            <PrivacyText text={PRIVACY_CORRECTION} />
+          </p>
+          <p>
             The{" "}
             <Link href="/terms" className="text-green hover:underline">
               terms of use
@@ -150,13 +167,25 @@ export function PrivacyPage() {
  * The egress heading counts the list rather than restating it, through `privacyEgressFor`, so
  * the title cannot disagree with the list beneath it (the list depends on deployment flags).
  */
-const EGRESS_COUNT_WORDS = ["ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN"] as const;
+const EGRESS_COUNT_WORDS = [
+  "ZERO",
+  "ONE",
+  "TWO",
+  "THREE",
+  "FOUR",
+  "FIVE",
+  "SIX",
+  "SEVEN",
+  "EIGHT",
+] as const;
+
+export const egressTitle = (count: number): string =>
+  `${EGRESS_COUNT_WORDS[count] ?? count} MORE PLACES DATA LEAVES YOUR BROWSER`;
 
 function EgressPanel() {
   const claims = privacyEgressFor(isAgentEnabled);
-  const count = EGRESS_COUNT_WORDS[claims.length] ?? String(claims.length);
   return (
-    <Panel title={`${count} PLACES DATA LEAVES YOUR BROWSER`} className="mt-3">
+    <Panel title={egressTitle(claims.length)} className="mt-3">
       <div className="max-w-2xl space-y-3 py-1 text-sm leading-relaxed text-ink-dim">
         <p>
           <PrivacyText text={PRIVACY_EGRESS_INTRO} />

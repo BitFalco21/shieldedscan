@@ -237,9 +237,9 @@ export function getDataSource(): ExplorerDataSource {
  * The default source's tip reads carry 15 s, right for detail pages where confirmations are
  * measured against the tip. These pages have a live layer or print the block they were read at,
  * so a minute-old read costs a reader nothing and spares the API one read per render. Under
- * `force-dynamic` an explicit fetch window still uses the Data Cache, which serves a stale entry
- * while it refreshes: the oldest figure such a page can show is this window plus its edge-cache
- * age. `freshness-config.test.ts` pins that these pages use this source.
+ * `force-dynamic` an explicit fetch window still uses the Data Cache, which answers the first read
+ * after the window with the old entry, however old, and refreshes it behind: a warmer keeps these
+ * pages requested. `freshness-config.test.ts` pins that these pages use this source.
  */
 export const CACHED_DATA_SECONDS = 60;
 

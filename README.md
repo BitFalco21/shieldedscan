@@ -34,9 +34,10 @@ never puts a number where the chain is silent.
 
 ## Privacy
 
-No cookies, no client-side tracking, no visitor logs on our own servers. The browser talks only
-to this site and its API. [/privacy](https://shieldedscan.xyz/privacy) lists every party a request
-passes through.
+The code in this repository sets no cookies, does no client-side tracking and keeps no visitor
+logs. On shieldedscan.xyz, Cloudflare stands in front of the website to keep bots out, and it does
+set cookies and run a check in the browser; the data API has neither.
+[/privacy](https://shieldedscan.xyz/privacy) says what each party does.
 
 ## Quick start
 

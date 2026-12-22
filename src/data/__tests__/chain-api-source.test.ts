@@ -206,6 +206,29 @@ describe("error contract", () => {
     expect(result?.feeZat).toBeNull();
   });
 
+  it("asks again, uncached, about a transaction whose stored copy is unconfirmed", async () => {
+    // Next's Data Cache keeps the first read for an hour; only the second can see it mined.
+    const fetchMock = vi.fn((_url: string, init: { next: { revalidate: number } }) =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({ ...tx, blockHeight: init.next.revalidate === 0 ? 100 : null }),
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await createChainApiSource(config).getTransaction(tx.txid);
+    expect(result?.blockHeight).toBe(100);
+    expect(fetchMock.mock.calls.map(([, init]) => init.next.revalidate)).toEqual([3_600, 0]);
+  });
+
+  it("reads a mined transaction once", async () => {
+    const fetchMock = stub(200, tx);
+    vi.stubGlobal("fetch", fetchMock);
+    await createChainApiSource(config).getTransaction(tx.txid);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("accepts a null blockHeight, which means mempool", async () => {
     vi.stubGlobal("fetch", stub(200, { ...tx, blockHeight: null }));
     const result = await createChainApiSource(config).getTransaction(tx.txid);
@@ -549,8 +572,8 @@ describe("a day with no recorded difficulty", () => {
 });
 
 /**
- * The retry policy. One deadline per request; a second attempt only when the first never reached
- * the API (a connection failure or a 502), because aborting a fetch does not cancel the query
+ * The retry policy. One deadline per request; another attempt only when the last never reached
+ * the API (a connection failure, or once for a 502), because aborting a fetch does not cancel the query
  * behind it and re-issuing a slow one doubles the load that made it slow. A shape is never
  * retried, so version skew is loud on the first attempt.
  */
@@ -588,7 +611,7 @@ describe("upstream retry", () => {
   });
 
   it.each(["ECONNRESET", "ECONNREFUSED", "UND_ERR_SOCKET", "ENOTFOUND"])(
-    "retries once after a connection failure (%s) and recovers",
+    "retries after a connection failure (%s) and recovers",
     async (code) => {
       const fetchMock = scripted([() => Promise.reject(connectionFailure(code))]);
       vi.stubGlobal("fetch", fetchMock);
@@ -596,6 +619,26 @@ describe("upstream retry", () => {
       expect(listCalls(fetchMock)).toBe(2);
     },
   );
+
+  it.each(["ECONNRESET", "EPIPE", "UND_ERR_SOCKET", "UND_ERR_CONNECT_TIMEOUT"])(
+    "tries once more after a connection that broke (%s), never twice: the API may have the request",
+    async (code) => {
+      const fetchMock = scripted(Array(9).fill(() => Promise.reject(connectionFailure(code))));
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(list()).rejects.toThrow(/fetch failed/);
+      expect(listCalls(fetchMock)).toBe(2);
+    },
+  );
+
+  it("does not wait seven seconds when only some addresses refused and another may have answered", async () => {
+    const mixed = new TypeError("fetch failed", {
+      cause: new AggregateError([{ code: "ECONNREFUSED" }, { code: "ECONNRESET" }]),
+    });
+    const fetchMock = scripted(Array(9).fill(() => Promise.reject(mixed)));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(list()).rejects.toThrow(/fetch failed/);
+    expect(listCalls(fetchMock)).toBe(2);
+  });
 
   it("recognises a connection failure reported for several addresses at once", async () => {
     const aggregate = new TypeError("fetch failed", {
@@ -634,13 +677,24 @@ describe("upstream retry", () => {
     },
   );
 
-  it("retries at most once, so a dead upstream cannot be retried forever", async () => {
+  it("keeps retrying a refused connection for seven seconds, further apart each time, then rejects", async () => {
+    vi.useFakeTimers();
+    const at: number[] = [];
+    const startedAt = Date.now();
     const fetchMock = scripted(
-      Array(9).fill(() => Promise.reject(connectionFailure("ECONNREFUSED"))),
+      Array(99).fill(() => {
+        at.push(Date.now() - startedAt);
+        return Promise.reject(connectionFailure("ECONNREFUSED"));
+      }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    await expect(list()).rejects.toThrow(/fetch failed/);
-    expect(listCalls(fetchMock)).toBe(2);
+    const failed = expect(list()).rejects.toThrow(/fetch failed/);
+    await vi.runAllTimersAsync();
+    await failed;
+    vi.useRealTimers();
+    expect(at.slice(0, 5)).toEqual([0, 100, 300, 700, 1_500]);
+    expect(at.at(-1)).toBeGreaterThan(5_500);
+    expect(at.at(-1)).toBeLessThanOrEqual(7_000);
   });
 
   it("gives up and REJECTS on a persistent outage — an outage is never data", async () => {
@@ -816,13 +870,25 @@ describe("circuit breaker — an outage costs milliseconds, not seconds", () => 
     vi.useRealTimers();
   });
 
-  it("after three failed requests the fourth is refused with NO fetch at all", async () => {
+  /** Three reads of three routes, as any page makes; each is expected to fail. */
+  async function failThreeRoutes(source: ReturnType<typeof createChainApiSource>) {
+    await expect(source.getChainFacts()).rejects.toThrow();
+    await expect(source.getPools()).rejects.toThrow();
+    await expect(source.listBlocks({ limit: 25 })).rejects.toThrow();
+  }
+
+  it("one address the API cannot read, asked for again and again, leaves every other page up", async () => {
+    vi.stubGlobal("fetch", stub(500, {}, { "/chain/pools": [], "/chain/info": facts }));
+    const source = createChainApiSource(config);
+    for (let i = 0; i < 10; i += 1) await expect(source.getAddress(`t1${i}`)).rejects.toThrow();
+    expect(await source.getPools()).toEqual([]);
+  });
+
+  it("after three failed routes the next request is refused with NO fetch at all", async () => {
     const fetchMock = dead();
     vi.stubGlobal("fetch", fetchMock);
     const source = createChainApiSource(config);
-    for (let i = 0; i < 3; i += 1) {
-      await expect(source.getChainFacts()).rejects.toThrow();
-    }
+    await failThreeRoutes(source);
     const before = fetchMock.mock.calls.length;
     expect(before).toBe(3); // three requests, none retried: a 503 is the API answering
     await expect(source.getChainFacts()).rejects.toThrow(/circuit open/);
@@ -832,7 +898,7 @@ describe("circuit breaker — an outage costs milliseconds, not seconds", () => 
   it("the refusal is TRANSIENT, so the page-level DataUnavailable path still catches it", async () => {
     vi.stubGlobal("fetch", dead());
     const source = createChainApiSource(config);
-    for (let i = 0; i < 3; i += 1) await source.getChainFacts().catch(() => undefined);
+    await failThreeRoutes(source);
     const err = await source.getChainFacts().catch((e: unknown) => e);
     expect(isTransientUpstream(err)).toBe(true);
   });
@@ -850,11 +916,7 @@ describe("circuit breaker — an outage costs milliseconds, not seconds", () => 
       );
     vi.stubGlobal("fetch", fetchMock);
     const source = createChainApiSource(config);
-    for (let i = 0; i < 3; i += 1) {
-      const p = source.getChainFacts().catch(() => undefined);
-      await vi.runAllTimersAsync();
-      await p;
-    }
+    await failThreeRoutes(source);
     await expect(source.getChainFacts()).rejects.toThrow(/circuit open/);
     alive = true;
     vi.setSystemTime(new Date("2026-09-07T07:00:31Z"));

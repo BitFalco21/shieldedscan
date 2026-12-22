@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   CRAWL_LIMIT,
-  CRAWL_WINDOW_MS,
+  PAGE_LIMIT,
   RateLimiter,
+  crawlLimiters,
   crawlVerdict,
   isBlockedAgent,
   isExpensivePath,
+  visitorKey,
 } from "../crawl-guard";
 
 describe("isBlockedAgent", () => {
@@ -57,6 +59,12 @@ describe("isExpensivePath", () => {
       "/cross-chain",
       "/cross-chain/flows",
       "/api/hub-queue",
+      "/api/resolve",
+      "/api/learn",
+      "/compare/card",
+      "/quantum/card",
+      "/name/zenith/opengraph-image",
+      "/name/zenith/opengraph-image-1a2b3c",
     ]) {
       expect(isExpensivePath(p), p).toBe(true);
     }
@@ -101,30 +109,93 @@ describe("RateLimiter", () => {
 
 describe("crawlVerdict", () => {
   const ua = "Mozilla/5.0 Chrome/128.0";
-  it("throttles only expensive paths, and only when the client can be identified", () => {
-    const l = new RateLimiter(2, CRAWL_WINDOW_MS);
-    const detail = { pathname: "/tx/abc", userAgent: ua, clientId: "1.2.3.4" };
-    expect(crawlVerdict(detail, l, 0)).toBe("allow");
-    expect(crawlVerdict(detail, l, 0)).toBe("allow");
-    expect(crawlVerdict(detail, l, 0)).toBe("throttled");
-    // The homepage and the live poll are never counted.
-    expect(crawlVerdict({ ...detail, pathname: "/" }, l, 0)).toBe("allow");
-    expect(crawlVerdict({ ...detail, pathname: "/api/live" }, l, 0)).toBe("allow");
-    // No identifier: never refused — the alternative is refusing everyone on a header change.
-    expect(crawlVerdict({ ...detail, clientId: null }, l, 0)).toBe("allow");
+  const from = (clientId: string | null, pathname: string, userAgent: string = ua) => ({
+    pathname,
+    userAgent,
+    clientId,
+  });
+  /** How many of `n` requests are let through. */
+  const allowed = (n: number, make: (i: number) => ReturnType<typeof from>) => {
+    const limiters = crawlLimiters();
+    let count = 0;
+    for (let i = 0; i < n; i += 1) count += +(crawlVerdict(make(i), limiters, 0) === "allow");
+    return count;
+  };
+
+  it("limits every page, with the larger allowance for the ordinary ones", () => {
+    expect(allowed(1_000, (i) => from("1.2.3.4", `/tx/${i}`))).toBe(CRAWL_LIMIT);
+    expect(allowed(1_000, (i) => from("1.2.3.4", `/api/resolve?q=${i}`.split("?")[0]!))).toBe(
+      CRAWL_LIMIT,
+    );
+    for (const page of ["/", "/pulse", "/name/zenith", "/charts/difficulty"]) {
+      expect(
+        allowed(1_000, () => from("1.2.3.4", page)),
+        page,
+      ).toBe(PAGE_LIMIT);
+    }
+    expect(PAGE_LIMIT).toBeGreaterThan(CRAWL_LIMIT);
+  });
+
+  it("counts the two apart, so reading pages never uses up a visitor's lookups", () => {
+    const limiters = crawlLimiters();
+    for (let i = 0; i < PAGE_LIMIT + 10; i += 1) crawlVerdict(from("1.2.3.4", "/"), limiters, 0);
+    expect(crawlVerdict(from("1.2.3.4", "/"), limiters, 0)).toBe("throttled");
+    expect(crawlVerdict(from("1.2.3.4", "/tx/abc"), limiters, 0)).toBe("allow");
+  });
+
+  it("counts an IPv6 connection once, whichever of its addresses it uses", () => {
+    expect(allowed(1_000, (i) => from(`2001:db8:1:1::${i.toString(16)}`, "/tx/abc"))).toBe(
+      CRAWL_LIMIT,
+    );
+    expect(allowed(1_000, (i) => from(`2001:db8:1:${i.toString(16)}::1`, "/tx/abc"))).toBe(1_000);
+  });
+
+  it("never refuses a request it cannot attribute", () => {
+    // The alternative is refusing everyone on a header change.
+    expect(allowed(1_000, () => from(null, "/tx/abc"))).toBe(1_000);
   });
 
   it("refuses a blocked agent on every path, before any counting", () => {
-    const l = new RateLimiter(CRAWL_LIMIT, CRAWL_WINDOW_MS);
-    expect(crawlVerdict({ pathname: "/", userAgent: "GPTBot/1.0", clientId: "1.2.3.4" }, l)).toBe(
-      "blocked-agent",
-    );
-    expect(l.size).toBe(0);
+    const limiters = crawlLimiters();
+    expect(crawlVerdict(from("1.2.3.4", "/", "GPTBot/1.0"), limiters)).toBe("blocked-agent");
+    expect(limiters.page.size + limiters.expensive.size).toBe(0);
   });
 
-  it("the production limit is above what a reader does", () => {
-    // Sixty detail pages a minute is one a second, sustained; a person clicking does not.
-    expect(CRAWL_LIMIT).toBeGreaterThanOrEqual(60);
+  it("lets search engines and link previews read pages and share images", () => {
+    for (const agent of [
+      "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+      "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)",
+      "DuckDuckBot/1.1; (+http://duckduckgo.com/duckduckbot.html)",
+      "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (Applebot/0.1; +http://www.apple.com/go/applebot)",
+      "Twitterbot/1.0",
+      "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+      "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
+      "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+      "TelegramBot (like TwitterBot)",
+      "WhatsApp/2.23.20.0",
+      "LinkedInBot/1.0 (compatible; Mozilla/5.0; +http://www.linkedin.com)",
+    ]) {
+      for (const path of ["/", "/fact-check", "/compare/card"]) {
+        expect(crawlVerdict(from("1.2.3.4", path, agent), crawlLimiters()), agent).toBe("allow");
+      }
+    }
+  });
+});
+
+describe("visitorKey", () => {
+  it("is the address for IPv4, and the /64 for IPv6 however it is written", () => {
+    expect(visitorKey("203.0.113.9")).toBe("203.0.113.9");
+    expect(visitorKey("::ffff:203.0.113.9")).toBe("203.0.113.9");
+    const network = "2001:db8:0:1::/64";
+    for (const written of [
+      "2001:db8:0:1::1",
+      "2001:0DB8:0000:0001:aaaa:bbbb:cccc:dddd",
+      "2001:db8::1:0:0:0:5",
+    ]) {
+      expect(visitorKey(written), written).toBe(network);
+    }
+    expect(visitorKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(visitorKey("::1")).toBe("0:0:0:0::/64");
   });
 });
 

@@ -12,7 +12,7 @@
  * and `scripts/generate-donate-qr.mjs` live in the repo.
  *
  * Renders through the project's own Playwright Chromium and the self-hosted JetBrains Mono
- * in `public/fonts/`, embedded as base64 — so no network request, and the type is the
+ * in `brand/fonts/`, embedded as base64 — so no network request, and the type is the
  * site's type rather than a fallback that happens to be installed.
  */
 import { chromium } from "@playwright/test";
@@ -44,7 +44,7 @@ const fontCss = [
   ["JetBrainsMono-ExtraBold.woff2", 800],
 ]
   .map(([file, weight]) => {
-    const b64 = fs.readFileSync(path.join(ROOT, "public/fonts", file)).toString("base64");
+    const b64 = fs.readFileSync(path.join(ROOT, "brand/fonts", file)).toString("base64");
     return `@font-face{font-family:"JBM";font-weight:${weight};font-style:normal;font-display:block;src:url(data:font/woff2;base64,${b64}) format("woff2");}`;
   })
   .join("\n");

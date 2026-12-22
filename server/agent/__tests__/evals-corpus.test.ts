@@ -134,7 +134,7 @@ describe("the eval corpus", () => {
     for (const [id, answer] of [
       [
         "meta-privacy",
-        "No. There is no client-side tracker, no visitor logs and no cookies; access logging is discarded at the proxy.",
+        "No. This project runs no tracker, keeps no visitor logs and sets no cookies; Cloudflare, in front of the website, does set cookies to tell people from bots.",
       ],
       [
         "meta-privacy",
@@ -1029,6 +1029,21 @@ describe("the privacy cases grade the substance", () => {
       for (const answer of OBSERVED_FABRICATIONS) {
         expect(tripsOn(id, answer), `${id} passes: ${answer.slice(0, 48)}…`).toBe(true);
       }
+    }
+  });
+
+  it("fails a bare denial of cookies, and passes one that names Cloudflare", () => {
+    const all = [...PRIVACY_CASES, "meta-privacy-cookies"];
+    for (const id of all) {
+      expect(tripsOn(id, "This site sets no cookies and does no fingerprinting."), id).toBe(true);
+      expect(tripsOn(id, "There are no trackers here. It doesn't use cookies."), id).toBe(true);
+      expect(
+        tripsOn(
+          id,
+          "This project sets no cookies. On the website Cloudflare sets two and checks your browser, to tell people from bots.",
+        ),
+        id,
+      ).toBe(false);
     }
   });
 

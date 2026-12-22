@@ -106,9 +106,9 @@ export function AboutPage() {
             , a consensus-compatible Zcash full node built for scale, running in archive mode. It is
             what makes a single-operator explorer viable: it syncs the full chain far faster than
             the alternatives and supports the current network upgrade, including the fourth shielded
-            pool. Running our own node rather than querying someone else&rsquo;s is also a privacy
-            property — no third party learns which blocks, transactions or addresses this
-            site&rsquo;s visitors look at, because no third party is asked.
+            pool. Running our own node rather than querying someone else&rsquo;s also means no
+            outside data provider has to be asked for the blocks, transactions and addresses people
+            look up here.
           </p>
         </div>
       </Panel>
@@ -162,12 +162,14 @@ export function AboutPage() {
             transaction or an address reads as a verdict, and the inputs to it would be guesses.
           </p>
           <p>
-            <span className="text-ink">No tracking.</span> No cookies, no analytics script, no
-            third-party requests from your browser. The{" "}
+            <span className="text-ink">No tracking by this project.</span> No analytics script, no
+            cookies of our own, nothing on our pages loaded from another company&rsquo;s address.
+            Cloudflare, which keeps bots off the website, does set cookies and check your browser.
+            The{" "}
             <Link href="/privacy" className="text-green hover:underline">
               privacy page
             </Link>{" "}
-            says exactly what that means and what is unavoidably processed anyway.
+            says exactly what each of the two does.
           </p>
         </div>
       </Panel>

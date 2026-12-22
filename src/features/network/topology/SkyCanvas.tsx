@@ -6,7 +6,7 @@ import { ClientMark } from "@/components/ClientMark";
 import { ZAKURA_CORE_D, ZAKURA_PETAL_D } from "@/components/ZakuraMark";
 import { ZCASHD_BADGE_DATA_URI } from "@/components/zcashd-badge.generated";
 import { ZEBRA_BADGE_DATA_URI } from "@/components/zebra-badge.generated";
-import { layoutSky } from "./sky-layout";
+import { useSkyLayout } from "./use-sky-layout";
 import {
   NO_MARKS,
   drawSky,
@@ -83,14 +83,17 @@ export function SkyCanvas({ hubs }: SkyCanvasProps) {
   // addresses change the whole look, so drawing the hubs first would show a different picture
   // and then jump.
   const ready = sky !== null || skyFailed;
-  const layout = useMemo(() => (ready ? layoutSky(topology) : null), [ready, topology]);
+  const layout = useSkyLayout(ready ? topology : null);
   const focus = pinned ?? hover;
 
   // The never-answered population, fetched after mount through a first-party route handler:
   // the bearer token never reaches the browser, and the tab's HTML stays small.
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/network/topology", { signal: controller.signal })
+    fetch("/api/network/topology", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status));
         const body: unknown = await res.json();
@@ -224,7 +227,7 @@ export function SkyCanvas({ hubs }: SkyCanvasProps) {
                 : `, ${formatCount(ghostsTotal)} advertised addresses not answering, hanging off the hubs that advertised them`
             }. Every line means one node told us about an address; none is a connection.`}
           />
-          {ready ? null : (
+          {layout !== null ? null : (
             <p className="net-sky-wait" aria-hidden>
               drawing the sky…
             </p>

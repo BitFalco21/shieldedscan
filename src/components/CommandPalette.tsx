@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { classifySearchQuery, type SearchQuery } from "@/domain";
+import { classifySearchQuery, type SearchQuery } from "@/domain/search";
 import { useResolvedSuggestions } from "@/lib/use-resolved-suggestions";
 import { SearchSuggestions } from "@/components/SearchSuggestions";
 
@@ -33,7 +33,7 @@ function classificationHint(query: string): string | null {
 /**
  * Site-wide ⌘K / Ctrl+K search dialog. Mounted once in the root layout.
  *
- * Stores nothing: no search history, no localStorage, no cookies — every
+ * Stores nothing: no search history, no browser storage — every
  * keystroke lives only in this component's in-memory state and is gone the
  * moment the dialog closes.
  */
