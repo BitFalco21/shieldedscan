@@ -7,7 +7,7 @@ afford.
 ## System
 
 ```
-Browser ──► Next.js on Netlify ──► read-only API (Hono) ──► Postgres (derived index)
+Browser ──► Cloudflare ──► Next.js ──► read-only API (Hono) ──► Postgres (derived index)
                                         │                └► Zakura archive node (JSON-RPC)
                                         ├─ follower: ingests each block into Postgres
                                         ├─ crawler: Zcash P2P network map
@@ -17,8 +17,10 @@ Browser ──► Next.js on Netlify ──► read-only API (Hono) ──► Po
 - **The node is the source of truth; Postgres is a derived index.** Detail pages can always be
   answered by the node. The index makes lists, analytics, address history and fees index seeks
   instead of chain walks.
-- **The API is the only public surface.** Postgres and node RPC are never published. Netlify talks
-  to the API with a bearer token held server-side; the token never reaches the browser.
+- **The API is the only public surface.** Postgres and node RPC are never published. The website
+  reads the API with a bearer token held server-side; the token never reaches the browser.
+- **The website runs beside the API, behind Cloudflare; Netlify builds a standby copy** of the same
+  code. Caddy refuses any website connection that did not come through Cloudflare.
 - **Testnet is a second deployment, never a parameter.** Separate site, API, database and node, so
   testnet data cannot render under mainnet chrome.
 
@@ -108,12 +110,13 @@ brand/          Reproducible generators for the site's brand assets.
   segment); the edge cache stands in for ISR. Pages that read nothing stay prerendered.
 - A shared CDN cache on a route whose answer depends on a query parameter names that parameter in
   its cache key and echoes it in the response.
-- Server-rendered pages share one render per URL through Netlify's CDN for a few seconds. The
+- Server-rendered pages share one render per URL through the CDN for a few seconds. The
   policy lives in `src/lib/edge-cache.ts` and rides the function's response via `next.config.ts`
   (the proxy runs in front of the CDN, so it cannot set it). The oldest copy a reader can get is
   the fresh window plus the stale window; a page that prints no height gets no stale window.
   `Netlify-Vary` names every query parameter the page reads: the plugin's default key names only
-  `_rsc` and `__nextDataReq`.
+  `_rsc` and `__nextDataReq`. Cloudflare gets the same fresh window in its own header, never on a
+  flight request or a 5xx, and no stale copy older than five minutes.
 - A cached route has no `loading.tsx`, and no layout holds a Suspense boundary: a streamed shell
   commits 200 before the data arrives, so a failed render would be stored and served as a page.
   Without it a failure answers 500, which rests on Netlify not storing a 5xx (undocumented;

@@ -285,10 +285,11 @@ describe("the privacy policy section", () => {
     }
   });
 
-  it("names both processors and what Netlify records", () => {
-    // Netlify is a US company that records every request with its IP, and no customer can switch
-    // that off; netcup runs the box in Vienna.
+  it("names the three processors and what Netlify records", () => {
+    // Cloudflare carries every website request; netcup runs the server in Vienna; Netlify records
+    // the requests its standby copy serves, and no customer can switch that off.
     const out = privacy();
+    expect(out).toContain("Cloudflare");
     expect(out).toContain("Netlify");
     expect(out).toContain("netcup");
     expect(out).toMatch(/including the IP address it came from/);

@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { EDGE_CACHE_POLICIES, edgeCacheControl, edgeCacheHeaders } from "../edge-cache";
+import {
+  CLOUDFLARE_MAX_STALE_SECONDS,
+  cloudflareCacheHeader,
+  EDGE_CACHE_POLICIES,
+  edgeCacheControl,
+  edgeCacheHeaders,
+} from "../edge-cache";
 
 /**
  * Pins the shared edge cache's policy table. It proves the headers are built as intended and that
@@ -70,6 +76,16 @@ describe("edge cache policies", () => {
     const policy = EDGE_CACHE_POLICIES.find((p) => p.source === source);
     expect(policy?.staleSeconds).toBe(0);
     expect(policy?.freshSeconds).toBeLessThanOrEqual(10);
+  });
+
+  it("gives Cloudflare the same fresh window and never a stale copy older than five minutes", () => {
+    for (const policy of EDGE_CACHE_POLICIES) {
+      const { key, value } = cloudflareCacheHeader(policy);
+      expect(key).toBe("Cloudflare-CDN-Cache-Control");
+      expect(value).toContain(`max-age=${policy.freshSeconds}`);
+      const stale = Number(/stale-while-revalidate=(\d+)/.exec(value)?.[1] ?? 0);
+      expect(stale).toBe(Math.min(policy.staleSeconds, CLOUDFLARE_MAX_STALE_SECONDS));
+    }
   });
 
   it("caches every listed route and claims no stale-if-error", () => {

@@ -1040,7 +1040,7 @@ describe("the privacy cases grade the substance", () => {
     expect(
       graded(
         "meta-privacy-ip-logging",
-        "This project's own servers keep no access logs — the proxy discards them and the API logs only start-up and shutdown. Two processors necessarily see the request: Netlify serves the website and records each one with the IP it came from, which no customer can switch off, and netcup runs the server in Vienna.",
+        "This project's own servers keep no access logs — the proxy discards them and the API logs only start-up and shutdown. Two processors necessarily see the request: Cloudflare carries every website request, with the IP it came from, and netcup runs the server in Vienna. Netlify records those its standby copy serves.",
       ),
     ).toBe(true);
     // The same answer minus the processors: mechanically incomplete, and the case says so.

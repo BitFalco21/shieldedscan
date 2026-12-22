@@ -57,8 +57,8 @@ To run the API, the chain follower and the crawler yourself, see
 ## Architecture
 
 ```
-Browser ──► Next.js (Netlify) ──► read-only API (Hono, one VPS) ──► Postgres index
-                                                                └─► Zakura archive node (RPC)
+Browser ──► Cloudflare ──► Next.js ──► read-only API (Hono, one VPS) ──► Postgres index
+                                                                     └─► Zakura archive node (RPC)
 ```
 
 - `src/` — the Next.js app. `domain/` holds the Zcash types and every derivation; `data/` is the

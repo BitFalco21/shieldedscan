@@ -85,15 +85,15 @@ export const PRIVACY_PROCESSED_INTRO =
   "To send you a page, a server has to receive a request from your *IP address*, along with whatever your browser sends with it — the page you asked for, your user agent, and possibly a referring URL. Under the GDPR an IP address is personal data. It is not possible to serve a website without processing one, and any site claiming otherwise is describing a wish.";
 
 /**
- * What is processed anyway. The first claim is scoped to "this project's own servers": the
- * evidence behind it is the data API's reverse proxy and application, and Netlify keeps
- * records of its own that we cannot switch off. Dropping the scope would state the opposite.
+ * What is processed anyway. The first claim is scoped to "this project's own servers": Cloudflare
+ * carries every website request and Netlify those of its standby copy, and both keep records of
+ * their own that we cannot switch off. Dropping the scope would state the opposite.
  */
 export const PRIVACY_PROCESSED: readonly PrivacyClaim[] = [
   {
     id: "no-access-logs",
     label: "This project’s own servers keep no access logs.",
-    body: "The reverse proxy in front of the data API has request logging switched off outright — not truncated, not anonymised, discarded — and the API application logs only its own start-up and shutdown, never a request. There is deliberately no automatic IP-banning tool, because banning by address means writing addresses to disk. The website itself is served by Netlify, which keeps records of its own — described below.",
+    body: "The reverse proxy in front of the website and the data API has request logging switched off outright — not truncated, not anonymised, discarded — and the applications behind it log their own start-up, shutdown and errors, never who asked. There is deliberately no automatic IP-banning tool, because banning by address means writing addresses to disk. Two providers that can carry a website request, Cloudflare and Netlify, keep records of their own — described below.",
   },
   {
     id: "counters-in-memory",
@@ -128,17 +128,17 @@ export const PRIVACY_PROCESSORS: readonly PrivacyClaim[] = [
   {
     id: "cloudflare",
     label: "Cloudflare",
-    body: "sits in front of the website only — never the data API — to filter automated traffic, since 2026-09-07. Every request to the website passes through it, including the IP address it came from; it is a US company with its own data processing terms and its own records, none of which this project reads.",
+    body: "sits in front of the website only — never the data API — to filter automated traffic, since 2026-09-07. Every request to the website passes through it, including the IP address it came from; it is a US company with its own data processing terms and its own records. This project sees them only in Cloudflare’s security dashboard, when working out how to stop automated traffic.",
   },
   {
     id: "netlify",
     label: "Netlify",
-    body: "serves the website itself. Netlify is a US company, so serving a page to a visitor in Europe involves a transfer outside the EEA, made under the safeguards in Netlify’s own data processing terms. Netlify records each request it serves, including the IP address it came from, and makes a short recent window of them visible to this project in its dashboard — collection that no customer can switch off.",
+    body: "holds a standby copy of the website, used when this project’s own server cannot serve it. Netlify is a US company, so while the standby is in use, serving a page to a visitor in Europe involves a transfer outside the EEA, made under the safeguards in Netlify’s own data processing terms. Netlify records each request it serves, including the IP address it came from, and makes a short recent window of them visible to this project in its dashboard — collection that no customer can switch off.",
   },
   {
     id: "netcup",
     label: "netcup",
-    body: "provides the server in Vienna, Austria that runs the Zcash node, the database and the data API. That machine is inside the EU.",
+    body: "provides the server in Vienna, Austria that runs the website, the Zcash node, the database and the data API. That machine is inside the EU.",
   },
 ];
 

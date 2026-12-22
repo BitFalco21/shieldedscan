@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { EDGE_CACHE_POLICIES, edgeCacheHeaders } from "./src/lib/edge-cache";
+import { cloudflareCacheHeader, EDGE_CACHE_POLICIES, edgeCacheHeaders } from "./src/lib/edge-cache";
 import { securityHeaders } from "./src/lib/security-headers";
 
 /**
@@ -41,6 +41,14 @@ const nextConfig: NextConfig = {
         source: policy.source,
         headers: edgeCacheHeaders(policy),
       })),
+      // Only the server we run: its Caddy removes this from a 5xx, which Netlify would not.
+      ...(process.env.NEXT_STANDALONE === "1"
+        ? EDGE_CACHE_POLICIES.map((policy) => ({
+            source: policy.source,
+            missing: [{ type: "header" as const, key: "rsc" }],
+            headers: [cloudflareCacheHeader(policy)],
+          }))
+        : []),
     ];
   },
 };

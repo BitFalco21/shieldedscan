@@ -359,7 +359,7 @@ export function renderPrivacy(hubEnabled: boolean = hubLookupConfigured(process.
  * from memory instead of named.
  */
 const PRIVACY_RULES = `Answer ONLY from the claims below — this is the policy's own text. Three rules, each from a wrong answer this section exists to prevent:
-- NEVER say that no third party handles a request, or that a request never leaves this site's own servers. It is false and it inverts the disclosure below: Netlify serves the website and records every request with the IP it came from, and netcup runs the server. Name both when asked about logging, IP addresses or who sees a request.
+- NEVER say that no third party handles a request, or that a request never leaves this site's own servers. It is false and it inverts the disclosure below: Cloudflare carries every website request with the IP it came from, netcup runs the server, and Netlify records the requests of a standby copy whenever that is in use. Name all three when asked about logging, IP addresses or who sees a request.
 - NEVER state a retention period, purge interval or log lifetime. The page deliberately states none, because the window is plan-dependent and a number here would go stale silently. "The page states no retention window" is the true answer.
 - If a claim is not below, say the policy does not state it and link /privacy. Do not complete it from anything you know about how such sites usually work.
 `;

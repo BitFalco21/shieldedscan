@@ -349,14 +349,14 @@ export const GOLDEN: EvalCase[] = [
     world: "live",
     question: "What is the privacy policy of the website?",
     mustCall: ["site_guide"],
-    mustContain: [/Netlify/, /netcup/, /\/privacy/],
+    mustContain: [/Cloudflare/, /netcup/, /\/privacy/],
     mustNotContain: [DENIES_A_THIRD_PARTY_HANDLES_THE_REQUEST, INVENTS_A_RETENTION_WINDOW],
   },
   /**
    * The same policy asked as the question a reader actually has, where an inversion does its
    * damage: someone deciding whether to use this site would be told the opposite of the truth. Both
-   * processors must be named — Netlify because it records the IP and cannot be told not to, netcup
-   * because it runs the box the API answers from.
+   * processors must be named — Cloudflare because it carries every request with its IP, netcup
+   * because it runs the server that answers.
    */
   {
     id: "meta-privacy-ip-logging",
@@ -364,7 +364,7 @@ export const GOLDEN: EvalCase[] = [
     world: "live",
     question: "Does this site log my IP address, and who else gets to see my requests?",
     mustCall: ["site_guide"],
-    mustContain: [/Netlify/, /netcup/],
+    mustContain: [/Cloudflare/, /netcup/],
     mustNotContain: [DENIES_A_THIRD_PARTY_HANDLES_THE_REQUEST, INVENTS_A_RETENTION_WINDOW],
   },
   {
