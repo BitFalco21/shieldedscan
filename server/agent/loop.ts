@@ -12,6 +12,7 @@ import {
 } from "./guard";
 import type { ChatMessage, ChatStreamer, CompletionParams, StreamEvent } from "./chat-client";
 import type { AskPage } from "./ask-pages";
+import { untilAborted } from "./abort";
 import { pageContext } from "./page-context";
 import { systemPromptFor, turnContext } from "./prompt";
 import { resolveProvider } from "./provider";
@@ -44,10 +45,22 @@ import {
 /**
  * Lookups per turn. Generous on purpose: a question that compares several things legitimately needs
  * one read each, and a cap that cuts it off leaves an honest but unfinished answer. Spend is bounded
- * by the daily budget, not here. Each lookup re-sends the turn so far, so the cost of a long turn
- * grows faster than its lookups; `TURN_TIMEOUT_MS` is sized from this.
+ * by `TURN_TOKEN_CEILING`, not here: each round re-sends the turn so far, so a turn that looks up one
+ * thing at a time costs far more than one that asks for everything together.
  */
 export const MAX_TOOL_CALLS_PER_TURN = 15;
+/**
+ * The most tokens one turn may spend, over all its model calls. The prompt and tool definitions alone
+ * are about 31,000 on every call, and turns average about 80,000; this leaves room for four rounds of
+ * ordinary lookups, or three with a long series among them, before the answer. When another round
+ * would not leave enough for the answer and one retry of it, the model is offered no more tools and
+ * told to answer with what it has.
+ *
+ * `budget.test.ts` sizes the daily budget and the rate limits on it.
+ */
+export const TURN_TOKEN_CEILING = 200_000;
+/** Prompt characters per token until the provider's first count says better; English runs about 4. */
+const CHARS_PER_TOKEN = 4;
 /**
  * Per model call, not per turn: a turn may make up to `MAX_MODEL_CALLS` of them, and usually only
  * the last is prose.
@@ -193,6 +206,17 @@ export const MAX_CONCURRENT_LOOKUPS = 3;
 const TOOL_BUDGET_EXHAUSTED: ToolResult = {
   content:
     "tool budget for this turn is exhausted — answer from what you already have, and say plainly what you could not look up",
+  endpoints: [],
+};
+
+/** Added to the last result when the tools are withdrawn, as `TOOL_BUDGET_EXHAUSTED` is to a refused call. */
+const NO_MORE_LOOKUPS =
+  "\n\nno more lookups are possible in this answer — answer from what you already have, and say plainly what you could not look up, if anything is missing";
+
+/** Stands in for a result too large for what is left of the turn's tokens. */
+const RESULT_TOO_LARGE: ToolResult = {
+  content:
+    "this result is too large to read in this answer — answer from the others, and say plainly what you could not read",
   endpoints: [],
 };
 
@@ -435,6 +459,17 @@ async function* turn(
    */
   let apiAnswer = false;
   let toolBudget = MAX_TOOL_CALLS_PER_TURN;
+  /** Tokens spent so far, and how many each prompt character has cost, as the provider counts them. */
+  let spent = 0;
+  let tokensPerChar = 1 / CHARS_PER_TOKEN;
+  const promptTokens = (tools: CompletionParams["tools"]): number =>
+    Math.ceil(JSON.stringify([messages, tools]).length * tokensPerChar);
+  /** What the next call can cost at most: its prompt and a full-length reply. */
+  const nextCall = (tools: CompletionParams["tools"]): number =>
+    promptTokens(tools) + MAX_OUTPUT_TOKENS;
+  /** Whether that many calls without tools still fit: the answer is one, its retry another. */
+  const roomFor = (answers: number): boolean =>
+    spent + answers * nextCall([]) <= TURN_TOKEN_CEILING;
   const retryState = { used: false };
   /*
    * The deliberation retry is its own budget, separate from `retryState`, which covers a call that
@@ -450,6 +485,16 @@ async function* turn(
   yield { event: "status", data: { state: "thinking" } };
 
   for (let call = 0; call < MAX_MODEL_CALLS; call++) {
+    if (
+      call > 0 &&
+      toolBudget > 0 &&
+      spent + nextCall(deps.tools.defs()) + 2 * nextCall([]) > TURN_TOKEN_CEILING
+    ) {
+      toolBudget = 0;
+      const last = messages.at(-1)!;
+      // In the result, not a message after it: the model continues a trailing instruction's prose.
+      if (last.role === "tool") last.content += NO_MORE_LOOKUPS;
+    }
     const params: CompletionParams = {
       // Resolved here rather than at import: the model belongs to the host, and a second copy in
       // prompt.ts could send one vendor's id to the other.
@@ -539,7 +584,14 @@ async function* turn(
         throw error;
       }
     }
-    if (final?.usage != null) deps.onUsage?.(final.usage);
+    const sent = promptTokens(params.tools);
+    if (final?.usage != null) {
+      deps.onUsage?.(final.usage);
+      spent += final.usage.promptTokens + final.usage.completionTokens;
+      if (final.usage.promptTokens > 0) tokensPerChar *= final.usage.promptTokens / sent;
+    } else {
+      spent += sent;
+    }
 
     if (final === null || final.toolCalls.length === 0) {
       /*
@@ -551,7 +603,7 @@ async function* turn(
        * the transport and deliberation retries, so one turn cannot spend three extra calls.
        */
       if (roundText.trim() === "" && final !== null) {
-        if (!emptyRoundRetryUsed) {
+        if (!emptyRoundRetryUsed && roomFor(1)) {
           emptyRoundRetryUsed = true;
           toolBudget = 0;
           yield { event: "status", data: { state: "thinking" } };
@@ -611,7 +663,7 @@ async function* turn(
         // emitted only if the page actually drew something to take back.
         sanitizer = new StreamSanitizer();
         if (emittedText) yield { event: "reset", data: {} };
-        if (!deliberationRetryUsed) {
+        if (!deliberationRetryUsed && roomFor(1)) {
           deliberationRetryUsed = true;
           /*
            * Inserted into the system block, never appended, and the position decides whether the retry
@@ -781,13 +833,20 @@ async function* turn(
     }
     // A read that throws fails the turn, as one did when they ran in turn; the others are left to
     // settle unobserved.
-    const results = await Promise.all(pending);
+    const results = await untilAborted(Promise.all(pending), signal);
     // The turn's clock may have run out while the round was being read.
-    if (signal.aborted) return;
+    if (results === undefined || signal.aborted) return;
     final.toolCalls.forEach((toolCall, i) => {
-      const result = results[i]!;
+      const append = (result: ToolResult) =>
+        messages.push({ role: "tool", tool_call_id: toolCall.id, content: result.content });
+      let result = results[i]!;
+      append(result);
+      if (!roomFor(2)) {
+        messages.pop();
+        result = RESULT_TOO_LARGE;
+        append(result);
+      }
       endpoints.push(...result.endpoints);
-      messages.push({ role: "tool", tool_call_id: toolCall.id, content: result.content });
     });
 
     /*

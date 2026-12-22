@@ -47,6 +47,7 @@ import {
   FULL_PROOF_WINDOW_SEC,
   REACHABLE_WINDOW_SEC,
   type GhostNodeRow,
+  type GhostTotals,
   type LiveNodeRow,
   type NetmapSnapshot,
 } from "./snapshot";
@@ -128,6 +129,18 @@ export function fullNodes(snap: NetmapSnapshot): NetmapSnapshot["ghosts"] {
   );
 }
 
+/** The not-answering set's figures: counted from its rows, or read beside them when they were cut. */
+function ghostTotals(snap: NetmapSnapshot): Omit<GhostTotals, "failures" | "places"> {
+  return (
+    snap.ghostTotals ?? {
+      known: snap.ghosts.length,
+      everReachable: snap.ghosts.filter((g) => g.last_reachable !== null).length,
+      ipv6: snap.ghosts.filter((g) => g.network === "ipv6").length,
+      tor: snap.ghosts.filter(isTor).length,
+    }
+  );
+}
+
 export function deriveSummary(snap: NetmapSnapshot): NetSummary {
   const live = snap.live;
   const total = live.length;
@@ -153,12 +166,11 @@ export function deriveSummary(snap: NetmapSnapshot): NetSummary {
     }
   }
   const pings = live.map((n) => n.ping_ms).filter((p): p is number => p !== null);
-  const everReachable = total + snap.ghosts.filter((g) => g.last_reachable !== null).length;
+  const ghosts = ghostTotals(snap);
+  const everReachable = total + ghosts.everReachable;
   const full = fullNodes(snap).length;
-  const known = total + snap.ghosts.length;
-  const ipv6Known =
-    live.filter((n) => n.network === "ipv6").length +
-    snap.ghosts.filter((g) => g.network === "ipv6").length;
+  const known = total + ghosts.known;
+  const ipv6Known = live.filter((n) => n.network === "ipv6").length + ghosts.ipv6;
   const crawls = snap.crawls;
   const first = snap.firstCrawlStartedAt;
   const last = crawls.length > 0 ? crawls[crawls.length - 1]!.finished_at : null;
@@ -177,7 +189,7 @@ export function deriveSummary(snap: NetmapSnapshot): NetSummary {
     neverAnswered: known - everReachable,
     ipv6Known,
     ipv6Reachable: live.filter((n) => n.network === "ipv6").length,
-    torKnown: live.filter(isTor).length + snap.ghosts.filter(isTor).length,
+    torKnown: live.filter(isTor).length + ghosts.tor,
     countries: new Set(live.map((n) => n.country).filter((c) => c !== null)).size,
     asns: new Set(live.map((n) => n.asn).filter((a) => a !== null)).size,
     answeredEveryCrawl: share(
@@ -229,13 +241,14 @@ export function deriveMap(snap: NetmapSnapshot): NetMap {
     CELL_DEGREES,
   );
   const ghostCells = new Map<string, { lat: number; lon: number; count: number }>();
-  for (const g of snap.ghosts) {
+  const places = snap.ghostTotals?.places ?? snap.ghosts.map((g) => ({ ...g, nodes: 1 }));
+  for (const g of places) {
     if (g.lat === null || g.lon === null) continue;
     const lat = cellCentre(g.lat, CELL_DEGREES);
     const lon = cellCentre(g.lon, CELL_DEGREES);
     const k = `${lat}:${lon}`;
     const cell = ghostCells.get(k) ?? { lat, lon, count: 0 };
-    cell.count += 1;
+    cell.count += g.nodes;
     ghostCells.set(k, cell);
   }
   const UNPLACED = "\u0000";
@@ -246,7 +259,7 @@ export function deriveMap(snap: NetmapSnapshot): NetMap {
     cellDegrees: CELL_DEGREES,
     cells,
     ghostCells: [...ghostCells.values()],
-    ghostTotal: snap.ghosts.length,
+    ghostTotal: ghostTotals(snap).known,
     unplaced: snap.live.filter((n) => n.lat === null || n.lon === null).length,
     countries: [...countries.entries()]
       .map(([c, count]) => ({ country: c === UNPLACED ? null : c, count }))
@@ -308,6 +321,10 @@ export function deriveTopology(snap: NetmapSnapshot, scope: NetTopologyScope): N
       ghostAdvertisers.set(k, list);
     }
   }
+  for (const h of snap.linkTotals?.outDeg ?? []) {
+    const hub = index.get(key(h.host, h.port));
+    if (hub !== undefined) outDeg.set(hub, h.edges);
+  }
   const hubs: NetHub[] = hubsRows.map((n, i) => ({
     id: anonId(n.host, n.port),
     client: clientOf(n),
@@ -322,7 +339,7 @@ export function deriveTopology(snap: NetmapSnapshot, scope: NetTopologyScope): N
     scope,
     hubs,
     hubEdges,
-    edgesTotal: snap.links.length,
+    edgesTotal: snap.linkTotals?.edges ?? snap.links.length,
     asOf: snap.at,
   };
   if (scope !== "all") return base;
@@ -350,7 +367,7 @@ export function deriveTopology(snap: NetmapSnapshot, scope: NetTopologyScope): N
   return {
     ...base,
     ghosts,
-    ghostsTotal: candidates.length,
+    ghostsTotal: snap.linkTotals?.ghosts ?? candidates.length,
     ghostEdgesDrawn: ghosts.reduce((s, g) => s + g.by.length, 0),
   };
 }
@@ -379,11 +396,15 @@ export function deriveHealth(snap: NetmapSnapshot): NetHealth {
     .map((e) => ({ asn: e.asn, org: e.org, ...share(e.count, total) }));
   const subnets = countBy(live, (n) => subnet24(n.host));
   const failures = new Map<NetProbeFailure, number>();
-  for (const g of snap.ghosts) {
-    if (g.last_attempt === null || g.last_reachable !== null) continue;
-    const f = classifyProbeFailure(g.last_error);
+  const failed =
+    snap.ghostTotals?.failures ??
+    snap.ghosts
+      .filter((g) => g.last_attempt !== null && g.last_reachable === null)
+      .map((g) => ({ last_error: g.last_error, nodes: 1 }));
+  for (const { last_error, nodes } of failed) {
+    const f = classifyProbeFailure(last_error);
     if (f === null) continue;
-    failures.set(f, (failures.get(f) ?? 0) + 1);
+    failures.set(f, (failures.get(f) ?? 0) + nodes);
   }
   const summary = deriveSummary(snap);
   return {

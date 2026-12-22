@@ -1,3 +1,4 @@
+import type { QueryResultRow } from "pg";
 import type { CountryRecordRow, HostingRecordRow } from "@/domain";
 import { createPool } from "../pg-pool";
 import { loadRecentBlocks, type StoredBlock } from "./releases";
@@ -31,6 +32,15 @@ export const REACHABLE_WINDOW_SEC = 24 * 60 * 60;
 export const FULL_PROOF_WINDOW_SEC = 72 * 60 * 60;
 /** Enough finished crawls for seven days at a 10-minute cadence — the maturity rule's horizon. */
 export const CRAWL_HISTORY_LIMIT = 1_008;
+
+/**
+ * Rows one snapshot reads of the two lists strangers can lengthen: tens of thousands of addresses
+ * that do not answer, and about half a million advertisements, are normal. Past a limit the exact
+ * figures are counted in SQL instead (`GhostTotals`, `LinkTotals`), so no cut list is ever counted
+ * as the whole.
+ */
+export const MAX_GHOST_ROWS = 150_000;
+export const MAX_LINK_ROWS = 1_000_000;
 
 export interface LiveNodeRow {
   host: string;
@@ -77,6 +87,25 @@ export interface LinkRow {
   to_port: number;
 }
 
+/** The whole not-answering set, counted. */
+export interface GhostTotals {
+  known: number;
+  everReachable: number;
+  ipv6: number;
+  tor: number;
+  /** Never-answered nodes that were dialled, by recorded error with its address removed. */
+  failures: Array<{ last_error: string; nodes: number }>;
+  places: Array<{ lat: number; lon: number; nodes: number }>;
+}
+
+/** Every advertisement from a live node, counted. */
+export interface LinkTotals {
+  edges: number;
+  /** Distinct not-answering addresses the live nodes advertise. */
+  ghosts: number;
+  outDeg: Array<{ host: string; port: number; edges: number }>;
+}
+
 export interface CrawlRow {
   started_at: number;
   finished_at: number;
@@ -102,9 +131,14 @@ export interface NetmapSnapshot {
   /** Unix seconds the snapshot was taken at; every `asOf` reads this. */
   at: number;
   live: LiveNodeRow[];
+  /** Nodes outside the window. When cut: those that once answered, then the longest known. */
   ghosts: GhostNodeRow[];
-  /** Every advertisement FROM a live node, to any address we hold. */
+  /** Advertisements FROM a live node, to any address we hold. When cut: those to live nodes first. */
   links: LinkRow[];
+  /** Present only when `ghosts` was cut at its limit; absent means the rows are the whole. */
+  ghostTotals?: GhostTotals;
+  /** Present only when either list was cut. */
+  linkTotals?: LinkTotals;
   /** Oldest first, the newest `CRAWL_HISTORY_LIMIT`. */
   crawls: CrawlRow[];
   crawlsTotal: number;
@@ -180,15 +214,14 @@ export function createSnapshotCache<T>(
   };
 }
 
+type Queryable = { query: ReturnType<typeof createPool>["query"] };
+
 /**
  * The daily release record, oldest first. The table is the crawler's, created on its boot, so an
  * API that starts first finds it absent: that is an empty history, not a failed snapshot, rather
  * than losing every `/network` tab to a table only one tab reads.
  */
-async function loadReleaseDays(
-  pool: { query: ReturnType<typeof createPool>["query"] },
-  at: number,
-): Promise<ReleaseDayRow[]> {
+async function loadReleaseDays(pool: Queryable, at: number): Promise<ReleaseDayRow[]> {
   const exists = await pool.query<{ ok: boolean }>(
     `SELECT to_regclass('public.net_release_day') IS NOT NULL AS ok`,
   );
@@ -208,10 +241,7 @@ async function loadReleaseDays(
  * The daily hosting record, oldest first. Like the release record, the table is the crawler's: an
  * API that starts before a crawler new enough to create it reads an empty history.
  */
-async function loadHostingDays(
-  pool: { query: ReturnType<typeof createPool>["query"] },
-  at: number,
-): Promise<HostingRecordRow[]> {
+async function loadHostingDays(pool: Queryable, at: number): Promise<HostingRecordRow[]> {
   const exists = await pool.query<{ ok: boolean }>(
     `SELECT to_regclass('public.net_asn_day') IS NOT NULL AS ok`,
   );
@@ -231,10 +261,7 @@ async function loadHostingDays(
  * crawler's: an API that starts before a crawler new enough to create it reads an empty history,
  * never a failed snapshot, so deploy order cannot take `/network` down.
  */
-async function loadCountryDays(
-  pool: { query: ReturnType<typeof createPool>["query"] },
-  at: number,
-): Promise<CountryRecordRow[]> {
+async function loadCountryDays(pool: Queryable, at: number): Promise<CountryRecordRow[]> {
   const exists = await pool.query<{ ok: boolean }>(
     `SELECT to_regclass('public.net_country_day') IS NOT NULL AS ok`,
   );
@@ -253,7 +280,91 @@ async function loadCountryDays(
   }));
 }
 
-export function createNetmapReader(connection?: string): NetmapReader {
+/**
+ * The rows a query finds, or past `limit` the first of them in `order`. Read unordered first: the
+ * whole list almost always fits, and sorting it would spill to disk on every refresh. One row over
+ * the limit is how a cut is noticed.
+ */
+async function readUpTo<Row extends QueryResultRow>(
+  pool: Queryable,
+  sql: string,
+  order: string,
+  since: number,
+  limit: number,
+): Promise<{ rows: Row[]; cut: boolean }> {
+  const { rows } = await pool.query<Row>(`${sql} LIMIT $2`, [since, limit + 1]);
+  if (rows.length <= limit) return { rows, cut: false };
+  const first = await pool.query<Row>(`${sql} ORDER BY ${order} LIMIT $2`, [since, limit]);
+  return { rows: first.rows, cut: true };
+}
+
+async function countGhosts(pool: Queryable, since: number): Promise<GhostTotals> {
+  const [counts, failures, places] = await Promise.all([
+    pool.query<{ known: number; ever: number; ipv6: number; tor: number }>(
+      `SELECT count(*)::int AS known,
+              count(last_reachable)::int AS ever,
+              (count(*) FILTER (WHERE network = 'ipv6'))::int AS ipv6,
+              (count(*) FILTER (WHERE network = 'torv3' OR tor_exit))::int AS tor
+       FROM net_node WHERE last_reachable IS NULL OR last_reachable < $1`,
+      [since],
+    ),
+    // Socket errors end in the address; without it (and any digits) the texts fall in few groups.
+    pool.query<{ last_error: string; nodes: number }>(
+      `SELECT regexp_replace(regexp_replace(last_error, '\\s\\S*:\\d+.*$', ''), '\\d+', '', 'g')
+                AS last_error,
+              count(*)::int AS nodes
+       FROM net_node
+       WHERE last_reachable IS NULL AND last_attempt IS NOT NULL AND last_error IS NOT NULL
+       GROUP BY 1`,
+    ),
+    pool.query<{ lat: number; lon: number; nodes: number }>(
+      `SELECT lat, lon, count(*)::int AS nodes FROM net_node
+       WHERE (last_reachable IS NULL OR last_reachable < $1)
+         AND lat IS NOT NULL AND lon IS NOT NULL
+       GROUP BY lat, lon`,
+      [since],
+    ),
+  ]);
+  const c = counts.rows[0]!;
+  return {
+    known: c.known,
+    everReachable: c.ever,
+    ipv6: c.ipv6,
+    tor: c.tor,
+    failures: failures.rows,
+    places: places.rows,
+  };
+}
+
+async function countLinks(pool: Queryable, since: number): Promise<LinkTotals> {
+  const from = `FROM net_link l
+    JOIN net_node a ON a.host = l.from_host AND a.port = l.from_port
+    JOIN net_node b ON b.host = l.to_host AND b.port = l.to_port
+    WHERE a.last_reachable >= $1`;
+  const [outDeg, ghosts] = await Promise.all([
+    pool.query<{ host: string; port: number; edges: number }>(
+      `SELECT a.host, a.port, count(*)::int AS edges ${from} GROUP BY a.host, a.port`,
+      [since],
+    ),
+    pool.query<{ ghosts: number }>(
+      `SELECT count(*)::int AS ghosts FROM (
+         SELECT DISTINCT b.host, b.port ${from}
+           AND (b.last_reachable IS NULL OR b.last_reachable < $1)
+       ) g`,
+      [since],
+    ),
+  ]);
+  return {
+    edges: outDeg.rows.reduce((sum, r) => sum + r.edges, 0),
+    ghosts: ghosts.rows[0]!.ghosts,
+    outDeg: outDeg.rows,
+  };
+}
+
+export function createNetmapReader(
+  connection?: string,
+  limits = { ghosts: MAX_GHOST_ROWS, links: MAX_LINK_ROWS },
+): NetmapReader {
   const POOL = { max: 2, statement_timeout: 20_000 } as const;
   const pool = createPool(connection, POOL);
   async function load(): Promise<NetmapSnapshot> {
@@ -283,20 +394,26 @@ export function createNetmapReader(connection?: string): NetmapReader {
          WHERE n.last_reachable IS NOT NULL AND n.last_reachable >= $1`,
         [since],
       ),
-      pool.query<GhostNodeRow>(
+      readUpTo<GhostNodeRow>(
+        pool,
         `SELECT host, port, network, tor_exit, country, lat, lon, last_error, last_attempt,
                 last_reachable, last_full
          FROM net_node
          WHERE last_reachable IS NULL OR last_reachable < $1`,
-        [since],
+        "last_reachable DESC NULLS LAST, first_seen, host, port",
+        since,
+        limits.ghosts,
       ),
-      pool.query<LinkRow>(
+      readUpTo<LinkRow>(
+        pool,
         `SELECT l.from_host, l.from_port, l.to_host, l.to_port
          FROM net_link l
          JOIN net_node a ON a.host = l.from_host AND a.port = l.from_port
          JOIN net_node b ON b.host = l.to_host AND b.port = l.to_port
          WHERE a.last_reachable IS NOT NULL AND a.last_reachable >= $1`,
-        [since],
+        "b.last_reachable DESC NULLS LAST, b.first_seen",
+        since,
+        limits.links,
       ),
       pool.query<CrawlRow>(
         `SELECT started_at, finished_at, attempted, reachable, new_nodes
@@ -318,6 +435,8 @@ export function createNetmapReader(connection?: string): NetmapReader {
       live: live.rows,
       ghosts: ghosts.rows,
       links: links.rows,
+      ...(ghosts.cut ? { ghostTotals: await countGhosts(pool, since) } : {}),
+      ...(ghosts.cut || links.cut ? { linkTotals: await countLinks(pool, since) } : {}),
       crawls: crawls.rows.reverse(),
       crawlsTotal: crawlMeta.rows[0]?.total ?? 0,
       firstCrawlStartedAt: crawlMeta.rows[0]?.first_started_at ?? null,

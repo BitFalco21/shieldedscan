@@ -26,7 +26,7 @@ function block(host: string): string {
 
 /** The block's `reverse_proxy` directives at its top level, in file order. */
 function proxies(body: string): Array<{ matcher: string | null; upstream: string }> {
-  return [...body.matchAll(/^\treverse_proxy (?:(@\S+) )?(\S+)\s*$/gm)].map((m) => ({
+  return [...body.matchAll(/^\treverse_proxy (?:(@\S+) )?(\S+) \{$/gm)].map((m) => ({
     matcher: m[1] ?? null,
     upstream: m[2]!,
   }));
@@ -49,6 +49,22 @@ describe("the API host's routing", () => {
     expect(api).toMatch(/^\t@v1 path \/v1 \/v1\/\*$/m);
     expect(api).toMatch(/^\t@mcp path \/mcp \/mcp\/\*$/m);
     expect(api).not.toMatch(/@partner/);
+  });
+
+  it("lets the console read how long a limited reader must wait", () => {
+    const limited = api.slice(api.indexOf("handle_errors 429 {"));
+    expect(limited).toMatch(/^\t\theader Access-Control-Expose-Headers "Retry-After"$/m);
+  });
+
+  it("waits for an API container being replaced, and never sends one request twice", () => {
+    const wait = block("(wait_for_upstream)");
+    expect(wait).toMatch(/^\tlb_try_duration 5s\n\tlb_try_interval 250ms$/m);
+    expect(wait).toMatch(/lb_retry_match \{\s*expression false\s*\}/);
+    for (const host of ["api.shieldedscan.xyz", "api-testnet.shieldedscan.xyz"]) {
+      const body = block(host);
+      const waiting = body.match(/reverse_proxy [^{\n]*\{\n\t\timport wait_for_upstream\n\t\}/g);
+      expect(waiting).toHaveLength(proxies(body).length);
+    }
   });
 
   it("leaves the testnet host on its own API alone", () => {
@@ -89,6 +105,12 @@ describe("the websites", () => {
   });
 });
 
+describe("the listener", () => {
+  it("offers only the protocols whose ports are published", () => {
+    expect(caddyfile).toMatch(/^\tservers \{\n\t\tprotocols h1 h2\n\t\}$/m);
+  });
+});
+
 describe("the runtime log", () => {
   it("drops every logger that writes a visitor's address", () => {
     const exclude = /^\t\texclude (.+)$/m.exec(caddyfile)?.[1]?.split(" ") ?? [];
@@ -98,6 +120,7 @@ describe("the runtime log", () => {
         "http.handlers.reverse_proxy",
         "http.log.access",
         "http.log.error",
+        "http.stdlib",
       ]),
     );
   });

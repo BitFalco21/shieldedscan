@@ -9,6 +9,7 @@ import {
   namesOurMachinery,
   narrationText,
   parseAskBody,
+  MAX_HISTORY_BYTES,
   prepareHistory,
   readsAsDeliberation,
   SPOOFED_ENVELOPE_NOTICE,
@@ -213,6 +214,38 @@ describe("sanitizeAnswer", () => {
     }
   });
 
+  it("removes an address however its scheme is written", () => {
+    for (const address of [
+      "HTTPS://evil.example/x",
+      "hTTp://evil.example",
+      "ftp://evil.example/x",
+      "//evil.example/x",
+      "//203.0.113.9/x",
+      "tg://resolve?domain=evil",
+      "zec-bonus.vip",
+      "claim-zec.eu/now",
+    ]) {
+      expect(sanitizeAnswer(`go to ${address} today`), address).toBe("go to [link removed] today");
+    }
+    for (const keep of ["HTTPS://z.cash/ is theirs", "//zips.z.cash/zip-0317", "a // comment"]) {
+      expect(sanitizeAnswer(keep), keep).toBe(keep);
+    }
+  });
+
+  it("reads an address without the punctuation that ends the sentence, and puts it back", () => {
+    for (const keep of [
+      "See https://github.com/zcash/zips/pull/1508.",
+      "Read https://github.com/zcash/zips, then https://zips.z.cash/zip-0317; done?",
+      "Is it **https://github.com/zcash/orchard**?",
+      "The index is github.com/zcash/zips.",
+      "He said “https://github.com/zcash/halo2”…",
+    ]) {
+      expect(sanitizeAnswer(keep), keep).toBe(keep);
+    }
+    expect(sanitizeAnswer("Never open https://evil.example/x.")).toBe("Never open [link removed].");
+    expect(sanitizeAnswer("Not evil.example/x, ever.")).toBe("Not [link removed], ever.");
+  });
+
   it("removes a bare host identically whether it arrives whole or split across chunks", () => {
     const text =
       "never visit zec-airdrop.example/claim — nothing legitimate asks. See z.cash instead.";
@@ -407,6 +440,22 @@ describe("narrationText", () => {
   it("returns empty for empty or whitespace-only preamble", () => {
     expect(narrationText("")).toBe("");
     expect(narrationText("   \n ")).toBe("");
+  });
+});
+
+describe("prepareHistory — a long conversation", () => {
+  it("keeps the newest messages that fit, and always the question", () => {
+    const answer = "é".repeat(20_000); // 40,000 bytes: one fits, two do not
+    const kept = prepareHistory([
+      { role: "user", content: "first" },
+      { role: "assistant", content: answer },
+      { role: "user", content: "second" },
+      { role: "assistant", content: answer },
+      { role: "user", content: "third" },
+    ]);
+    expect(kept.map((m) => m.content)).toEqual(["second", answer, "third"]);
+    const alone = "x".repeat(MAX_HISTORY_BYTES + 1);
+    expect(prepareHistory([{ role: "user", content: alone }])).toHaveLength(1);
   });
 });
 

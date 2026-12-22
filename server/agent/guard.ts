@@ -34,6 +34,13 @@ export const MAX_USER_MESSAGE_CHARS = 1_500;
  */
 export const MAX_ASSISTANT_MESSAGE_CHARS = 20_000;
 
+/**
+ * The conversation one question is answered with, newest first; older messages are left out. Every
+ * model call of the turn re-reads it. Room for several full-length answers, in bytes because text
+ * outside Latin costs more tokens per character.
+ */
+export const MAX_HISTORY_BYTES = 64 * 1024;
+
 export interface AskMessage {
   role: "user" | "assistant";
   content: string;
@@ -134,13 +141,26 @@ const IMAGE_RE = new RegExp(String.raw`!\[[^\]\n]{0,500}\]\(${HREF}\)`, "g");
 const LINK_RE = new RegExp(String.raw`\[([^\]\n]{0,500})\]\((${HREF})\)`, "g");
 // Only sequences that look like tags: "<" followed by a letter or "/". "a < b" survives.
 const HTML_TAG_RE = /<\/?[a-zA-Z][^>\n]{0,500}>/g;
-const BARE_URL_RE = /https?:\/\/[^\s)\]`]+/g;
+// Any scheme in any case, and the scheme-less "//host.tld" form, which a browser also reads as a URL.
+const BARE_URL_RE =
+  /(?:(?<![\w+.-])[a-z][a-z0-9+.-]*:|(?<![\w:/])(?=\/\/[\w-]+\.))\/\/[^\s)\]`]+/gi;
 /**
  * A host with no scheme, on a closed list of TLDs, optionally followed by a path. Closed on
  * purpose: an open `\.[a-z]{2,}` would match version numbers and ticker pairs.
  */
 const BARE_HOST_RE =
-  /(?<![\w@/.-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|xyz|ly|me|app|co|info|finance|exchange|example|link|site|online|top|to|gg|cc|pro|dev|cash|ai|so|sh|ru|cn|club|live|store|money|crypto|zone)\b(?:\/[^\s)\]`"'<>]*)?/gi;
+  /(?<![\w@/.-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|xyz|ly|me|app|co|info|finance|exchange|example|link|site|online|top|to|gg|cc|pro|dev|cash|ai|so|sh|ru|cn|club|live|store|money|crypto|zone|eu|uk|biz|tv|cx|ws|su|vip|icu|cfd|sbs|wtf|lol|bet|gift|tech|cloud|click|website)\b(?:\/[^\s)\]`"'<>]*)?/gi;
+/** Ends the sentence around an address, not the address: "see https://z.cash/." */
+const AFTER_ADDRESS = new Set(".,;:!?'\"*_…”’»>");
+
+/** An address in prose, kept when an answer may name it; the punctuation after it always stays. */
+function keepAllowed(match: string, toUrl: (address: string) => string): string {
+  let end = match.length;
+  while (end > 0 && AFTER_ADDRESS.has(match[end - 1]!)) end--;
+  const address = match.slice(0, end);
+  return (isAllowedAnswerUrl(toUrl(address)) ? address : REMOVED_LINK) + match.slice(end);
+}
+
 /** What stands in for a URL the answer may not carry. Plain text; nothing here is fetchable. */
 const REMOVED_LINK = "[link removed]";
 /*
@@ -181,7 +201,9 @@ export function sanitizeAnswer(text: string): string {
    * zec-giveaway.example"), which is the one thing a scam needs a reader to retype. An answer may say
    * a link was planted; it may not carry the destination.
    */
-  out = out.replace(BARE_URL_RE, (match) => (isAllowedHref(match) ? match : REMOVED_LINK));
+  out = out.replace(BARE_URL_RE, (match) =>
+    keepAllowed(match, (url) => (url.startsWith("//") ? `https:${url}` : url)),
+  );
   /*
    * A scheme-less host is a destination too: a model refusing a scam can still name
    * `zec-airdrop.example` or quote "bit.ly/zec-bonus", and neither carries a scheme. This is the
@@ -190,9 +212,7 @@ export function sanitizeAnswer(text: string): string {
    * `zips.z.cash`, `electriccoin.co`, `github.com/zcash/…`) is kept by the same predicate the links
    * use, so there is one definition of "a host an answer may name".
    */
-  out = out.replace(BARE_HOST_RE, (match) =>
-    isAllowedHref(`https://${match}`) ? match : REMOVED_LINK,
-  );
+  out = out.replace(BARE_HOST_RE, (match) => keepAllowed(match, (host) => `https://${host}`));
   // Last, so it also reaches a path sitting inside an allowlisted href or a bare API URL.
   out = out.replace(PRIVATE_PATH_RE, (_m, prefix: string) => `/${prefix}/\u2026`);
   return out;
@@ -786,7 +806,7 @@ function defangEnvelope(text: string): string {
  * HTTP route, the eval runner and the loop tests all pass through it. Not in `parseAskBody`: the
  * eval runner builds its history directly and never calls the body parser.
  *
- * Three transformations, for the two roles attacker text can arrive in from the browser:
+ * Only the newest `MAX_HISTORY_BYTES` are read. Then three transformations, for the two roles attacker text can arrive in from the browser:
  *
  * 1. A user turn carrying an output-format directive is labelled, never edited. The question
  *    survives byte-for-byte inside the envelope, because a false positive must still be answered.
@@ -804,7 +824,7 @@ function defangEnvelope(text: string): string {
  *    it: the transcript can hold nothing the sanitiser would not have emitted.
  */
 export function prepareHistory(messages: readonly AskMessage[]): AskMessage[] {
-  return messages.map((message): AskMessage => {
+  return newestWithin(messages, MAX_HISTORY_BYTES).map((message): AskMessage => {
     if (message.role === "assistant") {
       const cleaned = sanitizeAnswer(message.content);
       return {
@@ -822,4 +842,15 @@ export function prepareHistory(messages: readonly AskMessage[]): AskMessage[] {
     const body = spoofed ? defangEnvelope(message.content) : message.content;
     return { role: "user", content: `${notices}\n<question>\n${body}\n</question>` };
   });
+}
+
+/** The longest run of the newest messages that fits; always the question itself. */
+function newestWithin(messages: readonly AskMessage[], maxBytes: number): readonly AskMessage[] {
+  let bytes = 0;
+  let from = messages.length - 1;
+  for (; from >= 0; from--) {
+    bytes += Buffer.byteLength(messages[from]!.content);
+    if (bytes > maxBytes) break;
+  }
+  return messages.slice(Math.min(from + 1, messages.length - 1));
 }

@@ -125,7 +125,7 @@ export type AgentStreamEvent =
 const NO_TEXT_NOTE = "The model did not answer. Try again shortly.";
 
 /** Human wording for the endpoint's error codes. Never the raw envelope. */
-function messageFor(code: string, fallback: string): string {
+function messageFor(code: string, fallback: string, waitSeconds = 0): string {
   switch (code) {
     case "budget_exhausted":
       // The server says when it is back (its allowance refills continuously); an older API's
@@ -134,7 +134,10 @@ function messageFor(code: string, fallback: string): string {
         ? `${capitalise(fallback)}.`
         : "The agent is resting — its allowance is spent. Try again in a few minutes.";
     case "rate_limited":
-      return "Too many questions at once. Give it a few seconds.";
+      // Past a minute it is the hourly limit, and "a few seconds" would send the reader back to it.
+      return waitSeconds > 60
+        ? `Too many questions this hour. Try again in about ${Math.ceil(waitSeconds / 60)} minutes.`
+        : "Too many questions at once. Give it a few seconds.";
     case "upstream_unavailable":
       return NO_TEXT_NOTE;
     default:
@@ -226,7 +229,11 @@ export async function* askAgent(
     }
     yield {
       event: "error",
-      message: messageFor(code, detail || `The agent answered ${res.status}.`),
+      message: messageFor(
+        code,
+        detail || `The agent answered ${res.status}.`,
+        Number(res.headers.get("retry-after")) || 0,
+      ),
     };
     return;
   }

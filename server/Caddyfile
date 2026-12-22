@@ -7,6 +7,11 @@
 	# declared. It sits before `reverse_proxy` so a limited request never reaches the API.
 	order rate_limit before reverse_proxy
 
+	# No HTTP/3: UDP 443 is not published, and offering it makes every new client try it and fall back.
+	servers {
+		protocols h1 h2
+	}
+
 	# Request totals by site, method and status, read on this box only (the admin endpoint is never
 	# published). Numbers, never who asked. A host not configured here is counted as `_other`.
 	metrics {
@@ -16,7 +21,7 @@
 	# ---------------------------------------------------------------- no visitor IPs
 	#
 	# The per-site `log { output discard }` blocks below only configure each site's access log.
-	# Four other sources write client IPs to the runtime log and are excluded here:
+	# Five other sources write client IPs to the runtime log and are excluded here:
 	#
 	#   - `http.handlers.rate_limit` logs `remote_ip` at INFO every time it limits a request.
 	#   - `http.handlers.reverse_proxy` logs the whole request, address headers included, whenever a
@@ -25,6 +30,8 @@
 	#     bare IP), which is synthesised outside the site blocks and never sees `output discard`.
 	#   - `http.log.error` logs a handler error (a 502 while the API restarts, for instance) with
 	#     the request, including `remote_ip`. The API logs its own errors without addresses.
+	#   - `http.stdlib` is Go's own server log: a handler that panics is one line naming the client's
+	#     address and port.
 	#
 	# Excluding these namespaces drops those entries, since no other sink claims them. TLS/ACME,
 	# admin and error logging are untouched, so do not replace this with a global
@@ -32,7 +39,18 @@
 	#
 	# After any change, verify by triggering a 429 and checking the container log for `remote_ip`.
 	log default {
-		exclude http.handlers.rate_limit http.handlers.reverse_proxy http.log.access http.log.error
+		exclude http.handlers.rate_limit http.handlers.reverse_proxy http.log.access http.log.error http.stdlib
+	}
+}
+
+# While an API container is being replaced its address refuses connections for a few seconds: the
+# request waits for the new one instead of failing. Only a connection that was never made is tried
+# again. One that broke afterwards may have been acted on, so it is never sent twice, a GET included.
+(wait_for_upstream) {
+	lb_try_duration 5s
+	lb_try_interval 250ms
+	lb_retry_match {
+		expression false
 	}
 }
 
@@ -244,19 +262,21 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# request calls a paid model, and the caller is one person typing, so budgets are far tighter
 	# than /v1's.
 	#
-	# The zones and the agent's token budget are sized together against the measured cost of a
-	# turn: **38,828 tokens per request** (read off `agent_budget`). The budget is a leaky bucket
-	# (`server/agent/budget.ts`) refilling at budget/86,400 tokens per second, so a drained budget
-	# recovers in about an hour.
+	# The zones and the agent's token budget are sized together against the most one turn may
+	# spend: **200,000 tokens at most per request** (`TURN_TOKEN_CEILING` in `server/agent/loop.ts`).
+	# An average turn costs **80,000 tokens per request** (read off `agent_budget`). The budget is a
+	# leaky bucket (`server/agent/budget.ts`) refilling at budget/86,400 tokens per second, so a
+	# drained budget recovers in about an hour.
 	#
-	#   AGENT_DAILY_TOKEN_BUDGET  40,000,000   (~1,030 questions/day)
-	#   agent_global  15/min   (~69 min minimum to drain the budget)
-	#   agent_ip       5/min   (~3.4 h from a single address)
+	#   AGENT_DAILY_TOKEN_BUDGET  40,000,000   (~500 average questions/day, 200 of the costliest)
+	#   agent_global  10/min   (20 min minimum to drain the budget, ~50 min with average questions)
+	#   agent_ip       5/min   (bursts from a single address)
+	#   agent_ip_hour 60/h     (3.3 h minimum from a single address)
 	#
 	# A 429 is preferable to an exhausted budget: throttling costs a visitor seconds and carries
-	# `Retry-After`, while an empty budget costs every later visitor the feature. 15/min also sits
+	# `Retry-After`, while an empty budget costs every later visitor the feature. 10/min also sits
 	# inside what the process can serve (`MAX_IN_FLIGHT` 8 turns, ~15 s median), about 32/min.
-	# 5/min per address is out of reach for a person reading answers. These numbers bound
+	# 5/min and 60/h per address are out of reach for a person reading answers. These numbers bound
 	# availability, not money: a fully drained day costs a few dollars.
 	#
 	# Not solved: a caller spread across many addresses can hold the bucket below one turn's
@@ -269,6 +289,11 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 			events 5
 			window 1m
 		}
+		zone agent_ip_hour {
+			key {remote_host}
+			events 60
+			window 1h
+		}
 		zone agent_burst {
 			key {remote_host}
 			events 2
@@ -276,7 +301,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 		}
 		zone agent_global {
 			key agent
-			events 15
+			events 10
 			window 1m
 		}
 	}
@@ -318,6 +343,8 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 		# the rate-limit message. `*` is safe: these endpoints are keyless and the console sends no
 		# credentials.
 		header Access-Control-Allow-Origin "*"
+		# So the console can say how long to wait: up to an hour under `agent_ip_hour`.
+		header Access-Control-Expose-Headers "Retry-After"
 		respond `{"error":{"code":"rate_limited","message":"too many requests — budgets are per-IP plus a global ceiling; see Retry-After"},"requestId":"{http.request.uuid}","asOf":{time.now.unix}}` 429
 	}
 
@@ -330,7 +357,9 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# `@agent` is the same matcher the rate-limit zones use, so limiting and routing agree on what
 	# "/agent" means. Directives of one type keep file order, so this matches first and the rest
 	# falls through to the mainline API below.
-	reverse_proxy @agent explorer-api-agent:8080
+	reverse_proxy @agent explorer-api-agent:8080 {
+		import wait_for_upstream
+	}
 
 	# ------------------------------------------------------- /v1, /mcp
 	#
@@ -339,12 +368,18 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# flood shares no heap or event loop with `explorer-api`, which serves the site's own
 	# `/chain/*` reads. Same named matchers as the zones above.
 	#
-	# Deleting these two lines falls back to the primary, which still mounts both surfaces.
-	reverse_proxy @v1 explorer-api-public:8080
-	reverse_proxy @mcp explorer-api-public:8080
+	# Deleting these two blocks falls back to the primary, which still mounts both surfaces.
+	reverse_proxy @v1 explorer-api-public:8080 {
+		import wait_for_upstream
+	}
+	reverse_proxy @mcp explorer-api-public:8080 {
+		import wait_for_upstream
+	}
 
 	# The API enforces the bearer token itself, so Caddy only terminates TLS.
-	reverse_proxy explorer-api:8080
+	reverse_proxy explorer-api:8080 {
+		import wait_for_upstream
+	}
 }
 
 # ---------------------------------------------------------------- TESTNET API
@@ -393,7 +428,9 @@ api-testnet.shieldedscan.xyz {
 		respond `{"error":{"code":"rate_limited","message":"too many requests — budgets are per-IP; see Retry-After"},"requestId":"{http.request.uuid}","asOf":{time.now.unix}}` 429
 	}
 
-	reverse_proxy explorer-api-testnet:8080
+	reverse_proxy explorer-api-testnet:8080 {
+		import wait_for_upstream
+	}
 }
 
 # ---------------------------------------------------------------- the websites

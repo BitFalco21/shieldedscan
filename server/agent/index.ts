@@ -10,6 +10,7 @@ import { resolveProvider, type InferenceProvider } from "./provider";
 import type { FxPort } from "../fx-rates";
 import { AgentTools, type ChainRequester, type V1Requester } from "./tools";
 import { AdmissionGate } from "../admission-gate";
+import { untilAborted } from "./abort";
 import { TURN_RESERVE_TOKENS } from "./budget";
 import { DAY_SECONDS } from "@/domain/time";
 import type { TurnTiming } from "./timing";
@@ -107,6 +108,8 @@ export interface AgentRouteDeps {
    * logs no request, and a line per turn would be one. The local demo server prints it.
    */
   onTiming?: (timing: TurnTiming) => void;
+  /** `TURN_TIMEOUT_MS` unless a test needs a turn to run out. */
+  turnTimeoutMs?: number;
 }
 
 /**
@@ -119,7 +122,7 @@ export interface AgentRouteDeps {
  * must not be cut off. `loop.test.ts` pins that relationship. Raise it whenever a healthy turn is
  * observed near it.
  *
- * It does not bound cost or capacity: `MAX_OUTPUT_TOKENS`, the tool-call cap and the daily budget
+ * It does not bound cost or capacity: `TURN_TOKEN_CEILING` and the daily budget
  * bound spend; `MAX_IN_FLIGHT` bounds the process. An actively streaming answer costs its tokens
  * whether or not it is aborted, and the visitor always has `stop`.
  */
@@ -251,7 +254,10 @@ export function agentRoutes(deps: AgentRouteDeps): Hono {
     // One turn's ceiling: the visitor closing the tab aborts the provider fetch (a cost control),
     // and the timeout bounds a hung provider. The clock starts after admission, so time spent
     // waiting for a slot is not charged to the turn.
-    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(TURN_TIMEOUT_MS)]);
+    const signal = AbortSignal.any([
+      c.req.raw.signal,
+      AbortSignal.timeout(deps.turnTimeoutMs ?? TURN_TIMEOUT_MS),
+    ]);
     let tokensIn = 0;
     let tokensOut = 0;
     let completed = false;
@@ -259,6 +265,10 @@ export function agentRoutes(deps: AgentRouteDeps): Hono {
     return streamSSE(
       c,
       async (stream) => {
+        // A write waits for the reader, so it too ends with the turn's clock: a page that stops
+        // reading must not hold the slot.
+        const write = (event: string, data: unknown) =>
+          untilAborted(stream.writeSSE({ event, data: JSON.stringify(data) }), signal);
         try {
           const turn = runAgentTurn(
             {
@@ -279,22 +289,20 @@ export function agentRoutes(deps: AgentRouteDeps): Hono {
             parsed.page,
           );
           for await (const event of turn) {
-            await stream.writeSSE({ event: event.event, data: JSON.stringify(event.data) });
+            await write(event.event, event.data);
           }
           completed = !signal.aborted;
         } catch {
           // The provider's own words never reach the visitor: a transport error carries whatever the
           // upstream wrote. The requestId in the envelope is the caller's only correlation handle.
-          await stream.writeSSE({
-            event: "error",
-            data: JSON.stringify(
-              agentError(
-                c,
-                "upstream_unavailable",
-                "the model provider did not answer — try again shortly",
-              ),
+          await write(
+            "error",
+            agentError(
+              c,
+              "upstream_unavailable",
+              "the model provider did not answer — try again shortly",
             ),
-          });
+          );
         } finally {
           gate.release();
           // A turn cut off before the provider reported usage (the visitor disconnected, the

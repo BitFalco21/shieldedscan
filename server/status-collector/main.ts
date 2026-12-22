@@ -14,6 +14,7 @@ import {
   geckoPools,
   hyperliquidZecBooks,
 } from "./markets";
+import { readJson } from "./read-json";
 import { JSON_TARGETS, SEEDERS, WALLET_SERVERS, type JsonTarget } from "./targets";
 import {
   HOLDINGS,
@@ -154,7 +155,7 @@ async function observeWallet(host: string, port: number): Promise<Observation> {
   };
 }
 
-async function observeJson(target: JsonTarget): Promise<Observation> {
+export async function observeJson(target: JsonTarget): Promise<Observation> {
   const started = Date.now();
   const t = new Date(started).toISOString();
   try {
@@ -173,7 +174,7 @@ async function observeJson(target: JsonTarget): Promise<Observation> {
         error: `http ${res.status}`,
       };
     }
-    const data = target.keep(await res.json());
+    const data = target.keep(await readJson(res));
     return { t, kind: "json", id: target.id, ok: true, ms: Date.now() - started, data };
   } catch (err) {
     const e = err as Error;
@@ -325,7 +326,7 @@ function marketsTick(minute: number): void {
           },
         );
         if (!res.ok) throw new Error(`http ${res.status}`);
-        const o = (await res.json()) as { balanceZat?: unknown };
+        const o = (await readJson(res)) as { balanceZat?: unknown };
         if (typeof o.balanceZat !== "number") throw new Error("unexpected shape: balanceZat");
         return { address: UNIT_ZCASH_RESERVE, zat: String(o.balanceZat) };
       }),

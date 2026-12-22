@@ -3,7 +3,7 @@
 # The bundle is self-contained (esbuild inlines hono and the parsers), so the runtime stage
 # carries no node_modules.
 
-FROM node:22-alpine AS build
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -17,7 +17,7 @@ RUN npm run build:server
 #   node repair-crosschain-assets.mjs   cross-chain token labels (dry run unless REPAIR_COMMIT=1)
 RUN node scripts/bundle.mjs server/repair-crosschain-assets-main.ts dist/repair-crosschain-assets.mjs
 
-FROM node:22-alpine AS runtime
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/dist/server.mjs ./server.mjs

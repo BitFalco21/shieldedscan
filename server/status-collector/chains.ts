@@ -1,3 +1,5 @@
+import { readJson } from "./read-json";
+
 /**
  * Read-only calls to other chains' public nodes, with no account. Each returns raw integers as
  * strings, so no supply ever passes through a float.
@@ -44,7 +46,7 @@ async function postJson(url: string, body: unknown): Promise<unknown> {
     await res.body?.cancel();
     throw new Error(`http ${res.status}`);
   }
-  return res.json();
+  return readJson(res);
 }
 
 /** A JSON-RPC result, or a thrown error naming the node's own error. */

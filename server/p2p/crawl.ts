@@ -46,6 +46,18 @@ const MAX_ADDRS_PER_PEER = 2_000;
 /** Addresses dialled per cycle. The network has about 5,000 known nodes; this leaves headroom. */
 const MAX_DIAL_PER_CYCLE = 10_000;
 
+/** Bytes read from one peer before hanging up: twice the largest message, where a whole answer to
+ * getaddr is about 60 KB. */
+const MAX_BYTES_PER_PEER = 4 * 1024 * 1024;
+/** A ping carries an 8-byte nonce. Anything else is not echoed. */
+const PING_BYTES = 8;
+
+/** Unknown addresses recorded per cycle, from all peers together. The network adds a few hundred a
+ * day; this still learns a whole network from an empty database in about an hour. */
+export const MAX_NEW_PER_CYCLE = 5_000;
+/** One peer's share of that, so a few peers cannot use it all up before the others are heard. */
+export const MAX_NEW_PER_PEER = 500;
+
 /** The public DNS seeders. Bootstrap and top-up only — after the first cycle the database
  * itself is the seed list. Hosts are configuration in spirit; overridable via env in main. */
 export const DEFAULT_DNS_SEEDS = [
@@ -194,6 +206,7 @@ export function probePeer(
     });
     socket.on("data", (chunk) => {
       receivedBytes += chunk.length;
+      if (receivedBytes > MAX_BYTES_PER_PEER) return finish("sent too much");
       try {
         for (const message of reader.push(chunk)) {
           switch (message.command) {
@@ -211,6 +224,7 @@ export function probePeer(
               );
               break;
             case "ping":
+              if (message.payload.length !== PING_BYTES) return finish("malformed ping");
               socket.write(buildPong(magic, message.payload));
               break;
             case "addr":
@@ -310,6 +324,18 @@ export async function crawlOnce(deps: CrawlDeps): Promise<CrawlTotals> {
   let reachable = 0;
   let newNodes = 0;
 
+  // One batch at a time: each needs to know how much of the cycle's allowance is left.
+  let gossip: Promise<void> = Promise.resolve();
+  const recordGossip = (from: NodeIdentity, entries: NodeIdentity[]): Promise<void> => {
+    const turn = gossip.then(async () => {
+      const allowance = Math.min(MAX_NEW_PER_PEER, MAX_NEW_PER_CYCLE - newNodes);
+      const inserted = await deps.store.recordSeen(nowSec(), entries, from, allowance);
+      newNodes += inserted;
+    });
+    gossip = turn.catch(() => {});
+    return turn;
+  };
+
   const queue = [...targets];
   const worker = async (): Promise<void> => {
     for (;;) {
@@ -331,7 +357,7 @@ export async function crawlOnce(deps: CrawlDeps): Promise<CrawlTotals> {
           const routable = result.advertised
             .filter((a) => a.port > 0 && a.port <= 65535 && isRoutableHost(a.host, a.network))
             .map((a) => normaliseGossipPort(a, deps.p2pPort ?? MAINNET_P2P_PORT));
-          newNodes += await deps.store.recordSeen(nowSec(), routable, node);
+          await recordGossip(node, routable);
         }
       } catch (error) {
         // A store hiccup on one node must not cost the rest of the cycle.
@@ -343,6 +369,9 @@ export async function crawlOnce(deps: CrawlDeps): Promise<CrawlTotals> {
   const width = Math.max(1, deps.concurrency ?? DEFAULT_CONCURRENCY);
   await Promise.all(Array.from({ length: Math.min(width, queue.length) }, () => worker()));
 
+  if (newNodes >= MAX_NEW_PER_CYCLE) {
+    deps.log(`new addresses reached the cycle's limit of ${MAX_NEW_PER_CYCLE}; the rest wait`);
+  }
   const totals: CrawlTotals = { finishedAt: nowSec(), attempted, reachable, newNodes };
   await deps.store.finishCrawl(crawlId, totals);
   const enriched = await deps.store.enrichPending(nowSec());

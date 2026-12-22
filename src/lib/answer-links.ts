@@ -18,24 +18,31 @@ const HOSTS: ReadonlySet<string> = new Set([
   "electriccoin.co",
 ]);
 
-/** GitHub repositories, as `owner/repo`: Zcash's own, the ones the reference set and docs name. */
-const GITHUB_REPOS: ReadonlySet<string> = new Set([
-  "zcash/zips",
-  "zcash/zcash",
-  "zcash/librustzcash",
-  "zcash/orchard",
-  "zcash/sapling-crypto",
-  "zcash/halo2",
-  "zcash/ironwood",
+/**
+ * GitHub repositories by `owner/repo`, with their default branch: Zcash's own, then the hub's source
+ * and our public record of rebuilding it, both named by the attestation payload. Only the front page
+ * and files on that branch: anyone can open an issue, and GitHub serves a fork's commits under the
+ * original repository's address.
+ */
+const GITHUB_REPOS: ReadonlyMap<string, string> = new Map([
+  ["zcash/zips", "main"],
+  ["zcash/zcash", "master"],
+  ["zcash/librustzcash", "main"],
+  ["zcash/orchard", "main"],
+  ["zcash/sapling-crypto", "main"],
+  ["zcash/halo2", "main"],
+  ["zcash/ironwood", "main"],
+  ["ShieldedLabs/zero-indexer", "main"],
+  ["BitFalco21/shieldedscan", "main"],
 ]);
 
-/**
- * The hub's source and our public record of rebuilding it, both named by the attestation payload.
- * Only the front page and files on `main`: anyone can open an issue, and GitHub serves a fork's
- * commits under the original repository's address.
- */
-const MAIN_BRANCH_ONLY =
-  /^\/(?:ShieldedLabs\/zero-indexer|BitFalco21\/shieldedscan)(?:\/|\/(?:tree|blob)\/main(?:\/[\w.\-/]*)?)?$/;
+/** The discussions a committed reference entry cites, each by its own address. */
+const CITED_DISCUSSIONS: ReadonlySet<string> = new Set([
+  "/zcash/zips/issues/1302",
+  "/zcash/zips/pull/1499",
+  "/zcash/zips/pull/1508",
+  "/zcash/orchard/pull/605",
+]);
 
 /** Whether an absolute URL is one an answer may link: https, and an exact host or repository. */
 export function isAllowedAnswerUrl(href: string): boolean {
@@ -49,7 +56,11 @@ export function isAllowedAnswerUrl(href: string): boolean {
   if (url.port !== "") return false;
   if (HOSTS.has(url.hostname)) return true;
   if (url.hostname !== "github.com") return false;
-  if (MAIN_BRANCH_ONLY.test(url.pathname)) return true;
-  const [, owner, repo] = url.pathname.split("/");
-  return owner !== undefined && repo !== undefined && GITHUB_REPOS.has(`${owner}/${repo}`);
+  if (CITED_DISCUSSIONS.has(url.pathname)) return true;
+  const path = /^\/([\w.-]+\/[\w.-]+)(?:\/|\/(?:tree|blob)\/([\w.-]+)(?:\/[\w.\-/]*)?)?$/.exec(
+    url.pathname,
+  );
+  if (path === null) return false;
+  const branch = GITHUB_REPOS.get(path[1]!);
+  return branch !== undefined && (path[2] === undefined || path[2] === branch);
 }

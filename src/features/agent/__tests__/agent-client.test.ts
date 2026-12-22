@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { askAgent, endOfStream, historyFor, type AgentStreamEvent } from "../agent-client";
 import { parseAskBody } from "../../../../server/agent/guard";
 
@@ -282,5 +282,30 @@ describe("the request a question is sent as", () => {
       page: "learn",
     });
     expect(parseAskBody(body).ok).toBe(true);
+  });
+});
+
+describe("a refusal by the rate limit", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    [undefined, "Too many questions at once. Give it a few seconds."],
+    ["12", "Too many questions at once. Give it a few seconds."],
+    ["2700", "Too many questions this hour. Try again in about 45 minutes."],
+  ])("says how long to wait: Retry-After %s", async (retryAfter, message) => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json(
+        { error: { code: "rate_limited", message: "too many requests" } },
+        { status: 429, headers: retryAfter === undefined ? {} : { "Retry-After": retryAfter } },
+      ),
+    );
+    const events: AgentStreamEvent[] = [];
+    for await (const e of askAgent(
+      "https://api.example/agent/ask",
+      [{ role: "user", content: "q" }],
+      new AbortController().signal,
+    ))
+      events.push(e);
+    expect(events).toEqual([{ event: "error", message }]);
   });
 });

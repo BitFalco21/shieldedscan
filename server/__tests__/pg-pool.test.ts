@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
 const ctor = vi.fn();
+const listeners = new Map<string, (error: Error) => void>();
 vi.mock("pg", () => ({
   Pool: class {
     constructor(config: unknown) {
       ctor(config);
+    }
+    on(event: string, listener: (error: Error) => void) {
+      listeners.set(event, listener);
+      return this;
     }
   },
 }));
@@ -30,6 +35,14 @@ describe("createPool", () => {
     const opts = { max: 1 };
     createPool(undefined, opts);
     expect(ctor.mock.calls.at(-1)?.[0]).not.toBe(opts);
+  });
+  it("survives losing an idle connection, which would otherwise end the process", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    listeners.clear();
+    createPool(undefined);
+    listeners.get("error")?.(new Error("terminating connection"));
+    expect(log).toHaveBeenCalledWith("idle database connection lost: terminating connection");
+    log.mockRestore();
   });
 });
 

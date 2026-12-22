@@ -12,6 +12,8 @@ import {
   crawlOnce,
   isRoutableHost,
   FULL_ERROR,
+  MAX_NEW_PER_CYCLE,
+  MAX_NEW_PER_PEER,
   probePeer,
   type ProbeResult,
 } from "../p2p/crawl";
@@ -34,6 +36,8 @@ function loopbackPeer(behaviour: {
   refuseFull?: boolean;
   /** Accept, send one byte that is not a message, then close: not a full refusal. */
   byteThenClose?: boolean;
+  /** Takes the socket over instead of speaking the protocol. */
+  onConnect?: (socket: net.Socket) => void;
 }): Promise<{ port: number; close: () => Promise<void>; pongs: Buffer[] }> {
   const pongs: Buffer[] = [];
   const sockets = new Set<net.Socket>();
@@ -43,6 +47,11 @@ function loopbackPeer(behaviour: {
     if (behaviour.silent) return; // accept and say nothing — a timeout, not a refusal
     if (behaviour.refuseFull) {
       socket.end();
+      return;
+    }
+    if (behaviour.onConnect) {
+      socket.on("error", () => {}); // the crawler hangs up mid-write
+      behaviour.onConnect(socket);
       return;
     }
     if (behaviour.byteThenClose) {
@@ -163,6 +172,43 @@ describe("probePeer over a real socket", () => {
     expect(result.ok).toBe(false);
     expect(result.error).toBeTruthy();
     expect(result.full).toBe(false);
+  });
+
+  it("hangs up on a ping that is not eight bytes, echoing none of it", async () => {
+    let echoed = 0;
+    const peer = await loopbackPeer({
+      onConnect: (socket) => {
+        const reader = new MessageReader(MAGIC);
+        socket.on("data", (chunk) => {
+          for (const m of reader.push(chunk)) if (m.command === "pong") echoed += 1;
+        });
+        socket.write(encodeMessage(MAGIC, "ping", Buffer.alloc(1_000_000)));
+      },
+    });
+    cleanups.push(peer.close);
+    const result = await probePeer({ host: "127.0.0.1", port: peer.port, network: "ipv4" }, MAGIC, {
+      timeoutMs: 1_000,
+    });
+    expect(result.error).toBe("malformed ping");
+    expect(echoed).toBe(0);
+  });
+
+  it("hangs up on a peer that sends far more than an address list needs", async () => {
+    const peer = await loopbackPeer({
+      onConnect: (socket) => {
+        const message = encodeMessage(MAGIC, "inv", Buffer.alloc(1_000_000));
+        const more = (): void => {
+          while (!socket.destroyed && socket.write(message));
+        };
+        socket.on("drain", more);
+        more();
+      },
+    });
+    cleanups.push(peer.close);
+    const result = await probePeer({ host: "127.0.0.1", port: peer.port, network: "ipv4" }, MAGIC, {
+      timeoutMs: 1_000,
+    });
+    expect(result.error).toBe("sent too much");
   });
 
   it("reads accepted-then-closed with nothing sent as a full node", async () => {
@@ -374,6 +420,51 @@ describe("crawlOnce", () => {
       "8.8.8.8:8233",
       "1.1.1.1:8233",
     ]);
+  });
+
+  /** A crawl whose every peer answers and advertises `each` addresses nobody has seen. */
+  async function crawlOfTalkers(peers: number, each: number): Promise<CrawlTotals> {
+    let next = 0;
+    const store = {
+      ...fakeStore(Array.from({ length: peers }, (_, i) => nodeAt(i + 1))).store,
+      // As the real store: every address is new, and no more than `maxNew` are taken.
+      recordSeen: async (_at: number, entries: NodeIdentity[], from?: unknown, maxNew = 1e9) => {
+        await new Promise((r) => setTimeout(r, Math.random() * 4));
+        return from ? Math.min(entries.length, maxNew) : 0;
+      },
+    };
+    return crawlOnce({
+      store,
+      resolveSeeds: async () => [],
+      probe: async () => ({
+        ok: true,
+        pingMs: 1,
+        version: null,
+        advertised: Array.from({ length: each }, () => {
+          next += 1;
+          return {
+            timestampSec: 1,
+            services: 1n,
+            network: "ipv4" as const,
+            host: `8.${next >> 16}.${(next >> 8) & 255}.${next & 255}`,
+            port: 8233,
+          };
+        }),
+        error: null,
+        full: false,
+      }),
+      now: () => 1_757_000_000_000,
+      log: () => {},
+    });
+  }
+
+  it("counts every new address when many peers answer at once", async () => {
+    expect((await crawlOfTalkers(30, 10)).newNodes).toBe(300);
+  });
+
+  it("records at most a peer's share, and the cycle's limit, of unknown addresses", async () => {
+    expect((await crawlOfTalkers(1, 2_000)).newNodes).toBe(MAX_NEW_PER_PEER);
+    expect((await crawlOfTalkers(40, 1_000)).newNodes).toBe(MAX_NEW_PER_CYCLE);
   });
 
   it("a seeder outage does not cost the cycle", async () => {

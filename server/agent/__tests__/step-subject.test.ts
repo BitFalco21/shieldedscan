@@ -23,6 +23,11 @@ import { makeChain, makeV1, FIXTURE_NOW_MS } from "../testing/fixture-world";
  */
 
 describe("describeToolCall", () => {
+  it("has no subject for a tool that does not exist, whatever it is called", () => {
+    expect(describeToolCall("constructor", "{}")).toBeNull();
+    expect(describeToolCall("nonsense", "{}")).toBeNull();
+  });
+
   it("names the subject of a lookup", () => {
     expect(describeToolCall("lookup_block", JSON.stringify({ heightOrHash: "3428150" }))).toBe(
       "3428150",

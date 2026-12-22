@@ -16,6 +16,7 @@ import {
   unitsToDecimal,
   type EvmChain,
 } from "./chains";
+import { readJson } from "./read-json";
 
 /**
  * Supply of every listed ZEC token on other chains, plus the balances that back or hold it.
@@ -34,7 +35,7 @@ async function getJson(url: string): Promise<Record<string, unknown>> {
     await res.body?.cancel();
     throw new Error(`http ${res.status}`);
   }
-  const body: unknown = await res.json();
+  const body: unknown = await readJson(res);
   if (body === null || typeof body !== "object" || Array.isArray(body))
     throw new Error("unexpected shape: not an object");
   return body as Record<string, unknown>;
