@@ -33,6 +33,9 @@ export class ParamError extends Error {
 /** `interval=day` answers at most this many days per request: the payload bound. */
 export const MAX_DAY_BUCKETS = 366;
 
+/** The same bound for `interval=month`: wide enough for "everything since 1970". */
+export const MAX_MONTH_BUCKETS = 1_200;
+
 /** How a 400 lists what an endpoint accepts: an endpoint taking no parameters says "none". */
 export function acceptedParams(allowed: readonly string[]): string {
   return allowed.length === 0 ? "none" : allowed.join(", ");

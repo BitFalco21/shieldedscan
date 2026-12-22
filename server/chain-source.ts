@@ -125,13 +125,17 @@ function cursorKey(raw: string | undefined): number | null {
   return Number.isFinite(key) ? key : null;
 }
 
+/** The part of a source transaction that resolving an input reads. */
+type SourceOutputs = Pick<RpcTransaction, "vout" | "pqvout">;
+
 export class NodeChainSource {
   /**
    * Confirmed blocks and transactions are immutable, so caching them in-process is safe and removes
    * repeat input-resolution cost (the same previous transaction is often referenced by several
-   * inputs). Bounded, so a large walk cannot grow it without limit.
+   * inputs). Bounded, so a large walk cannot grow it without limit, and holding only the outputs an
+   * input can point at: a transaction's raw bytes are most of its size and are never read here.
    */
-  readonly #txCache = new Map<string, RpcTransaction>();
+  readonly #txCache = new Map<string, SourceOutputs>();
   readonly #maxCache = 2_000;
   /** Full per-address txid lists, so paging a busy address is one node call per minute. */
   readonly #addrCache = new Map<string, { at: number; txids: string[] }>();
@@ -146,13 +150,18 @@ export class NodeChainSource {
   constructor(
     private readonly rpc: HttpNodeRpc,
     /**
-     * Fee totals from the chain index, by height, when a Postgres index is present. The index holds
-     * every block's `total_fee_zat`, so a block detail's fee is one primary-key read instead of
-     * resolving every input against the node. Absent (no Postgres, as in tests), or on a failed
-     * index read, the fee is null ("unknown"), never a node walk and never a failed page.
+     * What the chain index answers instead of the node, when a Postgres index is present.
+     *
+     * `blockFees`: every block's `total_fee_zat`, so a block detail's fee is one primary-key read
+     * instead of resolving every input against the node. Absent (no Postgres, as in tests), or on a
+     * failed index read, the fee is null ("unknown"), never a node walk and never a failed page.
+     *
+     * `addressTxids`: an address's newest txids. The node only has the whole unpaginated list,
+     * which takes seconds and then fails as too large for the busiest addresses.
      */
     private readonly index: {
       blockFees?: (heights: readonly number[]) => Promise<Map<number, number | null>>;
+      addressTxids?: (address: string, limit: number) => Promise<string[]>;
     } = {},
     /**
      * The client a block page's fan-out reads through, when it should not share `rpc`'s slots. A
@@ -190,6 +199,31 @@ export class NodeChainSource {
     return value;
   }
 
+  /**
+   * The tip block's timestamp, which `getblockchaininfo` does not carry, so the whole block is read:
+   * once per tip, keyed on its hash. The block is asked for by height, so one the chain replaced in
+   * between is answered as it is read but never remembered under the other's hash.
+   */
+  #tipTime: { hash: string; value: Promise<number> } | null = null;
+  #tipTimestamp(info: RpcChainInfo): Promise<number> {
+    const hash = info.bestblockhash;
+    if (this.#tipTime?.hash === hash) return this.#tipTime.value;
+    const forget = () => {
+      if (this.#tipTime?.value === value) this.#tipTime = null;
+    };
+    const value: Promise<number> = this.#blockWithoutFees(String(info.blocks)).then((tip) => {
+      // The tip the node just reported, answered as missing: a node mid-reorg or inconsistent.
+      // Never a timestamp of 0: every relative age on a page is measured against this clock, so a
+      // fabricated one would misdate every row.
+      if (tip === undefined) throw new NodeRpcError("getblock", `tip ${info.blocks} not readable`);
+      if (tip.hash !== hash) forget();
+      return tip.timestamp;
+    });
+    this.#tipTime = { hash, value };
+    value.catch(forget);
+    return value;
+  }
+
   async getTipHeight(): Promise<number> {
     return (await this.#blockchainInfo()).blocks;
   }
@@ -216,17 +250,10 @@ export class NodeChainSource {
     circulatingSupplyZat: number;
   }> {
     const info = await this.#blockchainInfo();
-    // The tip's timestamp is not on getblockchaininfo, so the block itself is fetched (without
-    // fees: only the timestamp is read).
-    const tip = await this.#blockWithoutFees(String(info.blocks));
-    // The tip the node just reported, answered as missing: a node mid-reorg or inconsistent. Never
-    // a timestamp of 0: every relative age on a page is measured against this clock, so a
-    // fabricated one would misdate every row.
-    if (tip === undefined) throw new NodeRpcError("getblock", `tip ${info.blocks} not readable`);
     return {
       height: info.blocks,
       bestBlockHash: info.bestblockhash,
-      lastBlockTimestamp: tip.timestamp,
+      lastBlockTimestamp: await this.#tipTimestamp(info),
       circulatingSupplyZat: info.valuePools.reduce((sum, p) => {
         const unspendable = unspendablePools(this.network, info.blocks);
         return unspendable.includes(p.id as ValuePoolName) ? sum : sum + (p.chainValueZat ?? 0);
@@ -457,11 +484,19 @@ export class NodeChainSource {
   // ---------------------------------------------------------------- addresses
 
   /**
-   * A transparent address, from the node's own address index. Both calls are native and cheap;
-   * `getaddresstxids` is unpaginated, so a busy address returns a large array that the caller
-   * pages.
+   * A transparent address: its balance from the node, its newest txids from the chain index. The
+   * node's own `getaddresstxids` is the fallback without an index; it is unpaginated, so a busy
+   * address answers slowly with a large array, or not at all.
    */
   async getAddress(address: string): Promise<AddressInfo | undefined> {
+    const { addressTxids } = this.index;
+    if (addressTxids) {
+      const balance = await this.#nodeBalance(address);
+      if (balance === undefined) return undefined;
+      const txids = await addressTxids(address, ADDRESS_TXIDS_CAP);
+      if (txids.length === 0 && balance.totalReceivedZat === 0) return undefined;
+      return { ...balance, txids };
+    }
     try {
       const [balance, txids] = await Promise.all([
         this.rpc.getAddressBalance(address),
@@ -502,16 +537,22 @@ export class NodeChainSource {
    * for a never-used address is empty and cheap).
    */
   async getAddressBalance(address: string): Promise<Omit<TransparentAddress, "txids"> | undefined> {
+    const balance = await this.#nodeBalance(address);
+    if (balance?.totalReceivedZat === 0) {
+      const full = await this.getAddress(address);
+      if (full === undefined || full.kind !== "transparent") return undefined;
+    }
+    return balance;
+  }
+
+  /** The node's balance for an address, zeros included; undefined for one it cannot parse. */
+  async #nodeBalance(address: string): Promise<Omit<TransparentAddress, "txids"> | undefined> {
     let balance: { balance: number; received: number };
     try {
       balance = await this.rpc.getAddressBalance(address);
     } catch (error) {
       if (isMalformedAddressError(error)) return undefined;
       throw error;
-    }
-    if (balance.received === 0) {
-      const full = await this.getAddress(address);
-      if (full === undefined || full.kind !== "transparent") return undefined;
     }
     return {
       kind: "transparent",
@@ -769,7 +810,7 @@ export class NodeChainSource {
 
     // Local to this call: `#txCache` is a cross-call optimisation and must never decide whether an
     // input appears. Seeded from it, then filled with whatever is missing.
-    const sources = new Map<string, RpcTransaction>();
+    const sources = new Map<string, SourceOutputs>();
     const missing: string[] = [];
     for (const txid of needed) {
       const cached = this.#txCache.get(txid);
@@ -780,15 +821,18 @@ export class NodeChainSource {
     for (let i = 0; i < missing.length; i += RESOLVE_CONCURRENCY) {
       const batch = missing.slice(i, i + RESOLVE_CONCURRENCY);
       const fetched = await Promise.all(
-        batch.map(async (txid) => [txid, await this.rpc.getRawTransaction(txid)] as const),
+        batch.map(async (txid): Promise<[string, SourceOutputs]> => {
+          const { vout, pqvout } = await this.rpc.getRawTransaction(txid);
+          return [txid, { vout, ...(pqvout ? { pqvout } : {}) }];
+        }),
       );
-      for (const [txid, raw] of fetched) {
-        sources.set(txid, raw);
+      for (const [txid, outputs] of fetched) {
+        sources.set(txid, outputs);
         if (this.#txCache.size >= this.#maxCache) {
           const oldest = this.#txCache.keys().next().value;
           if (oldest !== undefined) this.#txCache.delete(oldest);
         }
-        this.#txCache.set(txid, raw);
+        this.#txCache.set(txid, outputs);
       }
     }
 

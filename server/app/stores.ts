@@ -22,13 +22,13 @@ export async function createCrossChainStore(
     );
     return new MemoryStorePort();
   }
-  const store = new PostgresStorePort(DATABASE_URL);
   if (!IS_PRIMARY) {
     // The schema and the price and rate history belong to the primary: a replica applies no DDL
     // (two processes creating one table at once can collide) and fills no table.
     log("postgres store ready (replica — schema and history are the primary's)");
-    return store;
+    return new PostgresStorePort(DATABASE_URL, { connectionTimeoutMillis: 10_000 });
   }
+  const store = new PostgresStorePort(DATABASE_URL);
   await store.migrate(SCHEMA_PATH);
   log("postgres store ready, schema applied");
   if (EXTERNAL_SOURCES) startPriceAndFxHistory(DATABASE_URL, log);

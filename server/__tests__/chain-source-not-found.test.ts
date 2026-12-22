@@ -107,6 +107,56 @@ describe("block lookups", () => {
     expect(getBlockByHash).toHaveBeenCalledWith("ab".repeat(32));
   });
 
+  it("reads the tip block once per tip, however often the chain facts are asked for", async () => {
+    vi.useFakeTimers();
+    try {
+      let tip = 100;
+      const getBlock = vi.fn(async (height: number) => ({
+        ...block(height),
+        time: 1_000 + height,
+      }));
+      const source = new NodeChainSource(
+        fakeRpc({
+          getBlockchainInfo: async () => ({
+            blocks: tip,
+            bestblockhash: block(tip).hash,
+            valuePools: [],
+          }),
+          getBlock,
+        }),
+      );
+      await Promise.all([source.getChainFacts(), source.getChainFacts()]);
+      vi.advanceTimersByTime(60_000);
+      expect((await source.getChainFacts()).lastBlockTimestamp).toBe(1_100);
+      expect(getBlock).toHaveBeenCalledTimes(1);
+      // The next block is a new hash, so it is read at once and never dated by the last one.
+      tip = 101;
+      vi.advanceTimersByTime(60_000);
+      expect((await source.getChainFacts()).lastBlockTimestamp).toBe(1_101);
+      expect(getBlock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("remembers no time for a tip replaced while it was being read, and no failed read", async () => {
+    const answers = [
+      async () => {
+        throw busy("getblock");
+      },
+      // The height now holds another block than the one the tip named.
+      async (height: number) => ({ ...block(height), hash: "f".repeat(64), time: 5 }),
+      async (height: number) => ({ ...block(height), time: 7 }),
+    ];
+    const getBlock = vi.fn(async (height: number) => answers.shift()!(height));
+    const source = new NodeChainSource(fakeRpc({ getBlock }));
+    await expect(source.getChainFacts()).rejects.toBeInstanceOf(NodeRpcError);
+    expect((await source.getChainFacts()).lastBlockTimestamp).toBe(5);
+    expect((await source.getChainFacts()).lastBlockTimestamp).toBe(7);
+    expect((await source.getChainFacts()).lastBlockTimestamp).toBe(7);
+    expect(getBlock).toHaveBeenCalledTimes(3);
+  });
+
   it("never fabricates a tip timestamp when the tip block cannot be read", async () => {
     for (const failure of [() => busy("getblock"), notInChain]) {
       const source = new NodeChainSource(

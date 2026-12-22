@@ -1,3 +1,4 @@
+import type { Server } from "node:http";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import type { Context, Next } from "hono";
@@ -18,6 +19,7 @@ import { isPublicPath } from "./public-paths";
 import { RateLimiter } from "./rate-limit";
 import { venueSlot } from "./venue-slot";
 import { reorgRoutes } from "./reorg-routes";
+import { createDrain } from "./shutdown";
 import { socialRoutes } from "./social-routes";
 import { V1_VERSION } from "./v1/descriptor";
 import { backfillUntilComplete } from "./venue-backfill";
@@ -449,9 +451,11 @@ if (!NODE_RPC_URL || !EXTERNAL_SOURCES) {
   }
 }
 
-serve({ fetch: app.fetch, port: PORT }, (info) => {
+const drain = createDrain(app.fetch);
+// `serve` types its result for HTTP/2 too; without a custom `createServer` it is a plain HTTP server.
+const server = serve({ fetch: drain.fetch, port: PORT }, (info) => {
   log(`api listening on :${info.port}`);
-});
+}) as Server;
 
 // Backfill and head polling share one Intents rate limiter, so they queue against each other
 // instead of racing for the same per-key budget. The backfill checkpoints every page and skips
@@ -462,11 +466,22 @@ void (async () => {
   const polls = IS_PRIMARY && EXTERNAL_SOURCES;
   const stop = polls ? startPolling(ingestDeps) : () => undefined;
   if (polls) void backfillUntilComplete(ingestDeps);
+  const shutDown = async (): Promise<void> => {
+    stop();
+    // The store closes only after the last request that may be reading it.
+    if (!(await drain.drain(server))) log("requests still open at the deadline were cut");
+    await store.close();
+  };
+  let stopping = false;
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.on(signal, () => {
-      log(`${signal} received, shutting down`);
-      stop();
-      void store.close().finally(() => process.exit(0));
+      // A second signal means now.
+      if (stopping) process.exit(1);
+      stopping = true;
+      log(`${signal} received, finishing requests in flight`);
+      void shutDown()
+        .catch((error: unknown) => log(`shutdown: ${String(error)}`))
+        .finally(() => process.exit(0));
     });
   }
 })();

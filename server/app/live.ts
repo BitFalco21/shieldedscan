@@ -92,11 +92,15 @@ export function createLiveSources(deps: {
     stats24h = counts;
   }
 
-  // The index answers block fee totals, so block detail does not resolve inputs on the node; see
+  // The index answers block fee totals and address histories, so neither is walked on the node; see
   // the constructor's doc.
+  const indexReads = (index: ChainIndexStore) => ({
+    blockFees: (heights: readonly number[]) => index.blockFees(heights),
+    addressTxids: (address: string, limit: number) => index.addressTxids(address, limit),
+  });
   const chainSource = new NodeChainSource(
     rpc,
-    chainIndex ? { blockFees: (h) => chainIndex.blockFees(h) } : {},
+    chainIndex ? indexReads(chainIndex) : {},
     {},
     deps.isTestnet ? "testnet" : "mainnet",
   );
@@ -107,7 +111,7 @@ export function createLiveSources(deps: {
         maxWaitMs: PUBLIC_NODE_RPC_MAX_WAIT_MS,
       },
     }),
-    publicChainIndex ? { blockFees: (h) => publicChainIndex.blockFees(h) } : {},
+    publicChainIndex ? indexReads(publicChainIndex) : {},
     {
       rpc: new HttpNodeRpc(nodeRpcUrl, {
         limits: {

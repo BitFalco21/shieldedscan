@@ -44,13 +44,13 @@
   "dependencies": {
     "@huggingface/hub": "2.18.0",
     "apache-arrow": "21.2.0",
-    "next": "16.4.6",
+    "next": "16.5.3",
     "parquet-wasm": "0.9.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@hono/node-server": "^2.1.11",
+    "@hono/node-server": "^2.1.13",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4",
     "@testing-library/dom": "^10.4.2",
@@ -64,8 +64,8 @@
     "axe-core": "4.14.1",
     "esbuild": "^0.28.2",
     "eslint": "^9",
-    "eslint-config-next": "16.4.6",
-    "hono": "^4.13.23",
+    "eslint-config-next": "16.5.3",
+    "hono": "^4.13.28",
     "jsdom": "^29.1.1",
     "pg": "^8.23.1",
     "pg-copy-streams": "^7.0.0",

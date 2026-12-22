@@ -54,6 +54,8 @@ export function v1CrossChainRoutes(
   const flowsMemo = new Cached<Awaited<ReturnType<CrossChainStorePort["flows"]>>>(600_000);
   // One grouped read per destinations window; a caller varying the window is bounded by the cap.
   const edgesMemo = createKeyedCache({ now: Date.now, max: 64 });
+  // A ranking reads every transfer it narrows to, so one question is asked at most once a minute.
+  const topMemo = createKeyedCache({ now: Date.now, max: 200 });
 
   /**
    * Every narrowing the public transfer reads accept; a value it cannot read is a 400 naming it.
@@ -190,7 +192,9 @@ export function v1CrossChainRoutes(
     const filters = narrowingParams(c);
     const limit = Math.min(Math.max(1, Math.floor(Number(c.req.query("limit") ?? 10) || 10)), 25);
 
-    const items = await store.top(filters, by, limit, order);
+    const items = await topMemo(JSON.stringify([filters, by, limit, order]), 60_000, () =>
+      store.top(filters, by, limit, order),
+    );
     setCache(c, "aggregate");
     return c.json({
       by,

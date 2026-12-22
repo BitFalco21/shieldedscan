@@ -210,6 +210,11 @@ export class ChainIndexStore {
     query: CursorQuery,
     narrow: ChainTxNarrowing = {},
   ): Promise<CursorPage<Transaction>> {
+    // Consensus: a coinbase carries no JoinSplit. Asking the database would read every Sprout row to
+    // find none.
+    if (kind === "coinbase" && narrow.pool === "sprout") {
+      return { items: [], nextCursor: null, prevCursor: null };
+    }
     const limit = clampPageSize(query.limit);
     const before = this.#seekOrNull(query.before);
     const after = before === null ? this.#seekOrNull(query.after) : null;
@@ -229,13 +234,17 @@ export class ChainIndexStore {
        */
       params.push(kind);
       wheres.push(`kind = 'mixed'`, `direction = $${params.length}`);
+    } else if (kind === "coinbase") {
+      // A literal, so the planner can always prove the predicate of `tx_coinbase_<pool>_keyset_idx`.
+      wheres.push(`kind = 'coinbase'`);
     } else if (kind !== "all") {
       params.push(kind);
       wheres.push(`kind = $${params.length}`);
     }
     // Narrowed in SQL before the slice, like `kind`. The pool predicate is the partial index's own
-    // (`POOL_USED_SQL`), so a rare pool seeks its index instead of walking the chain; the window
-    // bounds the same `(timestamp, txid)` keyset the cursor seeks.
+    // (`POOL_USED_SQL`), so a rare pool seeks its index instead of walking the chain, and a kind or
+    // direction rare within a pool seeks the pair's index; the window bounds the same
+    // `(timestamp, txid)` keyset the cursor seeks.
     if (narrow.pool) wheres.push(POOL_USED_SQL[narrow.pool]);
     if (narrow.fromTs !== undefined) {
       params.push(narrow.fromTs);

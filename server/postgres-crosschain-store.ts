@@ -114,7 +114,12 @@ export function narrowingClauses(options: ListOptions, params: unknown[]): strin
   side(options.destinationChains, "out");
   // Direction-blind and a plain `= ANY` on the column, so it stays sargable: the filter a caller
   // naming one chain wants, where the two directional ones above would AND to the empty set.
-  if (options.counterpartChains && options.counterpartChains.length > 0) {
+  // One chain is a plain equality, which `crosschain_transfer_chain_keyset_idx` answers already in
+  // list order.
+  if (options.counterpartChains?.length === 1) {
+    params.push(options.counterpartChains[0]);
+    clauses.push(`counterpart_chain = $${params.length}`);
+  } else if (options.counterpartChains && options.counterpartChains.length > 0) {
     params.push(options.counterpartChains);
     clauses.push(`counterpart_chain = ANY($${params.length})`);
   }
@@ -287,13 +292,17 @@ export class PostgresStorePort implements CrossChainStorePort {
    * With no connection string, falls back to the standard `PGHOST`/`PGUSER`/`PGPASSWORD`/
    * `PGDATABASE` variables, the preferred way in: a URL must percent-encode the password, and a
    * generated password containing `/`, `@`, `#` or `:` can parse into the wrong host.
+   *
+   * `connectionTimeoutMillis` is for a process that only reads: a caller that cannot get a
+   * connection then fails instead of queueing without end. Leave it unset where the pollers write,
+   * since their upserts share this pool and must wait their turn rather than be dropped.
    */
-  constructor(connectionString?: string) {
+  constructor(connectionString?: string, limits: { connectionTimeoutMillis?: number } = {}) {
     // One long-lived pool for the process: serverless callers would otherwise exhaust Postgres
     // connections. A statement_timeout, as on the analytics pool: an unbounded query on a shared
     // pool denies service to every other caller. The venue poller's upserts run here too and finish
     // far inside this bound.
-    const opts = { max: 8, statement_timeout: 30_000 };
+    const opts = { max: 8, statement_timeout: 30_000, ...limits };
     this.#pool = createPool(connectionString, opts);
   }
 

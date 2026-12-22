@@ -34,6 +34,7 @@ import {
   type Block,
   type BlockDetail,
   type MempoolStats,
+  type RichListSummary,
   type SupplyBreakdown,
   type Transaction,
   type TransparentAddress,
@@ -66,6 +67,7 @@ import {
 } from "./http";
 import { lifetimeTxCount } from "../address-counts";
 import { blockRowsReader, type BlockRowsReader } from "../block-list";
+import { findBlockRef } from "../block-ref";
 import type { RpcBlockSubsidy } from "../node-rpc";
 import type { ChainIndexStore } from "../chain-index-store";
 import { ByteBudget, RAW_HEX_BURST_BYTES, RAW_HEX_BYTES_PER_SECOND } from "./byte-budget";
@@ -307,6 +309,8 @@ export function v1Routes(deps: V1Deps): Hono {
   // Both subsidies move once per ~2.5 years; 60s keeps the countdown fresh off one memo.
   const halvingMemo = new Cached<V1Halving>(60_000);
   const labelsMemo = new Cached<LabelledBalances>(60_000);
+  // Two passes over every balance per answer, so at most one read a minute whoever asks.
+  const richListMemo = new Cached<RichListSummary>(60_000);
   for (const middleware of v1Middleware()) app.use("/v1/*", middleware);
   app.use("/v1", ...v1Middleware());
   // After the stack above, so a file is written before its ETag is computed.
@@ -638,8 +642,8 @@ export function v1Routes(deps: V1Deps): Hono {
     if (!deps.chainIndex) {
       return noChainIndex(c);
     }
-    // Resolve hash-or-height through getBlock so both forms work; the index pages by height.
-    const block = await deps.chain.getBlock(c.req.param("id"));
+    // A height or a hash both work; the index pages by height.
+    const block = await findBlockRef(c.req.param("id"), deps.chainIndex, deps.chain);
     if (!block) return c.json(errorBody(c, "not_found", "no such block"), 404);
     const cursors = cursorParams(c);
     const { before, after } = cursors;
@@ -932,8 +936,10 @@ export function v1Routes(deps: V1Deps): Hono {
   app.get("/v1/rich-list/distribution", async (c) => {
     rejectUnknownParams(c, []);
     if (!deps.pool) return upstreamDown(c, "the rich list");
+    const pool = deps.pool;
+    const summary = await richListMemo.get(() => loadRichListSummary(pool));
     setCache(c, "aggregate");
-    return c.json(toRichListDistribution(await loadRichListSummary(deps.pool)));
+    return c.json(toRichListDistribution(summary));
   });
 
   /**
@@ -982,7 +988,7 @@ export function v1Routes(deps: V1Deps): Hono {
     // Identifiers only — the resolved object lives at its own endpoint. Same classifier the
     // site's own search uses, so the two can never disagree about what a txid looks like.
     if (query.type === "height") {
-      const block = await deps.chain.getBlock(String(query.height));
+      const block = await findBlockRef(String(query.height), deps.chainIndex, deps.chain);
       setCache(c, "aggregate");
       return c.json(
         answer(block ? { type: "block", height: block.height, hash: block.hash } : null),
@@ -990,7 +996,7 @@ export function v1Routes(deps: V1Deps): Hono {
     }
     if (query.type === "hash64") {
       const [block, txFound] = await Promise.all([
-        deps.chain.getBlock(query.hash),
+        findBlockRef(query.hash, deps.chainIndex, deps.chain),
         transactionExists(deps.chain, query.hash),
       ]);
       setCache(c, "aggregate");

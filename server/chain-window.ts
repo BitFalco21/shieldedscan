@@ -525,7 +525,7 @@ function migrationSelectSql(bucketExpr: string | null): string {
        LEFT JOIN zec_price_daily p ON p.day = m.day
        LEFT JOIN fx_rate_daily  f ON f.day = m.day AND f.currency = $3
       WHERE ($1::bigint IS NULL OR m.day >= (to_timestamp($1) AT TIME ZONE 'UTC')::date)
-        AND ($2::bigint IS NULL OR m.day <= (to_timestamp($2 - 1) AT TIME ZONE 'UTC')::date)
+        AND ($2::bigint IS NULL OR m.day <= (to_timestamp($2::bigint - 1) AT TIME ZONE 'UTC')::date)
         AND ($4::text IS NULL OR m.source = $4::text)
         AND ($5::text IS NULL OR m.destination = $5::text)
       GROUP BY 1, 2${groupExtra}
@@ -838,12 +838,12 @@ async function loadPoolTxCountsByDay(
        SELECT pool, SUM(txs)::bigint AS txs
          FROM chain_day_pool_tx
         WHERE day >= (to_timestamp($1) AT TIME ZONE 'UTC')::date
-          AND day <= (to_timestamp($2 - 1) AT TIME ZONE 'UTC')::date
+          AND day <= (to_timestamp($2::bigint - 1) AT TIME ZONE 'UTC')::date
         GROUP BY pool
      ),
      span AS (
        SELECT to_char((to_timestamp($1) AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS from_day,
-              to_char((to_timestamp($2 - 1) AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS to_day
+              to_char((to_timestamp($2::bigint - 1) AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS to_day
      )
      SELECT d.pool, d.txs, span.from_day, span.to_day FROM d CROSS JOIN span`,
     [from, to],

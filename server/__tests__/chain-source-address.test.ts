@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { HttpNodeRpc } from "../node-rpc";
-import { NodeChainSource } from "../chain-source";
+import { ADDRESS_TXIDS_CAP, NodeChainSource } from "../chain-source";
 
 /**
  * `getAddress`'s malformed-vs-outage split, against the node's real error wordings. The catch may
@@ -39,6 +39,59 @@ describe("NodeChainSource.getAddress error split", () => {
   ])("propagates an outage rather than dressing it as not-found: %s", async (message) => {
     const source = new NodeChainSource(rpcThrowing(message));
     await expect(source.getAddress("t1JP7PHu72TLi3vhckDkTRbXnRgTRQiz6mA")).rejects.toThrow();
+  });
+});
+
+describe("NodeChainSource.getAddress with a chain index", () => {
+  const ADDR = "t1JP7PHu72TLi3vhckDkTRbXnRgTRQiz6mA";
+
+  function withIndex(balance: { balance: number; received: number }, txids: string[]) {
+    const getAddressTxids = vi.fn(async () => {
+      throw new Error("the node's whole list must not be asked for");
+    });
+    const addressTxids = vi.fn(async (_address: string, limit: number) => txids.slice(0, limit));
+    const rpc = {
+      getAddressBalance: async () => balance,
+      getAddressTxids,
+    } as unknown as HttpNodeRpc;
+    return { source: new NodeChainSource(rpc, { addressTxids }), getAddressTxids, addressTxids };
+  }
+
+  it("takes the balance from the node and the capped history from the index", async () => {
+    const many = Array.from({ length: ADDRESS_TXIDS_CAP + 5 }, (_, i) => `t${i}`);
+    const { source, getAddressTxids, addressTxids } = withIndex({ balance: 5, received: 10 }, many);
+    expect(await source.getAddress(ADDR)).toEqual({
+      kind: "transparent",
+      address: ADDR,
+      balanceZat: 5,
+      totalReceivedZat: 10,
+      totalSentZat: 5,
+      txids: many.slice(0, ADDRESS_TXIDS_CAP),
+    });
+    expect(addressTxids).toHaveBeenCalledWith(ADDR, ADDRESS_TXIDS_CAP);
+    expect(getAddressTxids).not.toHaveBeenCalled();
+  });
+
+  it("still says a never-used address does not exist, and one paid only zeros does", async () => {
+    const unused = withIndex({ balance: 0, received: 0 }, []);
+    expect(await unused.source.getAddress(ADDR)).toBeUndefined();
+    expect(await unused.source.getAddressBalance(ADDR)).toBeUndefined();
+    const zeros = withIndex({ balance: 0, received: 0 }, ["z"]);
+    expect(await zeros.source.getAddress(ADDR)).toMatchObject({ balanceZat: 0, txids: ["z"] });
+    expect(await zeros.source.getAddressBalance(ADDR)).toMatchObject({ totalReceivedZat: 0 });
+    expect(unused.getAddressTxids).not.toHaveBeenCalled();
+    expect(zeros.getAddressTxids).not.toHaveBeenCalled();
+  });
+
+  it("keeps malformed and outage apart, asking the index nothing about either", async () => {
+    const addressTxids = vi.fn(async () => []);
+    const malformed = new NodeChainSource(rpcThrowing("-5 parse error: invalid base58"), {
+      addressTxids,
+    });
+    await expect(malformed.getAddress("t1nope")).resolves.toBeUndefined();
+    const down = new NodeChainSource(rpcThrowing("fetch failed"), { addressTxids });
+    await expect(down.getAddress(ADDR)).rejects.toThrow(/fetch failed/);
+    expect(addressTxids).not.toHaveBeenCalled();
   });
 });
 
