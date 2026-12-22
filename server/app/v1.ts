@@ -278,7 +278,12 @@ export function createV1App(deps: V1AppDeps): Hono | undefined {
   // Its own small pool with a statement timeout: a public query must never pin a core, and the
   // private routes' pools must never be starved by public traffic.
   const v1Pool = USE_POSTGRES
-    ? createPool(DATABASE_URL, { max: 4, statement_timeout: 5_000 })
+    ? createPool(DATABASE_URL, {
+        max: 4,
+        statement_timeout: 5_000,
+        // A caller that cannot get a connection is answered 503 rather than queued without end.
+        connectionTimeoutMillis: 10_000,
+      })
     : undefined;
   const { publicChainSource, publicChainIndex, price, stats24h } = deps;
   return v1Routes({

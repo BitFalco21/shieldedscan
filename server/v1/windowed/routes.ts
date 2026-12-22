@@ -66,6 +66,8 @@ import { MAINNET_SITE_URL as SITE } from "@/lib/network";
 const CLOSED_TTL_MS = 6 * 60 * 60 * 1000;
 const OPEN_TTL_MS = 60 * 1000;
 const CACHE_MAX_ENTRIES = 500;
+/** What the held answers may total, as JSON. */
+const CACHE_MAX_BYTES = 32 * 1024 * 1024;
 
 /**
  * The start (unix seconds) of every UTC day or month the window touches, oldest first; empty for
@@ -157,7 +159,7 @@ export function windowedAnalyticsRoutes(deps: WindowedAnalyticsDeps): Hono {
    * on who asked. Concurrent askers of one window share its run (one query, one turn at the gate);
    * closed windows are kept for hours, anything touching today for a minute.
    */
-  const keyed = createKeyedCache({ now, max: CACHE_MAX_ENTRIES });
+  const keyed = createKeyedCache({ now, max: CACHE_MAX_ENTRIES, maxBytes: CACHE_MAX_BYTES });
   const cached = <T>(key: string, toTimestamp: number, load: () => Promise<T>): Promise<T> =>
     keyed(
       key,

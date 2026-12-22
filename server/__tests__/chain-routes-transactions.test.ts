@@ -71,6 +71,19 @@ describe("/chain/transactions pool filter", () => {
     expect(listChainTransactions).not.toHaveBeenCalled();
   });
 
+  it("answers 400 for a coinbase with the sprout pool, and lists it with any other", async () => {
+    const { index, listChainTransactions } = indexStub();
+    const app = chainRoutes(nodeStub().source, { chainIndex: index });
+    const refused = await get(app, "/chain/transactions?kind=coinbase&pool=sprout");
+    expect(refused.status).toBe(400);
+    expect(String(refused.body.error)).toMatch(/never uses the sprout pool/);
+    expect(listChainTransactions).not.toHaveBeenCalled();
+    for (const pool of ["sapling", "orchard", "ironwood"]) {
+      const { status } = await get(app, `/chain/transactions?kind=coinbase&pool=${pool}`);
+      expect(status, pool).toBe(200);
+    }
+  });
+
   it("answers 400 for a transparent kind with a pool, as /v1 does", async () => {
     const { index, listChainTransactions } = indexStub();
     const app = chainRoutes(nodeStub().source, { chainIndex: index });

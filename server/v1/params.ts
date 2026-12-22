@@ -33,6 +33,9 @@ export class ParamError extends Error {
 /** `interval=day` answers at most this many days per request: the payload bound. */
 export const MAX_DAY_BUCKETS = 366;
 
+/** `interval=month` answers at most this many months per request, for the same reason. */
+export const MAX_MONTH_BUCKETS = 240;
+
 /** How a 400 lists what an endpoint accepts: an endpoint taking no parameters says "none". */
 export function acceptedParams(allowed: readonly string[]): string {
   return allowed.length === 0 ? "none" : allowed.join(", ");
@@ -70,14 +73,19 @@ export function parsePoolParam(raw: string | undefined): PoolName | undefined {
 }
 
 /**
- * A transaction list's `pool`: `parsePoolParam`, plus the rule that a transparent kind uses no
- * shielded pool, so the pair is a 400 rather than a page that can only ever be empty. Shared by
+ * A transaction list's `pool`: `parsePoolParam`, plus the pairs that no transaction can match (a
+ * transparent kind with any pool, a coinbase with Sprout), so each is a 400 rather than a page
+ * that can only ever be empty. Shared by
  * `/v1/transactions` and the site's `/chain/transactions`, so the two cannot disagree.
  */
 export function parseTxListPool(raw: string | undefined, kind: string): PoolName | undefined {
   const pool = parsePoolParam(raw);
   if (pool && kind === "transparent") {
     throw new ParamError("invalid_parameter", "a transparent transaction uses no shielded pool");
+  }
+  // Consensus: a coinbase transaction carries no JoinSplit.
+  if (pool === "sprout" && kind === "coinbase") {
+    throw new ParamError("invalid_parameter", "a coinbase transaction never uses the sprout pool");
   }
   return pool;
 }

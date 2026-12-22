@@ -342,8 +342,6 @@ describe("the public surface's own index pool", () => {
     const v1Deps = v1Call.slice(0, v1Call.indexOf("});"));
     expect(v1Deps).toContain("chainIndex: publicChainIndex");
     expect(v1Deps).not.toMatch(/\.\.\.\(chainIndex \?/);
-    expect(read("live.ts")).toContain(
-      "publicChainIndex ? { blockFees: (h) => publicChainIndex.blockFees(h) }",
-    );
+    expect(read("live.ts")).toContain("publicChainIndex ? indexReads(publicChainIndex) : {}");
   });
 });

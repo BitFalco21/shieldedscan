@@ -92,6 +92,12 @@ CREATE INDEX IF NOT EXISTS crosschain_transfer_public_keyset_idx
   ON crosschain_transfer (timestamp DESC, id DESC)
   WHERE counterpart_asset NOT IN ('CACAO', 'RUNE');
 
+-- One counterpart chain, newest first: a chain with few transfers, or none, is a seek rather than a
+-- walk of the whole table. On a live database, build it by hand first with
+-- `CREATE INDEX CONCURRENTLY`, so this line is then a no-op.
+CREATE INDEX IF NOT EXISTS crosschain_transfer_chain_keyset_idx
+  ON crosschain_transfer (counterpart_chain, timestamp DESC, id DESC);
+
 -- The `/tx` page asks "is this transaction a swap's Zcash leg?" on every view, so the lookup is one
 -- seek. Partial: a pending leg's txid is NULL and is never looked up.
 CREATE INDEX IF NOT EXISTS crosschain_transfer_zcash_txid_idx

@@ -103,8 +103,11 @@ export function decodeCursorForColumn(
   const decoded = decodeCursor(raw);
   if (!decoded) return null;
   const sortKey = Number(decoded.sortKey);
-  if (!Number.isFinite(sortKey)) return null;
+  // Every column seeked here is an integer, and Postgres refuses a fraction bound to one.
+  if (!Number.isInteger(sortKey)) return null;
   if (sortKey < -1 || sortKey > max) return null;
+  // No id holds a control character, and Postgres refuses a NUL in any text parameter.
+  if (/[\u0000-\u001f\u007f]/.test(decoded.id)) return null;
   return { sortKey, id: decoded.id };
 }
 

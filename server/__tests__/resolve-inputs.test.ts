@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import type { RpcBlock } from "@/data/chain/rpc-types";
 import type { HttpNodeRpc } from "../node-rpc";
@@ -106,6 +108,37 @@ describe("input resolution is complete, not best-effort", () => {
     } as unknown as HttpNodeRpc;
     await new NodeChainSource(rpc).getBlockTransactions(1);
     expect(peak, `peaked at ${peak} concurrent node calls for 400 inputs`).toBeLessThanOrEqual(64);
+  });
+
+  it("holds a source transaction's outputs between calls, never its raw bytes", async () => {
+    setFlagsFromString("--expose_gc");
+    const collect = runInNewContext("gc") as () => void;
+    const fetched: WeakRef<object>[] = [];
+    let calls = 0;
+    const rpc = {
+      getBlock: () => Promise.resolve(blockWithWideTx(5)),
+      getRawTransaction: (txid: string) => {
+        calls += 1;
+        const raw = {
+          txid,
+          hex: "00",
+          vout: [{ n: 0, valueZat: 5_000, scriptPubKey: { addresses: ["t1source"] } }],
+        };
+        fetched.push(new WeakRef(raw));
+        return Promise.resolve(raw);
+      },
+    } as unknown as HttpNodeRpc;
+    const source = new NodeChainSource(rpc);
+    await source.getBlockTransactions(1);
+    // A WeakRef holds its target until the current turn ends.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    collect();
+    expect(fetched.map((ref) => ref.deref())).toEqual(fetched.map(() => undefined));
+    // The outputs are still there: resolving again asks the node for nothing.
+    const before = calls;
+    const wide = (await source.getBlockTransactions(1)).find((t) => t.txid.startsWith("wide"));
+    expect(wide!.transparentInputs.every((i) => i.valueZat === 5_000)).toBe(true);
+    expect(calls).toBe(before);
   });
 
   it("keeps an input whose script names no address, rather than dropping it", async () => {

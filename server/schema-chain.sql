@@ -244,6 +244,26 @@ CREATE INDEX IF NOT EXISTS tx_pool_sapling_keyset_idx
   ON tx (timestamp DESC, txid DESC) WHERE (sapling_spends > 0 OR sapling_outputs > 0);
 CREATE INDEX IF NOT EXISTS tx_pool_sprout_keyset_idx
   ON tx (timestamp DESC, txid DESC) WHERE sprout_joinsplits > 0;
+-- A pool with a kind or a direction that is rare in it: the pool's own index would be walked past
+-- every other row to fill a page, so each such pair has its own keyset. A coinbase never uses
+-- Sprout (consensus), and that pair is refused. On mainnet these are built by hand, with
+-- `CREATE INDEX CONCURRENTLY`, before a follower carrying these lines starts.
+CREATE INDEX IF NOT EXISTS tx_coinbase_sapling_keyset_idx
+  ON tx (timestamp DESC, txid DESC)
+  WHERE kind = 'coinbase' AND (sapling_spends > 0 OR sapling_outputs > 0);
+CREATE INDEX IF NOT EXISTS tx_coinbase_orchard_keyset_idx
+  ON tx (timestamp DESC, txid DESC) WHERE kind = 'coinbase' AND orchard_actions > 0;
+CREATE INDEX IF NOT EXISTS tx_coinbase_ironwood_keyset_idx
+  ON tx (timestamp DESC, txid DESC) WHERE kind = 'coinbase' AND ironwood_actions > 0;
+CREATE INDEX IF NOT EXISTS tx_direction_sprout_keyset_idx
+  ON tx (direction, timestamp DESC, txid DESC) WHERE kind = 'mixed' AND sprout_joinsplits > 0;
+CREATE INDEX IF NOT EXISTS tx_direction_sapling_keyset_idx
+  ON tx (direction, timestamp DESC, txid DESC)
+  WHERE kind = 'mixed' AND (sapling_spends > 0 OR sapling_outputs > 0);
+CREATE INDEX IF NOT EXISTS tx_direction_orchard_keyset_idx
+  ON tx (direction, timestamp DESC, txid DESC) WHERE kind = 'mixed' AND orchard_actions > 0;
+CREATE INDEX IF NOT EXISTS tx_direction_ironwood_keyset_idx
+  ON tx (direction, timestamp DESC, txid DESC) WHERE kind = 'mixed' AND ironwood_actions > 0;
 
 -- ------------------------------------------------------------------- transparent I/O
 -- Inputs and outputs in one table, so a single address index serves both "received" and "sent".

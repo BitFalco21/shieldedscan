@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { blockRowsReader, type BlockRowsReader } from "./block-list";
+import { findBlockRef } from "./block-ref";
 import type { ChainIndexStore } from "./chain-index-store";
 import { NoNodeError } from "./index-chain-source";
 import {
@@ -165,7 +166,7 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
    * is a list of entities, never an unbounded array.
    */
   app.get("/chain/blocks/:idOrHeight/transactions", async (c) => {
-    const block = await source.getBlock(c.req.param("idOrHeight"));
+    const block = await findBlockRef(c.req.param("idOrHeight"), extras.chainIndex, source);
     if (!block) return c.json({ error: "not found" }, 404);
     const { before, after, limit } = c.req.query();
     const query = {
