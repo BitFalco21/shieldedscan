@@ -81,7 +81,8 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "none | day | month",
           required: false,
-          description: "Buckets beside the totals; `day` covers at most 366 days.",
+          description:
+            "Buckets beside the totals; `day` covers at most 366 days, `month` 240 months.",
           example: "month",
         },
         {
@@ -254,7 +255,8 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "none | day | month",
           required: false,
-          description: "Buckets beside the totals; `day` covers at most 366 days.",
+          description:
+            "Buckets beside the totals; `day` covers at most 366 days, `month` 240 months.",
           example: "month",
         },
         {
@@ -397,7 +399,8 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "none | day | month",
           required: false,
-          description: "Buckets beside the totals; `day` covers at most 366 days.",
+          description:
+            "Buckets beside the totals; `day` covers at most 366 days, `month` 240 months.",
         },
         {
           name: "source",
