@@ -105,9 +105,11 @@ function bucketExpr(interval: ChainWindowGroupBy): string {
 /**
  * `$1`/`$2` are the window's unix-second edges, `to` exclusive: the `- 1` keeps a window ending
  * at midnight from including that midnight's day. Same edge rule as every day-matview read here.
+ * The cast matters: `$2 - 1` alone types the parameter as a 32-bit integer, which refuses any day
+ * from 2038 on.
  */
 const DAY_RANGE = `day >= (to_timestamp($1) AT TIME ZONE 'UTC')::date
-                AND day <= (to_timestamp($2 - 1) AT TIME ZONE 'UTC')::date`;
+                AND day <= (to_timestamp($2::bigint - 1) AT TIME ZONE 'UTC')::date`;
 
 const n = (v: string | number | null): number => (v === null ? 0 : Number(v));
 

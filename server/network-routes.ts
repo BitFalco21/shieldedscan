@@ -18,6 +18,7 @@ import {
   type SubsidySplit,
   classifyZcashAddress,
 } from "@/domain";
+import { Cached } from "./cached";
 import { addressValueExtremes } from "./address-extremes";
 import { addressActivityWindow } from "./address-activity";
 import { parseUtcDayStart } from "@/domain/list";
@@ -599,11 +600,11 @@ export function networkRoutes(chain: HalvingChainSource, connection?: string): H
     return c.json(body);
   });
 
-  /** The totals and the distribution: everything the page states above the list. */
-  app.get("/chain/rich-list/summary", async (c) => {
-    const body: RichListSummary = await loadRichListSummary(pool);
-    return c.json(body);
-  });
+  /** The totals and the distribution, read at most once a minute: two passes over every balance. */
+  const summaryMemo = new Cached<RichListSummary>(60_000);
+  app.get("/chain/rich-list/summary", async (c) =>
+    c.json(await summaryMemo.get(() => loadRichListSummary(pool))),
+  );
 
   /**
    * One address's value extrema, the agent's per-address "biggest transaction" read. Bounded by

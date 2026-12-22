@@ -1,6 +1,6 @@
 import { POOL_NAMES, parseUtcDayStart, type CrossChainProtocol } from "@/domain";
 import { DAY_SECONDS } from "@/domain/time";
-import { MAX_DAY_BUCKETS, ParamError } from "../params";
+import { MAX_DAY_BUCKETS, MAX_MONTH_BUCKETS, ParamError } from "../params";
 import type { CrossChainGroupKey, AnalyticsInterval, AnalyticsPool } from "./dto";
 
 /** Query parsing for the windowed analytics, strict like every `/v1` parameter (`../params.ts`). */
@@ -80,7 +80,26 @@ export function parseInterval(raw: string | undefined, window: ParsedWindow): An
       );
     }
   }
+  if (interval === "month") {
+    const months = monthsTouched(window);
+    if (months > MAX_MONTH_BUCKETS) {
+      throw new ParamError(
+        "invalid_parameter",
+        `interval=month covers at most ${MAX_MONTH_BUCKETS} months per request (this window is ${months}); use a shorter window`,
+      );
+    }
+  }
   return interval;
+}
+
+/** How many calendar months a window touches: the buckets `interval=month` answers with. */
+function monthsTouched(w: ParsedWindow): number {
+  const index = (ts: number) => {
+    const d = new Date(ts * 1000);
+    return d.getUTCFullYear() * 12 + d.getUTCMonth();
+  };
+  // `to` is exclusive, so the last month is the one holding the second before it.
+  return index(w.toTimestamp - 1) - index(w.fromTimestamp) + 1;
 }
 
 export function parseGroupBy(raw: string | undefined): CrossChainGroupKey {

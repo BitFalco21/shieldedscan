@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { PostgresStorePort } from "../postgres-crosschain-store";
 
 /**
  * Every read-path connection pool must bound its queries: an unbounded query on a small pool
@@ -55,6 +57,41 @@ describe("read-path pools bound their queries", () => {
       expect(guardCount(source(file))).toBeGreaterThanOrEqual(expected);
     },
   );
+
+  it("a public caller waits a bounded time for a connection, on every pool behind /v1", () => {
+    const text = source("app/v1.ts");
+    const pools = text.split("createPool(DATABASE_URL, {").slice(1);
+    expect(pools.length).toBeGreaterThan(5);
+    for (const p of pools) {
+      const options = p.slice(0, p.indexOf("}"));
+      expect(options).toMatch(/connectionTimeoutMillis: [1-9]/);
+    }
+    // The transfer store is shared with the pollers on a primary, whose writes must wait their turn;
+    // a replica only reads.
+    const stores = source("app/stores.ts");
+    expect(stores).toMatch(
+      /if \(!IS_PRIMARY\) \{[^}]*new PostgresStorePort\(DATABASE_URL, \{ connectionTimeoutMillis: [1-9]/s,
+    );
+    expect(stores).toContain("const store = new PostgresStorePort(DATABASE_URL);");
+  });
+
+  it("the transfer store gives up on a connection it cannot get", async () => {
+    // Accepts and never answers: a server too busy to complete a handshake.
+    const open = new Set<Socket>();
+    const mute = createServer((s) => open.add(s));
+    await new Promise<void>((resolve) => mute.listen(0, "127.0.0.1", resolve));
+    const { port } = mute.address() as AddressInfo;
+    const store = new PostgresStorePort(`postgres://u:p@127.0.0.1:${port}/db`, {
+      connectionTimeoutMillis: 100,
+    });
+    try {
+      await expect(store.list({ limit: 1 })).rejects.toThrow(/timeout/);
+    } finally {
+      for (const s of open) s.destroy();
+      await new Promise((resolve) => mute.close(resolve));
+      await store.close();
+    }
+  }, 3_000);
 
   it("the analytics pool is wider than the two connections that starved it", () => {
     // Two was the whole margin: two slow queries and nothing else could run. The exact

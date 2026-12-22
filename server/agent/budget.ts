@@ -38,8 +38,17 @@ export class AgentBudget {
     this.#dailyTokenBudget = dailyTokenBudget;
   }
 
-  /** Idempotent, mirrored in schema.sql; here too so the test can run against a bare DB. */
+  /**
+   * Idempotent, mirrored in schema.sql; here too so the test can run against a bare DB. Asked for
+   * only when a table is missing: Postgres checks the right to create before `IF NOT EXISTS`, so a
+   * role that may only read and count would be refused over tables that are already there.
+   */
   async ensureSchema(): Promise<void> {
+    const { rows } = await this.#pool.query<{ ready: boolean }>(
+      `SELECT to_regclass('agent_budget') IS NOT NULL
+          AND to_regclass('agent_budget_bucket') IS NOT NULL AS ready`,
+    );
+    if (rows[0]?.ready) return;
     await this.#pool.query(`
       CREATE TABLE IF NOT EXISTS agent_budget (
         day        DATE   PRIMARY KEY,

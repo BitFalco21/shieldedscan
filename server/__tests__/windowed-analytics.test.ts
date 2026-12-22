@@ -115,6 +115,15 @@ describe("parameters are strict", () => {
     ["/v1/analytics/activity?from=2026-10-01&to=2026-09-01", /later day/],
     ["/v1/analytics/activity?from=2026-02-31&to=2026-03-02", /from is required/],
     ["/v1/analytics/activity?from=2025-01-01&to=2026-06-01&interval=day", /at most 366 days/],
+    [
+      "/v1/analytics/activity?from=2006-12-31&to=2026-12-02&interval=month",
+      /at most 240 months per request \(this window is 241\)/,
+    ],
+    ["/v1/analytics/shielding-flow?from=0001-01-01&to=9999-12-31&interval=month", /240 months/],
+    [
+      "/v1/analytics/migrations?from=0001-01-01&to=9999-12-31&interval=month&source=orchard",
+      /240 months/,
+    ],
     [`/v1/analytics/activity?${SEPT}&interval=week`, /interval must be one of/],
     [`/v1/analytics/shielding-flow?${SEPT}&pool=orchard,ironwod`, /unknown pool: ironwod/],
     [`/v1/analytics/migrations?${SEPT}&interval=day`, /needs source or destination/],
@@ -128,6 +137,15 @@ describe("parameters are strict", () => {
     const res = await get(path);
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toMatch(message);
+  });
+
+  it("answers a month window right up to the cap, one bucket per month", async () => {
+    const { get } = stub();
+    const res = await get(
+      "/v1/analytics/shielding-flow?from=2007-01-31&to=2027-01-01&interval=month",
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.buckets).toHaveLength(240);
   });
 
   it("refuses a non-usd currency by name while rates are still loading", async () => {
@@ -263,6 +281,20 @@ describe("the envelope", () => {
       ANALYTICS_POOLS.map((p) => `data.buckets.2.transactions.byPool.${p}`).sort(),
     );
   });
+
+  it("lets the oldest answers go once many large ones are held", async () => {
+    const { get, calls } = stub();
+    const day = (i: number) => new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10);
+    // Each a year of daily buckets, each a different window.
+    const path = (i: number) =>
+      `/v1/analytics/shielding-flow?from=${day(i)}&to=${day(i + 366)}&interval=day`;
+    for (let i = 0; i < 120; i += 1) expect((await get(path(i))).status).toBe(200);
+    expect(calls.flows).toHaveLength(120);
+    await get(path(119));
+    expect(calls.flows, "a recent answer is still held").toHaveLength(120);
+    await get(path(0));
+    expect(calls.flows, "the oldest is not").toHaveLength(121);
+  }, 30_000);
 
   it("caches a closed window: a repeat costs no second read", async () => {
     const { get, calls } = stub();

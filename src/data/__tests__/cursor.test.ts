@@ -271,6 +271,16 @@ describe("decodeCursorForColumn — range is part of being usable", () => {
     ).toBeNull();
   });
 
+  it("rejects what Postgres would refuse to bind: a fractional key, a control character", () => {
+    expect(decodeCursorForColumn(encodeCursor("1700000000.5", "x"), INT8_SORT_KEY_MAX)).toBeNull();
+    for (const id of ["\u0000", "ab\u0000", "a\nb", "\u007f"]) {
+      expect(
+        decodeCursorForColumn(encodeCursor(1_700_000_000, id), INT8_SORT_KEY_MAX),
+        JSON.stringify(id),
+      ).toBeNull();
+    }
+  });
+
   it("still passes the ORIGIN_CURSOR sentinel, so the oldest page stays reachable", () => {
     expect(decodeCursorForColumn(ORIGIN_CURSOR, INT4_SORT_KEY_MAX)).toEqual({
       sortKey: -1,
