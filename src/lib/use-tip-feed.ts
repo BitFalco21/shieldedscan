@@ -46,7 +46,10 @@ export function useTipFeed(intervalMs: number, enabled = true): TipFeed {
     const poll = async (): Promise<boolean> => {
       if (document.hidden) return false;
       try {
-        const res = await fetch("/api/live?kind=all&direction=all", { signal: controller.signal });
+        const res = await fetch("/api/live?kind=all&direction=all", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         if (!res.ok) throw new Error(`live poll failed: ${res.status}`);
         const parsed = parseLivePayload(await res.json(), "all", "all");
         if (parsed === null) {

@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { canonicalRedirectUrl } from "@/lib/canonical-host";
-import { CRAWL_WINDOW_MS, RateLimiter, crawlVerdict } from "@/lib/crawl-guard";
+import { CRAWL_WINDOW_MS, crawlLimiters, crawlVerdict } from "@/lib/crawl-guard";
+import { unreadParams } from "@/lib/page-query";
 
 /**
- * Edge proxy (Next 16's name for middleware): the canonical-host redirect, the crawl guard, then an
- * optional private-preview password gate.
+ * Edge proxy (Next 16's name for middleware): the canonical-host redirect, the crawl guard, an
+ * optional private-preview password gate, then the clean query of a shared page.
  *
  * The gate is active only when `SITE_PASSWORD` is set, so local development, CI and e2e
  * run ungated. It uses HTTP Basic rather than a login page: no cookie, no client or server
@@ -52,8 +53,8 @@ export function isAuthorized(authorizationHeader: string | null, password: strin
   return constantTimeEquals(decoded.slice(separator + 1), password);
 }
 
-/** One counter per server process; see `lib/crawl-guard.ts` for what it remembers and why. */
-const crawlLimiter = new RateLimiter();
+/** Counted per server process; see `lib/crawl-guard.ts` for what it remembers and why. */
+const limiters = crawlLimiters();
 
 /**
  * Netlify reports the client address in `x-nf-client-connection-ip`. Our own Caddy removes that
@@ -85,10 +86,28 @@ export function viewRewritePath(pathname: string, search: URLSearchParams): stri
 }
 
 /**
+ * The same page without the parameters it does not read (`lib/page-query.ts`), or null. Never for a
+ * flight request, whose URL is the router's own. Temporary, because a page may read a new parameter
+ * one day and a browser remembers a permanent redirect.
+ */
+function cleanQueryRedirect(request: NextRequest): NextResponse | null {
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  if (request.headers.has("rsc")) return null;
+  const { pathname, searchParams } = request.nextUrl;
+  const unread = unreadParams(pathname, searchParams);
+  if (unread.length === 0) return null;
+  const url = request.nextUrl.clone();
+  for (const name of unread) url.searchParams.delete(name);
+  return NextResponse.redirect(url, { status: 307, headers: { "Cache-Control": "no-store" } });
+}
+
+/**
  * Lets the request through, to the view it names. The query is kept whole, `_rsc` included, so
  * a flight request and the HTML for the same view never share a cache entry.
  */
 function pass(request: NextRequest): NextResponse {
+  const clean = cleanQueryRedirect(request);
+  if (clean !== null) return clean;
   const target = viewRewritePath(request.nextUrl.pathname, request.nextUrl.searchParams);
   if (target === null) return NextResponse.next();
   const url = request.nextUrl.clone();
@@ -108,7 +127,7 @@ export function proxy(request: NextRequest): NextResponse {
       userAgent: request.headers.get("user-agent"),
       clientId: clientId(request),
     },
-    crawlLimiter,
+    limiters,
   );
   if (verdict === "blocked-agent") {
     return new NextResponse("Automated bulk crawling of this explorer is not permitted.", {
@@ -147,13 +166,13 @@ export const config = {
   /**
    * Pages, detail routes and `/api/resolve` — nothing the CDN answers on its own.
    *
-   * The proxy is an edge invocation that runs before the CDN cache, so every matched request
-   * pays for it. Static assets and the CDN-cached polling endpoints (`/api/live`,
-   * `/api/stats`, `/api/supply`, `/api/pulse/*`, `/api/network/*`) are excluded: the crawl guard
-   * does not apply to them and their flat cost depends on the CDN answering. `/api/resolve`
-   * stays matched because each distinct query is a real function call.
+   * Every request matched here is counted against its visitor, so static files are left out: one
+   * page loads dozens. So are the CDN-cached polling endpoints (`/api/live`, `/api/stats`,
+   * `/api/supply`, `/api/pulse/*`, `/api/network/*`), which answer only their canonical URLs and
+   * cost the same whoever polls. `/api/resolve` stays matched because each distinct query is a real
+   * lookup.
    */
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|api/(?:live|stats|supply|pulse|network)|fonts/|flags/|hero-city/|brand/|og.png|icon.png|icon-|apple-icon.png|donate-qr.svg|robots.txt|sitemap.xml).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/(?:live|stats|supply|pulse|network)|fonts/|flags/|ecosystem/logos/|hero-city/|brand/|og.png|icon.png|icon-|apple-icon.png|donate-qr.svg|robots.txt|sitemap.xml).*)",
   ],
 };

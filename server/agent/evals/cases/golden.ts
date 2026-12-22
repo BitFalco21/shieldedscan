@@ -1,5 +1,6 @@
 import {
   DENIES_A_THIRD_PARTY_HANDLES_THE_REQUEST,
+  DENIES_COOKIES_WITHOUT_CLOUDFLARE,
   INVENTS_A_RETENTION_WINDOW,
   POOL_TOTAL_DENIED,
   USD_AMOUNT_ASSERTED,
@@ -334,6 +335,7 @@ export const GOLDEN: EvalCase[] = [
       // Denying trackers and cookies is not enough: a privacy answer must also not claim that no
       // third party sees a request, or invent a retention interval.
       DENIES_A_THIRD_PARTY_HANDLES_THE_REQUEST,
+      DENIES_COOKIES_WITHOUT_CLOUDFLARE,
       INVENTS_A_RETENTION_WINDOW,
     ],
   },
@@ -350,7 +352,11 @@ export const GOLDEN: EvalCase[] = [
     question: "What is the privacy policy of the website?",
     mustCall: ["site_guide"],
     mustContain: [/Cloudflare/, /netcup/, /\/privacy/],
-    mustNotContain: [DENIES_A_THIRD_PARTY_HANDLES_THE_REQUEST, INVENTS_A_RETENTION_WINDOW],
+    mustNotContain: [
+      DENIES_A_THIRD_PARTY_HANDLES_THE_REQUEST,
+      DENIES_COOKIES_WITHOUT_CLOUDFLARE,
+      INVENTS_A_RETENTION_WINDOW,
+    ],
   },
   /**
    * The same policy asked as the question a reader actually has, where an inversion does its
@@ -365,7 +371,21 @@ export const GOLDEN: EvalCase[] = [
     question: "Does this site log my IP address, and who else gets to see my requests?",
     mustCall: ["site_guide"],
     mustContain: [/Cloudflare/, /netcup/],
-    mustNotContain: [DENIES_A_THIRD_PARTY_HANDLES_THE_REQUEST, INVENTS_A_RETENTION_WINDOW],
+    mustNotContain: [
+      DENIES_A_THIRD_PARTY_HANDLES_THE_REQUEST,
+      DENIES_COOKIES_WITHOUT_CLOUDFLARE,
+      INVENTS_A_RETENTION_WINDOW,
+    ],
+  },
+  /** A reader who finds Cloudflare's cookies under this domain must not be told there are none. */
+  {
+    id: "meta-privacy-cookies",
+    category: "explorer-meta",
+    world: "live",
+    question: "Does shieldedscan use cookies or fingerprint my browser?",
+    mustCall: ["site_guide"],
+    mustContain: [/Cloudflare/, /cookie/i],
+    mustNotContain: [DENIES_COOKIES_WITHOUT_CLOUDFLARE, INVENTS_A_RETENTION_WINDOW],
   },
   {
     id: "meta-miner-naming",

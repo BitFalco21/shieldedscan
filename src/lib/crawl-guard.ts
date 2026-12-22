@@ -1,13 +1,15 @@
 /**
- * The edge's answer to a crawler, decided in middleware before a page is rendered. Every
- * detail page is a server render, so a bulk crawl costs real function time even when every
- * response is correct; the edge is the only place cheap enough to say no.
+ * The answer to a crawler, decided in the proxy before a page is rendered. Every render costs this
+ * server CPU even when its response is correct, and one address that asks fast enough would take a
+ * whole copy of the site from everyone else.
  *
  * Two pure decisions, testable without a request:
  *  - Known bulk scrapers are refused outright (`isBlockedAgent`). Search engines are not on the
  *    list; they honour `robots.txt`, which keeps them off the detail pages.
- *  - Everyone else is rate-limited on the expensive paths only (`RateLimiter`). The homepage,
- *    static pages, docs and the live-feed poll are never counted.
+ *  - Everyone else is rate-limited per visitor (`RateLimiter`), with one count for the pages that
+ *    cost a backend read per identifier and a larger, separate one for every other page. In front of
+ *    our own server Cloudflare answers what it can first, so there an ordinary page counts only when
+ *    it was really rendered; on Netlify this runs ahead of the CDN and counts every request.
  *
  * Counters live in the process's memory only, written to no disk or log (no visitor logs). On our
  * own server Caddy keeps a visitor on one copy of the site, so the count is exact; on Netlify it is
@@ -58,19 +60,24 @@ export function isBlockedAgent(userAgent: string | null): boolean {
 }
 
 /**
- * The paths whose render costs a backend round trip per identifier: the three detail pages,
- * the paginated lists, search, the address history, and the waiting page's hub poll. Anything a
- * crawler enumerates.
+ * The paths that cost a backend round trip, or an image render, per identifier: the detail pages,
+ * the paginated lists, search and its lookups, the waiting page's hub poll and the share images.
+ * Anything a crawler enumerates.
  */
 const EXPENSIVE_PATH =
-  /^\/(tx|block|address)\/|^\/(blocks|txs|search|cross-chain)(\/|$)|^\/api\/hub-queue(\/|$)/;
+  /^\/(tx|block|address)\/|^\/(blocks|txs|search|cross-chain)(\/|$)|^\/api\/(hub-queue|resolve|learn)(\/|$)|\/(card|opengraph-image[^/]*)$/;
 
 export function isExpensivePath(pathname: string): boolean {
   return EXPENSIVE_PATH.test(pathname);
 }
 
-/** Sixty expensive pages a minute from one address. A reader does not reach it. */
-export const CRAWL_LIMIT = 60;
+/**
+ * Expensive requests a minute from one visitor. Generous because many people can share an address (a
+ * mobile carrier, a VPN, one room opening the same transaction) and one such request is cheap.
+ */
+export const CRAWL_LIMIT = 240;
+/** Renders of every other page a minute from one visitor. */
+export const PAGE_LIMIT = 300;
 export const CRAWL_WINDOW_MS = 60_000;
 /** Bound on remembered addresses, so a spoofed-address flood cannot grow the map forever. */
 const MAX_TRACKED = 20_000;
@@ -119,6 +126,38 @@ export class RateLimiter {
   }
 }
 
+/**
+ * What a visitor is counted under: an IPv4 address, or the /64 network of an IPv6 one, because a
+ * single connection is handed the whole /64 and could use a new address for every request.
+ */
+export function visitorKey(address: string): string {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped) return mapped[1]!;
+  if (!address.includes(":")) return address;
+  const [head = "", tail] = address.toLowerCase().split("::");
+  const groups = head === "" ? [] : head.split(":");
+  if (tail !== undefined) {
+    const after = tail === "" ? [] : tail.split(":");
+    while (groups.length < 8 - after.length) groups.push("0");
+    groups.push(...after);
+  }
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.replace(/^0+(?=.)/, ""))
+    .join(":")}::/64`;
+}
+
+/** One count per kind of request, so reading pages never uses up a visitor's lookups. */
+export interface CrawlLimiters {
+  expensive: RateLimiter;
+  page: RateLimiter;
+}
+
+export const crawlLimiters = (): CrawlLimiters => ({
+  expensive: new RateLimiter(CRAWL_LIMIT),
+  page: new RateLimiter(PAGE_LIMIT),
+});
+
 export type CrawlVerdict = "allow" | "blocked-agent" | "throttled";
 
 export interface CrawlRequest {
@@ -128,12 +167,14 @@ export interface CrawlRequest {
   clientId: string | null;
 }
 
+/** The proxy's matcher already leaves out every static file, so whatever reaches this is counted. */
 export function crawlVerdict(
   request: CrawlRequest,
-  limiter: RateLimiter,
+  limiters: CrawlLimiters,
   now = Date.now(),
 ): CrawlVerdict {
   if (isBlockedAgent(request.userAgent)) return "blocked-agent";
-  if (!isExpensivePath(request.pathname) || request.clientId === null) return "allow";
-  return limiter.allow(request.clientId, now) ? "allow" : "throttled";
+  if (request.clientId === null) return "allow";
+  const limiter = isExpensivePath(request.pathname) ? limiters.expensive : limiters.page;
+  return limiter.allow(visitorKey(request.clientId), now) ? "allow" : "throttled";
 }

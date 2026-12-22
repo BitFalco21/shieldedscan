@@ -4,7 +4,7 @@ import { AllPoolsPage } from "@/features/shielded/AllPoolsPage";
 
 /**
  * Rendered on request, never at build, so a deploy cannot depend on the API; the edge cache
- * (`lib/edge-cache.ts`) shares one render among readers. Warmed every two minutes, like the
+ * (`lib/edge-cache.ts`) shares one render among readers. Kept warm, like the
  * shielded-pools view; the page prints the block it was read at and a live layer polls
  * `/api/supply` on top.
  */

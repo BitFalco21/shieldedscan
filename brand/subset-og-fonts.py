@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """
-Derive the share-card font subsets from the site's own webfonts.
+Derive the share-card font subsets from the full JetBrains Mono faces.
 
     python3 brand/subset-og-fonts.py
 
-Reads  public/fonts/JetBrainsMono-{Regular,ExtraBold}.woff2   (what the site serves)
+Reads  brand/fonts/JetBrainsMono-{Regular,ExtraBold}.woff2    (the full faces)
 Writes src/features/og/fonts.generated.ts                     (what satori can read)
 
 Two reasons this exists rather than a pair of committed TTFs somebody once exported:
 
   * **satori cannot parse woff2.** The transaction share card is rendered by `next/og`
     (satori) inside a Netlify function, and it needs the raw glyf outlines — so the site's
-    served format is unusable there. Everything else on the site reads `public/fonts/`
-    through `next/font/local`, and this keeps the card's type derived from those exact
-    files rather than from a lookalike.
+    served format is unusable there. The site's own files are cut from the same faces
+    (`subset-web-fonts.py`), so the card's type is the site's and not a lookalike.
   * **The subset is what makes it affordable.** A full JetBrains Mono face converts to
     ~270 KB, and the card's own text is uppercase Latin, digits, hex and a handful of
     marks — so the subsets come to ~7 KB each, which is what belongs inside a function
@@ -67,7 +66,7 @@ parts = [
 ]
 
 for weight, const, css_weight in FACES:
-    src = ROOT / "public/fonts" / f"JetBrainsMono-{weight}.woff2"
+    src = ROOT / "brand/fonts" / f"JetBrainsMono-{weight}.woff2"
     # Subset to a temporary file and read it back: fontTools can write to stdout, but
     # capturing that means swapping sys.stdout, which is more moving parts than a file.
     tmp = ROOT / f"src/features/og/.{const.lower()}.tmp.ttf"

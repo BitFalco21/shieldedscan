@@ -12,7 +12,12 @@ const nextConfig: NextConfig = {
   // A self-contained server for the self-host image (`selfhost/Dockerfile.web`). Netlify never
   // sets the variable: its adapter makes its own standalone build (see netlify.toml).
   ...(process.env.NEXT_STANDALONE === "1" ? { output: "standalone" as const } : {}),
+  // Nothing here uses `next/image`, and its resizer is otherwise a public endpoint doing work on request.
+  images: { unoptimized: true },
   experimental: {
+    // Next writes every cached API answer to disk and never deletes one: a file per transaction
+    // looked up, on the server's own disk. In memory they live in a cache that is bounded.
+    ...(process.env.NEXT_STANDALONE === "1" ? { isrFlushToDisk: false } : {}),
     // Turbopack's persistent build cache serialises the server's environment, secrets
     // included, into .next/cache. Builds stay correct without it; they are only slower.
     turbopackFileSystemCacheForBuild: false,

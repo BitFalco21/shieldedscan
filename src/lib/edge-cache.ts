@@ -19,8 +19,8 @@
  * acceptable because the section says it could not be read and states no figure, and
  * stale-while-revalidate replaces it on the first revalidation after its fresh window. On the
  * day-long stale windows it outlives that window only for the first request after a quiet spell,
- * the request that triggers its replacement; the busiest of those pages are warmed
- * (`netlify/functions/warm-cache.mjs`). Flight responses stay cached too, so client navigations
+ * the request that triggers its replacement; a warmer keeps those
+ * pages requested. Flight responses stay cached too, so client navigations
  * under load share a render instead of costing one per click; a retry may get the stored copy once.
  */
 
@@ -39,6 +39,8 @@ export interface EdgeCachePolicy {
    * `__nextDataReq`, so a parameter missing here would serve one filter's page under another.
    */
   query: readonly string[];
+  /** Parameters that change the page without its render reading them: in the browser or the proxy. */
+  clientQuery?: readonly string[];
 }
 
 const CURSOR = ["before", "after"] as const;
@@ -75,7 +77,7 @@ export const EDGE_CACHE_POLICIES: readonly EdgeCachePolicy[] = [
   // what ISR gave them (the plugin's is a year): a reader never waits on a render, and while the
   // API is down a page that cannot render at all retries behind the last good copy, provided
   // Netlify does not store the failed render (undocumented: check `cache-status` on a deploy).
-  // Their figures can also be up to a minute older than the render (`getCachedDataSource`).
+  // Their figures come from `getCachedDataSource`, which a warmer keeps young.
   ...[
     "/",
     "/analytics",
@@ -91,16 +93,41 @@ export const EDGE_CACHE_POLICIES: readonly EdgeCachePolicy[] = [
     "/network/upgrade",
     "/pulse",
     "/quantum",
-    // The proxy serves `/shielded?view=shielded` from `/shielded/pools`; the two must agree.
-    "/shielded",
-    "/shielded/pools",
     "/stats",
     "/stats/shielded",
   ].map((source) => ({ source, freshSeconds: 60, staleSeconds: DAY, query: [] })),
+  // The proxy serves `/shielded?view=shielded` from `/shielded/pools`; the two must agree.
+  ...["/shielded", "/shielded/pools"].map((source) => ({
+    source,
+    freshSeconds: 60,
+    staleSeconds: DAY,
+    query: [],
+    clientQuery: ["view"],
+  })),
   // Day- and month-grain series, and reference content with its `asOf` printed.
   { source: "/charts", freshSeconds: 300, staleSeconds: DAY, query: [] },
-  { source: "/charts/:slug", freshSeconds: 3600, staleSeconds: DAY, query: [] },
+  {
+    source: "/charts/:slug",
+    freshSeconds: 3600,
+    staleSeconds: DAY,
+    query: [],
+    clientQuery: ["range"],
+  },
   { source: "/zips", freshSeconds: 3600, staleSeconds: DAY, query: [] },
+];
+
+/** Pages with no data to read, prerendered by the build and shared for as long as a release lives. */
+export const STATIC_PAGES: readonly string[] = [
+  "/about",
+  "/ai-agent",
+  "/api-docs",
+  "/brand",
+  "/donate",
+  "/ecosystem",
+  "/mcp",
+  "/privacy",
+  "/satoshi",
+  "/terms",
 ];
 
 /** The CDN directive for one policy. `durable` shares one render across every edge node. */
@@ -141,7 +168,8 @@ export const CLOUDFLARE_MAX_STALE_SECONDS = 300;
 /**
  * The same policy for Cloudflare, which consumes this header and never forwards it. It takes effect
  * only on paths a Cache Rule makes eligible. Cloudflare keys on the whole query string, so no
- * parameter list is needed.
+ * parameter can answer for another. `page-query.ts` drops most parameters a page does not read; a
+ * referral parameter stays, and each new value of one costs a render, bounded by the crawl guard.
  *
  * Two answers must not carry it, because Cloudflare ignores `Vary: RSC` and stores what it is told
  * to: a flight request's (`next.config.ts` leaves it off, so neither kind of answer can fill the

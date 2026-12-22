@@ -63,6 +63,15 @@ export default async function Page({
       />
     );
   }
+  const readHistory = (address: string) =>
+    Promise.all([
+      nullIfTransient(() => data.getAddressTransactions(address, { before, after, limit: 10 })),
+      nullIfTransient(() => data.getChainInfo()),
+    ]);
+  // Asked for beside the address, so a reader waits for the slower of the two and not for both.
+  // Its failure counts only if the address turns out to exist.
+  const early = kind === "transparent" ? readHistory(addr) : null;
+  early?.catch(() => {});
   const known = await nullIfTransient(() => data.getAddress(addr));
   if (known === null) {
     return (
@@ -74,12 +83,9 @@ export default async function Page({
     );
   }
   if (known?.kind === "transparent" || known?.kind === "post-quantum") {
-    const [page, chain] = await Promise.all([
-      nullIfTransient(() =>
-        data.getAddressTransactions(known.address, { before, after, limit: 10 }),
-      ),
-      nullIfTransient(() => data.getChainInfo()),
-    ]);
+    const [page, chain] = await (early !== null && known.address === addr
+      ? early
+      : readHistory(known.address));
     const loaded = page !== null && chain !== null ? page : null;
     const base = `/address/${encodeURIComponent(known.address)}`;
     const href = (step?: CursorStep) =>

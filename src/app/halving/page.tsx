@@ -13,8 +13,8 @@ import { issuanceSnapshot } from "@/features/issuance/issuance-snapshot";
  * Rendered on request, never at build, so a deploy cannot depend on the API; the edge cache
  * (`lib/edge-cache.ts`) shares one render among readers. The countdown is anchored to an estimated
  * date that moves by seconds per day, and the one per-block figure (the height it was read at) is
- * printed, so staleness is visible. This page is the most likely to be linked from elsewhere;
- * `netlify/functions/warm-cache.mjs` keeps it warm.
+ * printed, so staleness is visible. This page is the most likely to be linked from elsewhere, so a
+ * warmer keeps it requested.
  */
 export const dynamic = "force-dynamic";
 

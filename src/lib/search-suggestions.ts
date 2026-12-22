@@ -1,4 +1,5 @@
-import { classifySearchQuery, formatZnsName } from "@/domain";
+import { classifySearchQuery } from "@/domain/search";
+import { formatZnsName } from "@/domain/zns";
 import { formatCount, shortHash } from "./format";
 
 /**

@@ -5,7 +5,7 @@ import { nullIfTransient } from "@/lib/transient-upstream";
 
 /**
  * Rendered on request, never at build, so a deploy cannot depend on the API; the edge cache
- * (`lib/edge-cache.ts`) shares one render among readers. Warmed every two minutes; pool balances
+ * (`lib/edge-cache.ts`) shares one render among readers. Kept warm; pool balances
  * move per block and the panel prints the height it was read at.
  */
 export const dynamic = "force-dynamic";

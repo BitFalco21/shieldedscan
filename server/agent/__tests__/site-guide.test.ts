@@ -16,6 +16,9 @@ import {
   asLabelledBalances,
 } from "../site-guide";
 import {
+  PRIVACY_CLOUDFLARE,
+  PRIVACY_CLOUDFLARE_INTRO,
+  PRIVACY_CORRECTION,
   PRIVACY_LEGAL_BASIS,
   PRIVACY_NOT_DONE,
   PRIVACY_OPERATOR,
@@ -262,6 +265,7 @@ describe("the privacy policy section", () => {
     const out = privacy();
     const claims = [
       ...PRIVACY_NOT_DONE,
+      ...PRIVACY_CLOUDFLARE,
       ...PRIVACY_PROCESSED,
       ...PRIVACY_PROCESSORS,
       ...privacyEgressFor(true),
@@ -275,6 +279,8 @@ describe("the privacy policy section", () => {
     }
     for (const prose of [
       PRIVACY_SUMMARY,
+      PRIVACY_CLOUDFLARE_INTRO,
+      PRIVACY_CORRECTION,
       PRIVACY_PROCESSED_INTRO,
       PRIVACY_LEGAL_BASIS,
       PRIVACY_PROCESSORS_INTRO,
@@ -294,6 +300,15 @@ describe("the privacy policy section", () => {
     expect(out).toContain("netcup");
     expect(out).toMatch(/including the IP address it came from/);
     expect(out).toMatch(/no customer can switch off/);
+  });
+
+  it("never lets the agent say this site has no cookies", () => {
+    const out = privacy();
+    expect(out).toMatch(/NEVER say that this site has no cookies/);
+    expect(out).toContain("cf_clearance");
+    // The page list is the other place an answer about privacy can start from.
+    const page = SITE_PAGES["/privacy"];
+    expect(page?.what).toMatch(/Cloudflare[^.]*sets cookies/);
   });
 
   it("forbids the inversion and the invented figure, in as many words", () => {
@@ -325,7 +340,7 @@ describe("the privacy policy section", () => {
     // is the subject of a claim (where the /api-docs playground sends requests) rather than a link
     // target, and it is on the allowlist.
     const urls = (out.match(/https?:\/\/[^\s`)]+/g) ?? []).map((u) => u.replace(/[.,]$/, ""));
-    expect(urls).toEqual([apiBaseUrl]);
+    expect([...new Set(urls)]).toEqual([apiBaseUrl]);
     expect(out).toContain("/privacy");
     const result = await ask({ section: "privacy" });
     expect(result.content).toContain('<site-guide section="privacy">');

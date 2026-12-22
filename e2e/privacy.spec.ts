@@ -260,14 +260,14 @@ test.describe("no third-party request leaves the page", () => {
     expect(foreign, `off-origin requests:\n${foreign.join("\n")}`).toEqual([]);
   });
 
-  test("nothing writes a cookie", async ({ page, context }) => {
+  test("nothing this project serves writes a cookie", async ({ page, context }) => {
     // A sweep over every route, not a slow page.
     test.slow();
     for (const route of ROUTES) await page.goto(route);
     const cookies = await context.cookies();
     expect(
       cookies.map((c) => c.name),
-      "a cookie was set on a site that promises none",
+      "this project's own code set a cookie, and the privacy page says it sets none",
     ).toEqual([]);
   });
 

@@ -436,11 +436,21 @@ api-testnet.shieldedscan.xyz {
 		Cache-Control "no-store"
 	}
 	# A page that reads no data says it may be kept for a year; a new release must show sooner.
-	header {
+	@document not query _rsc=*
+	header @document {
 		match {
 			header Cache-Control *s-maxage=31536000*
 		}
 		Cloudflare-CDN-Cache-Control "public, max-age=300"
+	}
+	# The router asks for such a page's data at the same address plus `_rsc`, and anyone may ask for
+	# that address as a page. Cloudflare keeps one answer per address, so it keeps neither.
+	@flight query _rsc=*
+	header @flight {
+		match {
+			header Cache-Control *s-maxage=31536000*
+		}
+		Cloudflare-CDN-Cache-Control "no-store"
 	}
 }
 

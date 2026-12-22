@@ -40,7 +40,10 @@ export function useLiveStats(
     async function poll() {
       if (typeof document !== "undefined" && document.hidden) return;
       try {
-        const res = await fetch("/api/stats", { signal: controller.signal });
+        const res = await fetch("/api/stats", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         if (!res.ok) throw new Error(String(res.status));
         const body: unknown = await res.json();
         // The same structural check the adapter makes: a payload without a height and a

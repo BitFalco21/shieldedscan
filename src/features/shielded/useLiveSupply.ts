@@ -61,7 +61,10 @@ export function useLiveSupply(
     const poll = async (): Promise<boolean> => {
       if (document.hidden) return false;
       try {
-        const res = await fetch("/api/supply", { signal: controller.signal });
+        const res = await fetch("/api/supply", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         if (!res.ok) throw new Error(`supply poll failed: ${res.status}`);
         const supply = parseSupplyLive(await res.json());
         if (supply === null) {

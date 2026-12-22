@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { getDataSource } from "@/data";
 import { isTestnet } from "@/lib/network";
-import { LIVE_POLL_CACHE_CONTROL, testnetAbsent } from "@/app/_shared/route-responses";
+import {
+  LIVE_POLL_CACHE_CONTROL,
+  plainUrlRedirect,
+  testnetAbsent,
+} from "@/app/_shared/route-responses";
 
 /**
  * The `/stats` page's live scalars.
@@ -19,7 +23,9 @@ import { LIVE_POLL_CACHE_CONTROL, testnetAbsent } from "@/app/_shared/route-resp
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
 
-export async function GET(): Promise<NextResponse> {
+export async function GET(request: Request): Promise<NextResponse> {
+  const plain = plainUrlRedirect(request);
+  if (plain !== null) return plain;
   // Absent on testnet, where the page itself 404s and TAZ has no price.
   if (isTestnet) return testnetAbsent();
 

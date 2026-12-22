@@ -104,7 +104,9 @@ brand/          Reproducible generators for the site's brand assets.
   fetch Data Cache returns a stale entry and refreshes it behind the response, so the first
   visitor after an idle period would see an old chain tip; `unstable_cache` reads are unaffected.
   Pages that keep a minute of Data Cache (`getCachedDataSource`) instead print the block they were
-  read at; their oldest figure is that minute plus the edge-cache age.
+  read at. That minute is not a bound: the first read after it still gets the old answer, however
+  old. A warmer outside this repository requests those pages so that a reader is never that first
+  read. Each server process holds its own Data Cache, so each one is warmed.
 - No page reads the API at build time: a slow API must delay one reader's first render, never a
   deploy. Pages that read it are `force-dynamic` (or read the query, or have an unlisted dynamic
   segment); the edge cache stands in for ISR. Pages that read nothing stay prerendered.
@@ -117,6 +119,13 @@ brand/          Reproducible generators for the site's brand assets.
   `Netlify-Vary` names every query parameter the page reads: the plugin's default key names only
   `_rsc` and `__nextDataReq`. Cloudflare gets the same fresh window in its own header, never on a
   flight request or a 5xx, and no stale copy older than five minutes.
+- Cloudflare keys on the whole query string, so a made-up parameter would buy a fresh render. The
+  proxy redirects a cached page to its URL without the parameters it does not read
+  (`src/lib/page-query.ts`); referral parameters are left alone, because links carry them.
+- Browser polls of `/api/*` send `cache: "no-store"`: the shared copy is the CDN's, and a browser
+  copy would freeze a live figure.
+- Every page the server renders is limited per visitor (`src/lib/crawl-guard.ts`), with a separate
+  and lower count for lookups and share images. IPv6 visitors are counted per /64.
 - A cached route has no `loading.tsx`, and no layout holds a Suspense boundary: a streamed shell
   commits 200 before the data arrives, so a failed render would be stored and served as a page.
   Without it a failure answers 500, which rests on Netlify not storing a 5xx (undocumented;
@@ -124,7 +133,9 @@ brand/          Reproducible generators for the site's brand assets.
 - A page with a section that did not load is an ordinary 200 and may be shared for its fresh
   window. It states no figure, and stale-while-revalidate replaces it on the next good render.
 - An outage must be cheap: a shared circuit breaker fails fast after repeated upstream failures,
-  and live pollers back off. A 503 the API marks as a source this deployment does not have (a
+  and live pollers back off. It counts failing routes, not failing requests, so one slow address
+  cannot take the other pages down; an API that refuses connections still opens it. A refused
+  connection is retried for a few seconds first, which covers an API restart. A 503 the API marks as a source this deployment does not have (a
   self-hosted copy without a node) still renders "unavailable" but is not a failure of the API.
 
 ## Derived series (rollups)

@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { config, isAuthorized, proxy, viewRewritePath } from "../proxy";
@@ -53,11 +54,9 @@ describe("isAuthorized", () => {
 });
 
 /**
- * The matcher decides which requests pay an edge invocation before the CDN can answer.
- * Static assets and the CDN-keyed polls (`/api/live`, `/api/stats`, `/api/pulse/*`) are
- * excluded: the crawl guard's expensive-path rule matches none of them and the password gate
- * is inert in production. `/api/resolve` stays matched: it is a real function per distinct
- * query and the agent block is the only thing in front of it.
+ * The matcher decides which requests count against a visitor. Static assets and the CDN-keyed
+ * polls (`/api/live`, `/api/stats`, `/api/pulse/*`) do not. `/api/resolve` does: it is a real
+ * lookup per distinct query.
  */
 describe("matcher", () => {
   // Next compiles a `/((?!a|b).*)` matcher to a regex over the pathname; mirror that here.
@@ -97,6 +96,39 @@ describe("matcher", () => {
     "/robots.txt",
     "/sitemap.xml",
   ])("skips a static asset or a CDN-keyed poll: %s", (p) => expect(matches(p)).toBe(false));
+
+  it("skips every file the site serves from public/, which one page loads by the dozen", () => {
+    const files = readdirSync("public", { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => `${entry.parentPath}/${entry.name}`.replace(/^public/, ""));
+    expect(files.length).toBeGreaterThan(300);
+    expect(files.filter(matches)).toEqual([]);
+  });
+});
+
+describe("clean query", () => {
+  const ask = (url: string, init?: ConstructorParameters<typeof NextRequest>[1]) =>
+    proxy(new NextRequest(`https://site.example${url}`, init));
+
+  it("sends a shared page asked for with a made-up parameter to the page itself, once", () => {
+    const res = ask("/txs?x=1&kind=shielded&utm_source=mail");
+    expect(res.status).toBe(307);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const target = new URL(res.headers.get("location")!);
+    expect(target.pathname + target.search).toBe("/txs?kind=shielded&utm_source=mail");
+    expect(ask(target.pathname + target.search).status).toBe(200);
+  });
+
+  it("opens a shared link as it was written, however its values are encoded", () => {
+    for (const url of ["/?utm_source=a%20b+c", "/?ref=x&fbclid=%2F", "/charts/fees?range=1y"]) {
+      expect(ask(url).status, url).toBe(200);
+    }
+  });
+
+  it("never redirects the router's own requests, nor anything but a read", () => {
+    expect(ask("/?x=1&_rsc=abc", { headers: { rsc: "1" } }).status).toBe(200);
+    expect(ask("/?x=1", { method: "POST" }).status).toBe(200);
+  });
 });
 
 /**

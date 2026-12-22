@@ -31,9 +31,9 @@ export interface PrivacyClaim {
   readonly body: string;
 }
 
-/** The page's opening summary — the whole policy in three sentences. */
+/** The page's opening summary — the whole policy in a few sentences. */
 export const PRIVACY_SUMMARY =
-  "This site sets no cookies, runs no analytics or tracking script, and writes one thing to your browser only if you ask it to: the colour theme you pick in the footer. It has no accounts and asks for no personal information. What follows is the honest remainder: the processing that happens anyway because a web request has to reach a server, who carries it, and what rights you have over it.";
+  "This project sets no cookies, runs no analytics and no tracking script, has no accounts and asks for no personal information. The one thing it writes in your browser is the colour theme, and only if you pick one from the menu at the top. Cloudflare, the company in front of the website, does more than that: to tell people from bots it sets cookies and runs a check in your browser. What follows is the full account: what this project does itself, what the companies that carry a request do, and what rights you have over it.";
 
 /**
  * Who is responsible. Identification is by handle only: no personal name and no country of
@@ -46,37 +46,78 @@ export const PRIVACY_OPERATOR: PrivacyClaim = {
   body: `for any privacy question or request: [${X_PROJECT_HANDLE}](${X_PROJECT_URL}) on X. There is deliberately no contact form on this site, because a form is a way of collecting data and this site does not need one.`,
 };
 
-/** What this site does not do. */
+/** What this project does not do itself. What Cloudflare does is `PRIVACY_CLOUDFLARE`. */
 export const PRIVACY_NOT_DONE: readonly PrivacyClaim[] = [
   {
     id: "no-cookies",
-    label: "No cookies.",
-    body: "Not for analytics, not for preferences, not “essential” ones. No response from this site carries a `Set-Cookie` header, which is why you have never seen a cookie banner here. There is nothing to consent to.",
+    label: "No cookies of our own.",
+    body: "Not for analytics, not for preferences, not “essential” ones: nothing this project’s own code sends carries a `Set-Cookie` header. The cookies you may find under this domain are Cloudflare’s, described below.",
   },
   {
     id: "no-analytics",
     label: "No analytics and no tracking script.",
-    body: "No Google Analytics, no Plausible, no Fathom, no pixel, no beacon, no session recorder, no fingerprinting.",
+    body: "No Google Analytics, no Plausible, no Fathom, no pixel, no beacon, no session recorder. This project does no fingerprinting. The script Cloudflare runs, described below, does examine your browser.",
   },
   {
     id: "one-storage-key",
     label: "One key in localStorage, and only if you ask.",
-    body: "Choosing a colour theme in the footer stores its name under the key `theme` — nothing else, and nothing at all until you choose one. It is never sent to any server; switching back to the default removes it, as does clearing site data. Nothing is written to sessionStorage or IndexedDB, and the search palette keeps no history.",
+    body: "Choosing a colour theme from the menu at the top stores its name under the key `theme` — nothing else, and nothing at all until you choose one. It is never sent to any server; switching back to the default removes it, as does clearing site data. This project writes nothing to sessionStorage or IndexedDB, and the search palette keeps no history.",
   },
   {
     id: "no-accounts",
     label: "No accounts, no sign-in, no email collection.",
-    body: "There is no newsletter and no waiting list. There are no API keys either — the public API is keyless, because a key would be an identifier and this site stores none.",
+    body: "There is no newsletter and no waiting list. There are no API keys either — the public API is keyless, because a key would be an identifier and this project stores none.",
   },
   {
-    id: "no-third-party-requests",
-    label: "No third-party requests from your browser.",
-    body: "Fonts, icons, logos and charts are served from this domain. A Content Security Policy enforces it: your browser is instructed to refuse connections to any origin except this site and this project’s own public API. Nothing you load here tells another company you were here.",
+    id: "no-third-party-content",
+    label: "Nothing on this project’s own pages is loaded from another company’s address.",
+    body: "Fonts, icons, logos and charts are served from this domain, and a Content Security Policy tells your browser to refuse anything from elsewhere except this project’s own public API. The page Cloudflare may show you first, to check that you are a person, is Cloudflare’s own and loads from `challenges.cloudflare.com`.",
   },
   {
     id: "no-advertising",
-    label: "No advertising, and no data is ever sold or shared",
+    label: "No advertising, and this project neither sells data nor hands it on",
     body: "for anyone else’s purposes.",
+  },
+];
+
+/** The framing above what Cloudflare does: whose it is, and why it is there. */
+export const PRIVACY_CLOUDFLARE_INTRO =
+  "Cloudflare stands between your browser and the website to tell people from bots. Automated traffic can use up the server that people are reading from, and this project’s own limits do not stop all of it. What follows is done by Cloudflare, not by this project’s code. It is what this project can see from the outside: Cloudflare decides the details and can change them.";
+
+/**
+ * What Cloudflare does in a reader's browser. Observed on the live site, so each claim is something a
+ * reader can check in their own browser's tools; what Cloudflare does with it afterwards is not.
+ */
+export const PRIVACY_CLOUDFLARE: readonly PrivacyClaim[] = [
+  {
+    id: "cloudflare-cookies",
+    label: "It sets cookies.",
+    body: "There were two when this page was last updated. `cf_clearance` holds the result of the check, so that you are not checked again on every page, and lasts one year. `__cf_ob` ends with your browser session. While they last, Cloudflare can tell that a request comes from a browser it has already seen. This project’s code neither sets them nor reads them.",
+  },
+  {
+    id: "cloudflare-check",
+    label: "It runs a script in your browser.",
+    body: "The script comes from an address under `/cdn-cgi/` on this domain, examines the browser it runs in and sends the result to Cloudflare. That is a form of fingerprinting. This project does not receive what it collects and cannot tell you everything it looks at. On some pages, transaction, block and address pages among them, you may have to wait for the check or confirm that you are a person before the page opens.",
+  },
+  {
+    id: "cloudflare-reports",
+    label: "It asks your browser to report failed connections.",
+    body: "Responses from the website carry headers (`Report-To` and `NEL`) that ask browsers supporting them to tell Cloudflare when a connection to this site fails. Such a report goes from your browser straight to Cloudflare and names the address that did not load.",
+  },
+  {
+    id: "cloudflare-refusing",
+    label: "You can refuse it, at a cost.",
+    body: "Deleting this site’s cookies removes Cloudflare’s too. If you block them, or switch JavaScript off, Cloudflare may check you more often or not let you through to some pages.",
+  },
+  {
+    id: "cloudflare-not-api",
+    label: "The data API has none of this.",
+    body: `Requests to \`${apiBaseUrl}\` go straight to this project’s own server: no Cloudflare in between, no cookie set, no check. What you ask Zeno and what you try on the API reference page go there. Cloudflare’s cookies belong to the whole domain, so a browser that opens an API address directly may send them along; the API ignores them.`,
+  },
+  {
+    id: "cloudflare-policy",
+    label: "What Cloudflare does with all this",
+    body: "is set out in [its own privacy policy](https://www.cloudflare.com/privacypolicy/), and this project cannot check it for you.",
   },
 ];
 
@@ -98,7 +139,7 @@ export const PRIVACY_PROCESSED: readonly PrivacyClaim[] = [
   {
     id: "counters-in-memory",
     label: "Rate-limit counters are held in memory only.",
-    body: "They are what stops one visitor overwhelming a single server, they are never written to disk, and they are gone when the process restarts.",
+    body: "They count the requests from each IP address, a minute at a time, so that one visitor cannot overwhelm a single server. They are never written to disk, and they are gone when the process restarts.",
   },
   {
     id: "p2p-node-addresses",
@@ -107,18 +148,18 @@ export const PRIVACY_PROCESSED: readonly PrivacyClaim[] = [
   },
   {
     id: "no-profile",
-    label: "No profile is built.",
-    body: "Nothing links one request to another, and there is no identifier — no cookie, no fingerprint, no account — that could make that possible even in principle.",
+    label: "This project builds no profile.",
+    body: "The one thing on its own servers that links one request to another is the count above: how many came from an IP address in the last minute, never which pages. This project gives you no identifier: no cookie, no fingerprint, no account. Cloudflare can recognise a browser through its cookies, as described above.",
   },
 ];
 
 /** The legal basis, named with its article. */
 export const PRIVACY_LEGAL_BASIS =
-  "The legal basis for this minimal processing is *legitimate interests* (GDPR Article 6(1)(f)): delivering the pages you asked for and keeping the service available. Your interests were weighed against it, which is precisely why the logging is off.";
+  "The legal basis for this processing is *legitimate interests* (GDPR Article 6(1)(f)): delivering the pages you asked for and keeping the service available, which includes telling people from bots. Your interests were weighed against it, which is precisely why this project’s own logging is off.";
 
 /** The framing above the processor list. */
 export const PRIVACY_PROCESSORS_INTRO =
-  "Three infrastructure providers act as processors. None is asked to analyse anything about you, but each necessarily handles the connection, and each keeps its own operational records under its own policy. Nothing here is exported from those records, joined to them, or built into a report.";
+  "Three infrastructure providers act as processors. Each necessarily handles the connection and keeps its own operational records under its own policy. Cloudflare is also asked to judge whether a visitor is a bot; the other two are not asked to analyse anything about you. This project exports nothing about individual visitors from those records and joins nothing to them.";
 
 /**
  * The providers that carry the request. No retention figure appears here, and none may be
@@ -128,7 +169,7 @@ export const PRIVACY_PROCESSORS: readonly PrivacyClaim[] = [
   {
     id: "cloudflare",
     label: "Cloudflare",
-    body: "sits in front of the website only — never the data API — to filter automated traffic, since 2026-09-07. Every request to the website passes through it, including the IP address it came from; it is a US company with its own data processing terms and its own records. This project sees them only in Cloudflare’s security dashboard, when working out how to stop automated traffic.",
+    body: "sits in front of the website only — never the data API — to filter automated traffic, since 2026-09-07. Every request to the website passes through it, with the IP address it came from and the page asked for; what it does in your browser is described above. It is a US company, so carrying a request from a visitor in Europe can involve a transfer outside the EEA, made under the safeguards in Cloudflare’s own data processing terms. It keeps its own records of the requests it carries. This project looks at them in Cloudflare’s dashboard when working out how to stop automated traffic.",
   },
   {
     id: "netlify",
@@ -144,11 +185,11 @@ export const PRIVACY_PROCESSORS: readonly PrivacyClaim[] = [
 
 /** What is NOT involved — the claim that makes the list of three exhaustive. */
 export const PRIVACY_PROCESSORS_OUTRO =
-  "Nothing else is involved. There is no analytics service and no error-reporting service, and nothing sits in front of the data API at all.";
+  "Nothing else is involved in serving a page. This project uses no analytics service and no error-reporting service, and nothing sits in front of the data API at all.";
 
 /** The framing above the egress list, and the reason the list exists at all. */
 export const PRIVACY_EGRESS_INTRO =
-  "These are the only interactions on the site that send anything beyond an ordinary page request. They are listed because a privacy page that omits them would be technically accurate and practically misleading.";
+  "Cloudflare’s check, described above, runs on its own. The features below also send something beyond an ordinary page request. They are listed because a privacy page that omits them would be technically accurate and practically misleading.";
 
 /**
  * The places data genuinely leaves the browser.
@@ -186,27 +227,20 @@ export const PRIVACY_EGRESS: readonly PrivacyEgressClaim[] = [
   {
     id: "search",
     label: "The search box.",
-    body: "When what you type looks like a transaction id, an address or a block height, your browser asks this site’s own server whether it exists, so the dropdown can offer a real result rather than a guess. That request goes to this domain and nowhere else, and neither the query nor the result is stored. What you type is a chain identifier, not a search term — but if you would rather it never left your browser at all, a search only fires once the input looks like an identifier, so ordinary typing sends nothing.",
+    body: "When what you type could be a transaction ID, an address, a block height or a Zcash name, your browser asks this site’s own server whether it exists, so the dropdown can offer a real result rather than a guess. Any single word of letters and digits could be a Zcash name, so a word is sent too, once you pause; several words with spaces between them are not. That request goes to this site, through Cloudflare like every page, and nowhere else, and this project stores neither the query nor the result.",
   },
   {
     id: "learn-check",
     mainnetOnly: true,
     label: "The learning page’s transaction check.",
-    body: "On [/learn](/learn), checking a transaction ID asks this site’s own server what that transaction is, so the page can show what the blockchain shows about it. That request goes to this domain and nowhere else, and neither the ID nor the result is stored. It is optional: every step works without it, the practice simulator sends nothing at all, and the address check on the same page runs entirely in your browser.",
+    body: "On [/learn](/learn), checking a transaction ID asks this site’s own server what that transaction is, so the page can show what the blockchain shows about it. That request goes to this site, through Cloudflare like every page, and nowhere else, and this project stores neither the ID nor the result. It is optional: every step works without it, the practice simulator sends nothing at all, and the address check on the same page runs entirely in your browser.",
   },
   {
     id: "hub-check",
     mainnetOnly: true,
     hubOnly: true,
     label: "A transaction this site cannot find.",
-    body: "Light wallets can send a transaction through Shielded Labs’ zero-indexer, whose hub holds it for up to about 25 minutes before publishing it in a batch. When a transaction this site has no record of is looked up — on a transaction page, through the public API or its MCP server (the API playground included) or by the AI agent where it is offered — this project’s server, never your browser, asks that hub whether it holds it. Only the transaction ID is sent: never your IP address or anything else about you. Each answer is kept for 5 to 60 seconds, depending on what it was, so repeat lookups do not repeat the question, and nothing about the lookup is stored. While the hub holds the transaction, its page asks this site again every 15 seconds. Shielded Labs is a separate party with its own policy.",
-  },
-  {
-    id: "hub-attestation",
-    mainnetOnly: true,
-    hubOnly: true,
-    label: "Checking the hub's enclave.",
-    body: "Every 10 minutes this project's server, never your browser, asks that same hub for its enclave's attestation, so [/network/attestations](/network/attestations) can show whether it runs in a real AWS Nitro enclave. The request carries only a random number made up for that check: no transaction ID and nothing about any visitor. The results are stored; nothing about a reader is.",
+    body: "Light wallets can send a transaction through Shielded Labs’ zero-indexer, whose hub holds it for up to about 25 minutes before publishing it in a batch. When a transaction this site has no record of is looked up — on a transaction page, through the public API or its MCP server (the API playground included) or by the AI agent where it is offered — this project’s server, never your browser, asks that hub whether it holds it. Only the transaction ID is sent: never your IP address or anything else about you. Each answer is kept for 5 to 60 seconds, depending on what it was, so repeat lookups do not repeat the question, and this project stores nothing about the lookup. While the hub holds the transaction, its page asks this site again every 15 seconds. Apart from any lookup, the server checks that hub’s enclave every 10 minutes, for [/network/attestations](/network/attestations), sending a random number and nothing about any visitor. Shielded Labs is a separate party with its own policy.",
   },
   {
     id: "playground",
@@ -221,16 +255,16 @@ export const PRIVACY_EGRESS: readonly PrivacyEgressClaim[] = [
     agentOnly: true,
     label: "The AI agent.",
     body: agentBody(
-      "This is the only feature on the site that sends anything to a third party, and it is the most consequential entry on this page.",
+      "This is the only feature on the site that hands what you write to another company to work on, and it is the most consequential entry on this page.",
     ),
     hubBody: agentBody(
-      "This is the only feature on the site that sends your words to a third party (a transaction ID you ask about may also reach the zero-indexer hub, above), and it is the most consequential entry on this page.",
+      "This is the only feature on the site that hands what you write to another company to work on (a transaction ID you ask about may also reach the zero-indexer hub, above), and it is the most consequential entry on this page.",
     ),
   },
   {
     id: "live-updates",
     label: "Live updates.",
-    body: "The home page and the block, transaction and cross-chain lists refresh themselves while you watch, so a new block appears without a reload. To do that your browser asks this site’s own server for the newest rows every few seconds, for as long as the tab is visible. That request goes to this domain and nowhere else, it carries no identifier — only which filter the list is showing — and nothing about it is stored. It is also purely an addition: with JavaScript switched off every one of those pages still works, it simply shows the chain as it stood when the page loaded.",
+    body: "Some pages ask this site’s own server for newer data while the tab is visible, so a new block appears without a reload: the home page, the block, transaction and cross-chain lists, and the stats, pulse and shielded pages. The network page asks once, for the picture it draws. Those requests go to this site, through Cloudflare like every page, and nowhere else. This project puts no identifier in them — only which filter or period the page is showing — and stores nothing about them. With JavaScript switched off, these pages show the chain as it stood when they loaded.",
   },
   {
     id: "external-links",
@@ -255,16 +289,20 @@ export const privacyEgressFor = (
   ).map((claim) => (hubEnabled && claim.hubBody ? { ...claim, body: claim.hubBody } : claim));
 
 /**
- * Your rights. No identifier is stored, so the controller cannot identify a requester and is
+ * Your rights. This project stores no identifier, so the controller cannot identify a requester and is
  * not required to collect more data in order to (Article 11); the page says so rather than
  * promising a lookup it cannot perform. No supervisory authority is named, because naming one
  * would name a country.
  */
 export const PRIVACY_RIGHTS: readonly string[] = [
   "Under the GDPR you have the right to access your personal data, to have it corrected or erased, to restrict or object to its processing, and to receive it in a portable form. You also have the right to lodge a complaint with a supervisory authority, and you may complain to the authority in your own country of residence.",
-  "An honest caveat about exercising them here: because no identifier is stored, this project *cannot identify you* from a request and holds nothing to look up, correct, export or delete. GDPR Article 11 covers exactly this situation — a controller is not required to collect additional information purely to identify someone. In practice the answer to an access request will be that no data about you is held, and the way to verify that claim is this page describing a system that never stores it in the first place.",
-  "There is no automated decision-making and no profiling. This site is not directed at children and does not knowingly process any child’s data — it collects no personal data from anyone.",
+  "An honest caveat about exercising them here: because this project stores no identifier, it *cannot identify you* from a request and holds nothing to look up, correct, export or delete. GDPR Article 11 covers exactly this situation — a controller is not required to collect additional information purely to identify someone. In practice the answer to an access request will be that this project holds no data about you. That answer does not cover the records Cloudflare and Netlify keep, described above: those companies hold them, under their own policies.",
+  "This project does no profiling. Two refusals are automatic. The site turns away crawlers whose name is on its list, and for up to a minute any IP address that sends too many requests. Cloudflare can ask a browser to prove it is not a bot, or refuse it. This site is not directed at children and does not knowingly process any child’s data.",
 ];
+
+/** The correction the page owes: what earlier versions denied. */
+export const PRIVACY_CORRECTION =
+  "22 December 2026: earlier versions of this page said that the site sets no cookies, does no fingerprinting and makes no third-party requests. That is true of this project’s own code and not of Cloudflare, which has been in front of the website since 7 September 2026. They also said that ordinary typing in the search box sends nothing, which is not true of a single word, and that no decision here is automated. The page now says what happens.";
 
 const MARKER = /`([^`]+)`|\*([^*]+)\*|\[([^\]]+)\]\(([^)]+)\)/g;
 

@@ -233,7 +233,7 @@ export function useLiveFeed({
       try {
         const res = await fetch(
           `/api/live?kind=${encodeURIComponent(kind)}&direction=${encodeURIComponent(direction)}`,
-          { signal: controller.signal },
+          { cache: "no-store", signal: controller.signal },
         );
         if (!res.ok) throw new Error(`live poll failed: ${res.status}`);
         const parsed = parseLivePayload(await res.json(), kind, direction);

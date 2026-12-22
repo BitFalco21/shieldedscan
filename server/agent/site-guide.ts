@@ -13,6 +13,9 @@ import { STATIC_PATHS } from "@/app/sitemap";
 import { REACHABLE_WINDOW_SEC } from "../netmap/snapshot";
 import { hubLookupConfigured } from "../hub-config";
 import {
+  PRIVACY_CLOUDFLARE,
+  PRIVACY_CLOUDFLARE_INTRO,
+  PRIVACY_CORRECTION,
   PRIVACY_EGRESS_INTRO,
   PRIVACY_LEGAL_BASIS,
   PRIVACY_NOT_DONE,
@@ -188,7 +191,7 @@ export const SITE_PAGES: Readonly<Record<string, PageEntry>> = {
   "/about": { what: "What this explorer is and what it is trying to do differently." },
   "/brand": { what: "The site's palette, marks and downloadable brand assets." },
   "/privacy": {
-    what: "What this site does and does not collect: no visitor logs, no cookies, no trackers, and the named third parties a request unavoidably passes through.",
+    what: "What this project does not collect (it sets no cookies, runs no trackers and keeps no visitor logs of its own), what Cloudflare does in front of the website to keep bots out (it sets cookies and checks the browser), and every company a request passes through.",
   },
   "/terms": {
     what: "Terms of use: what this explorer provides, on what basis, and the limits of relying on it.",
@@ -316,8 +319,12 @@ export function renderPrivacy(hubEnabled: boolean = hubLookupConfigured(process.
   const lines = [
     plainPrivacyText(PRIVACY_SUMMARY),
     "",
-    "What this site does NOT do:",
+    "What this project does NOT do itself:",
     ...PRIVACY_NOT_DONE.map(claim),
+    "",
+    "What Cloudflare does in a visitor's browser, on the website only:",
+    plainPrivacyText(PRIVACY_CLOUDFLARE_INTRO),
+    ...PRIVACY_CLOUDFLARE.map(claim),
     "",
     "What is processed anyway:",
     plainPrivacyText(PRIVACY_PROCESSED_INTRO),
@@ -333,7 +340,7 @@ export function renderPrivacy(hubEnabled: boolean = hubLookupConfigured(process.
     // the agent's own flow is one of the places their data leaves the browser. The page derives the
     // same count from the same list, gated on the deployment instead.
     // The hub lookup is listed where this API asks a hub, from the same configuration it uses.
-    `The ${privacyEgressFor(true, hubEnabled).length} places data leaves your browser:`,
+    `The ${privacyEgressFor(true, hubEnabled).length} more places data leaves your browser:`,
     plainPrivacyText(PRIVACY_EGRESS_INTRO),
     ...privacyEgressFor(true, hubEnabled).map(claim),
     "",
@@ -342,6 +349,9 @@ export function renderPrivacy(hubEnabled: boolean = hubLookupConfigured(process.
     "",
     "Who is responsible:",
     claim(PRIVACY_OPERATOR),
+    "",
+    "What changed on this page:",
+    PRIVACY_CORRECTION,
   ];
   return (
     `<site-guide section="privacy">\n${GUIDE_NOTICE}\n` +
@@ -351,14 +361,15 @@ export function renderPrivacy(hubEnabled: boolean = hubLookupConfigured(process.
 }
 
 /**
- * The three ways this answer goes wrong, stated where the facts are rather than in the prompt.
+ * The four ways this answer goes wrong, stated where the facts are rather than in the prompt.
  *
- * The no-access-logs claim is scoped to this project's own servers, and dropping the scope turns a
- * disclosure into its opposite. The page states no retention window on purpose, so there is
+ * "No cookies" and "no access logs" are true only of this project itself, and dropping that scope
+ * turns a disclosure into its opposite. The page states no retention window on purpose, so there is
  * nothing to round or estimate. And a privacy answer feels completable, so a gap tends to be filled
  * from memory instead of named.
  */
-const PRIVACY_RULES = `Answer ONLY from the claims below — this is the policy's own text. Three rules, each from a wrong answer this section exists to prevent:
+const PRIVACY_RULES = `Answer ONLY from the claims below — this is the policy's own text. Four rules, each from a wrong answer this section exists to prevent:
+- NEVER say that this site has no cookies, or that nothing here examines a browser. It is true of this project's own code only. On the website Cloudflare sets cookies (\`cf_clearance\` lasts a year) and runs a script that checks the browser, so any answer about cookies, tracking or fingerprinting gives both halves: what this project does, and what Cloudflare does. The data API has neither.
 - NEVER say that no third party handles a request, or that a request never leaves this site's own servers. It is false and it inverts the disclosure below: Cloudflare carries every website request with the IP it came from, netcup runs the server, and Netlify records the requests of a standby copy whenever that is in use. Name all three when asked about logging, IP addresses or who sees a request.
 - NEVER state a retention period, purge interval or log lifetime. The page deliberately states none, because the window is plan-dependent and a number here would go stale silently. "The page states no retention window" is the true answer.
 - If a claim is not below, say the policy does not state it and link /privacy. Do not complete it from anything you know about how such sites usually work.

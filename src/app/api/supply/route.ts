@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDataSource } from "@/data";
 import { SUPPLY_LIVE_KIND } from "@/data/supply-payload";
-import { LIVE_POLL_CACHE_CONTROL } from "@/app/_shared/route-responses";
+import { LIVE_POLL_CACHE_CONTROL, plainUrlRedirect } from "@/app/_shared/route-responses";
 
 /**
  * The all-pools view's live read: the value pools and the NSM balance at the node's tip.
@@ -16,7 +16,9 @@ import { LIVE_POLL_CACHE_CONTROL } from "@/app/_shared/route-responses";
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
 
-export async function GET(): Promise<NextResponse> {
+export async function GET(request: Request): Promise<NextResponse> {
+  const plain = plainUrlRedirect(request);
+  if (plain !== null) return plain;
   const supply = await getDataSource().getSupplyBreakdown();
   return NextResponse.json(
     // The kind is echoed and checked by the client, so a shared cache handing back another

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDataSource } from "@/data";
 import { isTestnet } from "@/lib/network";
-import { testnetAbsent } from "@/app/_shared/route-responses";
+import { plainUrlRedirect, testnetAbsent } from "@/app/_shared/route-responses";
 import { isTransientUpstream } from "@/lib/transient-upstream";
 
 /**
@@ -19,7 +19,9 @@ import { isTransientUpstream } from "@/lib/transient-upstream";
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
 
-export async function GET(): Promise<NextResponse> {
+export async function GET(request: Request): Promise<NextResponse> {
+  const plain = plainUrlRedirect(request);
+  if (plain !== null) return plain;
   // Absent on testnet, where the page itself 404s.
   if (isTestnet) return testnetAbsent();
   try {

@@ -90,7 +90,10 @@ export function usePulseLive({
       if (halted.current) return false;
       if (typeof document !== "undefined" && document.hidden) return false;
       try {
-        const res = await fetch("/api/pulse/live", { signal: controller.signal });
+        const res = await fetch("/api/pulse/live", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         if (!res.ok) throw new Error(`pulse poll failed: ${res.status}`);
         const parsed = parsePulseLive(await res.json());
         if (parsed === null) {

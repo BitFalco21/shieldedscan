@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GET as live } from "../api/pulse/live/route";
+import { GET as liveRoute } from "../api/pulse/live/route";
 import { GET as replay } from "../api/pulse/window/route";
 import { parsePulseLive, parsePulseWindow } from "@/data/pulse-payload";
 // Statically, so the spies act on the singleton the route holds. A dynamic import after
@@ -13,6 +13,7 @@ import { getDataSource } from "@/data";
  * being removed.
  */
 
+const live = () => liveRoute(new Request("http://localhost/api/pulse/live"));
 const call = (url: string) => replay(new Request(url));
 
 afterEach(() => {
@@ -89,7 +90,7 @@ describe("GET /api/pulse/live", () => {
     // The flag is read at module load, so the module has to be loaded again after it is set.
     vi.resetModules();
     const { GET } = await import("../api/pulse/live/route");
-    expect((await GET()).status).toBe(404);
+    expect((await GET(new Request("http://localhost/api/pulse/live"))).status).toBe(404);
   });
 });
 

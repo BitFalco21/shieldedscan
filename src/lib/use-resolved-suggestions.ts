@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { canonicalSearchQuery, classifySearchQuery } from "@/domain";
+import { canonicalSearchQuery, classifySearchQuery } from "@/domain/search";
 import { type SearchSuggestion, searchSuggestions } from "./search-suggestions";
 
 export interface ResolvedSuggestions {
@@ -44,7 +44,10 @@ export function useResolvedSuggestions(value: string): ResolvedSuggestions {
         // The canonical spelling: the route refuses any other, so the CDN keeps one entry per
         // question.
         const q = canonicalSearchQuery(value);
-        fetch(`/api/resolve?q=${encodeURIComponent(q)}`, { signal: controller.signal })
+        fetch(`/api/resolve?q=${encodeURIComponent(q)}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        })
           .then((res) => (res.ok ? res.json() : { found: [] }))
           .then((body: { q?: string; found?: SearchSuggestion[] }) => {
             // The route echoes `q`; an answer to a different question (a cache or proxy keyed

@@ -312,7 +312,7 @@ elided and MARKED (`…`) rather than trimmed into a sentence it did not write.
 
 **`[ send ⏎ ]` is U+23CE, not U+21B5.** The console's own comment says ↵ is absent
 from the self-hosted woff2. A `fontTools` probe of
-`public/fonts/JetBrainsMono-Regular.woff2` confirms it — and confirms that every
+`brand/fonts/JetBrainsMono-Regular.woff2` confirms it — and confirms that every
 other non-ASCII glyph this film draws (`→ ▓ ≈ — · ›`) is present. Same trap this
 codebase already hit with ◐: check the font file, never the character as it renders
 in an editor.

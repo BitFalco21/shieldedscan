@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CRAWL_LIMIT } from "@/lib/crawl-guard";
+import { CRAWL_LIMIT, PAGE_LIMIT } from "@/lib/crawl-guard";
 
 /**
  * The crawl guard as the proxy applies it, and the one knob that turns its per-address
@@ -35,6 +35,47 @@ describe("the crawl guard in the proxy", () => {
     let last = 200;
     for (let i = 0; i < CRAWL_LIMIT + 1; i += 1) last = proxy(request(`/block/${i}`)).status;
     expect(last).toBe(429);
+  });
+
+  it.each([
+    ["/api/resolve?q=", CRAWL_LIMIT],
+    ["/api/learn?txid=", CRAWL_LIMIT],
+    ["/name/zenith/opengraph-image?v=", CRAWL_LIMIT],
+    ["/name/zenith?ref=", PAGE_LIMIT],
+    ["/?ref=", PAGE_LIMIT],
+  ])("throttles %s at %i a minute", async (path, limit) => {
+    const proxy = await freshProxy();
+    for (let i = 0; i < limit; i += 1) expect(proxy(request(`${path}${i}`)).status).toBe(200);
+    expect(proxy(request(`${path}x`)).status).toBe(429);
+  });
+
+  it("lets forty people behind one address open the same transaction in the same minute", async () => {
+    const proxy = await freshProxy();
+    const refused: string[] = [];
+    for (let person = 0; person < 40; person += 1) {
+      for (const path of [
+        "/",
+        "/api/resolve?q=f00d", // typed into the search box
+        "/tx/f00d",
+        "/block/3428150", // its block, and the neighbours by the arrows
+        "/block/3428151",
+        "/address/t1abc",
+        "/shielded",
+      ]) {
+        if (proxy(request(path)).status !== 200) refused.push(`${person} ${path}`);
+      }
+    }
+    expect(refused).toEqual([]);
+  });
+
+  it("lets one person open every row of three lists in tabs", async () => {
+    const proxy = await freshProxy();
+    const statuses = new Set<number>();
+    for (const list of ["/blocks", "/txs", "/cross-chain"]) {
+      statuses.add(proxy(request(list)).status);
+      for (let row = 0; row < 25; row += 1) statuses.add(proxy(request(`/tx/${row}`)).status);
+    }
+    expect([...statuses]).toEqual([200]);
   });
 
   it("with CRAWL_GUARD_DISABLED=1 the same address is never throttled", async () => {
