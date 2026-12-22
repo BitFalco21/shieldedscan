@@ -56,6 +56,23 @@ function tools(v1Overrides: Parameters<typeof makeV1>[0] = {}) {
 }
 
 describe("AgentTools.dispatch", () => {
+  it.each([
+    ["zcash_reference", { topic: "constructor" }],
+    ["chain_status", { include: ["toString"] }],
+    ["explorer_analytics", { series: "constructor" }],
+    ["explorer_insights", { topic: "valueOf" }],
+    [
+      "chain_activity",
+      { mode: "window", sort: "constructor", from: "2026-01-01", to: "2026-02-01" },
+    ],
+  ])("%s refuses a name every object carries as it refuses any unknown one", async (name, args) => {
+    const inherited = await tools().dispatch(name, JSON.stringify(args));
+    const names = /constructor|toString|valueOf/;
+    const unknown = await tools().dispatch(name, JSON.stringify(args).replace(names, "nonsense"));
+    expect(inherited.content.replace(names, "nonsense")).toBe(unknown.content);
+    expect(inherited.endpoints).toEqual([]);
+  });
+
   it("lookup_block fetches the block through the real /v1 route", async () => {
     const result = await tools().dispatch(
       "lookup_block",

@@ -13,6 +13,17 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+  # The images are pinned by digest, so a base image's own fixes arrive only through these.
+  - package-ecosystem: docker
+    directories: [/server, /selfhost]
+    schedule:
+      interval: weekly
+    groups:
+      images:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

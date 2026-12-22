@@ -1,4 +1,5 @@
 import { hyperliquid } from "./chains";
+import { readJson } from "./read-json";
 
 /**
  * Where ZEC trades: DEX pools holding a listed ZEC token, Hyperliquid's spot books, and each
@@ -14,7 +15,7 @@ async function getJson(url: string): Promise<unknown> {
     await res.body?.cancel();
     throw new Error(`http ${res.status}`);
   }
-  return res.json();
+  return readJson(res);
 }
 
 type Row = Record<string, unknown>;
@@ -61,7 +62,7 @@ async function getJsonPolite(url: string): Promise<unknown> {
     await res.body?.cancel();
     throw new Error(`http ${res.status}`);
   }
-  return res.json();
+  return readJson(res);
 }
 
 /** The top pools holding one token, as GeckoTerminal reports them (USD, venue-computed). */

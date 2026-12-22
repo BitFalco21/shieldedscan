@@ -10,7 +10,7 @@
 #                         maxmind.com -> Manage License Keys. Kept in an env file on the host,
 #                         never in the repo.
 #   DATABASE_URL, or the PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE set the containers use,
-#                         passed through to psql as-is.
+#                         given to psql in its environment.
 #
 # Needs only curl, python3 and Docker: archives are unpacked with python's zipfile, and psql
 # runs from the postgres:17 image with the work directory mounted, which keeps `\copy`
@@ -23,10 +23,30 @@
 set -euo pipefail
 
 : "${MAXMIND_LICENSE_KEY:?set MAXMIND_LICENSE_KEY}"
-# psql reads PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE (or DATABASE_URL) itself. They are
-# never assembled into a URL here: a special character in the password would break the URL,
-# and psql's error message would echo part of it into a log. Pass-through only.
-if [[ -z "${DATABASE_URL:-}" && -z "${PGHOST:-}" ]]; then
+# psql reads PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE/PGSSLMODE itself. It takes a URL only as an
+# argument, which every process on the machine can read, so DATABASE_URL is split into them.
+if [[ -n "${DATABASE_URL:-}" ]]; then
+  while IFS= read -r -d '' pair; do export "${pair?}"; done < <(python3 - <<'PY'
+import os, sys
+from urllib.parse import parse_qsl, unquote, urlsplit
+url = urlsplit(os.environ["DATABASE_URL"])
+options = dict(parse_qsl(url.query))
+values = {
+    "PGHOST": url.hostname, "PGPORT": url.port, "PGDATABASE": unquote(url.path.lstrip("/")),
+    "PGUSER": unquote(url.username or ""), "PGPASSWORD": unquote(url.password or ""),
+    "PGSSLMODE": options.pop("sslmode", None),
+}
+if options:
+    sys.exit("DATABASE_URL: only sslmode is supported as an option; use the PG* variables")
+for name, value in values.items():
+    if value:
+        sys.stdout.write(f"{name}={value}\0")
+PY
+  )
+  wait $!
+  unset DATABASE_URL
+fi
+if [[ -z "${PGHOST:-}" ]]; then
   echo "set DATABASE_URL or the PG* variables" >&2
   exit 1
 fi
@@ -37,8 +57,10 @@ trap 'rm -rf "$WORK"' EXIT
 base="https://download.maxmind.com/app/geoip_download"
 fetch() {
   local edition="$1"
-  curl -fsSL "${base}?edition_id=${edition}&license_key=${MAXMIND_LICENSE_KEY}&suffix=zip" \
-    -o "${WORK}/${edition}.zip"
+  # The URL carries the key, so curl reads it from stdin: arguments are visible to every process.
+  printf 'url = "%s?edition_id=%s&license_key=%s&suffix=zip"\n' \
+    "$base" "$edition" "$MAXMIND_LICENSE_KEY" |
+    curl -fsSL --config - -o "${WORK}/${edition}.zip"
   python3 -m zipfile -e "${WORK}/${edition}.zip" "$WORK"
 }
 
@@ -108,24 +130,18 @@ SELECT (SELECT count(*) FROM net_geo_block) AS geo_blocks,
 COMMIT;
 SQL
 
-# Connection parameters reach psql as environment variables (PG*), or as DATABASE_URL when
-# that is what the caller set — never assembled by this script.
-run_psql() {
-  if [[ -n "${DATABASE_URL:-}" ]]; then psql "$DATABASE_URL" "$@"; else psql "$@"; fi
-}
-
 if command -v psql >/dev/null 2>&1; then
   # A host psql reads the files directly; /work is where the SQL expects them.
   ln -sfn "$WORK" /work 2>/dev/null || { echo "cannot expose $WORK as /work for host psql" >&2; exit 1; }
-  run_psql -f "${WORK}/load.sql"
+  psql -f "${WORK}/load.sql"
 else
   # The box: psql from the postgres image already present, on the containers' network so the
   # `pg` hostname resolves, with the work directory mounted read-only. `-e NAME` (no value)
   # forwards each variable from THIS environment without putting it on the command line.
   docker run --rm --network "${GEOIP_DOCKER_NETWORK:-zcash}" \
-    -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e DATABASE_URL \
+    -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE \
     -v "${WORK}:/work:ro" "${GEOIP_PSQL_IMAGE:-postgres:17}" \
-    sh -c 'if [ -n "${DATABASE_URL:-}" ]; then psql "$DATABASE_URL" -f /work/load.sql; else psql -f /work/load.sql; fi'
+    psql -f /work/load.sql
 fi
 
 echo "GeoIP range tables refreshed"

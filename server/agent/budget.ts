@@ -2,8 +2,9 @@ import type { Pool } from "pg";
 import { DAY_SECONDS } from "@/domain/time";
 
 /**
- * Tokens one measured turn needs (~34–39k). "Allowed" means at least this much is in the bucket,
- * so a caller told to come back is told a time at which a whole turn can run, not one token.
+ * What a turn must find in the bucket to start, and the least a turn cut off before its usage is
+ * charged: one model call, whose prompt alone is ~31k. An average turn takes twice this and the
+ * longest five times (`TURN_TOKEN_CEILING`), so the last turns of a drained bucket overdraw it.
  */
 export const TURN_RESERVE_TOKENS = 40_000;
 

@@ -125,7 +125,7 @@ export function callsFor(
         calls.push({ path, surface, ...(aggregate ? { aggregate } : {}) });
       };
       for (const facet of include) {
-        if (typeof facet !== "string" || !(facet in CHAIN_STATUS_FACETS)) {
+        if (typeof facet !== "string" || !Object.hasOwn(CHAIN_STATUS_FACETS, facet)) {
           return `unknown facet: ${String(facet)}`;
         }
         const spec: ChainStatusFacet =
@@ -153,7 +153,7 @@ export function callsFor(
     }
     case "explorer_analytics": {
       const series = str("series");
-      if (series === null || !(series in ANALYTICS_SERIES)) {
+      if (series === null || !Object.hasOwn(ANALYTICS_SERIES, series)) {
         return `series must be one of ${Object.keys(ANALYTICS_SERIES).join(", ")}`;
       }
       const spec = ANALYTICS_SERIES[series as keyof typeof ANALYTICS_SERIES];
@@ -172,7 +172,7 @@ export function callsFor(
       const topic = str("topic");
       // An unrecognised topic is an error the model sees, never a silent default (as /v1 400s an unknown
       // parameter): a default would answer a question nobody asked and look like it answered the real one.
-      if (topic === null || !(topic in INSIGHT_TOPICS)) {
+      if (topic === null || !Object.hasOwn(INSIGHT_TOPICS, topic)) {
         return `topic must be one of ${Object.keys(INSIGHT_TOPICS).join(", ")}`;
       }
       const spec = INSIGHT_TOPICS[topic as InsightTopicName];

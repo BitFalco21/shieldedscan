@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
+import type { AskMessage } from "../guard";
 import type { CompletionParams, StreamEvent } from "../chat-client";
 import {
   MAX_CONCURRENT_LOOKUPS,
   MAX_TOOL_CALLS_PER_TURN,
+  TURN_TOKEN_CEILING,
   runAgentTurn,
   type AgentEvent,
 } from "../loop";
 import { formatTurnTiming, type TurnTiming } from "../timing";
 import { AgentTools, type ToolResult } from "../tools";
+import { toolDefinitions } from "../tools/definitions";
 import { FIXTURE_NOW_MS, makeChain, makeV1 } from "../testing/fixture-world";
 import type { DataExportCard, PlottedChart } from "@/domain";
 
@@ -360,5 +363,196 @@ describe("the turn's timing record", () => {
     await turn.return(undefined);
     expect(timings).toHaveLength(1);
     expect(timings[0]!.outcome).toBe("aborted");
+  });
+});
+
+describe("a turn whose clock runs out during a lookup", () => {
+  it("ends then, without waiting for the read to answer", async () => {
+    const { streamer } = script([[done({ toolCalls: [call("c0", "chain_status")] })], ANSWER]);
+    const stub = stubTools(undefined, () => 60_000);
+    const clock = AbortSignal.timeout(50);
+    const started = Date.now();
+    const turn = runAgentTurn(
+      { streamer, tools: stub.tools },
+      [{ role: "user", content: "question" }],
+      clock,
+    );
+    for await (const e of turn) void e;
+    expect(stub.dispatched).toHaveLength(1);
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+});
+
+describe("a turn's tokens", () => {
+  /** Prompt characters the stub tools stand in for, near the size of the real definitions. */
+  const TOOL_CHARS = 60_000;
+  const LIMIT = TURN_TOKEN_CEILING;
+
+  /** A model that calls tools for as long as it has any, counted at four characters a token. */
+  async function greedy(options: {
+    perRound: number;
+    resultChars: number;
+    answer?: string;
+    history?: AskMessage[];
+  }) {
+    const stub = stubTools(() => ({ content: "x".repeat(options.resultChars), endpoints: [] }));
+    const tools = {
+      ...stub.tools,
+      defs: () => [{ type: "function", function: { name: "stub", d: "d".repeat(TOOL_CHARS) } }],
+    } as unknown as AgentTools;
+    const params: CompletionParams[] = [];
+    let id = 0;
+    let spent = 0;
+    const events: AgentEvent[] = [];
+    const streamer = async function* (p: CompletionParams): AsyncGenerator<StreamEvent> {
+      params.push({ ...p, messages: [...p.messages] });
+      const usage = {
+        promptTokens: Math.ceil(JSON.stringify([p.messages, p.tools]).length / 4),
+        completionTokens: 200,
+      };
+      if (p.tools.length === 0) {
+        yield { type: "content", text: options.answer ?? "The answer the reader gets." };
+        yield done({ usage });
+        return;
+      }
+      const toolCalls = Array.from({ length: options.perRound }, () =>
+        call(`c${id++}`, "chain_status", { i: id }),
+      );
+      yield done({ toolCalls, usage });
+    };
+    for await (const e of runAgentTurn(
+      { streamer, tools, onUsage: (u) => (spent += u.promptTokens + u.completionTokens) },
+      options.history ?? [{ role: "user", content: "question" }],
+      new AbortController().signal,
+    )) {
+      events.push(e);
+    }
+    return { spent, events, params, lookups: stub.dispatched.length };
+  }
+  const text = (events: AgentEvent[]) =>
+    events.flatMap((e) => (e.event === "delta" ? [e.data.text] : [])).join("");
+
+  it("stops at the ceiling with an answer, however many lookups the model wants", async () => {
+    const t = await greedy({ perRound: 1, resultChars: 8_000 });
+    expect(t.spent).toBeLessThanOrEqual(LIMIT);
+    expect(t.params.at(-1)!.tools).toEqual([]);
+    expect(text(t.events)).toBe("The answer the reader gets.");
+    expect(t.events.at(-1)).toMatchObject({ event: "done", data: { stopReason: "complete" } });
+  });
+
+  /** The model asks for these results in these rounds, then answers; the real definitions, unstubbed. */
+  async function planned(rounds: number[][], earlier: number[] = [], answer = "The answer.") {
+    const defs = toolDefinitions();
+    const left = [...rounds];
+    const seen: { tools: number; results: string[]; prompt: number }[] = [];
+    let spent = 0;
+    let id = 0;
+    const tools = {
+      charts: true,
+      exports: true,
+      defs: () => defs,
+      dispatch: async (_name: string, raw: string) => ({
+        content: "x".repeat((JSON.parse(raw) as { size: number }).size),
+        endpoints: [],
+      }),
+    } as unknown as AgentTools;
+    const streamer = async function* (p: CompletionParams): AsyncGenerator<StreamEvent> {
+      const promptTokens = Math.ceil(JSON.stringify([p.messages, p.tools]).length / 4);
+      const results = p.messages.flatMap((m) => (m.role === "tool" ? [m.content] : []));
+      seen.push({ tools: p.tools.length, results, prompt: promptTokens });
+      const usage = { promptTokens, completionTokens: 150 };
+      const sizes = p.tools.length === 0 ? undefined : left.shift();
+      if (sizes === undefined) {
+        yield { type: "content", text: answer };
+        yield done({ usage });
+        return;
+      }
+      const toolCalls = sizes.map((size) => call(`c${id}`, "chain_status", { size, id: id++ }));
+      yield done({ toolCalls, usage });
+    };
+    const history: AskMessage[] = earlier.flatMap((size): AskMessage[] => [
+      { role: "user", content: "an earlier question" },
+      { role: "assistant", content: "The pool balance is public. ".repeat(size / 28) },
+    ]);
+    const events: AgentEvent[] = [];
+    for await (const e of runAgentTurn(
+      { streamer, tools, onUsage: (u) => (spent += u.promptTokens + u.completionTokens) },
+      [...history, { role: "user", content: "question" }],
+      new AbortController().signal,
+    )) {
+      events.push(e);
+    }
+    return { spent, seen, unread: left, events };
+  }
+
+  const K = 1_000;
+  it.each([
+    ["three rounds, the last a long series", [[13 * K], [13 * K], [30 * K]], []],
+    ["lookup, lookup, calculate", [[13 * K], [13 * K], [400]], []],
+    ["two lookups, one more, calculate", [[12 * K, 12 * K], [12 * K], [400]], []],
+    ["four long series together, calculate", [[30 * K, 30 * K, 30 * K, 30 * K], [400]], []],
+    ["four small lookups, one at a time", [[4 * K], [4 * K], [4 * K], [4 * K]], []],
+    ["a lookup after three earlier answers", [[13 * K]], [6 * K, 6 * K, 6 * K]],
+    ["a lookup and a sum after three long answers", [[13 * K], [400]], [15 * K, 15 * K, 15 * K]],
+  ])("keeps every tool and result of an ordinary turn: %s", async (_name, rounds, earlier) => {
+    const t = await planned(rounds, earlier);
+    expect(t.seen[0]!.prompt).toBeGreaterThan(28_000); // the real prompt and definitions
+    expect(t.unread).toEqual([]);
+    const read = t.seen.at(-1)!.results.map((r) => r.replace(/[^x]+$/, "").length);
+    expect(read).toEqual(rounds.flat());
+    expect(t.spent).toBeLessThanOrEqual(LIMIT);
+  });
+
+  it("says so in the last result when the tools are withdrawn, and still has room for a retry", async () => {
+    const rounds = Array.from({ length: 9 }, () => [13 * K]);
+    const t = await planned(rounds, [], "Let me check what the user wants. Let me verify that.");
+    const [answer, retry] = t.seen.slice(-2);
+    expect(answer!.tools).toBe(0);
+    expect(answer!.results.at(-1)).toMatch(/^x{13000}\n\nno more lookups are possible/);
+    expect(answer!.results.slice(0, -1).join("")).not.toContain("no more lookups");
+    // The same question again: the retry ran, inside the ceiling.
+    expect(retry!.tools).toBe(0);
+    expect(retry!.results).toEqual(answer!.results);
+    expect(t.spent).toBeLessThanOrEqual(LIMIT);
+  });
+
+  it("leaves an ordinary question room for three rounds of several lookups each", async () => {
+    const t = await greedy({ perRound: 3, resultChars: 4_000 });
+    expect(t.lookups).toBeGreaterThanOrEqual(9);
+    const results = t.params.at(-1)!.messages.filter((m) => m.role === "tool");
+    expect(results.every((m) => m.content?.startsWith("x".repeat(4_000)))).toBe(true);
+  });
+
+  it("leaves out results that would not fit beside the answer, and says so to the model", async () => {
+    const t = await greedy({ perRound: 15, resultChars: 60_000 });
+    expect(t.spent).toBeLessThanOrEqual(LIMIT);
+    const results = t.params.at(-1)!.messages.filter((m) => m.role === "tool");
+    expect(results).toHaveLength(15);
+    expect(results[0]!.content).toHaveLength(60_000);
+    expect(results.at(-1)!.content).toContain("too large to read");
+    expect(text(t.events)).toBe("The answer the reader gets.");
+  });
+
+  it("does not re-ask past the ceiling, and still closes the turn in words", async () => {
+    const t = await greedy({
+      perRound: 1,
+      resultChars: 70_000,
+      answer: "Let me check what the user wants. The question asks for a figure. Let me verify.",
+    });
+    expect(t.spent).toBeLessThanOrEqual(LIMIT);
+    expect(text(t.events)).toContain("I could not put that answer into words");
+  });
+
+  it("holds with the longest conversation the page may send", async () => {
+    const history: AskMessage[] = [
+      ...Array.from({ length: 7 }, () => ({
+        role: "assistant" as const,
+        content: "an earlier answer ".repeat(1_100),
+      })),
+      { role: "user", content: "question" },
+    ];
+    const t = await greedy({ perRound: 5, resultChars: 20_000, history });
+    expect(t.spent).toBeLessThanOrEqual(LIMIT);
+    expect(t.params[0]!.messages.at(-1)!.content).toBe("question");
   });
 });

@@ -39,6 +39,13 @@ export interface CrawlTotals {
   newNodes: number;
 }
 
+/** Dialled per IPv6 /64, the block one customer is handed. Hosts that split a /64 between
+ * customers are why it is not 1; about 16 nodes on the whole network answer over IPv6. */
+export const MAX_DIAL_PER_V6_64 = 16;
+
+/** Addresses that never answered, kept at most. Tens of thousands are known today. */
+export const MAX_UNANSWERED_KEPT = 300_000;
+
 const POOL = { max: 2, statement_timeout: 60_000 } as const;
 
 /** Postgres's SQLSTATE for a deadlock: it aborted this statement to let the other one finish. */
@@ -74,17 +81,31 @@ export class NetStore {
   }
 
   /**
-   * The addresses to dial this cycle, at most `limit`: nodes that have answered come first, then
-   * the most recently advertised. Torv3 rows are recorded but never dialled (no Tor client). The
-   * cap keeps a peer that gossips thousands of invented addresses from crowding out real nodes or
-   * turning the crawler into a scanner.
+   * The addresses to dial this cycle, at most `limit`: nodes that answered within the window come
+   * first, then the most recently advertised. Torv3 rows are recorded but never dialled (no Tor
+   * client). The cap keeps a peer that gossips thousands of invented addresses from crowding out
+   * real nodes or turning the crawler into a scanner.
+   *
+   * One IPv6 /64 gets `MAX_DIAL_PER_V6_64` places, or a single machine could answer as thousands
+   * of nodes. Its answering nodes hold theirs, then any that ever answered; the rest take turns,
+   * least recently tried first, so new addresses cannot keep a real node from being tried again.
    */
-  async dialableNodes(limit: number): Promise<NodeIdentity[]> {
+  async dialableNodes(limit: number, now = Math.floor(Date.now() / 1000)): Promise<NodeIdentity[]> {
     const { rows } = await this.#pool.query<NodeIdentity>(
-      `SELECT host, port, network FROM net_node WHERE network IN ('ipv4', 'ipv6')
+      `SELECT host, port, network FROM (
+         SELECT host, port, network, last_reachable, last_seen,
+                row_number() OVER (
+                  PARTITION BY CASE WHEN network = 'ipv6'
+                    THEN network(set_masklen(host::inet, 64))::text ELSE host END
+                  ORDER BY COALESCE(last_reachable >= $2, false) DESC,
+                           (last_reachable IS NOT NULL) DESC, last_attempt NULLS FIRST, last_seen DESC, host
+                ) AS place
+           FROM net_node WHERE network IN ('ipv4', 'ipv6')
+       ) n
+       WHERE network = 'ipv4' OR place <= $3
        ORDER BY last_reachable DESC NULLS LAST, last_seen DESC
        LIMIT $1`,
-      [limit],
+      [limit, now - REACHABLE_WINDOW_SEC, MAX_DIAL_PER_V6_64],
     );
     return rows;
   }
@@ -109,16 +130,21 @@ export class NetStore {
    * Records addresses as SEEN — advertised by a peer, resolved from a DNS seeder, or handed
    * in as config. Returns how many were new. When `advertisedBy` is set the gossip edge is
    * recorded too; a seeder is not a peer, so DNS results carry no edge.
+   *
+   * At most `maxNew` unknown addresses are added, in the order given; known ones are always
+   * refreshed. An address left out gets no edge either, so no edge points at nothing.
    */
   async recordSeen(
     seenAt: number,
     entries: NodeIdentity[],
     advertisedBy?: { host: string; port: number },
+    maxNew = Number.MAX_SAFE_INTEGER,
   ): Promise<number> {
     // Gossip legitimately repeats an address inside one message, and ON CONFLICT DO UPDATE
     // refuses to touch the same row twice in one statement — so the batch is deduped first.
     const unique = new Map<string, NodeIdentity>();
     for (const e of entries) unique.set(`${e.host}:${e.port}`, e);
+    const given = new Map([...unique.keys()].map((k, i) => [k, i]));
     // Sorted, so two concurrent batches lock their shared rows in the same order and cannot
     // deadlock each other.
     const deduped = [...unique.values()].sort((a, b) =>
@@ -128,25 +154,40 @@ export class NetStore {
     const hosts = deduped.map((e) => e.host);
     const ports = deduped.map((e) => e.port);
     const networks = deduped.map((e) => e.network);
+    const order = deduped.map((e) => given.get(`${e.host}:${e.port}`)!);
     const { rows } = await retryOnDeadlock(() =>
-      this.#pool.query<{ inserted: boolean }>(
-        `INSERT INTO net_node (host, port, network, first_seen, last_seen)
-         SELECT u.h, u.p, u.n, $4::bigint, $4::bigint
-         FROM unnest($1::text[], $2::int[], $3::text[]) WITH ORDINALITY AS u(h, p, n, i)
-         ORDER BY u.i
+      this.#pool.query<{ host: string; port: number; inserted: boolean }>(
+        `WITH input AS (
+           SELECT u.h, u.p, u.n, u.g, u.i,
+                  EXISTS (SELECT 1 FROM net_node k WHERE k.host = u.h AND k.port = u.p) AS known
+           FROM unnest($1::text[], $2::int[], $3::text[], $5::int[]) WITH ORDINALITY
+             AS u(h, p, n, g, i)
+         ), placed AS (
+           SELECT *, row_number() OVER (PARTITION BY known ORDER BY g) AS place FROM input
+         )
+         INSERT INTO net_node (host, port, network, first_seen, last_seen)
+         SELECT h, p, n, $4::bigint, $4::bigint FROM placed
+         WHERE known OR place <= $6::bigint
+         ORDER BY i
          ON CONFLICT (host, port) DO UPDATE SET last_seen = GREATEST(net_node.last_seen, $4)
-         RETURNING (xmax = 0) AS inserted`,
-        [hosts, ports, networks, seenAt],
+         RETURNING host, port, (xmax = 0) AS inserted`,
+        [hosts, ports, networks, seenAt, order, maxNew],
       ),
     );
-    if (advertisedBy) {
+    if (advertisedBy && rows.length > 0) {
       await retryOnDeadlock(() =>
         this.#pool.query(
           `INSERT INTO net_link (from_host, from_port, to_host, to_port, last_advertised)
          SELECT $1, $2, h, p, $5 FROM unnest($3::text[], $4::int[]) AS u(h, p)
          ON CONFLICT (from_host, from_port, to_host, to_port)
          DO UPDATE SET last_advertised = GREATEST(net_link.last_advertised, $5)`,
-          [advertisedBy.host, advertisedBy.port, hosts, ports, seenAt],
+          [
+            advertisedBy.host,
+            advertisedBy.port,
+            rows.map((r) => r.host),
+            rows.map((r) => r.port),
+            seenAt,
+          ],
         ),
       );
     }
@@ -360,8 +401,14 @@ export class NetStore {
    * Bounded growth: probes past their window, gossip edges nobody has repeated, and nodes
    * that were never reachable and have not been advertised for the keep window — gossip
    * carries garbage addresses, and keeping them forever probes them forever.
+   *
+   * Past `unanswered` never-reachable nodes the newest go first: a flood is newer than the network
+   * it hides in, and a real newcomer has been dialled by the time this runs.
    */
-  async prune(now: number, keep: { probeSeconds: number; nodeSeconds: number }): Promise<void> {
+  async prune(
+    now: number,
+    keep: { probeSeconds: number; nodeSeconds: number; unanswered?: number },
+  ): Promise<void> {
     await this.#pool.query(`DELETE FROM net_probe WHERE at < $1`, [now - keep.probeSeconds]);
     await this.#pool.query(`DELETE FROM net_link WHERE last_advertised < $1`, [
       now - keep.nodeSeconds,
@@ -369,6 +416,18 @@ export class NetStore {
     await this.#pool.query(`DELETE FROM net_node WHERE last_reachable IS NULL AND last_seen < $1`, [
       now - keep.nodeSeconds,
     ]);
+    await this.#pool.query(
+      `DELETE FROM net_node n USING (
+         SELECT host, port FROM net_node WHERE last_reachable IS NULL
+         ORDER BY first_seen, host, port OFFSET $1
+       ) extra
+       WHERE n.host = extra.host AND n.port = extra.port AND n.last_reachable IS NULL`,
+      [keep.unanswered ?? MAX_UNANSWERED_KEPT],
+    );
+    await this.#pool.query(
+      `DELETE FROM net_link l
+       WHERE NOT EXISTS (SELECT 1 FROM net_node n WHERE n.host = l.to_host AND n.port = l.to_port)`,
+    );
   }
 
   /** Runs `work` in one transaction on one client, rolled back if it throws. */

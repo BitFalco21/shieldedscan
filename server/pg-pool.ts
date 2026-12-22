@@ -8,7 +8,11 @@ import { Pool, type PoolClient, type PoolConfig } from "pg";
  * caller from re-spelling that conditional (and from dropping the options spread with it).
  */
 export function createPool(connection: string | undefined, opts: PoolConfig = {}): Pool {
-  return new Pool(connection ? { connectionString: connection, ...opts } : { ...opts });
+  const pool = new Pool(connection ? { connectionString: connection, ...opts } : { ...opts });
+  // A connection that drops while idle (Postgres restarting) is reported here, and an error event
+  // nobody listens to ends the process. The pool has already discarded it and opens another.
+  pool.on("error", (error) => console.error(`idle database connection lost: ${error.message}`));
+  return pool;
 }
 
 /**

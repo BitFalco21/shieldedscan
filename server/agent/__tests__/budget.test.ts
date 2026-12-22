@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
+import { TURN_TOKEN_CEILING } from "../loop";
 import { AgentBudget, TURN_RESERVE_TOKENS, utcDayKey } from "../budget";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -145,8 +146,8 @@ describeDb("AgentBudget (Postgres)", () => {
 });
 
 /**
- * The sizing gate. The rate limits in `server/Caddyfile` are justified in prose against a measured
- * per-request cost and the daily budget; a number in a comment goes stale silently. So the figures
+ * The sizing gate. The rate limits in `server/Caddyfile` are justified in prose against the
+ * per-request ceiling and the daily budget; a number in a comment goes stale silently. So the figures
  * are parsed out of that prose and the relationship is asserted: raising a ceiling, lowering the
  * budget, or updating the measured cost without redoing the arithmetic fails here.
  */
@@ -158,7 +159,14 @@ describe("the /agent budget and rate limits are sized against each other", () =>
 
   const num = (raw: string) => Number(raw.replace(/,/g, ""));
 
-  /** The measured per-request cost the sizing rests on. */
+  /** The most one turn may spend: what a caller trying to drain the budget would ask for. */
+  const worstTokensPerRequest = (() => {
+    const m = caddyfile.match(/\*\*([\d,]+) tokens at most per request\*\*/);
+    if (!m) throw new Error("the Caddyfile no longer states what one turn may spend");
+    return num(m[1]!);
+  })();
+
+  /** The measured cost of an ordinary request. */
   const measuredTokensPerRequest = (() => {
     const m = caddyfile.match(/\*\*([\d,]+) tokens per request\*\*/);
     if (!m) throw new Error("the Caddyfile no longer states a measured per-request cost");
@@ -179,14 +187,20 @@ describe("the /agent budget and rate limits are sized against each other", () =>
     return { events: Number(m[1]), window: m[2]! };
   };
 
-  const questionsPerDay = () => Math.floor(dailyTokenBudget / measuredTokensPerRequest);
+  const costliestQuestionsPerDay = () => Math.floor(dailyTokenBudget / worstTokensPerRequest);
 
-  it("states a cost, a budget and three zones that can all be read back", () => {
+  it("states a cost, a budget and four zones that can all be read back", () => {
     expect(measuredTokensPerRequest).toBeGreaterThan(1_000);
+    expect(worstTokensPerRequest).toBe(TURN_TOKEN_CEILING);
     expect(dailyTokenBudget).toBeGreaterThan(0);
     expect(zone("agent_global").window).toBe("1m");
     expect(zone("agent_ip").window).toBe("1m");
+    expect(zone("agent_ip_hour").window).toBe("1h");
     expect(zone("agent_burst").window).toBe("1s");
+  });
+
+  it("leaves an ordinary question well under the ceiling", () => {
+    expect(TURN_TOKEN_CEILING).toBeGreaterThanOrEqual(2 * measuredTokensPerRequest);
   });
 
   it("cannot have its whole day drained inside twenty minutes", () => {
@@ -195,14 +209,15 @@ describe("the /agent budget and rate limits are sized against each other", () =>
      * carries `Retry-After`, while an exhausted budget costs every later visitor the whole feature.
      * Twenty minutes is the floor because it is long enough for a human to notice a flood and act.
      */
-    const minutesToDrain = questionsPerDay() / zone("agent_global").events;
+    const minutesToDrain = costliestQuestionsPerDay() / zone("agent_global").events;
     expect(minutesToDrain).toBeGreaterThanOrEqual(20);
   });
 
   it("makes a single address take an hour or more to drain it", () => {
     // The distributed case needs many addresses; the cheap attack is one script from one host, and
     // this keeps that slow.
-    const minutesFromOneAddress = questionsPerDay() / zone("agent_ip").events;
+    const perMinute = Math.min(zone("agent_ip").events, zone("agent_ip_hour").events / 60);
+    const minutesFromOneAddress = costliestQuestionsPerDay() / perMinute;
     expect(minutesFromOneAddress).toBeGreaterThanOrEqual(60);
   });
 
@@ -211,6 +226,8 @@ describe("the /agent budget and rate limits are sized against each other", () =>
     // that the limit protects nothing; at or below ~2/min a genuine reader hits it.
     expect(zone("agent_ip").events).toBeGreaterThanOrEqual(3);
     expect(zone("agent_ip").events).toBeLessThanOrEqual(8);
+    // Over an hour: a question a minute, every minute.
+    expect(zone("agent_ip_hour").events).toBeGreaterThanOrEqual(60);
   });
 
   it("keeps the global ceiling inside what the process can actually serve", () => {

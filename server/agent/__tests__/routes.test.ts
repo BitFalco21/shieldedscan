@@ -161,6 +161,33 @@ describe("POST /agent/ask", () => {
     expect(total).toBeGreaterThanOrEqual(TURN_RESERVE_TOKENS);
   });
 
+  it("frees the slot when the clock runs out on a page that has stopped reading", async () => {
+    const budget = okBudget();
+    async function* endless(): AsyncGenerator<StreamEvent> {
+      for (;;) {
+        yield { type: "content", text: "The pool balance is public. ".repeat(50) };
+        await new Promise((r) => setTimeout(r, 1));
+      }
+    }
+    const a = agentRoutes({
+      v1: makeV1(),
+      chain: makeChain(),
+      budget,
+      // As the real client: it stops when told to.
+      streamer: async function* (_params, signal) {
+        for await (const event of endless()) {
+          if (signal.aborted) throw new Error("aborted");
+          yield event;
+        }
+      },
+      turnTimeoutMs: 100,
+    });
+    const res = await a.request(ask({ messages: [{ role: "user", content: "hi" }] }));
+    expect(res.status).toBe(200); // and its body is never read
+    // The meter is written straight after the slot is released.
+    await expect.poll(() => budget.recorded.length, { timeout: 2_000 }).toBe(1);
+  });
+
   it("a model failure mid-stream becomes an SSE error event, not a broken pipe", async () => {
     async function* failing(): AsyncGenerator<StreamEvent> {
       yield { type: "content", text: "partial" };

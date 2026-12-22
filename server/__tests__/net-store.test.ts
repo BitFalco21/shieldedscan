@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Pool } from "pg";
-import { NetStore, type NodeIdentity } from "../p2p/net-store";
+import { MAX_DIAL_PER_V6_64, NetStore, type NodeIdentity } from "../p2p/net-store";
 import type { ParsedVersion } from "../p2p/codec";
 
 /**
@@ -77,6 +77,59 @@ describeDb("NetStore", () => {
     expect(first).toBe(2); // the duplicate in-batch collapses
     const second = await store.recordSeen(200, [node("8.8.8.8"), node("9.9.9.9")]);
     expect(second).toBe(1); // 8.8.8.8 already known
+  });
+
+  it("takes at most maxNew unknown addresses, still refreshing the known ones", async () => {
+    await store.recordSeen(100, [node("9.9.9.9")]);
+    const batch = [node("9.9.9.9"), node("8.8.8.8"), node("4.4.4.4"), node("1.1.1.1")];
+    expect(await store.recordSeen(200, batch, { host: "5.5.5.5", port: 8233 }, 2)).toBe(2);
+    const nodes = await pool.query(`SELECT host, last_seen FROM net_node ORDER BY host`);
+    // The first two unknown ones in the order given; 1.1.1.1 is left out.
+    expect(nodes.rows).toEqual([
+      { host: "4.4.4.4", last_seen: 200 },
+      { host: "8.8.8.8", last_seen: 200 },
+      { host: "9.9.9.9", last_seen: 200 },
+    ]);
+    const links = await pool.query(`SELECT to_host FROM net_link ORDER BY to_host`);
+    expect(links.rows.map((r) => r.to_host)).toEqual(["4.4.4.4", "8.8.8.8", "9.9.9.9"]);
+  });
+
+  it("dials a bounded number of addresses in one IPv6 /64, its answering nodes first", async () => {
+    const v6 = (host: string): NodeIdentity => ({ host, port: 8233, network: "ipv6" });
+    const block = Array.from({ length: 60 }, (_, i) => v6(`2a01:4f8:1:1::${(i + 1).toString(16)}`));
+    const answering = block[59]!;
+    await store.recordSeen(1_000, [...block, v6("2a01:4f8:1:2::1"), node("8.8.8.8")]);
+    await pool.query(
+      `UPDATE net_node SET last_reachable = 1000, last_attempt = 1000 WHERE host = $1`,
+      [answering.host],
+    );
+    const first = await store.dialableNodes(10_000, 1_100);
+    const inBlock = first.filter((n) => n.host.startsWith("2a01:4f8:1:1:"));
+    expect(inBlock).toHaveLength(MAX_DIAL_PER_V6_64);
+    expect(inBlock.map((n) => n.host)).toContain(answering.host);
+    // The neighbouring /64 and IPv4 are untouched by it.
+    expect(first).toHaveLength(MAX_DIAL_PER_V6_64 + 2);
+
+    // One that answered long ago and was tried just now still outranks the never-answered.
+    const lapsed = block.find((n) => !inBlock.some((k) => k.host === n.host))!;
+    await pool.query(
+      `UPDATE net_node SET last_reachable = 1, last_attempt = 1099 WHERE host = $1`,
+      [lapsed.host],
+    );
+    const later = await store.dialableNodes(10_000, 100_000);
+    expect(later.map((n) => n.host)).toContain(lapsed.host);
+    await pool.query(
+      `UPDATE net_node SET last_reachable = NULL, last_attempt = NULL WHERE host = $1`,
+      [lapsed.host],
+    );
+
+    // Those just tried step back, so no address waits behind the same ones forever.
+    await pool.query(`UPDATE net_node SET last_attempt = 1100 WHERE host = ANY($1)`, [
+      inBlock.map((n) => n.host),
+    ]);
+    const second = (await store.dialableNodes(10_000, 1_200)).map((n) => n.host);
+    const repeated = inBlock.filter((n) => second.includes(n.host));
+    expect(repeated.map((n) => n.host)).toEqual([answering.host]);
   });
 
   it("records a gossip edge only when an advertiser is given", async () => {
@@ -260,6 +313,18 @@ describeDb("NetStore", () => {
     const probes = await pool.query(`SELECT count(*)::int AS n FROM net_probe`);
     expect(probes.rows[0]!.n).toBe(1); // only the recent reachable probe remains
   });
+  it("prune keeps a bounded number of unanswered nodes, oldest first, and no edge to a gone one", async () => {
+    const from = { host: "8.8.8.8", port: 8233 };
+    await store.recordSeen(100, [node("8.8.8.8"), node("1.1.1.1")], from);
+    await store.recordSeen(200, [node("2.2.2.2"), node("3.3.3.3")], from);
+    await pool.query(`UPDATE net_node SET last_reachable = 200 WHERE host = '3.3.3.3'`);
+    await store.prune(300, { probeSeconds: 1_000, nodeSeconds: 1_000, unanswered: 2 });
+    const nodes = await pool.query(`SELECT host FROM net_node ORDER BY host`);
+    expect(nodes.rows.map((r) => r.host)).toEqual(["1.1.1.1", "3.3.3.3", "8.8.8.8"]);
+    const links = await pool.query(`SELECT to_host FROM net_link ORDER BY to_host`);
+    expect(links.rows.map((r) => r.to_host)).toEqual(["1.1.1.1", "3.3.3.3", "8.8.8.8"]);
+  });
+
   it("records a day's release line, replacing the day whole and leaving other days alone", async () => {
     const day = 1_790_000_000; // 2026-09-21 UTC
     await store.recordSeen(day, [node("1.1.1.1"), node("8.8.4.4")]);

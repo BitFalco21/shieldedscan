@@ -237,7 +237,7 @@ export class AgentTools {
      */
     if (name === "zcash_reference") {
       const topic = typeof args.topic === "string" ? args.topic.trim() : "";
-      if (!(topic in REFERENCE_TOPICS)) {
+      if (!Object.hasOwn(REFERENCE_TOPICS, topic)) {
         return {
           content: `invalid arguments for zcash_reference: topic must be one of ${REFERENCE_TOPIC_NAMES.join(", ")}`,
           endpoints: [],

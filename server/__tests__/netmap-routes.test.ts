@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Pool } from "pg";
 import type {
   NetCrawlHistory,
@@ -17,7 +17,7 @@ import type {
 import { COUNTRY_MIN_NODES } from "@/domain";
 import { anonId, netmapRoutes, subnet24 } from "../netmap-routes";
 import { nodeCursor } from "../netmap/derive";
-import { REACHABLE_WINDOW_SEC } from "../netmap/snapshot";
+import { REACHABLE_WINDOW_SEC, createNetmapReader } from "../netmap/snapshot";
 
 describe("derived-only helpers", () => {
   it("subnet24 keeps the /24 prefix and drops the host octet", () => {
@@ -313,6 +313,66 @@ describeDb("netmap routes publish no full address", () => {
       network: "torv3",
       failure: null,
     });
+  });
+
+  it("sorts nothing unless a list has to be cut", async () => {
+    const asked = vi.spyOn(Pool.prototype, "query");
+    const sorts = async (limits?: { ghosts: number; links: number }): Promise<number> => {
+      asked.mockClear();
+      const reader = createNetmapReader(dbUrl, limits);
+      await reader.read();
+      await reader.close();
+      return asked.mock.calls.filter(([sql]) => /ORDER BY (?:b\.)?last_reachable/.test(String(sql)))
+        .length;
+    };
+    try {
+      expect(await sorts()).toBe(0);
+      expect(await sorts({ ghosts: 2, links: 5 })).toBe(2);
+    } finally {
+      asked.mockRestore();
+    }
+  });
+
+  it("a read cut short still states every total, and keeps the edges between answering nodes", async () => {
+    const reader = createNetmapReader(dbUrl, { ghosts: 2, links: 5 });
+    const cut = netmapRoutes(dbUrl, reader);
+    const read = async <T>(from: typeof app, path: string): Promise<T> => {
+      const body = (await (await from.request(path)).json()) as T & { asOf?: number };
+      delete body.asOf;
+      return body;
+    };
+    try {
+      const snap = await reader.read();
+      expect(snap.ghosts).toHaveLength(2);
+      expect(snap.links).toHaveLength(5);
+      // The one that has answered is kept before any that never did.
+      expect(snap.ghosts[0]!.host).toBe(QUIET);
+
+      for (const path of ["/chain/network/summary", "/chain/network/health"])
+        expect(await read(cut, path)).toEqual(await read(app, path));
+
+      const [mapCut, map] = [
+        await read<NetMap>(cut, "/chain/network/map"),
+        await read<NetMap>(app, "/chain/network/map"),
+      ];
+      expect(mapCut.ghostTotal).toBe(map.ghostTotal);
+      expect(new Set(mapCut.ghostCells.map((c) => JSON.stringify(c)))).toEqual(
+        new Set(map.ghostCells.map((c) => JSON.stringify(c))),
+      );
+
+      const path = "/chain/network/topology?scope=all";
+      const [skyCut, sky] = [
+        await read<NetTopology>(cut, path),
+        await read<NetTopology>(app, path),
+      ];
+      expect(skyCut.hubs.map((h) => h.outDeg)).toEqual(sky.hubs.map((h) => h.outDeg));
+      expect(skyCut.hubEdges).toHaveLength(sky.hubEdges.length);
+      expect(skyCut.edgesTotal).toBe(sky.edgesTotal);
+      expect(skyCut.ghostsTotal).toBe(sky.ghostsTotal);
+      expect(skyCut.ghosts!.length).toBeLessThan(skyCut.ghostsTotal!);
+    } finally {
+      await reader.close();
+    }
   });
 
   it("releases group the answering nodes, measure each one's lag and classify the history alike", async () => {

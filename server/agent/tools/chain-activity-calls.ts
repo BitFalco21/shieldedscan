@@ -133,7 +133,7 @@ export function chainActivityCalls(
       }
 
       const sort = str("sort");
-      if (sort !== null && sort in TRANSPARENT_MEASURES) {
+      if (sort !== null && Object.hasOwn(TRANSPARENT_MEASURES, sort)) {
         return `${sort} is a ranking of mode 'transparent', not 'window'`;
       }
       if (sort !== null && !WINDOW_MEASURES.includes(sort as ChainWindowMeasure)) {

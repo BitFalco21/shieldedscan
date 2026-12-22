@@ -200,8 +200,9 @@ function subjectValue(raw: unknown): string | null {
  * tool.
  */
 export function describeToolCall(name: string, rawArgs: string): string | null {
-  const parts = (SUBJECT_PARTS as Record<string, readonly SubjectPart[] | undefined>)[name];
-  if (parts === undefined || parts.length === 0) return null;
+  if (!Object.hasOwn(SUBJECT_PARTS, name)) return null;
+  const parts: readonly SubjectPart[] = SUBJECT_PARTS[name as ToolName];
+  if (parts.length === 0) return null;
 
   let args: Record<string, unknown>;
   try {

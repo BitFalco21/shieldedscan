@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { unframe } from "../status-collector/grpc";
 import { fields, parseBlockId, parseLightdInfo } from "../status-collector/protobuf";
@@ -212,5 +212,49 @@ describe("retries", () => {
       "decimals: contract says 8, list says 18",
     ])
       expect(isNetworkError(e), e).toBe(false);
+  });
+});
+
+describe("an answer that never ends", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is given up on by every reader, well inside the collector's heap", async () => {
+    let sent = 0;
+    vi.stubGlobal("fetch", async () => {
+      sent = 0;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          sent += 65_536;
+          // Ends eventually, so a reader with no limit fails here rather than hanging.
+          if (sent > 32 * 1024 * 1024) controller.close();
+          else controller.enqueue(new Uint8Array(65_536).fill(0x20));
+        },
+      });
+      return new Response(body);
+    });
+    const { observeJson } = await import("../status-collector/main");
+    const { coingeckoTickers, geckoPools } = await import("../status-collector/markets");
+    const { hyperliquid } = await import("../status-collector/chains");
+    const { readOmniReserve } = await import("../status-collector/wrapped");
+    const target = JSON_TARGETS[0]!;
+    for (const read of [
+      () => geckoPools("solana", "x"),
+      () => coingeckoTickers(),
+      () => hyperliquid({}),
+      () => readOmniReserve(false),
+      async () => {
+        const o = await observeJson(target);
+        throw new Error(o.error);
+      },
+    ]) {
+      await expect(read(), read.toString()).rejects.toThrow(/exceeds/);
+      expect(sent).toBeLessThan(5 * 1024 * 1024);
+    }
+  });
+
+  it("has no reader that skips the limit", async () => {
+    const dir = join(__dirname, "..", "status-collector");
+    for (const file of await readdir(dir))
+      expect(readFileSync(join(dir, file), "utf8"), file).not.toMatch(/\.(?:json|text)\(\)/);
   });
 });
