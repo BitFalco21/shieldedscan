@@ -132,7 +132,6 @@ describe("/v1/transactions narrowing", () => {
     for (const q of [
       "pool=transparent",
       "kind=transparent&pool=sapling",
-      "kind=coinbase&pool=sprout",
       "from=2026-02-31",
       "from=2024-06-01&to=2024-05-01",
     ]) {

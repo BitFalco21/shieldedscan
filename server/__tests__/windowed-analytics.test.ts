@@ -116,13 +116,13 @@ describe("parameters are strict", () => {
     ["/v1/analytics/activity?from=2026-02-31&to=2026-03-02", /from is required/],
     ["/v1/analytics/activity?from=2025-01-01&to=2026-06-01&interval=day", /at most 366 days/],
     [
-      "/v1/analytics/activity?from=2006-12-31&to=2026-12-02&interval=month",
-      /at most 240 months per request \(this window is 241\)/,
+      "/v1/analytics/activity?from=1926-12-31&to=2026-12-02&interval=month",
+      /at most 1200 months per request \(this window is 1201\)/,
     ],
-    ["/v1/analytics/shielding-flow?from=0001-01-01&to=9999-12-31&interval=month", /240 months/],
+    ["/v1/analytics/shielding-flow?from=0001-01-01&to=9999-12-31&interval=month", /1200 months/],
     [
       "/v1/analytics/migrations?from=0001-01-01&to=9999-12-31&interval=month&source=orchard",
-      /240 months/,
+      /1200 months/,
     ],
     [`/v1/analytics/activity?${SEPT}&interval=week`, /interval must be one of/],
     [`/v1/analytics/shielding-flow?${SEPT}&pool=orchard,ironwod`, /unknown pool: ironwod/],
@@ -142,10 +142,18 @@ describe("parameters are strict", () => {
   it("answers a month window right up to the cap, one bucket per month", async () => {
     const { get } = stub();
     const res = await get(
-      "/v1/analytics/shielding-flow?from=2007-01-31&to=2027-01-01&interval=month",
+      "/v1/analytics/shielding-flow?from=1927-01-31&to=2027-01-01&interval=month",
     );
     expect(res.status).toBe(200);
-    expect((await res.json()).data.buckets).toHaveLength(240);
+    expect((await res.json()).data.buckets).toHaveLength(1200);
+  });
+
+  it("answers everything since 1970 by month", async () => {
+    const { get } = stub();
+    const res = await get(
+      "/v1/analytics/shielding-flow?from=1970-01-01&to=2027-01-01&interval=month",
+    );
+    expect(res.status).toBe(200);
   });
 
   it("refuses a non-usd currency by name while rates are still loading", async () => {

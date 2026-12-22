@@ -210,6 +210,11 @@ export class ChainIndexStore {
     query: CursorQuery,
     narrow: ChainTxNarrowing = {},
   ): Promise<CursorPage<Transaction>> {
+    // Consensus: a coinbase carries no JoinSplit. Asking the database would read every Sprout row to
+    // find none.
+    if (kind === "coinbase" && narrow.pool === "sprout") {
+      return { items: [], nextCursor: null, prevCursor: null };
+    }
     const limit = clampPageSize(query.limit);
     const before = this.#seekOrNull(query.before);
     const after = before === null ? this.#seekOrNull(query.after) : null;
