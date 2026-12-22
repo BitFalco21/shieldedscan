@@ -88,3 +88,17 @@ describe("the websites", () => {
     );
   });
 });
+
+describe("the runtime log", () => {
+  it("drops every logger that writes a visitor's address", () => {
+    const exclude = /^\t\texclude (.+)$/m.exec(caddyfile)?.[1]?.split(" ") ?? [];
+    expect(exclude).toEqual(
+      expect.arrayContaining([
+        "http.handlers.rate_limit",
+        "http.handlers.reverse_proxy",
+        "http.log.access",
+        "http.log.error",
+      ]),
+    );
+  });
+});

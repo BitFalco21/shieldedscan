@@ -10,9 +10,11 @@
 	# ---------------------------------------------------------------- no visitor IPs
 	#
 	# The per-site `log { output discard }` blocks below only configure each site's access log.
-	# Three other sources write client IPs to the runtime log and are excluded here:
+	# Four other sources write client IPs to the runtime log and are excluded here:
 	#
 	#   - `http.handlers.rate_limit` logs `remote_ip` at INFO every time it limits a request.
+	#   - `http.handlers.reverse_proxy` logs the whole request, address headers included, whenever a
+	#     reader closes a page before it has finished arriving.
 	#   - `http.log.access` covers Caddy's automatic HTTP->HTTPS redirect server (requests to the
 	#     bare IP), which is synthesised outside the site blocks and never sees `output discard`.
 	#   - `http.log.error` logs a handler error (a 502 while the API restarts, for instance) with
@@ -24,7 +26,7 @@
 	#
 	# After any change, verify by triggering a 429 and checking the container log for `remote_ip`.
 	log default {
-		exclude http.handlers.rate_limit http.log.access http.log.error
+		exclude http.handlers.rate_limit http.handlers.reverse_proxy http.log.access http.log.error
 	}
 }
 
