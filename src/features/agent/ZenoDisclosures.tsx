@@ -1,6 +1,9 @@
 import Link from "@/components/Link";
 import { AGENT_IS_ATTESTED, AGENT_MODEL_LABEL, AGENT_ROUTER_LABEL } from "@/lib/agent";
 
+/** The data-flow disclosure, which the "Private AI" card opens. */
+export const DATA_FLOW_ID = "zeno-data-flow";
+
 /**
  * What Zeno will not do, and what leaves this site when you ask it something — the two
  * disclosures every place Zeno answers must carry. One component, so `/ai-agent` and the
@@ -34,14 +37,14 @@ export function ZenoDisclosures() {
         </p>
       </Expander>
 
-      <Expander summary="what leaves this site when you ask">
+      <Expander id={DATA_FLOW_ID} summary="what leaves this site when you ask">
         <p>
           Your question, and the earlier turns of the same conversation, go from your browser to
           this project&rsquo;s API and from there to{" "}
           <span className="text-ink">{AGENT_ROUTER_LABEL}</span>, which runs{" "}
           <span className="text-ink">{AGENT_MODEL_LABEL}</span>
           {AGENT_IS_ATTESTED
-            ? " inside a hardware enclave that publishes a signed attestation of what it is running. That is meant to put your question out of reach of the host itself, rather than resting on a promise not to keep it — which is why this site uses them rather than a general model API. It is still a separate company and still someone else’s machine: the guarantee is theirs to keep."
+            ? " in a trusted execution environment (TEE): locked hardware, built so that neither the host nor the model’s maker can read your question, with a signed proof of what is running. It is still someone else’s machine, and the guarantee is theirs to keep."
             : " in its Incognito tier: the model itself runs at an external provider, outside NEAR’s enclaves, and publishes no attestation. NEAR states it keeps nothing; the provider’s own terms apply to what it receives. This is a promise, not a proof. This site last ran an attested model until 2026-09-30 and moved off it because NEAR’s enclave answered too slowly; it will move back when an attested model answers in reasonable time."}
         </p>
         <p className="mt-3">
@@ -62,6 +65,7 @@ export function ZenoDisclosures() {
 }
 
 interface ExpanderProps {
+  id?: string;
   summary: string;
   children: React.ReactNode;
 }
@@ -74,9 +78,9 @@ interface ExpanderProps {
  * Deliberately not `data-popover`: this is content, and `DismissPopovers` must not close a
  * disclosure the reader opened because they clicked elsewhere.
  */
-function Expander({ summary, children }: ExpanderProps) {
+function Expander({ id, summary, children }: ExpanderProps) {
   return (
-    <details className="group border-t border-edge-faint">
+    <details id={id} className="group border-t border-edge-faint">
       <summary className="flex cursor-pointer list-none items-center gap-2 py-1.5 text-[11px] text-ink-dim hover:text-green [&::-webkit-details-marker]:hidden">
         {/* The prompt marker is the disclosure chevron: it turns down when open. A separate
             chevron at the far end would cost the width that keeps "what leaves this site when

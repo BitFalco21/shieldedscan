@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { AGENT_IS_ATTESTED } from "@/lib/agent";
 import { ZenoLive } from "./ZenoLive";
+import { ZenoPrivacy } from "./ZenoPrivacy";
 import type { ZenoTurn } from "./zeno-mood";
 
 /**
@@ -34,15 +36,17 @@ const HOW_IT_ANSWERS: readonly { text: string; icon: string }[] = [
 export interface ZenoRailProps {
   /** The turn Zeno acts out: the last exchange, or null with nothing asked. */
   turn: ZenoTurn | null;
+  /** Turns are on screen, so the phone's opening card is gone. `turn` is null during an edit. */
+  conversing: boolean;
   /** The disclosures, rendered once — at the foot of the rail, or below the console on a phone. */
   children?: ReactNode;
 }
 
-export function ZenoRail({ turn, children }: ZenoRailProps) {
+export function ZenoRail({ turn, conversing, children }: ZenoRailProps) {
   return (
     <aside
       aria-label="Zeno"
-      className="zeno-rail zeno-wash lg:flex lg:w-[300px] lg:flex-none lg:flex-col lg:overflow-y-auto lg:rounded-md lg:border lg:border-edge-faint lg:px-[22px] lg:pt-[22px] lg:pb-4"
+      className="zeno-rail zeno-wash lg:flex lg:w-[300px] lg:flex-none lg:flex-col lg:overflow-y-auto lg:rounded-md lg:border lg:border-edge-faint lg:px-[22px] lg:pt-[22px] lg:pb-2.5"
     >
       <div className="flex h-12 flex-none items-center gap-2.5 border-b border-edge-faint px-4 lg:block lg:h-auto lg:border-0 lg:px-0">
         <ZenoLive turn={turn} variant="head" className="w-[34px] lg:hidden" />
@@ -56,15 +60,24 @@ export function ZenoRail({ turn, children }: ZenoRailProps) {
         <p className="mt-3.5 hidden text-[17px] font-bold text-ink-bright lg:block">
           ask the chain.
         </p>
-        <p className="mt-1.5 hidden text-[12.5px] leading-relaxed text-ink-dim lg:block">
-          Blocks, pools, swaps, prices and ZIPs — looked up live, with sources.
-        </p>
+        {AGENT_IS_ATTESTED ? (
+          <>
+            <ZenoPrivacy variant="card" className="mt-3 hidden lg:block" />
+            {/* On a phone the first screen carries the card; once a conversation has replaced it,
+                the bar keeps the fact in sight. */}
+            {conversing && <ZenoPrivacy variant="pill" className="ml-auto lg:hidden" />}
+          </>
+        ) : (
+          <p className="mt-1.5 hidden text-[12.5px] leading-relaxed text-ink-dim lg:block">
+            Blocks, pools, swaps, prices and ZIPs — looked up live, with sources.
+          </p>
+        )}
       </div>
 
       <div className="zeno-rail-about">
-        <div className="mt-5 mb-4 h-px bg-edge-faint" />
+        <div className="mt-4 mb-3.5 h-px bg-edge-faint" />
         <div className="microlabel">HOW ZENO ANSWERS</div>
-        <ul className="mt-2.5 space-y-2 text-[12.5px] text-ink-dim">
+        <ul className="mt-2.5 space-y-1.5 text-[12.5px] text-ink-dim">
           {HOW_IT_ANSWERS.map((item) => (
             <li key={item.text} className="flex items-center gap-2.5">
               <svg
@@ -87,10 +100,7 @@ export function ZenoRail({ turn, children }: ZenoRailProps) {
         </ul>
       </div>
 
-      <div className="order-last px-4 pt-6 lg:mt-auto lg:px-0 lg:pt-3">
-        <p className="mb-2 text-[11px] text-ink-faint">this chat lives in this tab only</p>
-        {children}
-      </div>
+      <div className="order-last px-4 pt-6 lg:mt-auto lg:px-0 lg:pt-3">{children}</div>
     </aside>
   );
 }

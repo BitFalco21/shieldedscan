@@ -1,5 +1,7 @@
+import { AGENT_IS_ATTESTED } from "@/lib/agent";
 import { AGENT_ALSO_READS, AGENT_EXAMPLES } from "./agent-examples";
 import { Zeno } from "./Zeno";
+import { ZenoPrivacy } from "./ZenoPrivacy";
 
 /**
  * The console before the first question: runnable examples, and what else Zeno can read.
@@ -30,6 +32,7 @@ export function AgentEmptyState({ onPick, disabled }: AgentEmptyStateProps) {
         <p className="mt-1 max-w-[300px] text-xs leading-normal text-ink-dim">
           Blocks, pools, swaps, prices and ZIPs — looked up live, with sources.
         </p>
+        {AGENT_IS_ATTESTED && <ZenoPrivacy variant="card" className="mt-4" />}
       </div>
 
       <div className="microlabel mt-5 lg:mt-0">TRY ONE</div>

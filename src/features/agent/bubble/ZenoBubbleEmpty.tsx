@@ -1,4 +1,6 @@
+import { AGENT_IS_ATTESTED } from "@/lib/agent";
 import { Zeno } from "../Zeno";
+import { ZenoPrivacy } from "../ZenoPrivacy";
 import type { BubbleSuggestion } from "./bubble-pages";
 
 export interface ZenoBubbleEmptyProps {
@@ -9,7 +11,8 @@ export interface ZenoBubbleEmptyProps {
 
 /**
  * The panel before the first question: Zeno at rest, and three questions for this kind of page.
- * One line of copy, which closes the gap the chip leaves open: Zeno knows only what is sent.
+ * One line of copy closes the gap the chip leaves open: Zeno knows only what is sent. Under it,
+ * while the host is attested, the card saying where the model runs.
  */
 export function ZenoBubbleEmpty({ suggestions, onPick, disabled }: ZenoBubbleEmptyProps) {
   return (
@@ -17,6 +20,7 @@ export function ZenoBubbleEmpty({ suggestions, onPick, disabled }: ZenoBubbleEmp
       <div className="flex flex-col items-center text-center">
         <Zeno className="w-[104px]" />
         <p className="mt-2 text-xs text-ink-faint">Zeno only sees what you send.</p>
+        {AGENT_IS_ATTESTED && <ZenoPrivacy variant="card" className="mt-3" />}
       </div>
 
       <div className="microlabel mt-4">TRY ONE</div>
