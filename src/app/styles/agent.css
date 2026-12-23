@@ -265,12 +265,12 @@
       display: block;
     }
   }
-  @media (min-width: 64rem) and (max-height: 50rem) {
+  @media (min-width: 64rem) and (max-height: 56rem) {
     .zeno-rail-about {
       display: none;
     }
   }
-  @media (min-width: 64rem) and (max-height: 42rem) {
+  @media (min-width: 64rem) and (max-height: 47rem) {
     .zeno-rail-figure {
       width: 10rem;
     }

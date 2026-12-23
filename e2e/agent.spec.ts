@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { AGENT_ROUTER_LABEL } from "../src/lib/agent";
+import { AGENT_IS_ATTESTED, AGENT_MODEL_LABEL, AGENT_ROUTER_LABEL } from "../src/lib/agent";
 
 /**
  * The /ai-agent page, and the one property no unit test can prove: that a hostile answer
@@ -120,6 +120,18 @@ test.describe("the AI agent page", () => {
     // through the constant, so a change of vendor cannot leave the page naming someone else.
     await page.getByText(/what leaves this site when you ask/i).click();
     await expect(page.getByText(AGENT_ROUTER_LABEL).first()).toBeVisible();
+  });
+
+  test("the private AI card opens the full account of what leaves the site", async ({ page }) => {
+    test.skip(!AGENT_IS_ATTESTED, "the card is a claim about an attested host");
+    await page.goto("/ai-agent");
+    // The card is rendered for each layout and one is visible, so a phone and a desktop both
+    // carry it on the first screen.
+    const card = page.getByRole("button", { name: /^Private AI/ }).filter({ visible: true });
+    await expect(card).toHaveCount(1);
+    await expect(card).toBeInViewport();
+    await card.click();
+    await expect(page.getByText(AGENT_MODEL_LABEL)).toBeVisible();
   });
 
   test("the console holds most of the viewport — the agent IS the page", async ({ page }) => {

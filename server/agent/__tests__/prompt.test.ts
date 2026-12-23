@@ -6,7 +6,7 @@ import { NEXT_HALVING_HEIGHT, NU7_HEIGHT, NU8 } from "@/domain";
 import { REFERENCE_TOPICS } from "../reference";
 import { decodeUnifiedAddress } from "@/domain/unified";
 import { DONATION_ADDRESS } from "@/lib/donation";
-import { AGENT_MODEL_LABEL, AGENT_ROUTER_LABEL } from "@/lib/agent";
+import { AGENT_MODEL_FAMILY, AGENT_MODEL_LABEL, AGENT_ROUTER_LABEL } from "@/lib/agent";
 
 /**
  * The prompt is prose, but its load-bearing properties are mechanical and pinned here: the model
@@ -42,6 +42,7 @@ describe("identity", () => {
 
   it("the frontend's model label matches the wire's — they are a second copy by necessity", () => {
     expect(AGENT_MODEL_LABEL).toBe(PROVIDERS["near-ai"].modelLabel);
+    expect(AGENT_MODEL_LABEL.startsWith(`${AGENT_MODEL_FAMILY} `)).toBe(true);
     expect(AGENT_ROUTER_LABEL).toBe(PROVIDERS["near-ai"].routerLabel);
   });
 });

@@ -1,4 +1,6 @@
+import { AGENT_IS_ATTESTED } from "@/lib/agent";
 import { Zeno } from "../Zeno";
+import { ZenoPrivacy } from "../ZenoPrivacy";
 import type { BubbleSuggestion } from "./bubble-pages";
 
 export interface ZenoBubbleEmptyProps {
@@ -17,6 +19,7 @@ export function ZenoBubbleEmpty({ suggestions, onPick, disabled }: ZenoBubbleEmp
       <div className="flex flex-col items-center text-center">
         <Zeno className="w-[104px]" />
         <p className="mt-2 text-xs text-ink-faint">Zeno only sees what you send.</p>
+        {AGENT_IS_ATTESTED && <ZenoPrivacy variant="card" className="mt-3" />}
       </div>
 
       <div className="microlabel mt-4">TRY ONE</div>

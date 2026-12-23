@@ -29,6 +29,8 @@ export const agentAskUrl = (apiBaseUrl: string): string => `${apiBaseUrl}/agent/
  * so switching between an attested and an external model is a flag flip, not a prose edit.
  */
 export const AGENT_MODEL_LABEL = "DeepSeek V4.1 Flash 1017";
+/** The model's short name, where the exact release would be noise. */
+export const AGENT_MODEL_FAMILY = "DeepSeek";
 /** True: the model runs inside NEAR AI's attested TEE, which publishes a signed report per model. */
 export const AGENT_IS_ATTESTED = true;
 export const AGENT_ROUTER_LABEL = "NEAR AI Cloud";
