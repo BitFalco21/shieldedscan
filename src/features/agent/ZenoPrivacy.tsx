@@ -51,8 +51,8 @@ export function ZenoPrivacy({ variant, className = "" }: ZenoPrivacyProps) {
         Private AI
       </span>
       <span className="mt-1 block text-xs leading-relaxed text-ink-dim group-hover:text-ink">
-        {AGENT_MODEL_FAMILY}, sealed in a TEE at {AGENT_HOST_NAME}. Built so neither company can read
-        your question. We relay it and keep no copy.
+        {AGENT_MODEL_FAMILY}, sealed in a TEE at {AGENT_HOST_NAME}. Built so neither company can
+        read your question. We relay it and keep no copy.
       </span>
     </button>
   );

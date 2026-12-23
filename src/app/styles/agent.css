@@ -251,9 +251,10 @@
   }
 
   /* A short desktop window cannot hold the whole rail: the figure gives a little first, then the
-     "how Zeno answers" list goes, then the figure shrinks further, so the wordmark and the disclosures never scroll out of a rail
-     that is meant to be read at a glance. Display and width live HERE rather than in
-     utilities, because a utility would beat these media queries (the layer order above). */
+     "how Zeno answers" list goes, then the figure shrinks further, so the wordmark and the
+     disclosures never scroll out of a rail that is meant to be read at a glance. Display and
+     width live HERE rather than in utilities, because a utility would beat these media queries
+     (the layer order above). */
   .zeno-rail-about {
     display: none;
   }
