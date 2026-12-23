@@ -61,6 +61,7 @@ export const ECOSYSTEM_LOGOS: ReadonlySet<string> = new Set([
   "nanopool",
   "near-intents",
   "nicehash",
+  "noir-wallet",
   "nowpayments",
   "nozy-wallet",
   "okx",

@@ -154,6 +154,7 @@ HAND_SUPPLIED = {
     "cypherschool": "supplied by hand",
     "zecpy": "supplied by hand: zecpy.pages.dev serves no icon",
     "zec-world": "supplied by hand: zecworld.app serves no icon, only a wide share image",
+    "noir-wallet": "supplied by hand",
     "zec-info": "supplied by hand by the owner (2026-11-15)",
     "zcash-magazine": "supplied by hand by the owner (2026-11-15)",
     "mastering-zcash": "the author's profile photo, supplied by the owner (2026-11-15): the book has no mark",
