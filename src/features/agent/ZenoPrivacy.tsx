@@ -1,6 +1,6 @@
 "use client";
 
-import { AGENT_MODEL_FAMILY } from "@/lib/agent";
+import { AGENT_HOST_NAME, AGENT_MODEL_FAMILY } from "@/lib/agent";
 import { DATA_FLOW_ID } from "./ZenoDisclosures";
 
 /** Opens "what leaves this site when you ask", which holds the full account, and takes focus there. */
@@ -51,8 +51,8 @@ export function ZenoPrivacy({ variant, className = "" }: ZenoPrivacyProps) {
         Private AI
       </span>
       <span className="mt-1 block text-xs leading-relaxed text-ink-dim group-hover:text-ink">
-        {AGENT_MODEL_FAMILY} in a sealed enclave (TEE) at NEAR AI. Built so neither can read your
-        question.
+        {AGENT_MODEL_FAMILY}, sealed in a TEE at {AGENT_HOST_NAME}. Built so neither company can read
+        your question. We relay it and keep no copy.
       </span>
     </button>
   );

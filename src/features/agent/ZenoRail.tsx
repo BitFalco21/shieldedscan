@@ -36,11 +36,13 @@ const HOW_IT_ANSWERS: readonly { text: string; icon: string }[] = [
 export interface ZenoRailProps {
   /** The turn Zeno acts out: the last exchange, or null with nothing asked. */
   turn: ZenoTurn | null;
+  /** Turns are on screen, so the phone's opening card is gone. `turn` is null during an edit. */
+  conversing: boolean;
   /** The disclosures, rendered once — at the foot of the rail, or below the console on a phone. */
   children?: ReactNode;
 }
 
-export function ZenoRail({ turn, children }: ZenoRailProps) {
+export function ZenoRail({ turn, conversing, children }: ZenoRailProps) {
   return (
     <aside
       aria-label="Zeno"
@@ -63,7 +65,7 @@ export function ZenoRail({ turn, children }: ZenoRailProps) {
             <ZenoPrivacy variant="card" className="mt-3 hidden lg:block" />
             {/* On a phone the first screen carries the card; once a conversation has replaced it,
                 the bar keeps the fact in sight. */}
-            {turn !== null && <ZenoPrivacy variant="pill" className="ml-auto lg:hidden" />}
+            {conversing && <ZenoPrivacy variant="pill" className="ml-auto lg:hidden" />}
           </>
         ) : (
           <p className="mt-1.5 hidden text-[12.5px] leading-relaxed text-ink-dim lg:block">

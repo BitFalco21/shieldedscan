@@ -69,7 +69,9 @@ export function AgentConsole({ about }: AgentConsoleProps) {
       plus the bar (48px), measured — then the rail's disclosures below the fold.
     */
     <div className="-mx-6 flex flex-col lg:mx-0 lg:h-[calc(100dvh-5.25rem)] lg:min-h-[34rem] lg:flex-row lg:gap-5 lg:pt-5">
-      <ZenoRail turn={zenoTurn}>{about}</ZenoRail>
+      <ZenoRail turn={zenoTurn} conversing={exchanges.length > 0}>
+        {about}
+      </ZenoRail>
 
       <section
         aria-label="Conversation with Zeno"

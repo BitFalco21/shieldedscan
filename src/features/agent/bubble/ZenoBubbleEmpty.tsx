@@ -11,7 +11,8 @@ export interface ZenoBubbleEmptyProps {
 
 /**
  * The panel before the first question: Zeno at rest, and three questions for this kind of page.
- * One line of copy, which closes the gap the chip leaves open: Zeno knows only what is sent.
+ * One line of copy closes the gap the chip leaves open: Zeno knows only what is sent. Under it,
+ * while the host is attested, the card saying where the model runs.
  */
 export function ZenoBubbleEmpty({ suggestions, onPick, disabled }: ZenoBubbleEmptyProps) {
   return (

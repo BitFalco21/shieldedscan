@@ -250,8 +250,8 @@
     display: contents;
   }
 
-  /* A short desktop window cannot hold the whole rail: the "how Zeno answers" list goes first,
-     then the figure shrinks, so the wordmark and the disclosures never scroll out of a rail
+  /* A short desktop window cannot hold the whole rail: the figure gives a little first, then the
+     "how Zeno answers" list goes, then the figure shrinks further, so the wordmark and the disclosures never scroll out of a rail
      that is meant to be read at a glance. Display and width live HERE rather than in
      utilities, because a utility would beat these media queries (the layer order above). */
   .zeno-rail-about {
@@ -265,7 +265,12 @@
       display: block;
     }
   }
-  @media (min-width: 64rem) and (max-height: 56rem) {
+  @media (min-width: 64rem) and (max-height: 58rem) {
+    .zeno-rail-figure {
+      width: 13.5rem;
+    }
+  }
+  @media (min-width: 64rem) and (max-height: 55.5rem) {
     .zeno-rail-about {
       display: none;
     }

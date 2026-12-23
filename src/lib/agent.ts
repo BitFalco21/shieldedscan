@@ -34,3 +34,5 @@ export const AGENT_MODEL_FAMILY = "DeepSeek";
 /** True: the model runs inside NEAR AI's attested TEE, which publishes a signed report per model. */
 export const AGENT_IS_ATTESTED = true;
 export const AGENT_ROUTER_LABEL = "NEAR AI Cloud";
+/** The company behind it, where the product name would be noise. */
+export const AGENT_HOST_NAME = "NEAR AI";
