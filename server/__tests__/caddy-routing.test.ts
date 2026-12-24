@@ -51,6 +51,37 @@ describe("the API host's routing", () => {
     expect(api).not.toMatch(/@partner/);
   });
 
+  it("refuses a path Caddy and the API would read differently, on both API hosts", () => {
+    for (const host of ["api.shieldedscan.xyz", "api-testnet.shieldedscan.xyz"]) {
+      expect(block(host)).toMatch(/^\timport one_reading_of_the_path$/m);
+    }
+    const source = /@ambiguous_path vars_regexp \{http\.request\.uri\} `\(\?i\)(.+)`/.exec(
+      caddyfile,
+    )?.[1];
+    const ambiguous = new RegExp(source!, "i");
+    for (const path of [
+      "/a%2Fb/../v1/blocks/1",
+      "/v1/analytics/a%2fb/../activity",
+      "/x%5cy/v1",
+      "/a\\..\\v1/blocks",
+      "/v1/%2E%2e/chain/info",
+      "/v1/.",
+      "/v1/..?limit=1",
+      "a:http://x/v1/blocks/1",
+    ]) {
+      expect(ambiguous.test(path), path).toBe(true);
+    }
+    for (const path of [
+      "/v1/blocks/3500000",
+      "/v1/crosschain/transfers/a.b_c-d",
+      "/v1/transactions?before=a%2Fb/../c",
+      "/.well-known/oauth-protected-resource",
+      "/chain/zns/name/zenith",
+    ]) {
+      expect(ambiguous.test(path), path).toBe(false);
+    }
+  });
+
   it("lets the console read how long a limited reader must wait", () => {
     const limited = api.slice(api.indexOf("handle_errors 429 {"));
     expect(limited).toMatch(/^\t\theader Access-Control-Expose-Headers "Retry-After"$/m);

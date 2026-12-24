@@ -26,7 +26,7 @@ import {
 import { formatCount, formatSharePct } from "@/lib/format";
 import { printableOnly } from "@/lib/printable";
 import { BLOCK_MARKS_PATH } from "../../block-marks";
-import { CLIENT_SHAPE, PEER_OTHER_CLIENT, VERSION_SHAPE } from "../../network-peers-routes";
+import { CLIENT_SHAPE, PEER_OTHER_CLIENT, VERSION_SHAPE } from "../../p2p/user-agent";
 import { asRecord } from "./json";
 
 /**

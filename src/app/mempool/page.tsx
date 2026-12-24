@@ -22,7 +22,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const { page: raw } = await searchParams;
   const page = parsePage(raw);
   const data = getDataSource();
-  const [stats, { items: entries, totalPages }, waits] = await Promise.all([
+  const [stats, { items: entries, totalPages, tooWide }, waits] = await Promise.all([
     data.getMempoolStats(),
     data.listMempool(page, 10),
     // Recorded on mainnet only.
@@ -39,6 +39,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       now={now}
       page={Math.min(page, totalPages)}
       totalPages={totalPages}
+      tooWide={tooWide}
     />
   );
 }

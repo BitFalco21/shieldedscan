@@ -54,7 +54,23 @@
 	}
 }
 
+# Refuses a target that the proxy and the API would read differently, so that the zones and routes
+# below always judge the path the API serves. Caddy matches on the decoded, cleaned path and
+# forwards the raw target, which the API resolves by URL rules. The two agree unless the path holds
+# an encoded slash or backslash or a dot segment, or the target does not start with `/`. No route
+# needs any of these, so the answer is a 404, which the website reads as "does not exist".
+# `respond` runs before `rate_limit` and `reverse_proxy`.
+(one_reading_of_the_path) {
+	@ambiguous_path vars_regexp {http.request.uri} `(?i)^(?:[^/]|[^?]*(?:%2f|%5c|\\|/(?:\.|%2e)(?:\.|%2e)?(?:[/?]|$)))`
+	header @ambiguous_path {
+		Content-Type "application/json"
+		Access-Control-Allow-Origin "*"
+	}
+	respond @ambiguous_path `{"error":{"code":"not_found","message":"no path here contains a dot segment or an encoded slash"},"requestId":"{http.request.uuid}","asOf":{time.now.unix}}` 404
+}
+
 api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
+	import one_reading_of_the_path
 	encode zstd gzip
 
 	# HSTS on the API host itself. The apex's `includeSubDomains; preload` protects browsers,
@@ -391,6 +407,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 # No /v1 zone: testnet runs without PUBLIC_API_ENABLED, so /v1 answers 404. If that changes,
 # copy the /v1 zones from the mainnet block with a `_testnet` suffix — never reuse mainnet's.
 api-testnet.shieldedscan.xyz {
+	import one_reading_of_the_path
 	encode zstd gzip
 
 	# Same reasoning as the mainnet block: SSR and curl keep no HSTS store.

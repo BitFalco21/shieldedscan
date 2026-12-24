@@ -11,6 +11,10 @@
  * rest of it, and repeating that one request must not take every page down. An API that cannot be
  * reached at all says so on any route, so an `unreachable` failure counts every time.
  *
+ * A 500 answered to a request that carries a visitor's input is not counted at all: a few crafted
+ * inputs on different routes would otherwise close the site to everyone. An API that is really down
+ * refuses, hangs or answers 502 to 504, and fails the requests that carry no input too.
+ *
  * A success clears its own route only. Next answers some requests from its cache without saying so,
  * so a success on one route is no evidence that an API which has stopped answering is back.
  *
@@ -44,6 +48,13 @@ export interface UpstreamFailure {
   path: string;
   /** The connection itself failed, so no route of this API can answer. */
   unreachable: boolean;
+  /** The API answered, with a 500: it is running, and this request is what it could not serve. */
+  answered?: boolean;
+}
+
+/** Whether a request carries something a visitor can choose: an identifier or a query. */
+function carriesInput(path: string): boolean {
+  return path.includes("?") || breakerRoute(path).endsWith("/:id");
 }
 
 export interface UpstreamBreakerOptions {
@@ -110,15 +121,17 @@ export class UpstreamBreaker {
   }
 
   /** A request exhausted its attempts, or the probe failed. */
-  recordFailure({ path, unreachable }: UpstreamFailure): void {
+  recordFailure({ path, unreachable, answered = false }: UpstreamFailure): void {
     const route = breakerRoute(path);
+    const inputOnly = answered && carriesInput(path);
     this.#probing = false;
     if (this.#openedAt !== null) {
       // A probe that asked about one identifier may have failed for its own sake: the window is
       // not renewed, and the next request probes instead.
-      if (unreachable || !route.endsWith("/:id")) this.#openedAt = this.#now();
+      if (unreachable || !(inputOnly || route.endsWith("/:id"))) this.#openedAt = this.#now();
       return;
     }
+    if (inputOnly) return;
     const at = this.#now();
     this.#failures = this.#failures.filter(
       (failure) =>
@@ -127,6 +140,11 @@ export class UpstreamBreaker {
     );
     this.#failures.push({ route, unreachable, at });
     if (this.#failures.length >= this.#threshold) this.#openedAt = at;
+  }
+
+  /** A request ended without saying anything about the API: if it was the probe, let another go. */
+  releaseProbe(): void {
+    this.#probing = false;
   }
 
   /** Forget everything, as a fresh instance would. */

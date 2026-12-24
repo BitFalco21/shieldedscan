@@ -106,6 +106,12 @@ export interface Paginated<T> {
   totalPages: number;
 }
 
+/** A page of the mempool, which says how many of its transactions it could not show. */
+export interface MempoolList extends Paginated<MempoolEntry> {
+  /** Pending transactions of this page with too many inputs to resolve. Absent means none. */
+  tooWide?: number;
+}
+
 /**
  * A keyset ("cursor") page. There is no page number and no total count — a real
  * index seek doesn't know either without a separate `COUNT(*)`, and inventing one
@@ -410,7 +416,7 @@ export interface ExplorerDataSource {
   /** Fees against ZIP 317's convention per kind: every month and the trailing complete days. */
   getFeeConvention(): Promise<FeeConventionSeries>;
   /** The mempool is unbounded on a busy chain — always paginated. */
-  listMempool(page: number, pageSize: number): Promise<Paginated<MempoolEntry>>;
+  listMempool(page: number, pageSize: number): Promise<MempoolList>;
   /** Reorgs our own node observed, newest first — keyset over (detectedAt, id). */
   listReorgEvents(query: CursorQuery): Promise<CursorPage<ReorgEvent>>;
   getReorgSummary(): Promise<ReorgSummary>;

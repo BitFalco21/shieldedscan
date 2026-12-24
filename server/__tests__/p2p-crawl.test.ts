@@ -537,6 +537,35 @@ describe("classifyUserAgent", () => {
     expect(classifyUserAgent(null)).toEqual({ client: null, version: null });
     expect(classifyUserAgent("///")).toEqual({ client: null, version: null });
   });
+
+  it.each([
+    "/1.2.3.4:x/",
+    "/a.onion:1/",
+    "/2001:db8::7/",
+    "/see https:x/",
+    "/__proto__:1/",
+    `/${"a".repeat(25)}:1.0.0/`,
+  ])("counts a peer that names itself %s as Other, never repeating the name", (agent) => {
+    expect(classifyUserAgent(agent)).toEqual({ client: "Other", version: null });
+  });
+
+  it("treats an inherited property name as an ordinary name", () => {
+    expect(classifyUserAgent("/constructor:1.0.0/")).toEqual({
+      client: "constructor",
+      version: "1.0.0",
+    });
+  });
+
+  it("keeps an own build of a release candidate", () => {
+    expect(classifyUserAgent("/Zakura:1.9.0-rc2-modified/").version).toBe("1.9.0-rc2-modified");
+    expect(classifyUserAgent("/Zebra:7.2.0-beta.3/").version).toBe("7.2.0-beta.3");
+  });
+
+  it("drops a version that is not shaped like one", () => {
+    for (const version of ["8.8.8.8", "a.onion", "1.0.0 (visit me)", "abc"]) {
+      expect(classifyUserAgent(`/Zebra:${version}/`)).toEqual({ client: "Zebra", version: null });
+    }
+  });
 });
 
 describe("addrToIdentity", () => {
