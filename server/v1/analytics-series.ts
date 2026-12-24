@@ -18,6 +18,7 @@ import { orchardDrainWire } from "./orchard-drain";
 import { loadOrchardDrain } from "../orchard-drain";
 import { MAX_DAY_BUCKETS, ParamError, parseOptionalDayEdges, rejectUnknown } from "./params";
 import { errorBody, routeGroupErrors, setCache } from "./http";
+import { createBuiltCache } from "./keyed-cache";
 import { loadPoolUsage, type PoolUsageRow } from "../pool-usage";
 import { SHAPE_PARAMS, applyShape, parseShape } from "./series-shape";
 
@@ -335,7 +336,11 @@ export function buildPoolUsage(
 ) {
   const unknowns: Record<string, string> = {};
   const byPool = new Map<PoolName, PoolUsageRow[]>();
-  for (const r of rows) byPool.set(r.pool, [...(byPool.get(r.pool) ?? []), r]);
+  for (const r of rows) {
+    const list = byPool.get(r.pool);
+    if (list) list.push(r);
+    else byPool.set(r.pool, [r]);
+  }
   /**
    * The first day the node reported a pool's tree. Before it the pool did not exist, so growth
    * measured from then is growth from empty: the period a pool appears in created every note
@@ -361,7 +366,17 @@ export function buildPoolUsage(
   };
   const periodOf = (ts: number) => (w.interval === "month" ? monthOf(ts) : ts);
   const kept = rows.filter((r) => r.day >= w.fromTs && r.day < w.toTs && pools.includes(r.pool));
-  const periods = [...new Set(kept.map((r) => periodOf(r.day)))].sort((a, b) => a - b);
+  // Grouped once: a filter per period would read every row again for each of a hundred months.
+  const keptBy = new Map<number, Map<PoolName, PoolUsageRow[]>>();
+  for (const r of kept) {
+    const start = periodOf(r.day);
+    const period = keptBy.get(start) ?? new Map<PoolName, PoolUsageRow[]>();
+    keptBy.set(start, period);
+    const list = period.get(r.pool);
+    if (list) list.push(r);
+    else period.set(r.pool, [r]);
+  }
+  const periods = [...keptBy.keys()].sort((a, b) => a - b);
   const describe = (pool: PoolName, days: PoolUsageRow[], basePath: string) => {
     const sums = days.reduce(addRow, ZERO_SUMS);
     const last = days.at(-1) ?? null;
@@ -396,18 +411,11 @@ export function buildPoolUsage(
     };
   };
   const points = periods.map((start, i) => {
-    const inPeriod = kept.filter((r) => periodOf(r.day) === start);
+    const inPeriod = keptBy.get(start)!;
     return {
       periodStart: utcDayFromSeconds(start),
       pools: Object.fromEntries(
-        pools.map((p) => [
-          p,
-          describe(
-            p,
-            inPeriod.filter((r) => r.pool === p),
-            `data.points.${i}.pools.${p}`,
-          ),
-        ]),
+        pools.map((p) => [p, describe(p, inPeriod.get(p) ?? [], `data.points.${i}.pools.${p}`)]),
       ),
     };
   });
@@ -482,6 +490,7 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
     crossings: CrossingRecords | null;
   }>(MEMO_MS, { staleMs: STALE_MS });
   const poolUsage = new Cached<PoolUsageRow[]>(MEMO_MS, { staleMs: STALE_MS });
+  const builtUsage = createBuiltCache(now);
 
   app.onError(routeGroupErrors("the chain index could not answer just now; retry shortly"));
 
@@ -543,7 +552,9 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
     const w = parseSeriesWindow(q);
     const pools = parseUsagePools(q.pool);
     const rows = await poolUsage.get(() => loadPoolUsage(pool));
-    const built = buildPoolUsage(rows, w, pools, nowSec());
+    const built = await builtUsage(`${w.from}|${w.to}|${w.interval}|${pools.join()}`, () =>
+      buildPoolUsage(rows, w, pools, nowSec()),
+    );
     cacheHeader(c);
     return c.json(
       applyShape(

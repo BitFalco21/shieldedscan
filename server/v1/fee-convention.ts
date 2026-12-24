@@ -25,6 +25,7 @@ import { amount } from "./format";
 import { routeGroupErrors, setCache } from "./http";
 import { share } from "./map";
 import { ParamError, rejectUnknown } from "./params";
+import { createBuiltCache } from "./keyed-cache";
 import { SHAPE_PARAMS, applyShape, parseShape } from "./series-shape";
 
 /**
@@ -219,9 +220,13 @@ export function buildFeeConvention(
   for (const c of tables.cells) {
     if (!inWindow(c.day) || stale.has(c.day)) continue;
     const p = periodOf(c.day);
-    cellsByPeriod.set(p, [...(cellsByPeriod.get(p) ?? []), c]);
+    const list = cellsByPeriod.get(p);
+    if (list) list.push(c);
+    else cellsByPeriod.set(p, [c]);
   }
   const extremeOf = (days: Set<number>, k: Kind): Extreme | null => {
+    // Nothing is published from it while the totals are withheld, and it reads every row per point.
+    if (!PUBLISH_EXCESS_TOTALS) return null;
     let best: Extreme | null = null;
     for (const e of tables.extremes) {
       if (!days.has(e.day) || e.kind !== k) continue;
@@ -362,6 +367,7 @@ export function v1FeeConventionRoutes(deps: V1FeeConventionDeps): Hono {
       return { tables, chainFirstDay: extent?.first ?? null };
     });
   const memo = new Cached<Loaded>(MEMO_MS, { staleMs: STALE_MS });
+  const answers = createBuiltCache(now);
 
   app.onError(routeGroupErrors("the chain index could not answer just now; retry shortly"));
 
@@ -372,7 +378,9 @@ export function v1FeeConventionRoutes(deps: V1FeeConventionDeps): Hono {
     const w = parseSeriesWindow(q);
     const kind = parseKind(q.kind);
     const loaded = await memo.get(load);
-    const built = buildFeeConvention(loaded.tables, w, kind, nowSec(), loaded.chainFirstDay);
+    const built = await answers(`${w.from}|${w.to}|${w.interval}|${kind ?? ""}`, () =>
+      buildFeeConvention(loaded.tables, w, kind, nowSec(), loaded.chainFirstDay),
+    );
     setCache(c, "series");
     return c.json(
       applyShape(

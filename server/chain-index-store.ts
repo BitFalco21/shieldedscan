@@ -178,6 +178,40 @@ interface IoRow {
  */
 const IO_COLUMNS = "txid, io, address, value_zat, pq_lock";
 
+/**
+ * How much of a transaction's transparent sides a read carries. One transaction can hold thousands
+ * of entries and a list holds a hundred transactions, so a list never loads them one by one:
+ *
+ * - `whole`: every entry, for the transaction itself.
+ * - `byAddress`: one entry per address and side, holding the sum; for an address's history, whose
+ *   rows name the other parties. Entries naming no address stay separate, because they are counted.
+ * - `totals`: at most one legacy and one post-quantum entry per side, holding the sums and naming no
+ *   legacy address; for lists that show what a transaction is and how much it moved.
+ *
+ * In the last two the number of entries is not the transaction's number of inputs or outputs.
+ */
+export type TransparentDetail = "whole" | "byAddress" | "totals";
+
+const GROUPED_VALUE = `CASE WHEN bool_or(value_zat IS NULL) THEN NULL ELSE SUM(value_zat)::bigint END AS value_zat`;
+
+const IO_SQL: Record<TransparentDetail, string> = {
+  whole: `SELECT ${IO_COLUMNS}
+            FROM tx_transparent_io
+           WHERE txid = ANY($1::text[])
+           ORDER BY txid, io, ordinal`,
+  byAddress: `SELECT txid, io, address, pq_lock, ${GROUPED_VALUE}
+                FROM tx_transparent_io
+               WHERE txid = ANY($1::text[])
+               GROUP BY txid, io, address, pq_lock,
+                        CASE WHEN COALESCE(address, '') = '' AND pq_lock IS NULL THEN ordinal END
+               ORDER BY txid, io, MIN(ordinal)`,
+  totals: `SELECT txid, io, NULL::text AS address, MIN(pq_lock) AS pq_lock, ${GROUPED_VALUE}
+             FROM tx_transparent_io
+            WHERE txid = ANY($1::text[])
+            GROUP BY txid, io, pq_lock IS NOT NULL
+            ORDER BY txid, io, MIN(ordinal)`,
+};
+
 /** An io row as a domain input/output, refusing to fabricate a value it does not have. */
 function toSide(txid: string, r: IoRow): { address: string; valueZat: number; pqLock?: string } {
   if (r.value_zat === null) {
@@ -277,7 +311,14 @@ export class ChainIndexStore {
       encodeCursor(k.timestamp, k.txid),
     );
     if (page.length === 0) return { items: [], nextCursor: null, prevCursor: null };
-    return { items: await this.#hydrate(page.map((k) => k.txid)), nextCursor, prevCursor };
+    return {
+      items: await this.#hydrate(
+        page.map((k) => k.txid),
+        "totals",
+      ),
+      nextCursor,
+      prevCursor,
+    };
   }
 
   /**
@@ -295,8 +336,12 @@ export class ChainIndexStore {
     return decoded;
   }
 
-  async listTransactions(address: string, query: CursorQuery): Promise<CursorPage<Transaction>> {
-    return this.#listByIo("address", address, query);
+  async listTransactions(
+    address: string,
+    query: CursorQuery,
+    detail: TransparentDetail = "byAddress",
+  ): Promise<CursorPage<Transaction>> {
+    return this.#listByIo("address", address, query, detail);
   }
 
   /**
@@ -307,8 +352,9 @@ export class ChainIndexStore {
   async listTransactionsByPqLock(
     lock: string,
     query: CursorQuery,
+    detail: TransparentDetail = "byAddress",
   ): Promise<CursorPage<Transaction>> {
-    return this.#listByIo("pq_lock", lock, query);
+    return this.#listByIo("pq_lock", lock, query, detail);
   }
 
   /**
@@ -432,6 +478,7 @@ export class ChainIndexStore {
     column: "address" | "pq_lock",
     value: string,
     query: CursorQuery,
+    detail: TransparentDetail,
   ): Promise<CursorPage<Transaction>> {
     const limit = clampPageSize(query.limit);
     // `before` wins when both arrive, matching the crosschain store. A malformed or out-of-range
@@ -473,7 +520,14 @@ export class ChainIndexStore {
       encodeCursor(k.block_height, k.txid),
     );
     if (page.length === 0) return { items: [], nextCursor: null, prevCursor: null };
-    return { items: await this.#hydrate(page.map((k) => k.txid)), nextCursor, prevCursor };
+    return {
+      items: await this.#hydrate(
+        page.map((k) => k.txid),
+        detail,
+      ),
+      nextCursor,
+      prevCursor,
+    };
   }
 
   /**
@@ -515,7 +569,14 @@ export class ChainIndexStore {
       prevCursor,
     } = keysetSlice(keys, limit, seekAt?.direction ?? null, (k) => encodeCursor(height, k.txid));
     if (page.length === 0) return { items: [], nextCursor: null, prevCursor: null };
-    return { items: await this.#hydrate(page.map((k) => k.txid)), nextCursor, prevCursor };
+    return {
+      items: await this.#hydrate(
+        page.map((k) => k.txid),
+        "totals",
+      ),
+      nextCursor,
+      prevCursor,
+    };
   }
 
   /**
@@ -922,7 +983,10 @@ export class ChainIndexStore {
       ),
     ]);
     return {
-      rows: await this.#hydrateRows(keys.rows.map((k) => k.txid)),
+      rows: await this.#hydrateRows(
+        keys.rows.map((k) => k.txid),
+        "totals",
+      ),
       countsByHeight: new Map(counts.rows.map((r) => [r.block_height, Number(r.n)])),
     };
   }
@@ -1053,16 +1117,16 @@ export class ChainIndexStore {
    * caller asks the node to decide which, which keeps mempool detail working.
    */
   async getTransaction(txid: string): Promise<Transaction | undefined> {
-    const [tx] = await this.#hydrate([txid]);
+    const [tx] = await this.#hydrate([txid], "whole");
     return tx;
   }
 
   /** Domain transactions from the three tables, in the page's order. */
-  async #hydrate(txids: string[]): Promise<Transaction[]> {
-    return (await this.#hydrateRows(txids)).map((r) => r.tx);
+  async #hydrate(txids: string[], detail: TransparentDetail): Promise<Transaction[]> {
+    return (await this.#hydrateRows(txids, detail)).map((r) => r.tx);
   }
 
-  async #hydrateRows(txids: string[]): Promise<PulseTxRow[]> {
+  async #hydrateRows(txids: string[], detail: TransparentDetail): Promise<PulseTxRow[]> {
     const [txs, ios] = await Promise.all([
       this.pool.query<TxRow>(
         `SELECT t.txid, t.block_height, b.hash AS block_hash, t.timestamp, t.is_coinbase,
@@ -1074,13 +1138,7 @@ export class ChainIndexStore {
           WHERE t.txid = ANY($1::text[])`,
         [txids],
       ),
-      this.pool.query<IoRow>(
-        `SELECT ${IO_COLUMNS}
-           FROM tx_transparent_io
-          WHERE txid = ANY($1::text[])
-          ORDER BY txid, io, ordinal`,
-        [txids],
-      ),
+      this.pool.query<IoRow>(IO_SQL[detail], [txids]),
     ]);
 
     const ioByTx = new Map<string, IoRow[]>();

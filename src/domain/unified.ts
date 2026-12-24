@@ -293,16 +293,23 @@ function readLittleEndian(bytes: Uint8Array): number {
 }
 
 /**
+ * Far longer than any address with one receiver of each known kind. The format allows megabytes, and
+ * decoding costs a hash over the whole length on the main thread.
+ */
+const MAX_UNIFIED_LENGTH = 2_048;
+
+/**
  * Decode a unified address into its receivers, or null on any defect — bad checksum, wrong
  * HRP, bad padding, malformed TLV, out-of-order or duplicate typecodes, both transparent forms,
  * no shielded receiver, MUST-understand metadata, a failed round-trip. Never a partial answer.
  */
 export function decodeUnifiedAddress(address: string): UnifiedAddressComponents | null {
+  if (address.length > MAX_UNIFIED_LENGTH) return null;
   const decoded = bech32Decode(address);
   if (!decoded || decoded.variant !== "bech32m") return null;
 
-  const prefix = HRPS[decoded.hrp];
-  if (!prefix) return null;
+  if (!Object.hasOwn(HRPS, decoded.hrp)) return null;
+  const prefix = HRPS[decoded.hrp]!;
   const { network, variant } = prefix;
 
   const bytes = convertBits(decoded.data, 5, 8, false);

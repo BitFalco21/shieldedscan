@@ -235,7 +235,7 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
     // Index first, node as the fallback. The node path resolves every input by fetching the
     // transaction that created it, which does not scale. The node still answers for mempool
     // transactions, which are not in the index, and is the only path carrying rawHex.
-    const txid = c.req.param("txid");
+    const txid = c.req.param("txid").toLowerCase();
     const tx =
       (extras.chainIndex ? await extras.chainIndex.getTransaction(txid) : undefined) ??
       (await source.getTransaction(txid));

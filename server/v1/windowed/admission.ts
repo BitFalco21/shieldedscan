@@ -23,8 +23,8 @@ class WindowBusyError extends Error {
 /** Runs the database work of a cache miss; a cached answer never goes through it. */
 export type WindowAdmission = <T>(work: () => Promise<T>) => Promise<T>;
 
-export function createWindowAdmission(): WindowAdmission {
-  const gate = new AdmissionGate(MAX_CONCURRENT, MAX_WAITING, MAX_WAIT_MS);
+export function createWindowAdmission(concurrent = MAX_CONCURRENT): WindowAdmission {
+  const gate = new AdmissionGate(concurrent, MAX_WAITING, MAX_WAIT_MS);
   return async (work) => {
     if ((await gate.acquire()) !== "admitted") throw new WindowBusyError();
     try {

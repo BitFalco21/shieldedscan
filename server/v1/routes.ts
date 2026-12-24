@@ -19,7 +19,6 @@ import {
   richListStanding,
 } from "../network-routes";
 import {
-  blockSummaryOf,
   classifySearchQuery,
   classifyZcashAddress,
   canonicalPqAddress,
@@ -68,7 +67,7 @@ import {
 import { lifetimeTxCount } from "../address-counts";
 import { CHAIN_NETWORK } from "../chain-network";
 import { blockRowsReader, type BlockRowsReader } from "../block-list";
-import { findBlockRef } from "../block-ref";
+import { findBlockRef, findBlockSummary } from "../block-ref";
 import type { RpcBlockSubsidy } from "../node-rpc";
 import type { ChainIndexStore } from "../chain-index-store";
 import { ByteBudget, RAW_HEX_BURST_BYTES, RAW_HEX_BYTES_PER_SECOND } from "./byte-budget";
@@ -296,6 +295,9 @@ function toV1Receiver(r: UnifiedReceiver): V1UnifiedReceiver {
       return { type: "unknown", address: null, typecode: r.typecode };
   }
 }
+
+/** Longer than the hundred blocks a reorg can reach, at either block spacing. */
+const REORG_WINDOW_SEC = 3 * 3_600;
 
 const PQ_WITH_ORCHARD_NOTE =
   "This address also has a shielded receiver, whose payments are private: the figures here are its post-quantum receiver's only, never the whole address's.";
@@ -630,11 +632,14 @@ export function v1Routes(deps: V1Deps): Hono {
   app.get("/v1/blocks/:id", async (c) => {
     rejectUnknownParams(c, []);
     if (!deps.chain) return noChainSource(c);
-    const block = await deps.chain.getBlock(c.req.param("id"));
+    const id = c.req.param("id");
+    const block = await findBlockSummary(id, deps.chainIndex, deps.chain);
     if (!block) return c.json(errorBody(c, "not_found", "no such block"), 404);
-    setCache(c, "aggregate");
+    // A block young enough to be replaced by a reorg is kept for seconds, not minutes.
+    const young = Date.now() / 1000 - block.timestamp < REORG_WINDOW_SEC;
+    setCache(c, young ? "listHead" : "aggregate");
     return c.json({
-      ...toBlock(blockSummaryOf(block), "stated"),
+      ...toBlock(block, "stated"),
       asOf: Math.floor(Date.now() / 1000),
     });
   });
@@ -676,7 +681,10 @@ export function v1Routes(deps: V1Deps): Hono {
     if (include !== undefined && include !== "raw") {
       throw new ParamError("invalid_parameter", "include: raw");
     }
-    const txid = c.req.param("txid");
+    // Lower case is how the index stores an id: any other spelling would miss it and send a
+    // confirmed transaction to the node, input by input.
+    const txid = c.req.param("txid").toLowerCase();
+    if (!TXID_SHAPE.test(txid)) return transactionNotFound(c, txid);
     /*
      * The index first: it holds every input already resolved, so a confirmed transaction is one
      * indexed query, and for `include=raw` the node is asked only for the hex (which resolves
@@ -686,11 +694,9 @@ export function v1Routes(deps: V1Deps): Hono {
      */
     const [indexed, crossings] = await Promise.all([
       deps.chainIndex ? deps.chainIndex.getTransaction(txid) : undefined,
-      TXID_SHAPE.test(txid)
-        ? Promise.resolve()
-            .then(() => deps.store.byZcashTxid(txid.toLowerCase(), MAX_SWAP_LEGS))
-            .catch(() => null)
-        : null,
+      Promise.resolve()
+        .then(() => deps.store.byZcashTxid(txid, MAX_SWAP_LEGS))
+        .catch(() => null),
     ]);
     let tx = indexed;
     if (indexed && include === "raw") {
@@ -899,8 +905,8 @@ export function v1Routes(deps: V1Deps): Hono {
     };
     const page =
       lock !== null
-        ? await deps.chainIndex.listTransactionsByPqLock(lock, query)
-        : await deps.chainIndex.listTransactions(addr, query);
+        ? await deps.chainIndex.listTransactionsByPqLock(lock, query, "totals")
+        : await deps.chainIndex.listTransactions(addr, query, "totals");
     setCache(c, before || after ? "listCursored" : "listHead");
     return c.json({
       items: page.items.map(toTransactionListItem),

@@ -77,3 +77,35 @@ describe("a block named by height or hash", () => {
     expect((await site.request("/chain/blocks/101/transactions")).status).toBe(404);
   });
 });
+
+describe("GET /v1/blocks/:id", () => {
+  const row = (hash: string) => ({
+    height: 100,
+    hash,
+    prevHash: "cd".repeat(32),
+    timestamp: 1_700_000_000,
+    sizeBytes: 1,
+    difficulty: 1,
+    txCount: 1,
+    miner: { kind: "unknown" },
+    coinbaseTag: null,
+    fundingStreams: [],
+    blockRewardZat: 0,
+    totalFeeZat: 0,
+    composition: { transparent: 1, mixed: 0, shielded: 0 },
+    pools: [],
+  });
+
+  it("is answered by the index, and by the node when another block holds the height", async () => {
+    const same = harness({ height: 100, hash: HASH }, { blockSummaries: async () => [row(HASH)] });
+    expect((await same.v1.request("/v1/blocks/100")).status).toBe(200);
+    expect(same.getBlock).not.toHaveBeenCalled();
+
+    const replaced = harness(
+      { height: 100, hash: HASH },
+      { blockSummaries: async () => [row("ef".repeat(32))] },
+    );
+    await replaced.v1.request("/v1/blocks/100");
+    expect(replaced.getBlock).toHaveBeenCalledTimes(1);
+  });
+});

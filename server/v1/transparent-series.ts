@@ -16,6 +16,7 @@ import {
 } from "../transparent-daily";
 import { parseSeriesWindow } from "./analytics-series";
 import { routeGroupErrors, setCache } from "./http";
+import { createBuiltCache } from "./keyed-cache";
 import { SHAPE_PARAMS, applyShape, parseShape } from "./series-shape";
 
 /**
@@ -116,10 +117,18 @@ export function buildTransparent(
   const cutsMonth = (start: number) => w.fromTs > start || w.toTs < nextMonth(start);
 
   const periodOf = (ts: number) => (w.interval === "month" ? monthOf(ts) : ts);
-  const periods = [...new Set(kept.map((d) => periodOf(d.day)))].sort((a, b) => a - b);
+  // Grouped once: a filter per period would read every day again for each of a hundred months.
+  const keptBy = new Map<number, typeof kept>();
+  for (const d of kept) {
+    const start = periodOf(d.day);
+    const list = keptBy.get(start);
+    if (list) list.push(d);
+    else keptBy.set(start, [d]);
+  }
+  const periods = [...keptBy.keys()].sort((a, b) => a - b);
   let uncounted = 0;
   const points = periods.map((start, i) => {
-    const days = kept.filter((d) => periodOf(d.day) === start);
+    const days = keptBy.get(start)!;
     let addresses: ReturnType<typeof addressesOf> | null;
     if (w.interval === "day") {
       addresses = addressesOf(days[0]!);
@@ -247,6 +256,7 @@ export function v1TransparentRoutes(deps: V1TransparentDeps): Hono {
       return { series, chainFirstDay: extent?.first ?? null };
     });
   const memo = new Cached<Loaded>(MEMO_MS, { staleMs: STALE_MS });
+  const answers = createBuiltCache(now);
 
   app.onError(routeGroupErrors("the chain index could not answer just now; retry shortly"));
 
@@ -256,7 +266,9 @@ export function v1TransparentRoutes(deps: V1TransparentDeps): Hono {
     const shape = parseShape(q);
     const w = parseSeriesWindow(q);
     const loaded = await memo.get(load);
-    const built = buildTransparent(loaded.series, w, nowSec(), loaded.chainFirstDay);
+    const built = await answers(`${w.from}|${w.to}|${w.interval}`, () =>
+      buildTransparent(loaded.series, w, nowSec(), loaded.chainFirstDay),
+    );
     setCache(c, "series");
     return c.json(
       applyShape(

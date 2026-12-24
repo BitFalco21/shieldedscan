@@ -21,6 +21,10 @@ const ZERO_SNAP = 0.25;
 /** Slack for floating error, so 0.3 / 0.1 counts as three steps rather than four. */
 const EPS = 1e-9;
 
+/** A range narrower than this share of its values has no step a double can count by. */
+const FLAT = 1e-9;
+const TINY = 1e-300;
+
 export interface NiceAxis {
   /** The axis floor: the lowest tick. */
   min: number;
@@ -56,8 +60,11 @@ function coverage(lo: number, hi: number, symmetric: boolean): [number, number] 
   let [a, b] = lo <= hi ? [lo, hi] : [hi, lo];
   if (a > 0 && a <= b * ZERO_SNAP) a = 0;
   if (b < 0 && b >= a * ZERO_SNAP) b = 0;
-  if (a === b) {
-    // A flat series: a zero-based axis states it, a range around one value would invent a scale.
+  const top = Math.max(Math.abs(a), Math.abs(b));
+  // Values this small are zero to any reader, and their steps round to nothing.
+  if (top < TINY) return [0, 1];
+  if (b - a <= top * FLAT) {
+    // A flat series, or one whose values differ by less than a double can step through:
     if (a > 0) a = 0;
     else if (a < 0) b = 0;
     else b = 1;

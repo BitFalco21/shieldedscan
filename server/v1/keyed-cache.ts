@@ -48,3 +48,17 @@ export function createKeyedCache(opts: { now: () => number; max: number; maxByte
     return p;
   };
 }
+
+const BUILT_TTL_MS = 60_000;
+const BUILT_MAX_ENTRIES = 64;
+const BUILT_MAX_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Answers built in memory from a series already loaded, kept a minute per query: building one walks
+ * the whole series on the main thread, so a repeated question must not repeat the walk.
+ */
+export function createBuiltCache(now: () => number) {
+  const cached = createKeyedCache({ now, max: BUILT_MAX_ENTRIES, maxBytes: BUILT_MAX_BYTES });
+  return <T>(key: string, build: () => T): Promise<T> =>
+    cached(key, BUILT_TTL_MS, () => Promise.resolve().then(build));
+}

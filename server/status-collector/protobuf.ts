@@ -55,7 +55,15 @@ export interface LightdInfo {
   zcashdSubversion: string | null;
 }
 
-const str = (fs: Field[], n: number) => fs.find((f) => f.n === n)?.bytes?.toString("utf8") ?? null;
+/** The longest text kept from an answer: these are version and network names. */
+const MAX_TEXT_BYTES = 256;
+const HASH_BYTES = 32;
+
+const str = (fs: Field[], n: number) =>
+  fs
+    .find((f) => f.n === n)
+    ?.bytes?.subarray(0, MAX_TEXT_BYTES)
+    .toString("utf8") ?? null;
 const num = (fs: Field[], n: number) => {
   const v = fs.find((f) => f.n === n)?.varint;
   return v === undefined ? null : Number(v);
@@ -82,6 +90,6 @@ export function parseBlockId(buf: Buffer): { height: number | null; hash: string
   const raw = fs.find((f) => f.n === 2)?.bytes;
   return {
     height: num(fs, 1),
-    hash: raw ? Buffer.from(raw).reverse().toString("hex") : null,
+    hash: raw?.length === HASH_BYTES ? Buffer.from(raw).reverse().toString("hex") : null,
   };
 }
