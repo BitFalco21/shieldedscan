@@ -8,12 +8,13 @@ import { CommandPalette } from "@/components/CommandPalette";
 import { DismissPopovers } from "@/components/DismissPopovers";
 import { ThemeRestore } from "@/components/ThemeRestore";
 import { TestnetBanner } from "@/components/TestnetBanner";
-import { VoteBanner } from "@/components/VoteBanner";
+import { SiteNotice } from "@/components/SiteNotice";
 import { Zeno } from "@/features/agent/Zeno";
 import { ZenoBubble } from "@/features/agent/bubble/ZenoBubble";
 import { isAgentEnabled } from "@/lib/agent";
 import { isTestnet } from "@/lib/network";
 import { isPublicStage, siteUrl } from "@/lib/site";
+import { currentSiteNotice } from "@/lib/site-notice";
 import { siteShareImages, siteShareName, siteTwitterCard } from "@/lib/share-card";
 
 /**
@@ -150,7 +151,7 @@ export default function RootLayout({
           Skip to content
         </a>
         <TestnetBanner />
-        <VoteBanner />
+        <SiteNotice rendered={currentSiteNotice()} />
         <SiteNav />
         <main id="main" className="mx-auto min-h-[60vh] w-full max-w-6xl flex-1 px-6 pb-16">
           {children}
