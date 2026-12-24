@@ -45,6 +45,23 @@ describe("resolving a wide transaction on the node", () => {
     expect(fetches()).toBe(0);
   });
 
+  it("costs a pending wide transaction its own row, not the whole mempool page", async () => {
+    const { rpc } = rpcWith(5_000);
+    const other = "cd".repeat(32);
+    const listing = Object.assign(rpc, {
+      getRawMempoolVerbose: () =>
+        Promise.resolve({ [WIDE]: { time: 2, size: 1, fee: 0 }, [other]: { time: 1, size: 1 } }),
+    });
+    const resolve = listing.getRawTransaction.bind(listing);
+    listing.getRawTransaction = ((txid: string) =>
+      txid === other
+        ? Promise.resolve({ ...spender, txid, vin: [], vout: [] })
+        : resolve(txid)) as typeof listing.getRawTransaction;
+    const page = await new NodeChainSource(listing).listMempool(1, 10);
+    expect(page.items.map((item) => item.transaction.txid)).toEqual([other]);
+    expect(page.tooWide).toBe(1);
+  });
+
   it("still resolves an ordinary one in full", async () => {
     const { rpc, fetches } = rpcWith(20);
     const tx = await new NodeChainSource(rpc).getTransaction(WIDE);

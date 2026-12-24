@@ -15,7 +15,7 @@ import type {
 } from "@/domain";
 import { unspendablePools } from "@/domain/consensus";
 
-import type { CursorPage, CursorQuery, Paginated } from "@/data/source";
+import type { CursorPage, CursorQuery, MempoolList } from "@/data/source";
 import { decodeCursor, encodeCursor } from "@/data/cursor";
 import { clampPageSize } from "./page-size";
 import {
@@ -92,6 +92,9 @@ const ADDRESS_CACHE_MS = 60_000;
 const ADDRESS_FAILURE_MEMORY_MS = 60_000;
 /** Most distinct source transactions one transaction may need resolved on the node. */
 const MAX_NODE_INPUT_SOURCES = 1_000;
+
+/** A transaction with more sources than `MAX_NODE_INPUT_SOURCES`, refused before any is read. */
+class WideTransactionError extends Error {}
 const ADDRESS_MAP_MAX = 200;
 
 /** Insert into a map used as a small FIFO cache, evicting the oldest entry past the cap. */
@@ -607,7 +610,7 @@ export class NodeChainSource {
 
   // ------------------------------------------------------------------ mempool
 
-  async listMempool(page: number, pageSize: number): Promise<Paginated<MempoolEntry>> {
+  async listMempool(page: number, pageSize: number): Promise<MempoolList> {
     // One verbose call carries every per-entry fact (arrival time, fee, size, parents), so the join
     // below adds no RPC round beyond the page's own transaction fetches.
     const verbose = await this.rpc.getRawMempoolVerbose();
@@ -618,7 +621,19 @@ export class NodeChainSource {
     const size = clampPageSize(pageSize);
     const start = Math.max(0, (page - 1) * size);
     const slice = entries.slice(start, start + size);
-    const txs = await Promise.all(slice.map(([txid]) => this.getTransaction(txid)));
+    let tooWide = 0;
+    const txs = await Promise.all(
+      slice.map(([txid]) =>
+        // A pending transaction too wide to resolve costs its own row, not everyone's page.
+        this.getTransaction(txid).catch((error: unknown) => {
+          if (error instanceof WideTransactionError) {
+            tooWide += 1;
+            return undefined;
+          }
+          throw error;
+        }),
+      ),
+    );
 
     const items: MempoolEntry[] = [];
     for (const [index, [, entry]] of slice.entries()) {
@@ -638,7 +653,11 @@ export class NodeChainSource {
         dependsOn: entry.depends ?? [],
       });
     }
-    return { items, totalPages: Math.ceil(entries.length / size) };
+    return {
+      items,
+      totalPages: Math.ceil(entries.length / size),
+      ...(tooWide > 0 ? { tooWide } : {}),
+    };
   }
 
   /**
@@ -801,7 +820,7 @@ export class NodeChainSource {
       // look complete. Once mined, the index serves it whole.
       const sources = new Set(tx.inputRefs.map((ref) => ref.prevTxid));
       if (sources.size > MAX_NODE_INPUT_SOURCES) {
-        throw new Error(
+        throw new WideTransactionError(
           `transaction ${tx.txid} needs ${sources.size} source transactions resolved on the node; the cap is ${MAX_NODE_INPUT_SOURCES}`,
         );
       }

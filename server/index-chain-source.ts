@@ -4,7 +4,6 @@ import {
   type AddressInfo,
   type Block,
   type BlockSummary,
-  type MempoolEntry,
   type MempoolStats,
   type PoolName,
   type ShieldedPool,
@@ -17,7 +16,7 @@ import {
 } from "@/domain";
 import { nu8ActiveAt, unspendablePools } from "@/domain/consensus";
 import { POOL_NAMES, VALUE_POOL_NAMES } from "@/domain/pool";
-import type { CursorPage, CursorQuery, Paginated } from "@/data/source";
+import type { CursorPage, CursorQuery, MempoolList } from "@/data/source";
 import type { ChainIndexStore } from "./chain-index-store";
 import { WINDOW_IO_ROWS } from "./address-extremes";
 import { ADDRESS_TXIDS_CAP } from "./chain-source";
@@ -256,7 +255,7 @@ export class IndexChainSource {
     return Promise.reject(new NoNodeError("getrawmempool"));
   }
 
-  listMempool(_page: number, _pageSize: number): Promise<Paginated<MempoolEntry>> {
+  listMempool(_page: number, _pageSize: number): Promise<MempoolList> {
     return Promise.reject(new NoNodeError("getrawmempool"));
   }
 

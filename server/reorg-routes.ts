@@ -61,7 +61,7 @@ function parseCursor(raw: string | undefined): { sortKey: number; id: number } |
   const decoded = decodeCursorForColumn(raw, INT8_SORT_KEY_MAX);
   if (!decoded) return null;
   const id = Number(decoded.id);
-  if (!Number.isFinite(id) || id < -1 || id > INT8_SORT_KEY_MAX) return null;
+  if (!Number.isInteger(id) || id < -1 || id > INT8_SORT_KEY_MAX) return null;
   return { sortKey: decoded.sortKey, id };
 }
 

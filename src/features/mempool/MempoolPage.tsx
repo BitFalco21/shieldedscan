@@ -105,8 +105,14 @@ function CompositionValue({ composition }: { composition: MempoolComposition }) 
   );
 }
 
-function EmptyMempool() {
-  return <EmptyState>Nothing pending — every broadcast transaction has been mined.</EmptyState>;
+function EmptyMempool({ pendingCount }: { pendingCount: number }) {
+  return (
+    <EmptyState>
+      {pendingCount === 0
+        ? "Nothing pending — every broadcast transaction has been mined."
+        : "No pending transaction can be listed here right now."}
+    </EmptyState>
+  );
 }
 
 export interface MempoolPageProps {
@@ -118,9 +124,19 @@ export interface MempoolPageProps {
   now: number;
   page: number;
   totalPages: number;
+  /** Transactions of this page with too many inputs to list. */
+  tooWide?: number;
 }
 
-export function MempoolPage({ entries, stats, waitLine, now, page, totalPages }: MempoolPageProps) {
+export function MempoolPage({
+  entries,
+  stats,
+  waitLine,
+  now,
+  page,
+  totalPages,
+  tooWide = 0,
+}: MempoolPageProps) {
   const pageTxids = new Set(entries.map((entry) => entry.transaction.txid));
   const composition = stats.composition;
 
@@ -161,9 +177,17 @@ export function MempoolPage({ entries, stats, waitLine, now, page, totalPages }:
 
       {waitLine !== null ? <MempoolWaitNote line={waitLine} /> : null}
 
+      {tooWide > 0 ? (
+        <p className="mt-3 text-xs text-ink-dim">
+          {tooWide === 1
+            ? "1 pending transaction is not listed: it has too many inputs to show before it is mined."
+            : `${tooWide} pending transactions are not listed: they have too many inputs to show before they are mined.`}
+        </p>
+      ) : null}
+
       {entries.length === 0 ? (
         <div className="mt-3">
-          <EmptyMempool />
+          <EmptyMempool pendingCount={stats.pendingCount} />
         </div>
       ) : (
         <>

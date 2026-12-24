@@ -105,12 +105,18 @@ export async function apiRequest(
     // configured here: the caller still rejects it, but the API answered.
     if (isNotConfigured(res)) apiBreaker.recordSuccess(path);
     else if (res.status >= 500) {
-      apiBreaker.recordFailure({ path, unreachable: res.status === 502 });
+      apiBreaker.recordFailure({
+        path,
+        unreachable: res.status === 502,
+        answered: res.status === 500,
+      });
     }
     return res;
   } catch (err) {
     if (isTransientUpstream(err)) {
       apiBreaker.recordFailure({ path, unreachable: connectionFailure(err) === "refused" });
+    } else {
+      apiBreaker.releaseProbe();
     }
     throw err;
   }

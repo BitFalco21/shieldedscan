@@ -87,6 +87,36 @@ describe("UpstreamBreaker", () => {
     }
   });
 
+  it("stays closed when crafted input makes different routes answer 500", () => {
+    const breaker = new UpstreamBreaker();
+    const paths = [
+      "/chain/reorgs?limit=25&before=x",
+      "/chain/mempool?page=1",
+      "/chain/transactions/ab",
+      "/chain/addresses/cd/transactions?limit=1",
+    ];
+    for (const path of paths) breaker.recordFailure({ path, unreachable: false, answered: true });
+    expect(breaker.isOpen).toBe(false);
+  });
+
+  it("still opens when routes nobody can feed input to answer 500", () => {
+    const breaker = new UpstreamBreaker();
+    for (const path of ["/chain/info", "/chain/stats", "/chain/pools"]) {
+      breaker.recordFailure({ path, unreachable: false, answered: true });
+    }
+    expect(breaker.isOpen).toBe(true);
+  });
+
+  it("a probe that answers 500 to crafted input frees the next probe", () => {
+    let now = 0;
+    const breaker = new UpstreamBreaker({ threshold: 1, openMs: 10, now: () => now });
+    breaker.recordFailure({ path: "/chain/info", unreachable: false });
+    now = 10;
+    breaker.assertClosed("/chain/reorgs?before=x");
+    breaker.recordFailure({ path: "/chain/reorgs?before=x", unreachable: false, answered: true });
+    expect(() => breaker.assertClosed("/chain/info")).not.toThrow();
+  });
+
   it("stays closed however often one route fails, whichever identifier or page it names", () => {
     const b = new UpstreamBreaker({ threshold: 3 });
     for (let i = 0; i < 50; i += 1) {

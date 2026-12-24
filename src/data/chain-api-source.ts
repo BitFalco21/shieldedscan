@@ -28,7 +28,6 @@ import type {
   HalvingSchedule,
   IronwoodInflow,
   MarketSnapshot,
-  MempoolEntry,
   MempoolStats,
   MempoolWaits,
   MinersOverview,
@@ -118,7 +117,7 @@ import {
 } from "./chain-guards";
 import { isSocialPost } from "./social-guards";
 import { isBlockMarks, isNetPeerSoftware, isNodeSoftwareProfile } from "./node-software-guards";
-import type { CursorPage, CursorQuery, Paginated } from "./source";
+import type { CursorPage, CursorQuery, MempoolList } from "./source";
 // Shape guards shared with `crosschain-api-source.ts` and the live feed.
 import {
   assertNoAddressLiterals,
@@ -1930,16 +1929,20 @@ export function createChainApiSource(config: ChainApiConfig) {
       return body;
     },
 
-    async listMempool(page: number, pageSize: number): Promise<Paginated<MempoolEntry>> {
+    async listMempool(page: number, pageSize: number): Promise<MempoolList> {
       // The mempool has no immutable form.
-      const body = await json<Paginated<MempoolEntry>>(
+      const body = await json<MempoolList>(
         await request(config, `/chain/mempool?page=${page}&pageSize=${pageSize}`, 5),
         "mempool",
       );
       if (!Array.isArray(body.items) || !body.items.every(isMempoolEntry)) {
         throw new Error("chain API returned an unrecognised mempool shape");
       }
-      return { items: body.items, totalPages: body.totalPages };
+      return {
+        items: body.items,
+        totalPages: body.totalPages,
+        ...(typeof body.tooWide === "number" ? { tooWide: body.tooWide } : {}),
+      };
     },
   };
 }

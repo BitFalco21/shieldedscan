@@ -28,6 +28,26 @@ afterEach(async () => {
   server = undefined;
 });
 
+describe("an API that answers 500", () => {
+  const config = { baseUrl: "http://api.test", token: "t" };
+  const ask = async (paths: string[]) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      Promise.resolve(new Response("{}", { status: 500 })),
+    );
+    for (const path of paths) await apiRequest(config, path, 0);
+  };
+
+  it("stays reachable when only a visitor's input fails", async () => {
+    await ask(["/chain/reorgs?before=x", "/chain/mempool?page=1", "/chain/transactions/ab"]);
+    expect((await apiRequest(config, "/chain/info", 0)).status).toBe(500);
+  });
+
+  it("closes the circuit when requests without input fail", async () => {
+    await ask(["/chain/info", "/chain/stats", "/chain/pools"]);
+    await expect(apiRequest(config, "/chain/blocks", 0)).rejects.toThrow(/circuit open/);
+  });
+});
+
 describe("an API restart", () => {
   it("costs a slow page, not a broken one: every request waits for the server to be back", async () => {
     const port = await freePort();
