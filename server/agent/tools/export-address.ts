@@ -41,7 +41,12 @@ export async function readAddress(
   if (res.status === 404) return { found: false };
   if (res.status !== 200) return null;
   const body = asRecord(parseJson(res.body));
-  if (body === null || body.kind !== "transparent" || body.address !== address) return null;
+  if (
+    body === null ||
+    !(body.kind === "transparent" || body.kind === "post-quantum") ||
+    body.address !== address
+  )
+    return null;
   const count = body.txCount;
   if (count === null) return { found: true, txCount: null };
   return typeof count === "number" && Number.isSafeInteger(count) && count >= 0
@@ -74,16 +79,16 @@ export async function addressExport(
       "a shielded address has no public history: its transactions are encrypted on-chain by design, so there is no file to make",
     );
   }
-  if (kind !== "transparent") {
+  if (kind !== "transparent" && kind !== "post-quantum") {
     return refuse(
       "per-address",
-      "that is not a transparent Zcash address; ask the reader to paste the t1… or t3… address itself",
+      "that is not a transparent Zcash address; ask the reader to paste the t1…, t3… or tu1… address itself",
     );
   }
   if (!userText.includes(address)) {
     return refuse(
       "per-address",
-      "an address's history is exported only for an address the reader typed in this conversation; ask them to paste the t1… or t3… address",
+      "an address's history is exported only for an address the reader typed in this conversation; ask them to paste the t1…, t3… or tu1… address",
     );
   }
   const target = addressTarget(address);

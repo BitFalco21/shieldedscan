@@ -12,7 +12,7 @@ import {
 } from "../parse";
 import { decodeCoinbaseData, decodeCoinbaseTag } from "../coinbase-tag";
 import { zip317TermsOfRpc } from "../zip317-terms";
-import { ZIP317_INPUT_BYTES_PER_ACTION } from "@/domain";
+import { postQuantumAddress, ZIP317_INPUT_BYTES_PER_ACTION } from "@/domain";
 import type { RpcBlock, RpcTransaction } from "../rpc-types";
 import b4725999 from "../__fixtures__/block-testnet-4725999.json";
 import b4726000 from "../__fixtures__/block-testnet-4726000.json";
@@ -69,6 +69,42 @@ describe("a v7 coinbase (ZIP 248)", () => {
     expect(parsed.block.blockRewardZat).toBe(26_049_666);
     expect(parsed.transactions[0]!.coinbaseFeesZat).toBe(20_000);
     expect(parsed.rollup.nsmDeltaZat).toBe(12_000);
+  });
+
+  it("paying a post-quantum lock names the lock's own address, on the network asked for", () => {
+    const raw = structuredClone(block(b4727365));
+    const coinbase = raw.tx[0]!;
+    const minerOut = coinbase.vout.reduce((a, b) => (b.valueZat > a.valueZat ? b : a));
+    const lock = "ab".repeat(32);
+    coinbase.vout = coinbase.vout.filter((o) => o !== minerOut);
+    const pay = (scheme: number) => {
+      coinbase.pqvout = [
+        {
+          n: minerOut.n,
+          valueZat: minerOut.valueZat,
+          parameterSet: "bonsai",
+          format: 0,
+          scheme,
+          commitment: lock,
+        },
+      ];
+      return parseBlock(raw, "testnet");
+    };
+    const paid = pay(1);
+    const address = postQuantumAddress(lock, "testnet");
+    expect(address).toMatch(/^tutest1/);
+    expect(paid.block.miner).toEqual({ kind: "transparent", address });
+    expect(paid.block.blockRewardZat).toBe(26_049_666);
+    expect(paid.block.fundingStreams).toEqual(parseBlock(block(b4727365)).block.fundingStreams);
+
+    // A scheme we do not index still counts as value, but no Bonsai address is claimed for it.
+    const other = pay(2);
+    expect(other.block.miner).toEqual({ kind: "unknown" });
+    expect(other.block.blockRewardZat).toBe(26_049_666);
+    expect(other.transactions[0]!.outputs.find((o) => o.ordinal === minerOut.n)).toMatchObject({
+      pqLock: null,
+      scriptType: "pq-scheme-2",
+    });
   });
 
   it("paying Ironwood is a shielded coinbase, its reward the pool's own balance", () => {

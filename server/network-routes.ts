@@ -1,4 +1,4 @@
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import { Pool } from "pg";
 import {
   BAND_BOUNDARIES_ZEC,
@@ -26,6 +26,7 @@ import { encodeCursor, INT8_SORT_KEY_MAX, seekFromCursors } from "@/data/cursor"
 import type { CursorPage } from "@/data/source";
 import { createPool } from "./pg-pool";
 import { clampPageSize } from "./page-size";
+import { atOneHeight, byBalance, mergeByBalance, pqAhead, type PqBalance } from "./pq-balances";
 import "./pg-types";
 
 /**
@@ -128,7 +129,7 @@ interface RichListRow {
   first_height: number;
   last_height: number;
   /** NULL on any row the transaction-count backfill has not reached yet. Never coerced. */
-  tx_count: string | null;
+  tx_count: number | null;
 }
 
 /**
@@ -146,8 +147,9 @@ const countAhead = (b: string, a: string, inclusive: boolean): string =>
    + (SELECT count(*) FROM chain_address_balance
        WHERE balance_zat = ${b}::bigint AND address ${inclusive ? "<=" : "<"} ${a})`;
 
-const toEntry = (r: RichListRow, rank: number): RichListEntry => ({
-  rank,
+type Holder = Omit<RichListEntry, "rank">;
+
+const toHolder = (r: RichListRow): Holder => ({
   address: r.address,
   balanceZat: r.balance_zat,
   receivedZat: r.received_zat,
@@ -179,6 +181,7 @@ export interface RichListQuery {
 
 /**
  * One page of the rich list, keyset over `(balance_zat, address)`, each row with its rank.
+ * Post-quantum holders are merged in at the block the page was read at (`pq-balances.ts`).
  *
  * Exported because both rich-list surfaces call it (the private `/chain/rich-list` and the public
  * `/v1/rich-list`), so the tie-aware predicate below has one implementation.
@@ -206,73 +209,106 @@ export async function loadRichListPage(
   const fromRank =
     seek || query.fromRank === undefined ? null : Math.max(1, Math.floor(query.fromRank));
 
-  const params: unknown[] = [limit + 1];
-  let boundary = "";
-  let where = "";
-  // How many rows sit ahead of the position the page is read from, in the page's own snapshot.
-  let ahead = "0";
-  if (fromRank !== null) {
-    // The holder at that rank, found by stepping the keyset index (index-only), then an ordinary
-    // seek from it. A position, not a page: rule 10 is about cursors. Read through scalar
-    // subqueries so the seek is an index condition; joined, the planner filtered every row.
-    boundary = `WITH boundary AS MATERIALIZED (
-                  SELECT balance_zat AS b, address AS a FROM chain_address_balance
-                   ORDER BY balance_zat DESC, address ASC OFFSET $2::bigint - 1 LIMIT 1)`;
-    where = `WHERE balance_zat <= (SELECT b FROM boundary)
-               AND (balance_zat < (SELECT b FROM boundary) OR address >= (SELECT a FROM boundary))`;
-    ahead = "$2::bigint - 1";
-    params.push(fromRank);
-  } else if (seek) {
-    // Written out rather than as `(balance_zat, address) < ($2, $3)`. A row-value comparison
-    // descends both columns, while this list descends the balance and ascends the address (the
-    // tiebreak the keyset index stores). On a tie the row form would re-serve addresses above the
-    // boundary and skip the ones below it, so some holders would appear on no page.
-    //
-    // The leading bound on `balance_zat` alone keeps this one indexed seek: the index starts from
-    // that range and the tiebreak applies inside it.
-    where = after
-      ? "WHERE balance_zat >= $2::bigint AND (balance_zat > $2::bigint OR address < $3)"
-      : "WHERE balance_zat <= $2::bigint AND (balance_zat < $2::bigint OR address > $3)";
-    // Counted from the cursor, never from a row of the page: a backward page's head is unknown
-    // until the probe row is sliced off. Forward, the page starts after the cursor's position,
-    // which a row may still hold; backward, it ends just ahead of it.
-    ahead = countAhead("$2", "$3", !after);
-    params.push(seek.sortKey, seek.id);
+  const { result, pq } = await atOneHeight(pool, async (holders) => {
+    const params: unknown[] = [limit + 1];
+    let boundary = "";
+    let where = "";
+    // How many legacy rows sit ahead of the position the page is read from, in its own snapshot.
+    let ahead = "0";
+    if (fromRank !== null) {
+      // The holder at that rank, found by stepping the keyset index (index-only), then an ordinary
+      // seek from it. A position, not a page: rule 10 is about cursors. Read through scalar
+      // subqueries so the seek is an index condition; joined, the planner filtered every row.
+      //
+      // Stepped back by every post-quantum holder, since any of them may sit ahead of that rank;
+      // the merge below then finds the exact one, so the page is widened by as many rows.
+      const skip = Math.max(0, fromRank - 1 - holders.length);
+      params[0] = limit + 1 + (fromRank - 1 - skip);
+      boundary = `boundary AS MATERIALIZED (
+                    SELECT balance_zat AS b, address AS a FROM chain_address_balance
+                     ORDER BY balance_zat DESC, address ASC OFFSET $2::bigint LIMIT 1),`;
+      where = `WHERE balance_zat <= (SELECT b FROM boundary)
+                 AND (balance_zat < (SELECT b FROM boundary) OR address >= (SELECT a FROM boundary))`;
+      ahead = "LEAST($2::bigint, (SELECT count(*) FROM chain_address_balance))";
+      params.push(skip);
+    } else if (seek) {
+      // Written out rather than as `(balance_zat, address) < ($2, $3)`. A row-value comparison
+      // descends both columns, while this list descends the balance and ascends the address (the
+      // tiebreak the keyset index stores). On a tie the row form would re-serve addresses above the
+      // boundary and skip the ones below it, so some holders would appear on no page.
+      //
+      // The leading bound on `balance_zat` alone keeps this one indexed seek: the index starts from
+      // that range and the tiebreak applies inside it.
+      where = after
+        ? "WHERE balance_zat >= $2::bigint AND (balance_zat > $2::bigint OR address < $3)"
+        : "WHERE balance_zat <= $2::bigint AND (balance_zat < $2::bigint OR address > $3)";
+      // Counted from the cursor, never from a row of the page: a backward page's head is unknown
+      // until the probe row is sliced off. Forward, the page starts after the cursor's position,
+      // which a row may still hold; backward, it ends just ahead of it.
+      ahead = countAhead("$2", "$3", !after);
+      params.push(seek.sortKey, seek.id);
+    }
+
+    // The height and the count arrive even when no legacy row does: a page may be all post-quantum.
+    const { rows } = await pool.query<{ height: number; ahead: number; rows: RichListRow[] }>(
+      `WITH ${boundary}
+       page AS (
+         SELECT address, balance_zat, received_zat, first_height, last_height, tx_count
+           FROM chain_address_balance
+           ${where}
+          ORDER BY balance_zat ${order}, address ${order === "ASC" ? "DESC" : "ASC"}
+          LIMIT $1)
+       SELECT COALESCE((SELECT computed_height FROM chain_rich_list_meta), 0) AS height,
+              ${ahead} AS ahead,
+              COALESCE((SELECT json_agg(page ORDER BY balance_zat ${order},
+                                                     address ${order === "ASC" ? "DESC" : "ASC"})
+                          FROM page), '[]'::json) AS rows`,
+      params,
+    );
+    return rows[0]!;
+  });
+
+  const legacy = result.rows.map(toHolder);
+  if (after) legacy.reverse();
+
+  // The post-quantum holders on the page's side of the position, and how many precede it.
+  let holders: readonly PqBalance[] = pq;
+  let ahead = Number(result.ahead);
+  if (seek) {
+    const at = { balanceZat: Number(seek.sortKey), address: String(seek.id) };
+    holders = pq.filter((h) => (after ? byBalance(h, at) < 0 : byBalance(h, at) > 0));
+    ahead += pq.filter((h) => (after ? byBalance(h, at) < 0 : byBalance(h, at) <= 0)).length;
+  }
+  let merged = mergeByBalance<Holder>(legacy, holders);
+  if (after) {
+    // `legacy` holds only the rows nearest the cursor, so the page is the merged list's tail.
+    merged = merged.slice(-(limit + 1));
+  } else if (fromRank !== null) {
+    // `merged` starts `ahead` legacy rows into the list with every post-quantum holder in it.
+    merged = merged.slice(Math.max(0, fromRank - 1 - ahead));
+    ahead = fromRank - 1;
   }
 
-  const { rows } = await pool.query<RichListRow & { ahead: number }>(
-    `${boundary}
-     SELECT address, balance_zat, received_zat, first_height, last_height, tx_count,
-            ${ahead} AS ahead
-       FROM chain_address_balance
-       ${where}
-      ORDER BY balance_zat ${order}, address ${order === "ASC" ? "DESC" : "ASC"}
-      LIMIT $1`,
-    params,
-  );
-
-  const hasMore = rows.length > limit;
-  const page = rows.slice(0, limit);
-  if (after) page.reverse();
+  const hasMore = merged.length > limit;
+  const page = after ? merged.slice(-limit) : merged.slice(0, limit);
   const first = page[0];
   const last = page[page.length - 1];
-  const aheadCount = Number(rows[0]?.ahead ?? 0);
   // Forward, and from a rank, every row counted is ahead of the page. Backward, the count includes
   // the page itself, which ends at the last row counted.
-  const headRank = after ? aheadCount - page.length + 1 : aheadCount + 1;
+  const headRank = after ? ahead - page.length + 1 : ahead + 1;
 
   /*
    * A rank window carries no cursor: its callers (the agent, `/v1` with `fromRank`) continue it by
    * asking for the next rank, and two ways to name a position would page somewhere unasked.
    */
   return {
-    items: page.map((row, i) => toEntry(row, headRank + i)),
+    items: page.map((holder, i) => ({ rank: headRank + i, ...holder })),
     nextCursor:
       fromRank === null && last && (after || hasMore)
-        ? encodeCursor(last.balance_zat, last.address)
+        ? encodeCursor(last.balanceZat, last.address)
         : null,
     prevCursor:
-      fromRank === null && first && seek ? encodeCursor(first.balance_zat, first.address) : null,
+      fromRank === null && first && seek ? encodeCursor(first.balanceZat, first.address) : null,
   };
 }
 
@@ -302,6 +338,23 @@ export async function loadLabelledBalances(
   pool: Pool,
   addresses: readonly string[],
 ): Promise<LabelledBalances> {
+  const { result, pq } = await atOneHeight(pool, () => labelledBalances(pool, addresses));
+  const byAddress = new Map(result.items.map((item) => [item.address, item]));
+  return {
+    rankAsOfHeight: result.height,
+    items: addresses.map((address) => {
+      const item = byAddress.get(address);
+      if (item === undefined) return { address, balanceZat: 0, rank: null };
+      return { address, balanceZat: item.balanceZat, rank: item.rank + pqAhead(pq, item) };
+    }),
+  };
+}
+
+/** Each asked address holding a balance, with its rank among legacy addresses alone. */
+async function labelledBalances(
+  pool: Pool,
+  addresses: readonly string[],
+): Promise<{ height: number; items: { address: string; balanceZat: number; rank: number }[] }> {
   const { rows } = await pool.query<{
     computed_height: number;
     items: { address: string; balanceZat: number; rank: number }[];
@@ -323,14 +376,7 @@ export async function loadLabelledBalances(
                         FROM asked JOIN ranked USING (address)), '[]'::json) AS items`,
     [addresses],
   );
-  const byAddress = new Map((rows[0]?.items ?? []).map((item) => [item.address, item]));
-  return {
-    rankAsOfHeight: rows[0]?.computed_height ?? 0,
-    items: addresses.map((address) => {
-      const item = byAddress.get(address);
-      return { address, balanceZat: item?.balanceZat ?? 0, rank: item?.rank ?? null };
-    }),
-  };
+  return { height: rows[0]?.computed_height ?? 0, items: rows[0]?.items ?? [] };
 }
 
 /** Where one address stands on the transparent rich list, at the height that list covers. */
@@ -365,8 +411,52 @@ export interface RichListStanding {
  * each lookup would add a full count to a public endpoint for nothing.
  */
 export async function richListStanding(pool: Pool, address: string): Promise<RichListStanding> {
+  const { result, pq } = await atOneHeight(pool, (holders) =>
+    classifyZcashAddress(address) === "post-quantum"
+      ? pqStanding(pool, address, holders)
+      : legacyStanding(pool, address),
+  );
+  // No meta row: the rich list has never been built here. Everything is unknown, and
+  // `onList: false` would claim the address holds nothing, which is not established.
+  const { height, balanceZat, ahead, txCount } = result;
+  if (balanceZat === null)
+    return { onList: false, rank: null, txCount: null, computedHeight: height };
+  const rank = ahead + pqAhead(pq, { address, balanceZat }) + 1;
+  return { onList: true, rank, txCount, computedHeight: height };
+}
+
+/** An address's balance and the legacy rows ahead of it. `balanceZat` is null with no balance. */
+interface Standing {
+  height: number;
+  balanceZat: number | null;
+  ahead: number;
+  txCount: number | null;
+}
+
+/** `address` is the canonical `tu` address, the one the list writes. */
+async function pqStanding(
+  pool: Pool,
+  address: string,
+  pq: readonly PqBalance[],
+): Promise<Standing> {
+  const holder = pq.find((h) => h.address === address);
+  const { rows } = await pool.query<{ height: number; ahead: number }>(
+    // Every legacy address sorts ahead of a `tu` one, so an equal balance is ahead too.
+    `SELECT COALESCE((SELECT computed_height FROM chain_rich_list_meta), 0) AS height,
+            (SELECT count(*) FROM chain_address_balance WHERE balance_zat >= $1::bigint) AS ahead`,
+    [holder?.balanceZat ?? Number.MAX_SAFE_INTEGER],
+  );
+  return {
+    height: rows[0]!.height,
+    balanceZat: holder?.balanceZat ?? null,
+    ahead: Number(rows[0]!.ahead),
+    txCount: holder?.txCount ?? null,
+  };
+}
+
+async function legacyStanding(pool: Pool, address: string): Promise<Standing> {
   const { rows } = await pool.query<{
-    matched: string | null;
+    balance_zat: number | null;
     ahead: number | null;
     tx_count: string | null;
     computed_height: number;
@@ -377,7 +467,7 @@ export async function richListStanding(pool: Pool, address: string): Promise<Ric
     `WITH target AS MATERIALIZED (
        SELECT address, balance_zat, tx_count FROM chain_address_balance WHERE address = $1
      )
-     SELECT t.address AS matched, t.tx_count, m.computed_height,
+     SELECT t.balance_zat, t.tx_count, m.computed_height,
             CASE WHEN t.address IS NULL THEN NULL
                  ELSE ${countAhead("(SELECT balance_zat FROM target)", "$1", false)} END AS ahead
        FROM chain_rich_list_meta m
@@ -385,14 +475,11 @@ export async function richListStanding(pool: Pool, address: string): Promise<Ric
     [address],
   );
   const row = rows[0];
-  // No meta row: the rich list has never been built here. Everything is unknown, and
-  // `onList: false` would claim the address holds nothing, which is not established.
-  if (!row) return { onList: false, rank: null, txCount: null, computedHeight: 0 };
   return {
-    onList: row.matched !== null,
-    rank: row.ahead === null ? null : Number(row.ahead) + 1,
-    txCount: row.tx_count === null ? null : Number(row.tx_count),
-    computedHeight: row.computed_height,
+    height: row?.computed_height ?? 0,
+    balanceZat: row?.balance_zat ?? null,
+    ahead: Number(row?.ahead ?? 0),
+    txCount: row?.tx_count == null ? null : Number(row.tx_count),
   };
 }
 
@@ -405,46 +492,58 @@ export async function richListStanding(pool: Pool, address: string): Promise<Ric
  */
 export async function loadRichListSummary(pool: Pool): Promise<RichListSummary> {
   const bounds = BAND_BOUNDARIES_ZEC.map((z) => z * 100_000_000);
-  const [totals, bands, tops, meta] = await Promise.all([
-    pool.query<{ addresses: number; total_zat: number }>(
-      "SELECT count(*)::int AS addresses, COALESCE(sum(balance_zat), 0)::bigint AS total_zat FROM chain_address_balance",
-    ),
-    pool.query<{ band: number; addresses: number; total_zat: number }>(
-      `SELECT width_bucket(balance_zat, $1::bigint[]) - 1 AS band,
-              count(*)::int AS addresses,
-              sum(balance_zat)::bigint AS total_zat
-         FROM chain_address_balance GROUP BY 1 ORDER BY 1`,
-      [bounds],
-    ),
-    // The first n rows of the list's own order: an index-only read of 1,000 rows at most.
-    pool.query<{ count: number; total_zat: number }>(
-      `SELECT n AS count,
-              (SELECT COALESCE(sum(balance_zat), 0)::bigint
-                 FROM (SELECT balance_zat FROM chain_address_balance
-                        ORDER BY balance_zat DESC, address ASC LIMIT n) top) AS total_zat
-         FROM unnest(ARRAY[10, 100, 1000]) AS n`,
-    ),
-    // The height the balances cover, not the live tip: the two diverge whenever ingestion stalls.
-    pool.query<{ unattributed_zat: number; computed_height: number }>(
-      "SELECT unattributed_zat, computed_height FROM chain_rich_list_meta",
-    ),
-  ]);
+  const { result, pq } = await atOneHeight(pool, async () => {
+    // One statement, so the bands, the top of the list and the height share a snapshot.
+    const { rows } = await pool.query<SummaryRow>(
+      `SELECT COALESCE(m.computed_height, 0) AS height,
+              COALESCE(m.unattributed_zat, 0) AS unattributed_zat,
+              (SELECT COALESCE(json_agg(b), '[]'::json) FROM (
+                 SELECT width_bucket(balance_zat, $1::bigint[]) - 1 AS band,
+                        count(*)::int AS addresses, sum(balance_zat)::bigint AS total_zat
+                   FROM chain_address_balance GROUP BY 1) b) AS bands,
+              -- The list's own order: an index-only read of a thousand rows at most.
+              ARRAY(SELECT balance_zat FROM chain_address_balance
+                     ORDER BY balance_zat DESC, address ASC LIMIT $2)::text[] AS top
+         FROM (SELECT) one LEFT JOIN chain_rich_list_meta m ON TRUE`,
+      [bounds, TOP_SHARE_COUNTS.at(-1)],
+    );
+    return rows[0]!;
+  });
 
-  const byBand = new Map(bands.rows.map((r) => [r.band, r]));
-  return {
-    height: meta.rows[0]?.computed_height ?? 0,
-    addressCount: totals.rows[0]?.addresses ?? 0,
-    totalZat: totals.rows[0]?.total_zat ?? 0,
-    unattributedZat: meta.rows[0]?.unattributed_zat ?? 0,
-    bands: bounds.map<DistributionBand>((fromZat, i) => ({
+  const byBand = new Map(result.bands.map((r) => [r.band, r]));
+  const bands = bounds.map<DistributionBand>((fromZat, i) => {
+    const to = bounds[i + 1] ?? Infinity;
+    const inBand = pq.filter((h) => h.balanceZat >= fromZat && h.balanceZat < to);
+    return {
       fromZat,
-      addresses: byBand.get(i)?.addresses ?? 0,
-      totalZat: byBand.get(i)?.total_zat ?? 0,
-    })),
-    topShares: tops.rows.map((r) => ({ count: r.count, totalZat: r.total_zat })),
+      addresses: (byBand.get(i)?.addresses ?? 0) + inBand.length,
+      totalZat: (byBand.get(i)?.total_zat ?? 0) + sumZat(inBand.map((h) => h.balanceZat)),
+    };
+  });
+  const top = [...result.top.map(Number), ...pq.map((h) => h.balanceZat)].sort((a, b) => b - a);
+  return {
+    height: result.height,
+    addressCount: bands.reduce((n, b) => n + b.addresses, 0),
+    totalZat: sumZat(bands.map((b) => b.totalZat)),
+    // The stored total counts post-quantum outputs, which name a lock; the list names them.
+    unattributedZat: Number(result.unattributed_zat) - sumZat(pq.map((h) => h.balanceZat)),
+    bands,
+    topShares: TOP_SHARE_COUNTS.map((count) => ({ count, totalZat: sumZat(top.slice(0, count)) })),
     asOf: Math.floor(Date.now() / 1000),
   };
 }
+
+/** The holders whose combined share is stated, largest last: how many balances the read takes. */
+const TOP_SHARE_COUNTS = [10, 100, 1000] as const;
+
+interface SummaryRow {
+  height: number;
+  unattributed_zat: number;
+  bands: { band: number; addresses: number; total_zat: number }[];
+  top: string[];
+}
+
+const sumZat = (values: readonly number[]): number => values.reduce((sum, v) => sum + v, 0);
 
 /** Block timestamps for heights we already hold. Missing heights simply come back null. */
 async function timestampsAt(
@@ -492,19 +591,6 @@ export async function loadHalvingEvents(
     after: toSplit(splits[i * 2 + 1]!),
   }));
 }
-
-/**
- * A post-quantum address keeps its rows by lock, with no address on them, so a read by address
- * here would total nothing and call it complete. Refused in words rather than answered with zeros.
- */
-const pqNotServed = (c: Context) =>
-  c.json(
-    {
-      error:
-        "a post-quantum address is public, but this read is not served for it yet: its summary and transactions are",
-    },
-    422,
-  );
 
 export function networkRoutes(chain: HalvingChainSource, connection?: string): Hono {
   const POOL = { max: 2, statement_timeout: 30_000 } as const;
@@ -611,7 +697,6 @@ export function networkRoutes(chain: HalvingChainSource, connection?: string): H
    * construction (see `address-extremes.ts`); token-gated like every /chain path.
    */
   app.get("/chain/addresses/:address/value-extremes", async (c) => {
-    if (classifyZcashAddress(c.req.param("address")) === "post-quantum") return pqNotServed(c);
     return c.json(await addressValueExtremes(pool, c.req.param("address")));
   });
 
@@ -627,7 +712,6 @@ export function networkRoutes(chain: HalvingChainSource, connection?: string): H
    * history under a heading naming a month.
    */
   app.get("/chain/addresses/:address/activity", async (c) => {
-    if (classifyZcashAddress(c.req.param("address")) === "post-quantum") return pqNotServed(c);
     const from = parseUtcDayStart(c.req.query("from"));
     const to = parseUtcDayStart(c.req.query("to"));
     if (from === null || to === null || to <= from) {

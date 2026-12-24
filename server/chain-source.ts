@@ -341,7 +341,7 @@ export class NodeChainSource {
   async getBlock(idOrHeight: string): Promise<Block | undefined> {
     const raw = await this.#rawBlock(idOrHeight);
     if (raw === undefined) return undefined;
-    const { block } = parseBlock(raw);
+    const { block } = parseBlock(raw, CHAIN_NETWORK);
     // No input resolution: the index answers the fee in one read.
     return { ...block, totalFeeZat: await this.#indexedFee(block.height) };
   }
@@ -362,13 +362,13 @@ export class NodeChainSource {
    */
   async #blockWithoutFees(idOrHeight: string, rpc = this.rpc): Promise<Block | undefined> {
     const raw = await this.#rawBlock(idOrHeight, rpc);
-    return raw === undefined ? undefined : parseBlock(raw).block;
+    return raw === undefined ? undefined : parseBlock(raw, CHAIN_NETWORK).block;
   }
 
   async getBlockTransactions(height: number): Promise<Transaction[]> {
     const raw = await this.#rawBlock(String(height));
     if (raw === undefined) return [];
-    const parsed = parseBlock(raw);
+    const parsed = parseBlock(raw, CHAIN_NETWORK);
     // The block already carries every transaction, so this needs no per-tx fetch — only
     // the inputs' source transactions, which resolveInputs batches.
     return this.#resolveMany(parsed.transactions);
@@ -752,7 +752,7 @@ export class NodeChainSource {
         // the resolved form would let a failed prev-tx fetch flip a mixed transaction to
         // "shielded", and filtering first means a filtered walk resolves inputs only for
         // transactions it keeps.
-        const parsed = parseBlock(raw).transactions.filter((t) =>
+        const parsed = parseBlock(raw, CHAIN_NETWORK).transactions.filter((t) =>
           parsedMatchesTxKindFilter(t, kind),
         );
         items.push(...(await this.#resolveMany(parsed)));

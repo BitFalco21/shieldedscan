@@ -3,6 +3,7 @@ import { parseBlock } from "@/data/chain/parse";
 import type { HttpNodeRpc } from "./node-rpc";
 import { readJsonCapped } from "./body-limit";
 import { DAY_SECONDS } from "@/domain/time";
+import { CHAIN_NETWORK } from "./chain-network";
 
 /**
  * The live statistics the node cannot answer in one call: the ZEC price and the 24-hour activity
@@ -162,7 +163,7 @@ export class Stats24hTracker {
 
   async #ingest(height: number): Promise<void> {
     const raw = await this.rpc.getBlock(height);
-    const { rollup, block } = parseBlock(raw);
+    const { rollup, block } = parseBlock(raw, CHAIN_NETWORK);
     this.#byHeight.set(height, {
       timestamp: block.timestamp,
       transparent: rollup.transparentTxCount,

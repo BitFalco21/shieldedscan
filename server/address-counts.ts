@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import { rollbackQuietly } from "./pg-pool";
 import { REORG_DEPTH } from "./follow";
 import type { Pacer } from "./job-pacer";
+import { PQ_ADDRESS_MAX_ROWS, pqLockOf } from "./pq-address";
 
 /**
  * How many transactions every transparent address appears in: `address_tx_count`, covering every
@@ -252,6 +253,28 @@ export async function readAddressTxCount(pool: Pool, address: string): Promise<n
 }
 
 /**
+ * The column an address's `tx_transparent_io` rows are found by, and its value there: the address,
+ * or for a post-quantum one the lock, since those rows name no address. Each column has an index
+ * ordered by height, so every per-address read works on either.
+ */
+export function ioKeyOf(address: string): { column: "address" | "pq_lock"; value: string } {
+  const lock = pqLockOf(address);
+  return lock === null ? { column: "address", value: address } : { column: "pq_lock", value: lock };
+}
+
+/** A post-quantum address's transactions, counted off its lock's rows; null past the read's cap. */
+async function pqTxCount(pool: Pool, lock: string): Promise<number | null> {
+  const { rows } = await pool.query<{ read: number; txs: number }>(
+    `SELECT count(*)::int AS read, count(DISTINCT txid)::int AS txs
+       FROM (SELECT txid FROM tx_transparent_io
+              WHERE pq_lock = $1 AND block_height IS NOT NULL LIMIT $2) r`,
+    [lock, PQ_ADDRESS_MAX_ROWS + 1],
+  );
+  const row = rows[0];
+  return row === undefined || row.read > PQ_ADDRESS_MAX_ROWS ? null : row.txs;
+}
+
+/**
  * An address's lifetime transaction count: the single reader behind `/v1/addresses/{address}`'s
  * `txCount` and the `lifetimeTransactions` of its `/activity` and `/extremes`, so they cannot
  * disagree.
@@ -261,6 +284,8 @@ export async function readAddressTxCount(pool: Pool, address: string): Promise<n
  * reads null (our gap, never "none") while the table backfills.
  */
 export async function lifetimeTxCount(pool: Pool, address: string): Promise<number | null> {
+  const key = ioKeyOf(address);
+  if (key.column === "pq_lock") return pqTxCount(pool, key.value);
   const counted = await readAddressTxCount(pool, address);
   if (counted !== null) return counted;
   const { rows } = await pool.query<{ tx_count: string | number | null }>(

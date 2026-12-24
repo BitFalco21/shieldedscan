@@ -1,6 +1,7 @@
 import type { RichListEntry, RichListSummary, TransparentAddress } from "@/domain";
 import { BAND_BOUNDARIES_ZEC } from "@/domain";
 import { cursorSlice } from "../data/cursor";
+import { addresses } from "./addresses";
 
 /**
  * The transparent rich list, for the fixture build.
@@ -46,8 +47,16 @@ const FILLER: [address: string, zec: number][] = [
   ["t1FixtureRichAddr00000000000000012", 0.42],
 ];
 
+/** Post-quantum holders, at the balances their own pages state. */
+const PQ_HOLDERS = addresses.flatMap((a) =>
+  a.kind === "post-quantum" && a.balanceZat > 0
+    ? [{ address: a.address, balanceZat: a.balanceZat }]
+    : [],
+);
+
 const ROWS = [...REAL_TOP, ...FILLER]
   .map(([address, zec]) => ({ address, balanceZat: Math.round(zec * ZEC) }))
+  .concat(PQ_HOLDERS)
   .sort((a, b) => b.balanceZat - a.balanceZat || a.address.localeCompare(b.address));
 
 const ENTRIES: RichListEntry[] = ROWS.map((row, i) => ({
@@ -123,7 +132,9 @@ export function getRichListSummary(): RichListSummary {
  * fixture knows.
  */
 export function richListAddresses(): TransparentAddress[] {
-  return ENTRIES.map((e) => ({
+  // A post-quantum holder already has its own page, from the transactions that paid it.
+  const pq = new Set(PQ_HOLDERS.map((h) => h.address));
+  return ENTRIES.filter((e) => !pq.has(e.address)).map((e) => ({
     kind: "transparent" as const,
     address: e.address,
     balanceZat: e.balanceZat,

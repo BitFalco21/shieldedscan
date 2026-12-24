@@ -101,6 +101,9 @@ describeDb("rich list keyset, over a tie at the page boundary", () => {
     }
     // The refresh's own watermark. Deliberately unlike any plausible tip, so a route that
     // substituted the chain height for it would fail rather than coincide.
+    // Read for post-quantum holders; none here (`rich-list-pq-db.test.ts` has them).
+    await pool.query(`CREATE TABLE tx_transparent_io (
+        txid TEXT, io TEXT, value_zat BIGINT, block_height INTEGER, pq_lock TEXT)`);
     await pool.query(`CREATE TABLE chain_rich_list_meta (
         computed_height  INTEGER NOT NULL,
         unattributed_zat BIGINT NOT NULL)`);

@@ -10,8 +10,16 @@ import type {
   TxDirection,
   TxKind,
   TxKindFilter,
+  UpgradeNetwork,
 } from "@/domain";
-import { blockComposition, blockMiner, matchesTxKindFilter, txDirection, txKind } from "@/domain";
+import {
+  blockComposition,
+  blockMiner,
+  canonicalPqAddress,
+  matchesTxKindFilter,
+  txDirection,
+  txKind,
+} from "@/domain";
 import type { PoolId, RpcBlock, RpcTransaction, RpcValuePool } from "./rpc-types";
 import { decodeCoinbaseData, decodeCoinbaseTag } from "./coinbase-tag";
 
@@ -48,6 +56,9 @@ export interface TransparentInputRef {
 
 /** The `script_type` stored for a post-quantum output: no script, a Bonsai lock. */
 export const PQ_SCRIPT_TYPE = "pq-bonsai";
+
+/** ZIP 273's scheme byte for Bonsai, the only scheme NU8 activates. */
+const BONSAI_SCHEME = 1;
 
 /** A transparent output, with `address` absent when the script names none or several. */
 export interface ParsedOutput {
@@ -406,12 +417,14 @@ export function parseTransaction(
   });
   // Post-quantum outputs are transparent value (public amount, public lock) with no address:
   // stored as outputs so the transparent pool, the fee and the kind all count them.
+  // A lock's address is written with the scheme Bonsai carries, so another scheme's lock is not
+  // kept: the value still counts, and no Bonsai address is claimed for it.
   const pqOutputs: ParsedOutput[] = (tx.pqvout ?? []).map((out) => ({
     ordinal: out.n,
     address: null,
     valueZat: out.valueZat,
-    scriptType: PQ_SCRIPT_TYPE,
-    pqLock: out.commitment,
+    scriptType: out.scheme === BONSAI_SCHEME ? PQ_SCRIPT_TYPE : `pq-scheme-${out.scheme}`,
+    pqLock: out.scheme === BONSAI_SCHEME ? out.commitment : null,
   }));
   const outputs = [...legacyOutputs, ...pqOutputs];
   const ordinals = new Set(outputs.map((o) => o.ordinal));
@@ -493,7 +506,7 @@ function classifyForRollup(parsed: ParsedTransaction): "transparent" | "mixed" |
  * the pools' published value balances, and transparent input/output COUNTS. Input *values* are
  * unknown at this stage and neither classifier consults them.
  */
-function toDomainShape(parsed: ParsedTransaction): Transaction {
+function toDomainShape(parsed: ParsedTransaction, network?: UpgradeNetwork): Transaction {
   return {
     txid: parsed.txid,
     blockHeight: parsed.blockHeight,
@@ -511,7 +524,8 @@ function toDomainShape(parsed: ParsedTransaction): Transaction {
     // Post-quantum outputs included: they are transparent, and dropping them would call an
     // unshielding to a PQ output fully shielded.
     transparentOutputs: parsed.outputs.map((o) => ({
-      address: o.address ?? "",
+      address:
+        o.address ?? (o.pqLock !== null && network ? canonicalPqAddress(o.pqLock, network) : ""),
       valueZat: o.valueZat,
     })),
     sprout: parsed.sprout,
@@ -574,7 +588,11 @@ export function blockRewardZatOf(coinbase: CoinbaseTerms): number {
   return transparent + sapling + orchard + ironwood;
 }
 
-export function parseBlock(raw: RpcBlock): ParsedBlock {
+/**
+ * One block from the node's verbosity-2 response. `network` writes the address of a miner paid to a
+ * post-quantum lock, which the chain records without one.
+ */
+export function parseBlock(raw: RpcBlock, network: UpgradeNetwork = "mainnet"): ParsedBlock {
   const transactions = raw.tx.map((tx) => parseTransaction(tx, raw.height, raw.time, raw.hash));
 
   let transparentTxCount = 0;
@@ -591,7 +609,7 @@ export function parseBlock(raw: RpcBlock): ParsedBlock {
   // what the block paid out — all from the block response in hand, with no input resolution,
   // which keeps these fields affordable on the list path.
   const coinbase = transactions.find((tx) => tx.isCoinbase);
-  const miner = blockMiner(coinbase ? [toDomainShape(coinbase)] : [], raw.height);
+  const miner = blockMiner(coinbase ? [toDomainShape(coinbase, network)] : [], raw.height);
   const rawCoinbase = raw.tx.find((tx) => isCoinbase(tx));
 
   return {
@@ -602,7 +620,7 @@ export function parseBlock(raw: RpcBlock): ParsedBlock {
       timestamp: raw.time,
       sizeBytes: raw.size,
       txids: transactions.map((t) => t.txid),
-      composition: blockComposition(transactions.map(toDomainShape)),
+      composition: blockComposition(transactions.map((tx) => toDomainShape(tx))),
 
       version: raw.version,
       difficulty: raw.difficulty,

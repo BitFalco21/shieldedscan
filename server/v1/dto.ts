@@ -509,6 +509,11 @@ export type V1Address =
       totalSentZat: number;
       txCount: number;
       spendCount: number;
+      /** Its place on the rich list, at `rankAsOfHeight`; null when it holds nothing. */
+      rank: number | null;
+      rankAsOfHeight: number | null;
+      /** Present when the address also carries a shielded receiver, whose payments are private. */
+      note?: string;
       firstSeen: { height: number; timestamp: number } | null;
       lastSeen: { height: number; timestamp: number } | null;
       unknowns?: V1Unknowns;

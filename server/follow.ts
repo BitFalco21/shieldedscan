@@ -2,6 +2,7 @@ import { ChainShapeError, parseBlock, reconcilePoolFlows } from "@/data/chain/pa
 import type { RpcBlock } from "@/data/chain/rpc-types";
 import type { ChainStorePort, ChainSyncState } from "./chain-store";
 import { IngestCheckError } from "./ingest-checks";
+import { CHAIN_NETWORK } from "./chain-network";
 
 /**
  * The chain follower: the same code path for the initial backfill and for steady-state following,
@@ -106,7 +107,7 @@ export async function ingestRange(
   let ingested = 0;
   for (let height = from; height <= to; height += 1) {
     const raw = await deps.rpc.getBlock(height);
-    const parsed = parseBlock(raw);
+    const parsed = parseBlock(raw, CHAIN_NETWORK);
 
     const reconciliation = reconcilePoolFlows(raw, parsed);
     if (!reconciliation.ok) {

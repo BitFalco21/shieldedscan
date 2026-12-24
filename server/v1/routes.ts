@@ -23,6 +23,7 @@ import {
   blockSummaryOf,
   classifySearchQuery,
   classifyZcashAddress,
+  canonicalPqAddress,
   decodeUnifiedAddress,
   nextHalvingHeight,
   fdldfZeroByConsensusAt,
@@ -66,6 +67,7 @@ import {
   v1Middleware,
 } from "./http";
 import { lifetimeTxCount } from "../address-counts";
+import { CHAIN_NETWORK } from "../chain-network";
 import { blockRowsReader, type BlockRowsReader } from "../block-list";
 import { findBlockRef } from "../block-ref";
 import type { RpcBlockSubsidy } from "../node-rpc";
@@ -295,6 +297,9 @@ function toV1Receiver(r: UnifiedReceiver): V1UnifiedReceiver {
       return { type: "unknown", address: null, typecode: r.typecode };
   }
 }
+
+const PQ_WITH_ORCHARD_NOTE =
+  "This address also has a shielded receiver, whose payments are private: the figures here are its post-quantum receiver's only, never the whole address's.";
 
 export function v1Routes(deps: V1Deps): Hono {
   const app = new Hono();
@@ -787,7 +792,17 @@ export function v1Routes(deps: V1Deps): Hono {
         return c.json(errorBody(c, "too_large", pq.message), 422);
       }
       if (!pq) return c.json(errorBody(c, "not_found", "no such address"), 404);
+      // The list writes a lock at its own address, whatever other receivers this one carries.
+      const listed = canonicalPqAddress(pq.lock, CHAIN_NETWORK);
+      const standing = deps.pool
+        ? await richListStanding(deps.pool, listed).catch(() => null)
+        : null;
+      const shielded = decodeUnifiedAddress(addr)?.receivers.some(
+        (r) => r.kind === "orchard" || r.kind === "sapling",
+      );
       const unknowns: V1Unknowns = {};
+      if (standing === null) unknowns.rank = "unmeasured";
+      else if (standing.rank === null) unknowns.rank = "nonexistent";
       // No rows yet: the address has never been paid, as of the tip, so it has no first or last.
       if (pq.firstSeen === null) unknowns.firstSeen = "nonexistent";
       if (pq.lastSeen === null) unknowns.lastSeen = "nonexistent";
@@ -801,6 +816,9 @@ export function v1Routes(deps: V1Deps): Hono {
         totalSentZat: pq.totalSentZat,
         txCount: pq.txCount,
         spendCount: pq.spendCount,
+        rank: standing?.rank ?? null,
+        rankAsOfHeight: standing && standing.computedHeight > 0 ? standing.computedHeight : null,
+        ...(shielded ? { note: PQ_WITH_ORCHARD_NOTE } : {}),
         firstSeen: pq.firstSeen,
         lastSeen: pq.lastSeen,
         ...(Object.keys(unknowns).length > 0 ? { unknowns } : {}),

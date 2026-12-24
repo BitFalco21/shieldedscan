@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { lifetimeTxCount } from "./address-counts";
+import { ioKeyOf, lifetimeTxCount } from "./address-counts";
 
 /**
  * Per-address value extrema: the most an address ever received or sent in one transaction.
@@ -134,7 +134,8 @@ export interface AddressIoWalk {
  * has one implementation.
  *
  * `range` narrows to a height span; omitted, it walks the whole history. Either way the predicate
- * is an exact prefix of `io_address_idx` (`(address, block_height DESC)`), so the range is a seek.
+ * is an exact prefix of `io_address_idx` (`(address, block_height DESC)`), so the range is a seek; a
+ * post-quantum address reads `tx_transparent_io_pq_lock_idx`, the same shape by lock.
  */
 export async function walkAddressIo(
   pool: Pool,
@@ -143,18 +144,19 @@ export async function walkAddressIo(
   range?: { fromHeight: number; toHeight: number },
 ): Promise<AddressIoWalk> {
   const bounded = range !== undefined;
+  const key = ioKeyOf(address);
   const { rows: fetched } = await pool.query<IoRow>(
     // One heap fetch per row off io_address_idx, so the LIMIT is the cost bound. One extra row
     // makes an overflow detectable.
     `SELECT txid, io, value_zat, block_height
        FROM tx_transparent_io
-      WHERE address = $1
+      WHERE ${key.column} = $1
         ${bounded ? "AND block_height >= $3 AND block_height <= $4" : ""}
       ORDER BY block_height DESC
       LIMIT $2`,
     bounded
-      ? [address, windowRows + 1, range.fromHeight, range.toHeight]
-      : [address, windowRows + 1],
+      ? [key.value, windowRows + 1, range.fromHeight, range.toHeight]
+      : [key.value, windowRows + 1],
   );
 
   let rows = fetched;
