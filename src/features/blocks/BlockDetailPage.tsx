@@ -90,20 +90,25 @@ function MinerValue({ miner }: { miner: BlockMiner }) {
   return <span className="text-sm text-ink-faint">no payee — the coinbase names no address</span>;
 }
 
+/** Distinct payouts listed; consensus pays a handful. */
+const STREAMS_SHOWN = 20;
+
 function FundingStreamValue({ streams }: { streams: TransparentOutput[] }) {
   if (streams.length === 0) {
     return <span className="text-sm text-ink-faint">none at this height</span>;
   }
   // Identical outputs are listed once with their count: the NU6.1 disbursement is ten equal
   // chunks to one address, and ten identical rows would read as a rendering fault.
-  const grouped: { output: TransparentOutput; count: number }[] = [];
+  const groups = new Map<string, { output: TransparentOutput; count: number }>();
   for (const output of streams) {
-    const same = grouped.find(
-      (g) => g.output.address === output.address && g.output.valueZat === output.valueZat,
-    );
+    const key = `${output.address}:${output.valueZat}`;
+    const same = groups.get(key);
     if (same) same.count += 1;
-    else grouped.push({ output, count: 1 });
+    else groups.set(key, { output, count: 1 });
   }
+  // A miner writes its own coinbase and may pay thousands of addresses in it.
+  const grouped = [...groups.values()].slice(0, STREAMS_SHOWN);
+  const hidden = groups.size - grouped.length;
   return (
     <ul className="space-y-1.5">
       {grouped.map(({ output, count }) => (
@@ -117,6 +122,9 @@ function FundingStreamValue({ streams }: { streams: TransparentOutput[] }) {
           </span>
         </li>
       ))}
+      {hidden > 0 ? (
+        <li className="text-xs text-ink-dim">and {hidden.toLocaleString("en-US")} more</li>
+      ) : null}
     </ul>
   );
 }

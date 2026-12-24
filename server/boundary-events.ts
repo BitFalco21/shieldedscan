@@ -117,11 +117,12 @@ export async function eligibleBoundaryCrossings(
               t.ironwood_value_balance_zat AS ironwood,
               t.orchard_value_balance_zat  AS orchard,
               t.sapling_value_balance_zat  AS sapling,
-              t.sprout_vpub_net_zat        AS sprout,
+              -- Stored as value LEAVING Sprout, the opposite of the other three.
+              -t.sprout_vpub_net_zat       AS sprout,
               abs(COALESCE(t.ironwood_value_balance_zat, 0)
                 + COALESCE(t.orchard_value_balance_zat, 0)
                 + COALESCE(t.sapling_value_balance_zat, 0)
-                + COALESCE(t.sprout_vpub_net_zat, 0)) AS magnitude
+                - COALESCE(t.sprout_vpub_net_zat, 0)) AS magnitude
          FROM tx t
          JOIN block b ON b.height = t.block_height
         WHERE t.kind = 'mixed'

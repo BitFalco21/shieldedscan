@@ -155,10 +155,13 @@ export const CHAINS_SHOWN = 6;
 /** The fold's key: not a chain, and coloured as the Sankey colours its folded tail. */
 export const FOLDED_KEY = "OTHER";
 
+/** More months than Zcash will have by 2060: past it, a date is wrong rather than late. */
+const MAX_MONTHS = 520;
+
 /** Every month from the first to the last, so time keeps its spacing. */
 function everyMonth(first: number, last: number): number[] {
   const out: number[] = [];
-  for (let d = new Date(first * 1000); d.getTime() / 1000 <= last;) {
+  for (let d = new Date(first * 1000); d.getTime() / 1000 <= last && out.length < MAX_MONTHS;) {
     out.push(d.getTime() / 1000);
     d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1));
   }

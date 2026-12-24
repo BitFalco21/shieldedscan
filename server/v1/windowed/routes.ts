@@ -137,6 +137,10 @@ export function windowedAnalyticsRoutes(deps: WindowedAnalyticsDeps): Hono {
     errorBody(c, code, message, nowSeconds());
 
   const admit = deps.admission ?? createWindowAdmission();
+  // A value floor reads every crossing in the window, several times an ordinary window's cost, and
+  // any amount is a new question. One at a time, so floors can never hold every shared turn.
+  const floorTurn = createWindowAdmission(1);
+  const admitFloor: WindowAdmission = (work) => floorTurn(() => admit(work));
 
   const onError = (err: Error, c: Context) => {
     const invalid = paramErrorResponse(err, c, nowSeconds());
@@ -160,14 +164,19 @@ export function windowedAnalyticsRoutes(deps: WindowedAnalyticsDeps): Hono {
    * closed windows are kept for hours, anything touching today for a minute.
    */
   const keyed = createKeyedCache({ now, max: CACHE_MAX_ENTRIES, maxBytes: CACHE_MAX_BYTES });
-  const cached = <T>(key: string, toTimestamp: number, load: () => Promise<T>): Promise<T> =>
+  const cached = <T>(
+    key: string,
+    toTimestamp: number,
+    load: () => Promise<T>,
+    turn: WindowAdmission = admit,
+  ): Promise<T> =>
     keyed(
       key,
       () => {
         const todayStart = Math.floor(nowSeconds() / DAY_SECONDS) * DAY_SECONDS;
         return toTimestamp <= todayStart - DAY_SECONDS ? CLOSED_TTL_MS : OPEN_TTL_MS;
       },
-      () => admit(load),
+      () => turn(load),
     );
 
   /** The envelope's chain-facing parts, read once per response. */
@@ -242,84 +251,89 @@ export function windowedAnalyticsRoutes(deps: WindowedAnalyticsDeps): Hono {
       currency,
     };
 
-    const body = await cached(cacheKey("activity", c), w.toTimestamp, async () => {
-      const groupBy = interval as ChainWindowGroupBy;
-      const [win, perBucket, poolDaysThrough] = await Promise.all([
-        data.window(
-          {
-            fromTimestamp: w.fromTimestamp,
-            toTimestamp: w.toTimestamp,
-            ...(minZec === null ? {} : { minCrossingZat: zecTextToZat(minZec.text) }),
-            ...(minFiat === null
-              ? {}
-              : { minCrossingValue: minFiat.value, crossingCurrency: currency }),
-          },
-          groupBy,
-          currency,
-        ),
-        interval === "none"
-          ? Promise.resolve(new Map())
-          : data.poolTxByBucket(w.fromTimestamp, w.toTimestamp, groupBy),
-        interval === "none" ? Promise.resolve(null) : data.dailyThrough("chain_day_pool_tx"),
-      ]);
+    const body = await cached(
+      cacheKey("activity", c),
+      w.toTimestamp,
+      async () => {
+        const groupBy = interval as ChainWindowGroupBy;
+        const [win, perBucket, poolDaysThrough] = await Promise.all([
+          data.window(
+            {
+              fromTimestamp: w.fromTimestamp,
+              toTimestamp: w.toTimestamp,
+              ...(minZec === null ? {} : { minCrossingZat: zecTextToZat(minZec.text) }),
+              ...(minFiat === null
+                ? {}
+                : { minCrossingValue: minFiat.value, crossingCurrency: currency }),
+            },
+            groupBy,
+            currency,
+          ),
+          interval === "none"
+            ? Promise.resolve(new Map())
+            : data.poolTxByBucket(w.fromTimestamp, w.toTimestamp, groupBy),
+          interval === "none" ? Promise.resolve(null) : data.dailyThrough("chain_day_pool_tx"),
+        ]);
 
-      const unknowns: AnalyticsEnvelope<ActivityQuery, ActivityData>["unknowns"] = {};
-      const pc = win.poolTxCounts;
-      // `transparentOnly` exists only on the exact block-range count. Above that range the
-      // per-pool figures come from day totals, which hold one row per pool, so a transaction
-      // using no pool has nowhere to be counted — unmeasured, never zero.
-      // A window holding no block at all is a measured zero.
-      const transparentOnly =
-        pc !== null ? pc.transparentOnly : win.poolTxCountsUnavailable === "no-blocks" ? 0 : null;
-      if (transparentOnly === null)
-        unknowns["data.totals.transactions.byPool.transparentOnly"] = "unmeasured";
-      // Day totals missing for the whole window are our gap, not a chain where no transaction
-      // used a pool, so each count is unmeasured rather than zero.
-      const totalsByPool = unmeasuredPoolCounts();
-      for (const pool of ANALYTICS_POOLS) {
-        totalsByPool[pool] =
-          pc !== null ? pc[pool] : win.poolTxCountsUnavailable === "no-blocks" ? 0 : null;
-        if (totalsByPool[pool] === null)
-          unknowns[`data.totals.transactions.byPool.${pool}`] = "unmeasured";
-      }
-      const totals = activityBucket(win.totals, { ...totalsByPool, transparentOnly }, null);
-      // The day totals hold a row only where a pool was used, so within the days they cover a
-      // missing pool is a measured zero. A bucket starting after the last day they cover has not
-      // been counted yet: the same gap, bucket by bucket.
-      const buckets = win.groups.map((g, i) => {
-        if (poolDaysThrough !== null && g.timestamp <= poolDaysThrough) {
-          const byPool = perBucket.get(g.timestamp) ?? zeroPoolCounts();
-          return activityBucket(g, byPool, utcDayFromSeconds(g.timestamp));
+        const unknowns: AnalyticsEnvelope<ActivityQuery, ActivityData>["unknowns"] = {};
+        const pc = win.poolTxCounts;
+        // `transparentOnly` exists only on the exact block-range count. Above that range the
+        // per-pool figures come from day totals, which hold one row per pool, so a transaction
+        // using no pool has nowhere to be counted — unmeasured, never zero.
+        // A window holding no block at all is a measured zero.
+        const transparentOnly =
+          pc !== null ? pc.transparentOnly : win.poolTxCountsUnavailable === "no-blocks" ? 0 : null;
+        if (transparentOnly === null)
+          unknowns["data.totals.transactions.byPool.transparentOnly"] = "unmeasured";
+        // Day totals missing for the whole window are our gap, not a chain where no transaction
+        // used a pool, so each count is unmeasured rather than zero.
+        const totalsByPool = unmeasuredPoolCounts();
+        for (const pool of ANALYTICS_POOLS) {
+          totalsByPool[pool] =
+            pc !== null ? pc[pool] : win.poolTxCountsUnavailable === "no-blocks" ? 0 : null;
+          if (totalsByPool[pool] === null)
+            unknowns[`data.totals.transactions.byPool.${pool}`] = "unmeasured";
         }
-        for (const pool of ANALYTICS_POOLS)
-          unknowns[`data.buckets.${i}.transactions.byPool.${pool}`] = "unmeasured";
-        return activityBucket(g, unmeasuredPoolCounts(), utcDayFromSeconds(g.timestamp));
-      });
+        const totals = activityBucket(win.totals, { ...totalsByPool, transparentOnly }, null);
+        // The day totals hold a row only where a pool was used, so within the days they cover a
+        // missing pool is a measured zero. A bucket starting after the last day they cover has not
+        // been counted yet: the same gap, bucket by bucket.
+        const buckets = win.groups.map((g, i) => {
+          if (poolDaysThrough !== null && g.timestamp <= poolDaysThrough) {
+            const byPool = perBucket.get(g.timestamp) ?? zeroPoolCounts();
+            return activityBucket(g, byPool, utcDayFromSeconds(g.timestamp));
+          }
+          for (const pool of ANALYTICS_POOLS)
+            unknowns[`data.buckets.${i}.transactions.byPool.${pool}`] = "unmeasured";
+          return activityBucket(g, unmeasuredPoolCounts(), utcDayFromSeconds(g.timestamp));
+        });
 
-      const floorNotes: string[] = [];
-      if (win.totals.blocksCovered < win.totals.blocks) {
-        floorNotes.push(
-          `Fees are a lower bound: ${win.totals.blocksCovered} of ${win.totals.blocks} blocks have a derivable fee total.`,
-        );
-      }
-      const t = win.totals;
-      if (
-        t.pricedCrossings !== undefined &&
-        t.consideredCrossings !== undefined &&
-        t.pricedCrossings < t.consideredCrossings
-      ) {
-        floorNotes.push(
-          `overFloor counts are a lower bound: ${t.pricedCrossings} of ${t.consideredCrossings} crossings fell on a day with a known price.`,
-        );
-      }
-      return {
-        query,
-        ...(await frame(w, "chain_day_rollup", floorNotes)),
-        source: { name: "ShieldedScan" as const, url: `${SITE}/analytics` },
-        data: { interval, totals, buckets },
-        unknowns,
-      } satisfies AnalyticsEnvelope<ActivityQuery, ActivityData>;
-    });
+        const floorNotes: string[] = [];
+        if (win.totals.blocksCovered < win.totals.blocks) {
+          floorNotes.push(
+            `Fees are a lower bound: ${win.totals.blocksCovered} of ${win.totals.blocks} blocks have a derivable fee total.`,
+          );
+        }
+        const t = win.totals;
+        if (
+          t.pricedCrossings !== undefined &&
+          t.consideredCrossings !== undefined &&
+          t.pricedCrossings < t.consideredCrossings
+        ) {
+          floorNotes.push(
+            `overFloor counts are a lower bound: ${t.pricedCrossings} of ${t.consideredCrossings} crossings fell on a day with a known price.`,
+          );
+        }
+        return {
+          query,
+          ...(await frame(w, "chain_day_rollup", floorNotes)),
+          source: { name: "ShieldedScan" as const, url: `${SITE}/analytics` },
+          data: { interval, totals, buckets },
+          unknowns,
+        } satisfies AnalyticsEnvelope<ActivityQuery, ActivityData>;
+      },
+      minZec === null && minFiat === null ? admit : admitFloor,
+    );
     return c.json(applyShape(body, shape));
   };
 

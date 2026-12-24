@@ -1,7 +1,12 @@
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Pool } from "pg";
-import { MAX_DIAL_PER_V6_64, NetStore, type NodeIdentity } from "../p2p/net-store";
+import {
+  MAX_DIAL_PER_V6_48,
+  MAX_DIAL_PER_V6_64,
+  NetStore,
+  type NodeIdentity,
+} from "../p2p/net-store";
 import type { ParsedVersion } from "../p2p/codec";
 
 /**
@@ -130,6 +135,28 @@ describeDb("NetStore", () => {
     const second = (await store.dialableNodes(10_000, 1_200)).map((n) => n.host);
     const repeated = inBlock.filter((n) => second.includes(n.host));
     expect(repeated.map((n) => n.host)).toEqual([answering.host]);
+  });
+
+  it("dials a bounded number of addresses in one IPv6 /48, however many /64s it is split in", async () => {
+    const hosts = Array.from({ length: MAX_DIAL_PER_V6_48 + 40 }, (_, i) => ({
+      host: `2a01:4f8:1:${(i + 1).toString(16)}::1`,
+      port: 8233,
+      network: "ipv6" as const,
+    }));
+    await store.recordSeen(1_000, [...hosts, node("198.51.100.7")]);
+    const dialled = await store.dialableNodes(10_000, 2_000);
+    expect(dialled.filter((n) => n.network === "ipv6")).toHaveLength(MAX_DIAL_PER_V6_48);
+    expect(dialled.filter((n) => n.network === "ipv4")).toHaveLength(1);
+  });
+
+  it("prune keeps a bounded number of edges per advertising node, the newest first", async () => {
+    const hub = node("198.51.100.1");
+    await store.recordSeen(1_000, [hub, node("198.51.100.2"), node("198.51.100.3")], hub);
+    await store.recordSeen(2_000, [node("198.51.100.4")], hub);
+    await store.prune(2_000, { probeSeconds: 9_999, nodeSeconds: 9_999, linksPerNode: 2 });
+    const { rows } = await pool.query(`SELECT to_host FROM net_link ORDER BY last_advertised DESC`);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].to_host).toBe("198.51.100.4");
   });
 
   it("records a gossip edge only when an advertiser is given", async () => {

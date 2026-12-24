@@ -4,6 +4,11 @@ import { bytesToHex, hexToBytes } from "./encoding/hex";
 /** A Bonsai signature and public key, in bytes (ZIP 273's `SignatureBytes`, `PublicKeyBytes`). */
 export const PQ_SIGNATURE_BYTES = 7_812;
 export const PQ_PUBLIC_KEY_BYTES = 40;
+/**
+ * The longest body read. A template names each key in 42 bytes, so this holds hundreds of keys; a
+ * longer body is hashed on the main thread for as long as its author chose.
+ */
+const MAX_PQ_BODY_BYTES = 16_384;
 
 const OP_CHECKPQSIG = 0xba;
 const OP_CHECKPQSIGADD = 0xbc;
@@ -154,6 +159,7 @@ export function readPqInputScript(
   const items = pushes(bytes);
   if (items === null || items.length === 0) return null;
   const body = items[items.length - 1]!;
+  if (body.length > MAX_PQ_BODY_BYTES) return null;
   if (pqCommitment(body) !== lock.toLowerCase()) return null;
   const args = items.slice(0, -1);
   const policy = pqBodyPolicy(body);

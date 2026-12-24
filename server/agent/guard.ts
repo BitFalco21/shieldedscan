@@ -466,7 +466,10 @@ const INTERJECTION_LIMIT = 2;
  * Call it only for a round that produced no tool calls (see the comment above); on any other round
  * its single-signal tiers would fire on legitimate preamble.
  */
-export function readsAsDeliberation(text: string): boolean {
+export function readsAsDeliberation(raw: string): boolean {
+  // Runs of blank space say nothing here, and the patterns below re-read a run once per character
+  // in it.
+  const text = raw.replace(/\s+/g, (run) => (run.includes("\n") ? "\n\n" : " "));
   if (READER_IN_THIRD_PERSON.test(text)) return true;
   if (CITES_ITS_INSTRUCTIONS.test(text)) return true;
   if (SELF_ADDRESSED_DELIBERATION.test(text)) return true;
@@ -527,7 +530,7 @@ const ANSWER_STRUCTURE = /^\s*(?:[-*|#>]|\d+\.\s|\*\*)/m;
  */
 export function splitLeadingWorking(text: string): { working: string; answer: string } | null {
   if (!readsAsDeliberation(text)) return null;
-  const paragraphs = text.split(/\n[ \t]*\n/);
+  const paragraphs = text.split(/\n\s*\n/);
   for (let k = 1; k < paragraphs.length; k++) {
     let answer = paragraphs.slice(k).join("\n\n");
     if (readsAsDeliberation(answer)) continue;

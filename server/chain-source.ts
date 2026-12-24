@@ -855,18 +855,30 @@ export class NodeChainSource {
       }
     }
 
+    // Outputs by position, one map per source: scanning a source's outputs once per input would cost
+    // inputs times outputs for a transaction that spends one wide transaction many times.
+    const outputsOf = new Map(
+      [...sources].map(([txid, source]) => [
+        txid,
+        {
+          vout: new Map(source.vout.map((o) => [o.n, o])),
+          pqvout: new Map((source.pqvout ?? []).map((o) => [o.n, o])),
+        },
+      ]),
+    );
+
     return parsed.map((tx) => {
       let transparentInZat: number | null = 0;
       const transparentInputs = tx.inputRefs.map((ref) => {
-        const source = sources.get(ref.prevTxid);
+        const source = outputsOf.get(ref.prevTxid);
         // A post-quantum input spends a PQ output, which the node lists in `pqvout` with an `n`
         // that continues after `vout`: looked up by outpoint either way.
-        const pqOut = ref.pq ? source?.pqvout?.find((o) => o.n === ref.prevVout) : undefined;
+        const pqOut = ref.pq ? source?.pqvout.get(ref.prevVout) : undefined;
         if (pqOut !== undefined) {
           if (transparentInZat !== null) transparentInZat += pqOut.valueZat;
           return postQuantumSide(pqOut.commitment, pqOut.valueZat, CHAIN_NETWORK);
         }
-        const out = source?.vout.find((o) => o.n === ref.prevVout);
+        const out = source?.vout.get(ref.prevVout);
         if (out === undefined) {
           // Unreachable unless the node contradicts itself (a spent output's transaction always
           // exists). Throwing rather than dropping keeps a partial transaction from being returned

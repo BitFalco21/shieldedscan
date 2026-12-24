@@ -208,7 +208,7 @@ export function thresholdedCrossingsSql(groupBy: ChainWindowGroupBy): string {
              abs(COALESCE(t.ironwood_value_balance_zat, 0)
                + COALESCE(t.orchard_value_balance_zat, 0)
                + COALESCE(t.sapling_value_balance_zat, 0)
-               + COALESCE(t.sprout_vpub_net_zat, 0)) AS magnitude
+               - COALESCE(t.sprout_vpub_net_zat, 0)) AS magnitude
         FROM tx t
        WHERE t.kind = 'mixed'
          AND t.direction IN ('shielding', 'unshielding')

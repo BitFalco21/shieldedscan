@@ -42,6 +42,10 @@ export interface CrawlTotals {
 /** Dialled per IPv6 /64, the block one customer is handed. Hosts that split a /64 between
  * customers are why it is not 1; about 16 nodes on the whole network answer over IPv6. */
 export const MAX_DIAL_PER_V6_64 = 16;
+/** Dial places one IPv6 /48 gets: the usual size of one customer's block, holding 65,536 /64s. */
+export const MAX_DIAL_PER_V6_48 = 64;
+/** Gossip edges kept per advertising node; an honest one advertises at most a few thousand. */
+export const MAX_LINKS_PER_NODE = 5_000;
 
 /** Addresses that never answered, kept at most. Tens of thousands are known today. */
 export const MAX_UNANSWERED_KEPT = 300_000;
@@ -86,7 +90,7 @@ export class NetStore {
    * client). The cap keeps a peer that gossips thousands of invented addresses from crowding out
    * real nodes or turning the crawler into a scanner.
    *
-   * One IPv6 /64 gets `MAX_DIAL_PER_V6_64` places, or a single machine could answer as thousands
+   * One IPv6 /64 gets `MAX_DIAL_PER_V6_64` places and one /48 `MAX_DIAL_PER_V6_48`, or a single machine could answer as thousands
    * of nodes. Its answering nodes hold theirs, then any that ever answered; the rest take turns,
    * least recently tried first, so new addresses cannot keep a real node from being tried again.
    */
@@ -99,13 +103,19 @@ export class NetStore {
                     THEN network(set_masklen(host::inet, 64))::text ELSE host END
                   ORDER BY COALESCE(last_reachable >= $2, false) DESC,
                            (last_reachable IS NOT NULL) DESC, last_attempt NULLS FIRST, last_seen DESC, host
-                ) AS place
+                ) AS place,
+                row_number() OVER (
+                  PARTITION BY CASE WHEN network = 'ipv6'
+                    THEN network(set_masklen(host::inet, 48))::text ELSE host END
+                  ORDER BY COALESCE(last_reachable >= $2, false) DESC,
+                           (last_reachable IS NOT NULL) DESC, last_attempt NULLS FIRST, last_seen DESC, host
+                ) AS place48
            FROM net_node WHERE network IN ('ipv4', 'ipv6')
        ) n
-       WHERE network = 'ipv4' OR place <= $3
+       WHERE network = 'ipv4' OR (place <= $3 AND place48 <= $4)
        ORDER BY last_reachable DESC NULLS LAST, last_seen DESC
        LIMIT $1`,
-      [limit, now - REACHABLE_WINDOW_SEC, MAX_DIAL_PER_V6_64],
+      [limit, now - REACHABLE_WINDOW_SEC, MAX_DIAL_PER_V6_64, MAX_DIAL_PER_V6_48],
     );
     return rows;
   }
@@ -407,7 +417,7 @@ export class NetStore {
    */
   async prune(
     now: number,
-    keep: { probeSeconds: number; nodeSeconds: number; unanswered?: number },
+    keep: { probeSeconds: number; nodeSeconds: number; unanswered?: number; linksPerNode?: number },
   ): Promise<void> {
     await this.#pool.query(`DELETE FROM net_probe WHERE at < $1`, [now - keep.probeSeconds]);
     await this.#pool.query(`DELETE FROM net_link WHERE last_advertised < $1`, [
@@ -427,6 +437,16 @@ export class NetStore {
     await this.#pool.query(
       `DELETE FROM net_link l
        WHERE NOT EXISTS (SELECT 1 FROM net_node n WHERE n.host = l.to_host AND n.port = l.to_port)`,
+    );
+    await this.#pool.query(
+      `DELETE FROM net_link l USING (
+         SELECT ctid AS row_id, row_number() OVER (
+                  PARTITION BY from_host, from_port ORDER BY last_advertised DESC, to_host, to_port
+                ) AS place
+           FROM net_link
+       ) extra
+       WHERE l.ctid = extra.row_id AND extra.place > $1`,
+      [keep.linksPerNode ?? MAX_LINKS_PER_NODE],
     );
   }
 

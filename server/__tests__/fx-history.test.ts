@@ -20,7 +20,7 @@ import {
  */
 describe("parseEcbRange", () => {
   it("keys on the ECB day and lowercases the currency", () => {
-    const byDay = parseEcbRange(range);
+    const byDay = parseEcbRange(range, "2016-10-28", "2026-12-31");
     expect(byDay.get("2016-10-28")).toMatchObject({ eur: expect.any(Number) });
     expect(byDay.get("2016-10-28")!.eur).toBe(
       (range as { rates: Record<string, Record<string, number>> }).rates["2016-10-28"]!.EUR,
@@ -28,13 +28,17 @@ describe("parseEcbRange", () => {
   });
 
   it("emits no entry for a weekend the ECB never published", () => {
-    const byDay = parseEcbRange(range);
+    const byDay = parseEcbRange(range, "2016-10-28", "2026-12-31");
     // 2016-10-29 is a Saturday. Carrying it is `expandWithCarry`'s job, not the parser's.
     expect(byDay.has("2016-10-29")).toBe(false);
   });
 
   it("rejects a non-finite or non-positive rate rather than storing it", () => {
-    const byDay = parseEcbRange({ rates: { "2020-01-02": { EUR: 0, GBP: 0.75 } } });
+    const byDay = parseEcbRange(
+      { rates: { "2020-01-02": { EUR: 0, GBP: 0.75 } } },
+      "2020-01-01",
+      "2020-01-31",
+    );
     expect(byDay.get("2020-01-02")).toEqual({ gbp: 0.75 });
   });
 });

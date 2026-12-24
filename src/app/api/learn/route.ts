@@ -30,16 +30,12 @@ function respond(body: LearnLookupResponse, status = 200): NextResponse {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
-/** The easiest-to-read recent transaction of a shape: the one with the fewest public entries. */
+/** The easiest-to-read recent transaction of a shape: the smallest one. */
 function simplest(txs: readonly Transaction[], shape: LearnExampleShape): Transaction | null {
   let best: Transaction | null = null;
   for (const tx of txs) {
     if (learnShape(tx) !== shape) continue;
-    const size = tx.transparentInputs.length + tx.transparentOutputs.length;
-    const bestSize = best
-      ? best.transparentInputs.length + best.transparentOutputs.length
-      : Infinity;
-    if (size < bestSize) best = tx;
+    if (best === null || tx.sizeBytes < best.sizeBytes) best = tx;
   }
   return best;
 }
@@ -72,7 +68,9 @@ export async function GET(request: Request): Promise<NextResponse> {
     // `example` is non-null here: both-null returned above.
     const shape = example as LearnExampleShape;
     const page = await data.listTransactions({ limit: EXAMPLE_SCAN }, shape, null);
-    const tx = simplest(page.items, shape);
+    const row = simplest(page.items, shape);
+    // A list row carries each side's total, not its entries: the example is read whole.
+    const tx = row === null ? null : await data.getTransaction(row.txid);
     return respond(
       tx ? { ...echo, status: "found", tx: learnTx(tx) } : { ...echo, status: "missing", tx: null },
     );

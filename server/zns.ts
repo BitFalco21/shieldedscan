@@ -51,6 +51,10 @@ const MAX_SNAPSHOT_AGE_SECONDS = 10 * 60;
 const REQUEST_TIMEOUT_MS = 15_000;
 /** The resolver's own `limit` ceiling. */
 const PAGE_SIZE = 500;
+/** Several times what a page of 500 names or events weighs. */
+const MAX_PAGE_BYTES = 1024 * 1024;
+/** No name or address a registry entry can hold is longer; such a row is dropped as malformed. */
+const MAX_FIELD_CHARS = 1_024;
 /** A backstop on the page walk: 20,000 names, far above the registry's current size. */
 const MAX_PAGES = 40;
 /** Attempts per poll at an accepted read before keeping the previous snapshot. */
@@ -152,6 +156,8 @@ export function parseZnsRegistrations(
     if (
       typeof r.name !== "string" ||
       typeof r.address !== "string" ||
+      r.name.length > MAX_FIELD_CHARS ||
+      r.address.length > MAX_FIELD_CHARS ||
       !isTxid(r.txid) ||
       !isCount(r.height) ||
       lastAction === undefined ||
@@ -188,7 +194,9 @@ export function parseZnsEvents(
       action === undefined ||
       !isTxid(e.txid) ||
       !isCount(e.height) ||
-      typeof e.address !== "string"
+      typeof e.address !== "string" ||
+      e.name.length > MAX_FIELD_CHARS ||
+      e.address.length > MAX_FIELD_CHARS
     ) {
       continue;
     }
@@ -215,6 +223,7 @@ export interface ZnsTrackerDeps {
 
 export class ZnsTracker {
   #snapshot: ZnsSnapshot | null = null;
+  #refreshing = false;
   #timer: NodeJS.Timeout | null = null;
 
   constructor(private readonly deps: ZnsTrackerDeps) {}
@@ -265,7 +274,7 @@ export class ZnsTracker {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status} from ${method}`);
-    return readJsonCapped(res);
+    return readJsonCapped(res, MAX_PAGE_BYTES);
   }
 
   async #status(): Promise<ZnsStatus> {
@@ -411,7 +420,18 @@ export class ZnsTracker {
     };
   }
 
+  /** One read at a time: a registry slower than the poll must not stack reads in memory. */
   async refresh(): Promise<void> {
+    if (this.#refreshing) return;
+    this.#refreshing = true;
+    try {
+      await this.#refresh();
+    } finally {
+      this.#refreshing = false;
+    }
+  }
+
+  async #refresh(): Promise<void> {
     try {
       const tip = await this.deps.tipHeight();
       if (tip === null) throw new Error("our tip is unreadable — cannot judge freshness");

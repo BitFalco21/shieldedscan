@@ -207,6 +207,29 @@ describeDb("eligible boundary crossings", () => {
     expect(boundaryIsComplete({ ...contradictory, priceUsd: 500 })).toBe(false);
   });
 
+  it("reads value leaving Sprout as leaving, though the column stores it as positive", async () => {
+    await pool.query(
+      `INSERT INTO tx (txid, block_height, timestamp, is_coinbase, kind, direction, version,
+                       size_bytes, sprout_joinsplits, sprout_vpub_net_zat)
+       SELECT $1, block_height, timestamp, false, 'mixed', 'unshielding', 2, 1, 1, $2::bigint
+         FROM tx WHERE txid = $3`,
+      [T("7"), 700 * ZEC, T("b")],
+    );
+    try {
+      const { candidates } = await eligibleBoundaryCrossings(pool, {
+        tipHeight: TIP,
+        minZat: FLOOR,
+        since: null,
+        limit: 10,
+      });
+      const exit = candidates.find((c) => c.txid === T("7"))!;
+      expect(boundaryDirection(exit)).toBe("unshielding");
+      expect(boundaryAmountZat(exit)).toBe(700 * ZEC);
+    } finally {
+      await pool.query(`DELETE FROM tx WHERE txid = $1`, [T("7")]);
+    }
+  });
+
   it("carries no price: the poster reads that once, at claim time", async () => {
     const { candidates } = await poll(null);
     expect(candidates.every((c) => c.priceUsd === null)).toBe(true);

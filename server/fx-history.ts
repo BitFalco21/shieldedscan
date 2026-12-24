@@ -49,12 +49,24 @@ async function fetchJson(url: string): Promise<unknown> {
  * previous business day's row at HTTP 200 (only the `date` field differs), so a per-day ingest
  * would store Friday's rate under Saturday with a wrong `rate_day`.
  */
-export function parseEcbRange(body: unknown): Map<string, Record<string, number>> {
+export function parseEcbRange(
+  body: unknown,
+  from: string,
+  to: string,
+): Map<string, Record<string, number>> {
   const rates = (body as { rates?: Record<string, Record<string, unknown>> })?.rates ?? {};
   const out = new Map<string, Record<string, number>>();
+  const earliest = new Date(Date.parse(`${from}T00:00:00Z`) - 10 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
   for (const [day, row] of Object.entries(rates)) {
+    // Every day from the first to the last becomes a row per currency, so a day nobody asked for
+    // is dropped here rather than expanded. Frankfurter may open a range on the last business day
+    // before it.
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < earliest || day > to) continue;
     const clean: Record<string, number> = {};
     for (const [currency, value] of Object.entries(row)) {
+      if (!/^[A-Za-z]{3}$/.test(currency)) continue;
       if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) continue;
       clean[currency.toLowerCase()] = value;
     }
@@ -67,7 +79,7 @@ export async function fetchEcbRange(
   from: string,
   to: string,
 ): Promise<Map<string, Record<string, number>>> {
-  return parseEcbRange(await fetchJson(`${FRANKFURTER}/${from}..${to}?base=USD`));
+  return parseEcbRange(await fetchJson(`${FRANKFURTER}/${from}..${to}?base=USD`), from, to);
 }
 
 /**

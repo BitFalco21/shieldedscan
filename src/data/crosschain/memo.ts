@@ -64,6 +64,12 @@ const SHORTHAND: Record<MidgardProtocol, Record<string, string>> = {
   thorchain: THORCHAIN_SHORTHAND,
 };
 
+/** A venue's shorthand, read as its own key: a memo is a stranger's text and may say `constructor`. */
+function shorthand(protocol: MidgardProtocol, code: string): string | undefined {
+  const table = SHORTHAND[protocol];
+  return Object.hasOwn(table, code) ? table[code] : undefined;
+}
+
 /**
  * Resolves a memo's target asset to a full `CHAIN.SYMBOL` string.
  *
@@ -81,7 +87,7 @@ export function memoTargetAsset(
 
   // Full form already: "ARB.USDT-0X…", "BTC.BTC", or a wrapped "BTC~BTC" / "BTC-BTC".
   // Any of the venue's separators marks a full asset id; a bare word is a shorthand.
-  const resolved = /[~./-]/.test(field) ? field : SHORTHAND[protocol][field.toLowerCase()];
+  const resolved = /[~./-]/.test(field) ? field : shorthand(protocol, field.toLowerCase());
 
   if (!resolved) return null;
   // The chain before ANY separator: `ZEC~ZEC` is ZEC as much as `ZEC.ZEC` is.

@@ -79,6 +79,8 @@ export interface Resampled {
   of?: (number | null)[];
 }
 
+const MAX_SPAN_SEC = 100 * 366 * 86_400;
+
 /**
  * Keyed rows from a source that lists only the periods something happened in (a chain's month of
  * swaps), made dense: inside the source's own extent, from its first row to its last across every
@@ -95,6 +97,9 @@ export function zeroFilled(
   if (all.length === 0) return byKey;
   const first = Math.min(...all.map((p) => p.t));
   const last = Math.max(...all.map((p) => p.t));
+  // A hundred years of days: a body that spans more holds a wrong date, and filling up to it could
+  // exhaust memory.
+  if (last - first > MAX_SPAN_SEC) return null;
   const spine: number[] = [];
   for (let t = periodStart(grain, first); t <= last; t = nextPeriod(grain, t)) spine.push(t);
   return Object.fromEntries(

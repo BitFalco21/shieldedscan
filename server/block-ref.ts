@@ -1,4 +1,4 @@
-import { classifySearchQuery } from "@/domain";
+import { blockSummaryOf, classifySearchQuery, type BlockSummary } from "@/domain";
 import type { ChainIndexStore } from "./chain-index-store";
 
 /** Which block a request names: enough to page its transactions or to say it exists. */
@@ -37,4 +37,34 @@ async function fromIndex(
     return height === null ? undefined : { height, hash: id.hash };
   }
   return undefined;
+}
+
+/**
+ * The block a height or a hash names, as a list row states it, or undefined when no block has it.
+ *
+ * The index answers from a few small reads. The node sends a block with every transaction in it, so
+ * it is asked only for what the index does not hold or cannot state exactly.
+ */
+export async function findBlockSummary(
+  idOrHeight: string,
+  index: Pick<ChainIndexStore, "blockAt" | "blockHeightByHash" | "blockSummaries"> | undefined,
+  node: { getBlock(idOrHeight: string): Promise<Parameters<typeof blockSummaryOf>[0] | undefined> },
+): Promise<BlockSummary | undefined> {
+  const stored = index
+    ? await summaryFromIndex(idOrHeight, index).catch(() => undefined)
+    : undefined;
+  if (stored) return stored;
+  const block = await node.getBlock(idOrHeight);
+  return block && blockSummaryOf(block);
+}
+
+async function summaryFromIndex(
+  idOrHeight: string,
+  index: Pick<ChainIndexStore, "blockAt" | "blockHeightByHash" | "blockSummaries">,
+): Promise<BlockSummary | undefined> {
+  const ref = await fromIndex(idOrHeight, index);
+  if (!ref) return undefined;
+  const row = (await index.blockSummaries(ref.height, ref.height))?.[0];
+  // Another block took the height between the two reads: let the node say which one is there.
+  return row?.hash === ref.hash ? row : undefined;
 }

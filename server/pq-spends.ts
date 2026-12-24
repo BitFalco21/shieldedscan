@@ -164,6 +164,7 @@ export async function pqSpendsOf(
     input.pqLock === undefined ? [] : [{ inputIndex, lock: input.pqLock }],
   );
   if (locks.length === 0 || scripts === undefined) return undefined;
+  if (locks.length > MAX_PQ_SCRIPTS) return null;
 
   const started = Date.now();
   const read = await withDeadline(
@@ -207,6 +208,12 @@ export async function pqSpendsOf(
 }
 
 /**
+ * Most scripts read for one answer. Each is hashed on the main thread, and a transaction may hold
+ * thousands: past this the panel says it could not be read.
+ */
+const MAX_PQ_SCRIPTS = 500;
+
+/**
  * Who must sign to spend from a lock, read off one of its spends (any spend reveals the same
  * body), within `deadlineMs`. A policy for a template body, null for a body that is no template,
  * undefined when it could not be read: never spent from, a failure, or the deadline.
@@ -230,7 +237,7 @@ export async function pqPolicyOf(
         failures.set(`lock:${lock}`, Date.now());
         return undefined;
       }
-      for (const hex of hexes) {
+      for (const hex of hexes.slice(0, MAX_PQ_SCRIPTS)) {
         const reading = readPqInputScript(hex, lock);
         if (reading !== null) {
           policies.set(lock, reading.policy);

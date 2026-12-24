@@ -1,3 +1,4 @@
+import { storableTransfers } from "./storable-transfers";
 import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import {
@@ -318,9 +319,10 @@ export class PostgresStorePort implements CrossChainStorePort {
    * must update rather than duplicate or fail. `xmax = 0` identifies genuinely new rows (zero for
    * an insert, non-zero for an update), which the poller logs as `new=`.
    */
-  async upsert(transfers: readonly CrossChainTransfer[]): Promise<number> {
-    if (transfers.length === 0) return 0;
+  async upsert(received: readonly CrossChainTransfer[]): Promise<number> {
     const now = Math.floor(Date.now() / 1000);
+    const transfers = storableTransfers(received, now);
+    if (transfers.length === 0) return 0;
 
     const values: unknown[] = [];
     const tuples = transfers.map((t) => {
