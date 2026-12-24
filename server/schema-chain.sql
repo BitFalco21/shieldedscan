@@ -608,9 +608,8 @@ CREATE TABLE IF NOT EXISTS chain_value_extremes (
 -- re-derives every affected address from `io_address_idx` after the delete.
 --
 -- Only addresses with a positive balance are held. A negative balance would mean a missing input,
--- so none should ever appear. A balance reaching exactly zero is deleted: the page lists holders,
--- and `recomputeAddresses` re-derives `received_zat` and `first_height` if the address is credited
--- again.
+-- so none should ever appear. A balance reaching exactly zero leaves the table, because the page
+-- lists holders, and its running totals move to `chain_address_emptied` below.
 --
 -- A rank is not stored: crediting one address renumbers everyone below it, so a stored rank meant
 -- rewriting most of the table to keep it true. Readers count it from the keyset index instead
@@ -632,6 +631,20 @@ CREATE TABLE IF NOT EXISTS chain_address_balance (
     -- computed yet". The delta adds to this column and `NULL + n` stays NULL, so an unfilled row
     -- stays visibly unknown instead of starting a running total from zero.
   tx_count     BIGINT
+);
+
+-- The running totals of addresses that hold nothing, so that one paid again continues from them.
+-- Re-deriving it instead would read its whole history inside the block's own transaction, and a
+-- payment to an address with a million transactions costs its sender next to nothing.
+--
+-- An emptied address without a row here is re-derived in full, and a row is used only when
+-- `last_height` is still the address's newest block in the index.
+CREATE TABLE IF NOT EXISTS chain_address_emptied (
+  address      TEXT PRIMARY KEY,
+  received_zat BIGINT NOT NULL,
+  first_height INTEGER NOT NULL,
+  last_height  INTEGER NOT NULL,
+  tx_count     BIGINT NOT NULL
 );
 
 -- Existing rows get NULL when this column is added; `repair-tx-count.mjs` fills them online while

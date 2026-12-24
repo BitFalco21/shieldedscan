@@ -75,7 +75,9 @@ function tagOf(bytes: Buffer): string | null {
     // to a column width is a cheap way to shove the rest of a table sideways.
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, MAX_TAG_LENGTH);
+    .slice(0, MAX_TAG_LENGTH)
+    // The cut counts UTF-16 units, so it can leave half of an emoji, which is not valid text.
+    .replace(/[\uD800-\uDBFF]$/, "");
 
   return tag.length === 0 ? null : tag;
 }

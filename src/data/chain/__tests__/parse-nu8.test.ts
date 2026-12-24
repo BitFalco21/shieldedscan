@@ -303,6 +303,13 @@ describe("v7 coinbase data", () => {
   });
 });
 
+describe("a tag longer than the cap", () => {
+  it("is never cut through the middle of an emoji", () => {
+    const hex = Buffer.from("a".repeat(119) + "🦓", "utf8").toString("hex");
+    expect(decodeCoinbaseData(hex)).toBe("a".repeat(119));
+  });
+});
+
 describe("ZIP 317 terms are unmeasured for v7", () => {
   it("returns null for every v7 transaction, and the input term stays the ZIP's", () => {
     for (const b of [b4726000, b4727365, b4727531, b4727880, b4728757]) {

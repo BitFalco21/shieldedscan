@@ -28,6 +28,7 @@ COPY server ./server
 #   REPAIR_PHASE=verify node repair-miner.mjs          miner-field repair
 #   node repair-reorg-addresses.mjs                    reorg-address repair (dry run unless
 #                                                      REPAIR_COMMIT=1)
+#   FILL_PHASE=stage node fill-emptied.mjs             emptied addresses' totals (paced, one-time)
 #   node explain-rollups.mjs                           rollup pass cost (read-only)
 #   node fill-rollups.mjs [--restart]                  rollup fill / full rebuild (paced)
 #   node check-rollups.mjs [--live]                    rollup tables vs their views (read-only)
@@ -46,6 +47,7 @@ RUN npx esbuild \
       repair-value-extremes=server/repair-value-extremes-main.ts \
       repair-miner=server/repair-miner-main.ts \
       repair-reorg-addresses=server/repair-reorg-addresses-main.ts \
+      fill-emptied=server/fill-emptied-main.ts \
       explain-rollups=server/explain-rollups-main.ts \
       fill-rollups=server/fill-rollups-main.ts \
       check-rollups=server/check-rollups-main.ts \
