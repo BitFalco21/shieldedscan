@@ -5,6 +5,7 @@ import { classifyZcashAddress } from "@/domain";
 import { MAINNET_SITE_URL as SITE } from "@/lib/network";
 import { AdmissionGate } from "../../admission-gate";
 import { lifetimeTxCount } from "../../address-counts";
+import { pqLockOf } from "../../pq-address";
 import { errorBody, routeGroupErrors, setCache } from "../http";
 import { ParamError, rejectUnknown } from "../params";
 import { readAddressBatch } from "./address-walk";
@@ -116,12 +117,13 @@ function transparentAddress(c: Context): string {
   const raw = c.req.param("address") ?? "";
   const kind = classifyZcashAddress(raw);
   if (kind === "transparent") return raw.trim();
+  if (kind === "post-quantum" && pqLockOf(raw.trim()) !== null) return raw.trim().toLowerCase();
   throw new ParamError(
     "invalid_parameter",
     kind === null
       ? "address is not a Zcash address"
       : kind === "post-quantum"
-        ? "a post-quantum address is public, but its export is not served yet: page /v1/addresses/{address}/transactions instead"
+        ? "this post-quantum address is for another network, or names a scheme this explorer does not index"
         : "a shielded address has no public history: its transactions are encrypted on-chain by design",
     "rejection",
   );
@@ -174,6 +176,7 @@ export function v1AddressExportRoutes(deps: AddressExportDeps): Hono {
     const count = await countOf(deps.pool, address);
     if (count === null || count > cap) {
       const tooLarge = count !== null;
+      const pq = pqLockOf(address) !== null;
       // A refusal stands for a minute; an outage of ours is never cached.
       if (tooLarge) setCache(c, "rejection");
       else c.header("Retry-After", "60");
@@ -183,13 +186,14 @@ export function v1AddressExportRoutes(deps: AddressExportDeps): Hono {
             c,
             tooLarge ? "export_too_large" : "upstream_unavailable",
             tooLarge
-              ? `${tooLargeMessage(count, cap)}: run the query in alternative.duckdb`
+              ? `${tooLargeMessage(count, cap)}: ${pq ? "page /v1/addresses/{address}/transactions" : "run the query in alternative.duckdb"}`
               : "this address's transaction count cannot be read right now, so the export cannot be bounded; retry later, or use the open dataset",
             asOf,
           ),
           count,
           cap,
-          alternative: addressAlternative(address),
+          // The dataset's rows name an address, which a post-quantum output has none of.
+          alternative: pq ? null : addressAlternative(address),
         },
         tooLarge ? 422 : 503,
       );
@@ -217,7 +221,7 @@ export function v1AddressExportRoutes(deps: AddressExportDeps): Hono {
         query: { address },
         source: { name: "ShieldedScan", url: `${SITE}/address/${address}` },
         basis:
-          "every transaction that pays this transparent address or spends from it, oldest first, through the block in dataHeight. Transparent value only: a shielded amount has no address to file under.",
+          "every transaction that pays this transparent address (of a `tu1…` address, its post-quantum receiver) or spends from it, oldest first, through the block in dataHeight. Transparent value only: a shielded amount has no address to file under.",
         dataHeight: tip.height,
         transactions: count,
         asOf,

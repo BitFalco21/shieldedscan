@@ -3,6 +3,7 @@ import { blockTotalFeeZat, feeFromTermsZat, parseBlock } from "@/data/chain/pars
 import type { NodeRpcPort } from "./follow";
 import { RESOLVE_INPUTS_JOIN } from "./postgres-chain-store";
 import { markingUpdate } from "./rollup/marks";
+import { CHAIN_NETWORK } from "./chain-network";
 
 /**
  * Recompute every stored fee from stored terms, without re-ingesting the chain.
@@ -120,7 +121,7 @@ async function fillSproutTermsFromNode(
   let txs = 0;
   const startedAt = Date.now();
   for (const { block_height: height } of rows) {
-    const parsed = parseBlock(await deps.rpc.getBlock(height));
+    const parsed = parseBlock(await deps.rpc.getBlock(height), CHAIN_NETWORK);
     const txids = parsed.transactions.map((t) => t.txid);
     const terms = parsed.transactions.map((t) => t.rpcSproutVB);
     const { rows: changed } = await deps.pool.query<{ changed: number }>(

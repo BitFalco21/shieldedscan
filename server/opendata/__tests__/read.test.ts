@@ -680,13 +680,13 @@ describe.skipIf(!ADMIN_URL)("open data export", () => {
       "a payout address that is not a t-address",
       `UPDATE mining_day_payout SET address = 't1' || repeat('a', 33) WHERE day = '${dayOf(40)}'`,
       `UPDATE mining_day_payout SET address = '${MINER}' WHERE day = '${dayOf(40)}'`,
-      /mining payout address is not a mainnet t-address/,
+      /mining payout address is not a mainnet address/,
     ],
     [
       "a coinbase payout address that is not a t-address",
       `UPDATE block SET miner_address = 't1' || repeat('a', 33) WHERE height = 50`,
       `UPDATE block SET miner_address = '${MINER}' WHERE height = 50`,
-      /miner_address is not a mainnet t-address: 1 \(e\.g\. 50\)/,
+      /miner_address is not a mainnet payout address: 1 \(e\.g\. 50\)/,
     ],
     [
       "a transparent coinbase with no payout address",

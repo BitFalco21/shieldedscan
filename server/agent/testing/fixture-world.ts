@@ -398,7 +398,7 @@ function agentPool(
        * the chain whenever ingestion trails the tip; a fixture using the tip would let the "quote rankAsOfHeight,
        * never the tip" rule pass against a payload where the two agree.
        *
-       * A non-matching address returns the meta row with a null `matched` — the real shape of a
+       * A non-matching address returns the meta row with a null `balance_zat` — the real shape of a
        * LEFT JOIN miss, and the input that produces `unknowns.rank = "nonexistent"`.
        */
       /*
@@ -406,13 +406,18 @@ function agentPool(
        * sends `lifetimeTxCount` to the rich list's count below, as during a backfill.
        */
       if (sql.includes("address_tx_count_state")) return { rows: [] };
+      // The rich list's own height, and its post-quantum holders: none in this world.
+      if (sql.trim() === "SELECT computed_height FROM chain_rich_list_meta") {
+        return { rows: [{ computed_height: 3_428_900 }] };
+      }
+      if (sql.includes("pq_lock")) return { rows: [] };
       if (sql.includes("chain_address_balance")) {
         const [address] = params as [string];
         const onList = address === ADDRESS_INFO.address;
         return {
           rows: [
             {
-              matched: onList ? address : null,
+              balance_zat: onList ? 123_456_789 : null,
               ahead: onList ? 4126 : null,
               tx_count: onList ? "812" : null,
               computed_height: 3_428_900,

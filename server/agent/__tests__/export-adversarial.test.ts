@@ -175,8 +175,12 @@ describe("an address the reader did not type", () => {
   it.each([
     ["a Sapling address", `zs1${"q".repeat(75)}`, /encrypted on-chain/],
     ["a unified address", `u1${"q".repeat(100)}`, /encrypted on-chain/],
-    ["a TEX address", `tex1${"q".repeat(38)}`, /paste the t1… or t3… address/],
-    ["a Bitcoin address", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", /paste the t1… or t3…/],
+    ["a TEX address", `tex1${"q".repeat(38)}`, /paste the t1…, t3… or tu1… address/],
+    [
+      "a Bitcoin address",
+      "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+      /paste the t1…, t3… or tu1…/,
+    ],
   ])("refuses %s, typed or not", async (_name, raw, why) => {
     const content = await refused({ family: "address-history", address: raw }, "per-address", raw);
     expect(content).toMatch(why);

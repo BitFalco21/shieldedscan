@@ -509,6 +509,11 @@ export type V1Address =
       totalSentZat: number;
       txCount: number;
       spendCount: number;
+      /** Its place on the rich list, at `rankAsOfHeight`; null when it holds nothing. */
+      rank: number | null;
+      rankAsOfHeight: number | null;
+      /** Present when the address also carries a shielded receiver, whose payments are private. */
+      note?: string;
       firstSeen: { height: number; timestamp: number } | null;
       lastSeen: { height: number; timestamp: number } | null;
       unknowns?: V1Unknowns;
@@ -701,7 +706,8 @@ export interface V1RichListDistribution {
   totalZat: number;
   /**
    * Transparent value belonging to no single address: bare-pubkey outputs the parser does not
-   * attribute, OP_RETURN, multisig (~798 ZEC). Carried because it is almost all of the gap between
+   * attribute, OP_RETURN, multisig (~798 ZEC). Post-quantum holders are on the list, so not in it.
+   * Carried because it is almost all of the gap between
    * `totalZat` and the node's transparent value pool.
    *
    * Reconcile at a fixed height: the two readings drift apart at the block rate, so comparing at

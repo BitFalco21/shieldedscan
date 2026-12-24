@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { ioKeyOf } from "../../address-counts";
 import "../../pg-types";
 
 /**
@@ -58,13 +59,14 @@ export async function readAddressBatch(
   tip: number,
   ioRows: number = BATCH_IO_ROWS,
 ): Promise<AddressBatch> {
+  const key = ioKeyOf(address);
   const { rows: fetched } = await pool.query<IoRow>(
     `SELECT txid, io, value_zat, block_height
        FROM tx_transparent_io
-      WHERE address = $1 AND block_height > $2 AND block_height <= $3
+      WHERE ${key.column} = $1 AND block_height > $2 AND block_height <= $3
       ORDER BY block_height ASC
       LIMIT $4`,
-    [address, above, tip, ioRows + 1],
+    [key.value, above, tip, ioRows + 1],
   );
   let rows = fetched;
   let through = tip;
@@ -75,8 +77,8 @@ export async function readAddressBatch(
     if (rows.length === 0) {
       const whole = await pool.query<IoRow>(
         `SELECT txid, io, value_zat, block_height
-           FROM tx_transparent_io WHERE address = $1 AND block_height = $2`,
-        [address, boundary],
+           FROM tx_transparent_io WHERE ${key.column} = $1 AND block_height = $2`,
+        [key.value, boundary],
       );
       rows = whole.rows;
       through = boundary;

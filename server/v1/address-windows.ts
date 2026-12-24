@@ -1,6 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { Pool } from "pg";
 import { classifyZcashAddress, parseUtcDayStart } from "@/domain";
+import { pqLockOf } from "../pq-address";
 import { addressActivityWindow } from "../address-activity";
 import { addressValueExtremes } from "../address-extremes";
 import { DAY_SECONDS } from "@/domain/time";
@@ -11,7 +12,7 @@ import { routeGroupErrors, setCache } from "./http";
 import { createKeyedCache } from "./keyed-cache";
 
 /**
- * One transparent address over a window, and its largest receipt and payment. The same bounded
+ * One transparent address, post-quantum ones included, over a window, and its largest receipt and payment. The same bounded
  * walks the agent uses (`address-activity.ts`, `address-extremes.ts`), so the two answers cannot
  * differ.
  *
@@ -60,12 +61,14 @@ export function v1AddressWindowRoutes(deps: V1AddressWindowDeps): Hono {
     const raw = c.req.param("address") ?? "";
     const kind = classifyZcashAddress(raw);
     if (kind === "transparent") return raw.trim();
+    // Read by its lock, and only for this network: another's address names coins we do not hold.
+    if (kind === "post-quantum" && pqLockOf(raw.trim()) !== null) return raw.trim().toLowerCase();
     throw new ParamError(
       "invalid_parameter",
       kind === null
         ? "address is not a Zcash address"
         : kind === "post-quantum"
-          ? "a post-quantum address is public, but its activity windows are not served yet: read /v1/addresses/{address} and its transactions"
+          ? "this post-quantum address is for another network, or names a scheme this explorer does not index"
           : "a shielded address has no public activity: its transactions are encrypted on-chain by design",
     );
   };

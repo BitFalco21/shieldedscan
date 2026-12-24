@@ -45,7 +45,8 @@ export const EXPORT_DATA_PARAMETERS = {
   stat: word(FEE_STATS, "fees only."),
   address: {
     type: "string",
-    description: "address-history only: the t1… or t3… address, exactly as the reader typed it.",
+    description:
+      "address-history only: the t1…, t3… or tu1… address, exactly as the reader typed it.",
   },
   block: {
     type: "string",

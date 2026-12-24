@@ -10,7 +10,7 @@ export const RICH_LIST_GROUP: ApiGroup = {
       path: "/v1/rich-list",
       title: "Every transparent address holding ZEC",
       description:
-        "Every transparent address with a positive balance, largest first. A balance is `sum(outputs) − sum(inputs)` over the chain index, exact to the zatoshi.",
+        "Every transparent address with a positive balance, largest first, `tu1…` included. A balance is `sum(outputs) − sum(inputs)` over the chain index, exact to the zatoshi.",
       params: [
         {
           name: "limit",
@@ -455,7 +455,7 @@ export const RICH_LIST_GROUP: ApiGroup = {
 }`,
       notes: [
         "Every share's denominator is TRANSPARENT value, never circulating supply — the two differ by about a third, and a bare percentage gets read against the larger one. That is why each share carries its denominator rather than a naked pct.",
-        "`unattributedZat` is transparent value belonging to no single address: bare-pubkey outputs, OP_RETURN, multisig. It is carried rather than rounded away because it is almost all of the gap between `totalZat` and the node's transparent value pool.",
+        "`unattributedZat` is transparent value belonging to no single address: bare-pubkey outputs, OP_RETURN, multisig. Post-quantum addresses are holders on the list, not part of it. It is carried rather than rounded away because it is almost all of the gap between `totalZat` and the node's transparent value pool.",
         "Reconcile at a FIXED height. These figures and a pool balance read a minute later drift apart at the block rate, which manufactures tens of ZEC of apparent error out of nothing but elapsed time.",
       ],
       toolNotes: [

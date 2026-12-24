@@ -1,5 +1,5 @@
 import type { Findings } from "./checks";
-import { checkFresh, compareRows, daysOf, isMainnetTransparentAddress, upTo } from "./site-checks";
+import { checkFresh, compareRows, daysOf, isMainnetPayoutAddress, upTo } from "./site-checks";
 import type { SiteInputs } from "./site-series";
 import { MINER_KINDS } from "./site-stream";
 import type { SiteViews } from "./site-views";
@@ -39,9 +39,9 @@ function validate(f: Findings, rows: readonly Row[]): void {
     }
   }
   for (const a of addresses) {
-    if (!isMainnetTransparentAddress(a)) {
+    if (!isMainnetPayoutAddress(a)) {
       // The value itself is never echoed: it failed validation, so it could be anything.
-      f.add("mining payout address is not a mainnet t-address", `${a.length} characters`);
+      f.add("mining payout address is not a mainnet address", `${a.length} characters`);
     }
   }
 }

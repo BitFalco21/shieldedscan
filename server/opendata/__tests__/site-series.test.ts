@@ -430,7 +430,7 @@ describe("the site's series, malformed", () => {
   it("fails a payout address that is not a mainnet t-address, or empty", () => {
     for (const address of ["t1notreallyanaddressatall000000000", ""]) {
       expect(broken((v) => void (on(v.mining_payouts_daily, FINAL).address = address))).toMatch(
-        /mining payout address is not a mainnet t-address: 1 \(e\.g\. \d+ characters\)/,
+        /mining payout address is not a mainnet address: 1 \(e\.g\. \d+ characters\)/,
       );
     }
   });

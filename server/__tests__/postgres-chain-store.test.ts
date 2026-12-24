@@ -76,7 +76,7 @@ describeDb("PostgresChainStore", () => {
   });
 
   it("ingests a block and advances the sync state", async () => {
-    const parsed = parseBlock(blockAt(BASE));
+    const parsed = parseBlock(blockAt(BASE), "mainnet");
     await store.ingestBlock(parsed);
 
     expect(await store.getSyncState()).toEqual({
@@ -87,7 +87,7 @@ describeDb("PostgresChainStore", () => {
   });
 
   it("is idempotent — re-ingesting the same block changes nothing", async () => {
-    const parsed = parseBlock(blockAt(BASE));
+    const parsed = parseBlock(blockAt(BASE), "mainnet");
     await store.ingestBlock(parsed);
     await store.ingestBlock(parsed);
     expect(await store.getSyncState()).toEqual({
@@ -97,7 +97,7 @@ describeDb("PostgresChainStore", () => {
   });
 
   it("stores the pool totals for all six pools", async () => {
-    await store.ingestBlock(parseBlock(blockAt(BASE)));
+    await store.ingestBlock(parseBlock(blockAt(BASE), "mainnet"));
     const row = await query<{
       transparent_pool_zat: number | null;
       sapling_pool_zat: number | null;
@@ -115,7 +115,7 @@ describeDb("PostgresChainStore", () => {
   });
 
   it("records the domain-signed pool flows from the node's own deltas", async () => {
-    await store.ingestBlock(parseBlock(blockAt(BASE)));
+    await store.ingestBlock(parseBlock(blockAt(BASE), "mainnet"));
     const row = await query<{ sapling_flow_zat: number; orchard_flow_zat: number }>(
       "SELECT sapling_flow_zat, orchard_flow_zat FROM block WHERE height = $1",
       [BASE],
@@ -127,7 +127,7 @@ describeDb("PostgresChainStore", () => {
   it("leaves fees NULL when inputs cannot be resolved", async () => {
     // Nothing below BASE exists, so every input points at an output we do not hold. The
     // honest answer is "unknown", never a partial sum.
-    await store.ingestBlock(parseBlock(blockAt(BASE)));
+    await store.ingestBlock(parseBlock(blockAt(BASE), "mainnet"));
     const row = await query<{ unknown_fees: number; total_fee_zat: number | null }>(
       `SELECT COUNT(*) FILTER (WHERE fee_zat IS NULL AND NOT is_coinbase)::int AS unknown_fees,
               (SELECT total_fee_zat FROM block WHERE height = $1) AS total_fee_zat
@@ -139,12 +139,12 @@ describeDb("PostgresChainStore", () => {
   });
 
   it("resolves inputs against previously-stored outputs and then derives the fee", async () => {
-    const producer = parseBlock(blockAt(BASE));
+    const producer = parseBlock(blockAt(BASE), "mainnet");
     await store.ingestBlock(producer);
     const producerTxid = producer.transactions.find((t) => t.outputs.length > 0)?.txid;
     expect(producerTxid).toBeDefined();
 
-    await store.ingestBlock(parseBlock(spendingBlock(BASE + 1, producerTxid!)));
+    await store.ingestBlock(parseBlock(spendingBlock(BASE + 1, producerTxid!), "mainnet"));
 
     const row = await query<{ resolved: number; unresolved: number }>(
       `SELECT COUNT(*) FILTER (WHERE value_zat IS NOT NULL)::int AS resolved,
@@ -165,8 +165,8 @@ describeDb("PostgresChainStore", () => {
   });
 
   it("cascades transactions and I/O away on rollback", async () => {
-    await store.ingestBlock(parseBlock(blockAt(BASE)));
-    await store.ingestBlock(parseBlock(blockAt(BASE + 1)));
+    await store.ingestBlock(parseBlock(blockAt(BASE), "mainnet"));
+    await store.ingestBlock(parseBlock(blockAt(BASE + 1), "mainnet"));
 
     await store.rollbackAbove(BASE);
 
@@ -182,7 +182,7 @@ describeDb("PostgresChainStore", () => {
   });
 
   it("clears the sync state when rolled back past everything", async () => {
-    await store.ingestBlock(parseBlock(blockAt(BASE)));
+    await store.ingestBlock(parseBlock(blockAt(BASE), "mainnet"));
     await store.rollbackAbove(BASE - 1);
     expect(await store.getSyncState()).toBeNull();
   });
@@ -200,7 +200,7 @@ describeDb("PostgresChainStore", () => {
       hash: `chaintest-${BASE}`.padEnd(64, "0"),
       previousblockhash: `chaintest-${BASE - 1}`.padEnd(64, "0"),
     };
-    const parsed = parseBlock(restamped);
+    const parsed = parseBlock(restamped, "mainnet");
     const withBundle = parsed.transactions.filter((t) => t.ironwood !== null);
     expect(withBundle.length).toBe(6); // the fixture's own count; 0 would test nothing
 
@@ -216,7 +216,7 @@ describeDb("PostgresChainStore", () => {
     }
 
     // And the complement: a pre-NU6.3 transaction stores NULL, not a fabricated zero.
-    const preIronwood = parseBlock(blockAt(BASE + 1));
+    const preIronwood = parseBlock(blockAt(BASE + 1), "mainnet");
     await store.ingestBlock(preIronwood);
     const nulls = await query<{ fabricated: number }>(
       `SELECT COUNT(*) FILTER (WHERE ironwood_actions IS NOT NULL
@@ -231,7 +231,7 @@ describeDb("PostgresChainStore", () => {
     // The CHECK is the storage-level mirror of `IronwoodBundle | null`: both columns or
     // neither. A writer that sets one half has confused "no bundle" with "empty bundle",
     // and the database refuses rather than storing the ambiguity.
-    await store.ingestBlock(parseBlock(blockAt(BASE)));
+    await store.ingestBlock(parseBlock(blockAt(BASE), "mainnet"));
     const someTxid = (
       await query<{ txid: string }>("SELECT txid FROM tx WHERE block_height = $1 LIMIT 1", [BASE])
     )?.txid;
@@ -258,7 +258,7 @@ describeDb("PostgresChainStore", () => {
       )?.received_at ?? null;
 
     it("stays NULL by default — a backfiller's write time is not an arrival", async () => {
-      await store.ingestBlock(parseBlock(blockAt(BASE + 20)));
+      await store.ingestBlock(parseBlock(blockAt(BASE + 20), "mainnet"));
       expect(await receivedAt(BASE + 20)).toBeNull();
     });
 
@@ -266,7 +266,7 @@ describeDb("PostgresChainStore", () => {
       const stamping = new PostgresChainStore(DATABASE_URL, { stampReceivedAt: true });
       try {
         const before = Math.floor(Date.now() / 1000);
-        await stamping.ingestBlock(parseBlock(blockAt(BASE + 21)));
+        await stamping.ingestBlock(parseBlock(blockAt(BASE + 21), "mainnet"));
         const after = Math.ceil(Date.now() / 1000);
         const stamp = Number(await receivedAt(BASE + 21));
         expect(stamp).toBeGreaterThanOrEqual(before);
@@ -281,12 +281,12 @@ describeDb("PostgresChainStore", () => {
       // NULL must not win. First-seen is the observation — a later stamp is not it either.
       const stamping = new PostgresChainStore(DATABASE_URL, { stampReceivedAt: true });
       try {
-        await stamping.ingestBlock(parseBlock(blockAt(BASE + 22)));
+        await stamping.ingestBlock(parseBlock(blockAt(BASE + 22), "mainnet"));
         const first = await receivedAt(BASE + 22);
         expect(first).not.toBeNull();
-        await store.ingestBlock(parseBlock(blockAt(BASE + 22)));
+        await store.ingestBlock(parseBlock(blockAt(BASE + 22), "mainnet"));
         expect(await receivedAt(BASE + 22)).toBe(first);
-        await stamping.ingestBlock(parseBlock(blockAt(BASE + 22)));
+        await stamping.ingestBlock(parseBlock(blockAt(BASE + 22), "mainnet"));
         expect(await receivedAt(BASE + 22)).toBe(first);
       } finally {
         await stamping.close();
@@ -298,10 +298,10 @@ describeDb("PostgresChainStore", () => {
       // stamp would date a block by when its orphaned rival arrived.
       const stamping = new PostgresChainStore(DATABASE_URL, { stampReceivedAt: true });
       try {
-        await stamping.ingestBlock(parseBlock(blockAt(BASE + 23)));
+        await stamping.ingestBlock(parseBlock(blockAt(BASE + 23), "mainnet"));
         expect(await receivedAt(BASE + 23)).not.toBeNull();
         const rival = { ...blockAt(BASE + 23), hash: `rival-${BASE + 23}`.padEnd(64, "0") };
-        await store.ingestBlock(parseBlock(rival));
+        await store.ingestBlock(parseBlock(rival, "mainnet"));
         expect(await receivedAt(BASE + 23)).toBeNull();
       } finally {
         await stamping.close();

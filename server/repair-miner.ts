@@ -3,6 +3,7 @@ import { parseBlock } from "@/data/chain/parse";
 import type { RpcBlockSummary, RpcTransaction } from "@/data/chain/rpc-types";
 import { minerRewardZat } from "@/domain";
 import type { Pacer } from "./job-pacer";
+import { CHAIN_NETWORK } from "./chain-network";
 
 /**
  * Fill the four miner columns (`miner_kind`, `miner_address`, `coinbase_tag`,
@@ -53,7 +54,7 @@ export function minerFieldsFor(
 ): MinerFields | null {
   if (summary.hash !== row.hash || summary.height !== row.height) return null;
   if (summary.tx[0] === undefined || summary.tx[0] !== coinbase.txid) return null;
-  const { block, transactions } = parseBlock({ ...summary, tx: [coinbase] });
+  const { block, transactions } = parseBlock({ ...summary, tx: [coinbase] }, CHAIN_NETWORK);
   if (transactions[0]?.isCoinbase !== true) return null;
   return {
     kind: block.miner.kind,

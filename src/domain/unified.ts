@@ -237,7 +237,7 @@ export function postQuantumSide(
 const PQ_ADDRESS_MEMO_MAX = 512;
 const pqAddressMemo = new Map<string, string>();
 
-function canonicalPqAddress(lock: string, network: Network): string {
+export function canonicalPqAddress(lock: string, network: Network): string {
   const key = `${network}:${lock}`;
   const held = pqAddressMemo.get(key);
   if (held !== undefined) return held;

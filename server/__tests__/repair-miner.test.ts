@@ -36,7 +36,7 @@ const summaryOf = (b: RpcBlock): RpcBlockSummary => ({ ...b, tx: b.tx.map((t) =>
 describe("minerFieldsFor", () => {
   it("matches the follower's full-block parse on every captured block", () => {
     for (const b of FIXTURES) {
-      const full = parseBlock(b).block;
+      const full = parseBlock(b, "mainnet").block;
       const derived = minerFieldsFor({ height: b.height, hash: b.hash }, summaryOf(b), b.tx[0]!);
       expect(derived, String(b.height)).toEqual({
         kind: full.miner.kind,

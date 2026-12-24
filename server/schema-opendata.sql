@@ -195,8 +195,8 @@ CREATE OR REPLACE VIEW opendata.address_balance_daily AS
 SELECT address, day, balance_zat, close_height
 FROM address_balance_daily;
 
--- The transparent balances behind the site's rich list, published as `addresses`: a snapshot
--- replaced by each release. No `rank`: it is derived (a position in this very table), not stored.
+-- The balances of every t-address, published as `addresses`: a snapshot replaced by each release.
+-- The site's rich list also carries post-quantum holders, which name a lock rather than an address. No `rank`: it is derived (a position in this very table), not stored.
 -- `tx_count` is NULL on rows the backfill has not counted yet.
 CREATE OR REPLACE VIEW opendata.addresses AS
 SELECT address, balance_zat, tx_count

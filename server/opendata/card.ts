@@ -104,7 +104,7 @@ const DESCRIPTIONS: Record<string, string> = {
 const TABLE_DESCRIPTIONS: Record<string, Record<string, string>> = {
   blocks_coinbase: {
     miner_address:
-      "Payout address: the coinbase's largest transparent output, the NU6.1 lockbox disbursement (ZIP 271) set aside. NULL for a shielded coinbase, when that output names no address, or where the block's miner is not recorded yet.",
+      "Payout address: the coinbase's largest transparent output, the NU6.1 lockbox disbursement (ZIP 271) set aside. NULL for a shielded coinbase, when that output names no address, or where the block's miner is not recorded yet. A miner paid to a post-quantum lock (NU8) is written at that lock's `tu1…` address.",
     coinbase_tag:
       "Text the miner wrote in the coinbase, sanitised at parse. NULL when none is printable, or where not recorded yet.",
   },

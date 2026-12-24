@@ -6,7 +6,7 @@ import b4727368 from "@/data/chain/__fixtures__/block-testnet-4727368.json";
 import b4731184 from "@/data/chain/__fixtures__/block-testnet-4731184.json";
 import b4727880 from "@/data/chain/__fixtures__/block-testnet-4727880.json";
 
-const parse = (b: unknown): ParsedBlock => parseBlock(b as RpcBlock);
+const parse = (b: unknown): ParsedBlock => parseBlock(b as RpcBlock, "mainnet");
 
 /** 4,727,368's one spend (`6d5c57df…`) resolves to 4,727,365's PQ output of 26,006,666 zat. */
 const PQ_SPEND = "6d5c57df";

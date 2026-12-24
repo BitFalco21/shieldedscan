@@ -52,7 +52,7 @@ describe("blocks_coinbase checks", () => {
     const testnet = base58checkEncode(Uint8Array.from([0x1d, 0x25, ...new Array<number>(20)]));
     for (const bad of ["t1" + "a".repeat(33), testnet, "javascript:alert(1)"]) {
       const out = failures({}, { miner_address: bad });
-      expect(out).toMatch(/miner_address is not a mainnet t-address: 1 \(e\.g\. 10\)/);
+      expect(out).toMatch(/miner_address is not a mainnet payout address: 1 \(e\.g\. 10\)/);
       expect(out).not.toContain(bad);
     }
   });

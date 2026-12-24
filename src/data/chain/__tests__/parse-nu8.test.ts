@@ -12,7 +12,7 @@ import {
 } from "../parse";
 import { decodeCoinbaseData, decodeCoinbaseTag } from "../coinbase-tag";
 import { zip317TermsOfRpc } from "../zip317-terms";
-import { ZIP317_INPUT_BYTES_PER_ACTION } from "@/domain";
+import { postQuantumAddress, ZIP317_INPUT_BYTES_PER_ACTION } from "@/domain";
 import type { RpcBlock, RpcTransaction } from "../rpc-types";
 import b4725999 from "../__fixtures__/block-testnet-4725999.json";
 import b4726000 from "../__fixtures__/block-testnet-4726000.json";
@@ -32,7 +32,7 @@ import b4731184 from "../__fixtures__/block-testnet-4731184.json";
 
 const block = (b: unknown): RpcBlock => b as RpcBlock;
 const tx = (b: unknown, prefix: string): ParsedTransaction => {
-  const found = parseBlock(block(b)).transactions.find((t) => t.txid.startsWith(prefix));
+  const found = parseBlock(block(b), "testnet").transactions.find((t) => t.txid.startsWith(prefix));
   if (found === undefined) throw new Error(`no ${prefix}`);
   return found;
 };
@@ -46,7 +46,7 @@ const deltaOf = (t: RpcTransaction, type: number): number =>
 
 describe("a v7 coinbase (ZIP 248)", () => {
   it("is recognised by its coinbase object, with no input", () => {
-    const parsed = parseBlock(block(b4726000));
+    const parsed = parseBlock(block(b4726000), "testnet");
     const coinbase = parsed.transactions[0]!;
     expect(coinbase.isCoinbase).toBe(true);
     expect(classifyTxKind(coinbase)).toBe("coinbase");
@@ -59,7 +59,7 @@ describe("a v7 coinbase (ZIP 248)", () => {
   });
 
   it("names its miner, its tag and its reward", () => {
-    const parsed = parseBlock(block(b4727365));
+    const parsed = parseBlock(block(b4727365), "testnet");
     expect(parsed.block.miner).toEqual({
       kind: "transparent",
       address: "tmDtWHVJmEMntzFcS1sErV85NyCeiD5MKxm",
@@ -71,8 +71,46 @@ describe("a v7 coinbase (ZIP 248)", () => {
     expect(parsed.rollup.nsmDeltaZat).toBe(12_000);
   });
 
+  it("paying a post-quantum lock names the lock's own address, on the network asked for", () => {
+    const raw = structuredClone(block(b4727365));
+    const coinbase = raw.tx[0]!;
+    const minerOut = coinbase.vout.reduce((a, b) => (b.valueZat > a.valueZat ? b : a));
+    const lock = "ab".repeat(32);
+    coinbase.vout = coinbase.vout.filter((o) => o !== minerOut);
+    const pay = (scheme: number) => {
+      coinbase.pqvout = [
+        {
+          n: minerOut.n,
+          valueZat: minerOut.valueZat,
+          parameterSet: "bonsai",
+          format: 0,
+          scheme,
+          commitment: lock,
+        },
+      ];
+      return parseBlock(raw, "testnet");
+    };
+    const paid = pay(1);
+    const address = postQuantumAddress(lock, "testnet");
+    expect(address).toMatch(/^tutest1/);
+    expect(paid.block.miner).toEqual({ kind: "transparent", address });
+    expect(paid.block.blockRewardZat).toBe(26_049_666);
+    expect(paid.block.fundingStreams).toEqual(
+      parseBlock(block(b4727365), "testnet").block.fundingStreams,
+    );
+
+    // A scheme we do not index still counts as value, but no Bonsai address is claimed for it.
+    const other = pay(2);
+    expect(other.block.miner).toEqual({ kind: "unknown" });
+    expect(other.block.blockRewardZat).toBe(26_049_666);
+    expect(other.transactions[0]!.outputs.find((o) => o.ordinal === minerOut.n)).toMatchObject({
+      pqLock: null,
+      scriptType: "pq-scheme-2",
+    });
+  });
+
   it("paying Ironwood is a shielded coinbase, its reward the pool's own balance", () => {
-    const parsed = parseBlock(block(b4728757));
+    const parsed = parseBlock(block(b4728757), "testnet");
     expect(parsed.block.miner).toEqual({ kind: "shielded" });
     expect(parsed.block.blockRewardZat).toBe(26_050_146);
     expect(classifyTxKind(parsed.transactions[0]!)).toBe("coinbase");
@@ -81,7 +119,7 @@ describe("a v7 coinbase (ZIP 248)", () => {
   it("is refused when it states another block's height", () => {
     const raw = structuredClone(block(b4726000));
     raw.tx[0]!.coinbase!.blockHeight = 4_725_999;
-    expect(() => parseBlock(raw)).toThrow(ChainShapeError);
+    expect(() => parseBlock(raw, "testnet")).toThrow(ChainShapeError);
   });
 });
 
@@ -113,7 +151,7 @@ describe("post-quantum transparent legs", () => {
   });
 
   it("keeps every outpoint unique when legacy and PQ legs mix", () => {
-    for (const t of parseBlock(block(b4727880)).transactions) {
+    for (const t of parseBlock(block(b4727880), "testnet").transactions) {
       const raw = rawTx(b4727880, t.txid);
       const legacy = raw.vin.length;
       expect(t.inputRefs.filter((r) => r.pq).map((r) => r.ordinal)).toEqual(
@@ -127,7 +165,7 @@ describe("post-quantum transparent legs", () => {
 
   it("reconcile on every captured block", () => {
     for (const b of [b4726000, b4727365, b4727531, b4727880, b4728757, b4731184, b4725999]) {
-      expect(reconcilePoolFlows(block(b), parseBlock(block(b))).ok).toBe(true);
+      expect(reconcilePoolFlows(block(b), parseBlock(block(b), "testnet")).ok).toBe(true);
     }
   });
 });
@@ -174,13 +212,13 @@ describe("v6 after NU8", () => {
       coinbaseData: "61",
     };
     noisy.tx[0]!.valuePoolDeltas = [];
-    expect(parseBlock(noisy)).toEqual(parseBlock(before));
+    expect(parseBlock(noisy, "testnet")).toEqual(parseBlock(before, "testnet"));
   });
 });
 
 describe("a pre-NU8 block parses exactly as before", () => {
   it("leaves every NU8 field at its absent value", () => {
-    const parsed = parseBlock(block(b4725999));
+    const parsed = parseBlock(block(b4725999), "testnet");
     for (const t of parsed.transactions) {
       expect(t.rpcNsmDeltaZat).toBe(0);
       expect(t.nodeFeeZat).toBeNull();

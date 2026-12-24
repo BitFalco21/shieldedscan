@@ -65,7 +65,7 @@ export function chainBlock(spec: BlockSpec): ParsedBlock {
       txid: spec.txids?.[i] ?? `${fork}tx-${spec.height}-${i}`.padEnd(64, "0"),
     })),
   };
-  return parseBlock(raw);
+  return parseBlock(raw, "mainnet");
 }
 
 /** Unix seconds of a UTC date-time. */

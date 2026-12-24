@@ -1,4 +1,4 @@
-import { classifyZcashAddress, DAY_MS, parseUtcDayStart, utcDayFromMs } from "@/domain";
+import { DAY_MS, parseUtcDayStart, utcDayFromMs } from "@/domain";
 import { USD } from "../../fx-rates";
 import { isNarrowed, isZipIndex, narrowZipIndex, zipIndexNarrowing } from "../zip-index";
 import { toolArgs, windowDays } from "./args";
@@ -71,14 +71,6 @@ export function callsFor(
       const calls = flag("withTransactions")
         ? v1(`/v1/addresses/${enc}`, `/v1/addresses/${enc}/transactions?limit=${MAX_RECENT_ROWS}`)
         : v1(`/v1/addresses/${enc}`);
-      // A post-quantum address keeps its rows by lock: the windowed and extremes reads, which go by
-      // address, would total nothing. Its summary and transactions are served; those two are not.
-      if (
-        classifyZcashAddress(address) === "post-quantum" &&
-        (flag("withValueExtremes") || asksForPeriod(windowDays(read, nowMs)))
-      ) {
-        return "a post-quantum address's activity over a period and its largest transactions are not served yet; ask for its summary, or withTransactions";
-      }
       // The extrema ride alongside the summary, never instead of it, so the true balance and lifetime
       // count always frame them. Private surface for the reason `ADDRESS_VALUE_EXTREMES` gives.
       if (flag("withValueExtremes")) {
@@ -335,7 +327,3 @@ export function callsFor(
       return chainActivityCalls(read, nowMs, currency);
   }
 }
-
-/** Whether a resolved window names a period (either end), or is itself an argument error. */
-const asksForPeriod = (w: ReturnType<typeof windowDays>): boolean =>
-  typeof w === "string" || w.from !== null || w.to !== null;
