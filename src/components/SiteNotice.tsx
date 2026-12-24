@@ -14,7 +14,7 @@ const LINK_CLASS =
 function subscribeToClose(onChange: () => void) {
   const wait = VOTE_CLOSES_MS - Date.now();
   if (wait <= 0) return () => {};
-  const timer = setTimeout(onChange, wait);
+  const timer = setTimeout(onChange, wait + 1_000);
   return () => clearTimeout(timer);
 }
 
@@ -35,7 +35,8 @@ export interface SiteNoticeProps {
 export function SiteNotice({ rendered }: SiteNoticeProps) {
   const kind = useSyncExternalStore(
     subscribeToClose,
-    () => siteNoticeAt(Date.now()),
+    // A server that says the vote is over outranks a reader's clock running behind.
+    () => (rendered === "donate" ? "donate" : siteNoticeAt(Date.now())),
     () => rendered,
   );
   const pathname = usePathname();

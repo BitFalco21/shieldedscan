@@ -42,7 +42,7 @@ describe("SiteNotice while the vote is open", () => {
     render(<SiteNotice rendered="vote" />);
     fireEvent.click(screen.getByRole("button", { name: "Close the vote notice" }));
     expect(screen.queryByRole("link")).toBeNull();
-    act(() => vi.advanceTimersByTime(60_000));
+    act(() => vi.advanceTimersByTime(61_000));
     expect(screen.getByRole("link").getAttribute("href")).toBe("/donate");
   });
 });
@@ -74,6 +74,12 @@ describe("SiteNotice after the vote", () => {
     expect(host.textContent).not.toContain("voting");
     expect(onRecoverableError).not.toHaveBeenCalled();
     act(() => root.unmount());
+  });
+
+  it("keeps the donation line for a reader whose clock is behind", () => {
+    at(VOTE_CLOSES_MS - 86_400_000);
+    render(<SiteNotice rendered="donate" />);
+    expect(screen.getByRole("link").getAttribute("href")).toBe("/donate");
   });
 
   it("closes on the cross, stores nothing, and is back on the next visit", () => {
