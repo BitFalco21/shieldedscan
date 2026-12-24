@@ -69,6 +69,9 @@ describeDb("labelled-address balances", () => {
               ('t1smaller', 999, 999, 1, 1)`,
       [ranked, behind],
     );
+    // Read for post-quantum holders; none here (`rich-list-pq-db.test.ts` has them).
+    await pool.query(`CREATE TABLE tx_transparent_io (
+        txid TEXT, io TEXT, value_zat BIGINT, block_height INTEGER, pq_lock TEXT)`);
     await pool.query(`CREATE TABLE chain_rich_list_meta (
         computed_height  INTEGER NOT NULL,
         unattributed_zat BIGINT NOT NULL)`);

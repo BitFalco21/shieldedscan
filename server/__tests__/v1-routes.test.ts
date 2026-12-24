@@ -461,6 +461,7 @@ describe("/v1/addresses/:addr rich-list standing", () => {
     ({
       query: async (sql: string) => {
         if (sql.includes("address_tx_count_state")) return { rows: counts ? [counts.state] : [] };
+        if (sql.includes("pq_lock")) return { rows: [] };
         if (sql.includes("FROM tx_transparent_io")) return { rows: counts ? [counts.tail] : [] };
         return { rows: row === null ? [] : [row] };
       },
@@ -488,7 +489,12 @@ describe("/v1/addresses/:addr rich-list standing", () => {
 
   it("carries rank, txCount and the height they were computed at", async () => {
     const body = await ask(
-      poolWith({ matched: ADDR, ahead: 4126, tx_count: "812", computed_height: 3_447_900 }),
+      poolWith({
+        balance_zat: 1_240_310_000,
+        ahead: 4126,
+        tx_count: "812",
+        computed_height: 3_447_900,
+      }),
     );
     expect(body.rank).toBe(4127);
     expect(body.txCount).toBe(812);
@@ -505,7 +511,7 @@ describe("/v1/addresses/:addr rich-list standing", () => {
    */
   it("says nonexistent for an address that holds nothing, and unmeasured for an outage", async () => {
     const spentOut = await ask(
-      poolWith({ matched: null, ahead: null, tx_count: null, computed_height: 3_447_900 }),
+      poolWith({ balance_zat: null, ahead: null, tx_count: null, computed_height: 3_447_900 }),
     );
     expect(spentOut.rank).toBeNull();
     expect(spentOut.unknowns?.rank).toBe("nonexistent");
@@ -526,7 +532,7 @@ describe("/v1/addresses/:addr rich-list standing", () => {
   it("counts an emptied address's transactions, through the newest block", async () => {
     const body = await ask(
       poolWith(
-        { matched: null, ahead: null, tx_count: null, computed_height: 3_447_900 },
+        { balance_zat: null, ahead: null, tx_count: null, computed_height: 3_447_900 },
         {
           state: {
             applied: 3_447_800,
@@ -548,7 +554,12 @@ describe("/v1/addresses/:addr rich-list standing", () => {
   /** The first holder has nobody ahead of it: rank 1, never 0. */
   it("ranks the largest holder first", async () => {
     const body = await ask(
-      poolWith({ matched: ADDR, ahead: 0, tx_count: null, computed_height: 3_447_900 }),
+      poolWith({
+        balance_zat: 1_240_310_000,
+        ahead: 0,
+        tx_count: null,
+        computed_height: 3_447_900,
+      }),
     );
     expect(body.rank).toBe(1);
     expect(body.unknowns?.rank).toBeUndefined();
@@ -560,7 +571,12 @@ describe("/v1/addresses/:addr rich-list standing", () => {
       chain: transparent,
       store: new MemoryStorePort(),
       enabledProtocols: {},
-      pool: poolWith({ matched: ADDR, ahead: 0, tx_count: "9", computed_height: 3_447_900 }),
+      pool: poolWith({
+        balance_zat: 1_240_310_000,
+        ahead: 0,
+        tx_count: "9",
+        computed_height: 3_447_900,
+      }),
     });
     const res = await app.request(
       "/v1/addresses/zs1exampleshieldedsaplingaddressfixture0000000000000001",
@@ -2152,57 +2168,46 @@ describe("GET /v1/rich-list", () => {
    */
   const fakePool = {
     query: async (sql: string) => {
-      // Order matters: the summary's meta query selects BOTH columns, so it has to be
-      // matched before the height-only one that its text also contains.
-      if (sql.includes("unattributed_zat")) {
-        return { rows: [{ unattributed_zat: 79_800_000_000, computed_height: 3_400_001 }] };
-      }
-      if (sql.includes("computed_height FROM chain_rich_list_meta")) {
+      if (sql.trim() === "SELECT computed_height FROM chain_rich_list_meta") {
         return { rows: [{ computed_height: 3_400_001 }] };
       }
+      // No post-quantum holders here; `rich-list-pq-db.test.ts` merges real ones.
+      if (sql.includes("pq_lock")) return { rows: [] };
       if (sql.includes("width_bucket")) {
         return {
           rows: [
-            { band: 0, addresses: 4, total_zat: 25_000_000 },
-            { band: 6, addresses: 1, total_zat: 75_000_000 },
+            {
+              height: 3_400_001,
+              unattributed_zat: 79_800_000_000,
+              bands: [
+                { band: 0, addresses: 4, total_zat: 25_000_000 },
+                { band: 6, addresses: 1, total_zat: 75_000_000 },
+              ],
+              top: ["75000000"],
+            },
           ],
         };
       }
-      if (sql.includes("count(*)::int AS addresses")) {
-        return { rows: [{ addresses: 5, total_zat: 100_000_000 }] };
-      }
-      if (sql.includes("unnest(ARRAY[10, 100, 1000])")) {
-        return {
-          rows: [
-            { count: 10, total_zat: 75_000_000 },
-            { count: 100, total_zat: 100_000_000 },
-            { count: 1000, total_zat: 100_000_000 },
-          ],
-        };
-      }
-      return {
-        rows: [
-          {
-            address: "t1aaa",
-            balance_zat: 75_000_000,
-            received_zat: 90_000_000,
-            first_height: 10,
-            last_height: 20,
-            rank: 1,
-            tx_count: "7",
-          },
-          {
-            // The row the backfill has not reached. Its count is unknown, not zero.
-            address: "t1bbb",
-            balance_zat: 25_000_000,
-            received_zat: 25_000_000,
-            first_height: 11,
-            last_height: 21,
-            rank: 2,
-            tx_count: null,
-          },
-        ],
-      };
+      const rows = [
+        {
+          address: "t1aaa",
+          balance_zat: 75_000_000,
+          received_zat: 90_000_000,
+          first_height: 10,
+          last_height: 20,
+          tx_count: 7,
+        },
+        {
+          // The row the backfill has not reached. Its count is unknown, not zero.
+          address: "t1bbb",
+          balance_zat: 25_000_000,
+          received_zat: 25_000_000,
+          first_height: 11,
+          last_height: 21,
+          tx_count: null,
+        },
+      ];
+      return { rows: [{ height: 3_400_001, ahead: 0, rows }] };
     },
   } as unknown as Pool;
 

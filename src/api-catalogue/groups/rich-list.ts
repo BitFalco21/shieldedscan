@@ -10,7 +10,7 @@ export const RICH_LIST_GROUP: ApiGroup = {
       path: "/v1/rich-list",
       title: "Every transparent address holding ZEC",
       description:
-        "Every transparent address with a positive balance, largest first, post-quantum `tu1…` ones included. A balance is `sum(outputs) − sum(inputs)` over the chain index, exact to the zatoshi.",
+        "Every transparent address with a positive balance, largest first, `tu1…` included. A balance is `sum(outputs) − sum(inputs)` over the chain index, exact to the zatoshi.",
       params: [
         {
           name: "limit",

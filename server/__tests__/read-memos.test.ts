@@ -8,15 +8,18 @@ import { v1Routes } from "../v1/routes";
  * Reads that pass over a whole table are asked at most once a minute, however many callers ask.
  */
 
-const RICH_LIST_QUERIES = 4;
+/** The list's height, its post-quantum holders and the summary. */
+const RICH_LIST_QUERIES = 3;
 
 /** Answers the rich-list summary's queries, whichever of them asks. */
 const query = () =>
-  vi.fn(async () => ({
-    rows: [
-      { addresses: 2, total_zat: 5, band: 0, count: 10, unattributed_zat: 0, computed_height: 9 },
-    ],
-  }));
+  vi.fn(async (sql: string) => {
+    if (sql.includes("pq_lock")) return { rows: [] };
+    const bands = [{ band: 0, addresses: 2, total_zat: 5 }];
+    return {
+      rows: [{ computed_height: 9, height: 9, unattributed_zat: 0, bands, top: ["3", "2"] }],
+    };
+  });
 
 afterEach(() => {
   vi.restoreAllMocks();
