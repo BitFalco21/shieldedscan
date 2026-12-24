@@ -4,6 +4,7 @@ import { parseBlock } from "@/data/chain/parse";
 import type { RpcBlock } from "@/data/chain/rpc-types";
 import { PostgresChainStore } from "../postgres-chain-store";
 import { loadRichListPage, richListStanding } from "../network-routes";
+import { applyEmptied, dropEmptiedStaging, stageEmptied, verifyEmptied } from "../emptied-backfill";
 import { applyTxCounts, dropStaging, stageTxCounts } from "../tx-count-backfill";
 import realBlock from "@/data/chain/__fixtures__/block-3426950.json";
 
@@ -210,10 +211,13 @@ describeDb("rich list, maintained incrementally", () => {
     store = new PostgresChainStore(url, { maintainRichList: true });
     pool = new Pool({ connectionString: url, max: 2 });
     await store.applySchema("./server/schema-chain.sql");
+    // The fill reads `address_tx_count`, which the API's schema owns.
+    await store.applySchema("./server/schema.sql");
   });
 
   beforeEach(async () => {
     await store.rollbackAbove(BASE - 1);
+    await pool.query("DELETE FROM chain_address_emptied");
     await pool.query("DELETE FROM chain_address_balance");
     // The watermark must exist before any delta applies — `#applyBalanceDelta` treats a
     // missing row as "never bootstrapped" and declines, so that a running total is never
@@ -407,6 +411,182 @@ describeDb("rich list, maintained incrementally", () => {
     const incremental = await balances();
     await store.bootstrapRichList();
     expect(await balances()).toEqual(incremental);
+  });
+
+  describe("an address that emptied and is paid again", () => {
+    const PAYEE = "t1EmptiedAndPaidAgain";
+    /** A block whose first ordinary transaction pays PAYEE with its first output. */
+    const pays = (height: number) => parseBlock(payingNewAddress(height, PAYEE), "mainnet");
+    /** A block whose only spend is that output, so PAYEE lands on exactly zero. */
+    const spends = (height: number, producer: number) => {
+      const base = blockAt(height);
+      const paidBy = payingNewAddress(producer, PAYEE).tx[1]!.txid;
+      return parseBlock(
+        {
+          ...base,
+          tx: base.tx.map((tx, i) =>
+            i !== 1
+              ? tx
+              : { ...tx, vin: [{ ...tx.vin[0]!, txid: paidBy, vout: 0 } as (typeof tx.vin)[0]] },
+          ),
+        },
+        "mainnet",
+      );
+    };
+    const kept = async () =>
+      (
+        await pool.query<{ received: string; first: number; last: number; n: string }>(
+          `SELECT received_zat::text AS received, first_height AS first, last_height AS last,
+                  tx_count::text AS n
+             FROM chain_address_emptied WHERE address = $1`,
+          [PAYEE],
+        )
+      ).rows[0];
+    const held = async () => (await balances()).find((r) => r.address === PAYEE);
+    async function expectEqualToRebuild() {
+      const incremental = await balances();
+      await store.bootstrapRichList();
+      expect(await balances()).toEqual(incremental);
+    }
+
+    beforeEach(async () => {
+      await dropEmptiedStaging(pool);
+      await store.ingestBlock(pays(BASE));
+      await store.ingestBlock(spends(BASE + 1, BASE));
+    });
+
+    it("leaves the list, and its totals are kept", async () => {
+      expect(await held()).toBeUndefined();
+      expect(await kept()).toMatchObject({ first: BASE, last: BASE + 1, n: "2" });
+    });
+
+    it("continues from the kept totals instead of reading its history", async () => {
+      // A received total the history cannot produce: it survives only if the history is not read.
+      await pool.query(
+        "UPDATE chain_address_emptied SET received_zat = received_zat + 7 WHERE address = $1",
+        [PAYEE],
+      );
+      const before = BigInt((await kept())!.received);
+      await store.ingestBlock(pays(BASE + 2));
+      const row = (await held())!;
+      expect(BigInt(row.received_zat)).toBe(before + BigInt(row.balance_zat));
+      expect(row).toMatchObject({ first_height: BASE, last_height: BASE + 2, tx_count: "3" });
+      expect(await kept()).toBeUndefined();
+    });
+
+    it("equals a rebuild after being paid, emptied and paid again", async () => {
+      await store.ingestBlock(pays(BASE + 2));
+      await store.ingestBlock(spends(BASE + 3, BASE + 2));
+      expect(await kept()).toMatchObject({ first: BASE, last: BASE + 3, n: "4" });
+      await store.ingestBlock(pays(BASE + 4));
+      await expectEqualToRebuild();
+    });
+
+    it("re-derives when the kept totals stop short of its newest block", async () => {
+      await pool.query(
+        "UPDATE chain_address_emptied SET last_height = $2, tx_count = 1 WHERE address = $1",
+        [PAYEE, BASE],
+      );
+      await store.ingestBlock(pays(BASE + 2));
+      expect(await held()).toMatchObject({ tx_count: "3" });
+      await expectEqualToRebuild();
+    });
+
+    it("re-derives when nothing was kept", async () => {
+      await pool.query("DELETE FROM chain_address_emptied");
+      await store.ingestBlock(pays(BASE + 2));
+      expect(await held()).toMatchObject({ tx_count: "3" });
+      await expectEqualToRebuild();
+    });
+
+    it("survives a reorg of the block that paid it again, and of the one that emptied it", async () => {
+      await store.ingestBlock(pays(BASE + 2));
+      await store.rollbackAbove(BASE + 1);
+      expect(await held()).toBeUndefined();
+      expect(await kept()).toMatchObject({ last: BASE + 1, n: "2" });
+      await store.rollbackAbove(BASE);
+      expect(await held()).toMatchObject({ tx_count: "1" });
+      expect(await kept()).toBeUndefined();
+      await store.rollbackAbove(BASE - 1);
+      expect(await held()).toBeUndefined();
+      expect(await kept()).toBeUndefined();
+    });
+
+    it("keeps an address paid nothing out of the list, and counts the transaction", async () => {
+      const block = payingNewAddress(BASE + 2, PAYEE);
+      const out = block.tx[1]!.vout[0]!;
+      Object.assign(out, { value: 0, valueZat: 0 });
+      await store.ingestBlock(parseBlock(block, "mainnet"));
+      expect(await held()).toBeUndefined();
+      expect(await kept()).toMatchObject({ last: BASE + 2, n: "3" });
+      await expectEqualToRebuild();
+    });
+
+    it("keeps nothing for a row whose count was never filled, and still ingests", async () => {
+      await store.ingestBlock(pays(BASE + 2));
+      await pool.query("UPDATE chain_address_balance SET tx_count = NULL WHERE address = $1", [
+        PAYEE,
+      ]);
+      await store.ingestBlock(spends(BASE + 3, BASE + 2));
+      expect(await held()).toBeUndefined();
+      expect(await kept()).toBeUndefined();
+    });
+
+    it("is cleared by a rebuild", async () => {
+      await store.bootstrapRichList();
+      expect(await kept()).toBeUndefined();
+    });
+
+    describe("the one-time fill", () => {
+      async function forgetAndCount() {
+        await pool.query("DELETE FROM chain_address_emptied");
+        await pool.query("DELETE FROM address_tx_count");
+        await pool.query(
+          `INSERT INTO address_tx_count (address, tx_count)
+           SELECT address, count(DISTINCT txid)::int FROM tx_transparent_io
+            WHERE address IS NOT NULL GROUP BY address`,
+        );
+      }
+      const stage = (chunks?: number) =>
+        stageEmptied({
+          pool,
+          reorgMargin: 0,
+          minTxs: 1,
+          chunk: 1,
+          ...(chunks !== undefined ? { chunks } : {}),
+        });
+
+      it("writes what ingestion would have kept, across a stop and a resume", async () => {
+        const expected = await kept();
+        await forgetAndCount();
+        expect((await stage(1)).complete).toBe(false);
+        await expect(applyEmptied({ pool })).rejects.toThrow(/not finished/);
+        expect((await stage()).complete).toBe(true);
+        expect((await applyEmptied({ pool, batch: 1 })).kept).toBeGreaterThan(0);
+        expect(await kept()).toEqual(expected);
+        expect((await verifyEmptied(pool)).wrong).toEqual([]);
+        await store.ingestBlock(pays(BASE + 2));
+        await expectEqualToRebuild();
+      });
+
+      it("cannot mislead ingestion with totals that went stale between its phases", async () => {
+        await forgetAndCount();
+        await stage();
+        // Paid and emptied again after the walk; the follower's own row is the newer one.
+        await store.ingestBlock(pays(BASE + 2));
+        await store.ingestBlock(spends(BASE + 3, BASE + 2));
+        const newer = await kept();
+        await applyEmptied({ pool });
+        expect(await kept()).toEqual(newer);
+        // And where the follower kept nothing, the stale row is refused when it is used.
+        await pool.query("DELETE FROM chain_address_emptied");
+        await applyEmptied({ pool });
+        expect(await kept()).toMatchObject({ last: BASE + 1 });
+        expect((await verifyEmptied(pool)).wrong).toContain(PAYEE);
+        await store.ingestBlock(pays(BASE + 4));
+        await expectEqualToRebuild();
+      });
+    });
   });
 
   it("ranks every holder by its place in the keyset, counted when read", async () => {

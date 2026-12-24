@@ -92,6 +92,26 @@ export interface ReorgAddressRepair {
 }
 
 /**
+ * Take the balance rows matching `which` (over `b`) that hold nothing out of the list, keeping the
+ * totals of those at exactly zero. A row whose count was never filled has nothing exact to keep.
+ */
+const keepEmptied = (which: string): string => `
+  WITH gone AS (
+    DELETE FROM chain_address_balance b
+     WHERE b.balance_zat <= 0 AND ${which}
+    RETURNING b.address, b.balance_zat, b.received_zat, b.first_height, b.last_height, b.tx_count
+  )
+  INSERT INTO chain_address_emptied AS e
+         (address, received_zat, first_height, last_height, tx_count)
+  SELECT address, received_zat, first_height, last_height, tx_count
+    FROM gone WHERE balance_zat = 0 AND tx_count IS NOT NULL
+  ON CONFLICT (address) DO UPDATE
+     SET received_zat = EXCLUDED.received_zat,
+         first_height = EXCLUDED.first_height,
+         last_height  = EXCLUDED.last_height,
+         tx_count     = EXCLUDED.tx_count`;
+
+/**
  * Rows are written with `UNNEST` rather than one statement per row: a full backfill writes
  * millions of transactions and tens of millions of I/O rows, so per-row round trips would
  * dominate. `UNNEST` also avoids Postgres' 65,535-parameter ceiling, which multi-row `VALUES`
@@ -504,6 +524,9 @@ export class PostgresChainStore implements ChainStorePort {
    * `work_mem` is raised on this connection alone and RESET in `finally`, because at the server's
    * 4 MB default the hash aggregate spills to disk and runs many times slower, and the connection
    * returns to a shared pool.
+   *
+   * It also clears `chain_address_emptied`, so on a full chain run the fill
+   * (`fill-emptied-main.ts`) again afterwards.
    */
   async bootstrapRichList(): Promise<void> {
     const client = await this.#pool.connect();
@@ -526,6 +549,7 @@ export class PostgresChainStore implements ChainStorePort {
       // balances it dates, invisibly. One snapshot makes the two agree by construction.
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
       await client.query("DELETE FROM chain_address_balance");
+      await client.query("DELETE FROM chain_address_emptied");
       await client.query(
         `INSERT INTO chain_address_balance (address, balance_zat, received_zat, first_height, last_height, tx_count)
          SELECT address, balance_zat, received_zat, first_height, last_height, tx_count
@@ -574,9 +598,9 @@ export class PostgresChainStore implements ChainStorePort {
    * Cheap because it is bounded by each address's own history (an `io_address_idx` range scan) and
    * the callers are rare: a reorg, or an address the table has never seen.
    *
-   * An address that re-derives to zero or less is deleted. The table lists holders, so a zero row
-   * is not a holding, and a negative balance cannot come from the chain, so storing one would
-   * publish an ingestion gap as a fact. The next credit re-derives the address in full.
+   * An address that re-derives to zero leaves the table, which lists holders, and its totals are
+   * kept in `chain_address_emptied`. A negative balance cannot come from the chain, so storing one
+   * would publish an ingestion gap as a fact: it is deleted, and the next credit re-derives it.
    *
    * Also the repair path after inputs are re-resolved, which fills values on rows the delta already
    * walked past: recompute the addresses it touched.
@@ -592,6 +616,10 @@ export class PostgresChainStore implements ChainStorePort {
   ): Promise<void> {
     if (addresses.length === 0) return;
     const db = client ?? this.#pool;
+    // Whatever was kept for these addresses is what is being re-derived.
+    await db.query("DELETE FROM chain_address_emptied WHERE address = ANY($1::text[])", [
+      addresses,
+    ]);
     await db.query(
       // `COUNT(DISTINCT i.txid)` rather than `COUNT(*)`: an address paid by two outputs of one
       // transaction appears twice in the io table but was in one transaction. It rides on the scan
@@ -617,19 +645,18 @@ export class PostgresChainStore implements ChainStorePort {
       [addresses, maxHeight ?? null],
     );
     // Addresses whose every row has gone leave no group above, so the upsert cannot reach them;
-    // they are deleted here with any that re-derived to nothing. "Every row has gone" is tested
-    // against the index, never the stored balance: an address the upsert did not reach still holds
-    // its old, positive balance. Testing `balance_zat <= 0` alone would keep an address first
+    // they are deleted here. "Every row has gone" is tested against the index, never the stored
+    // balance: an address the upsert did not reach still holds its old, positive balance. Testing `balance_zat <= 0` alone would keep an address first
     // created by an orphaned block, which the replacing block would then credit a second time.
     await db.query(
       `DELETE FROM chain_address_balance b
         WHERE b.address = ANY($1::text[])
-          AND (b.balance_zat <= 0
-               OR NOT EXISTS (SELECT 1 FROM tx_transparent_io i
-                               WHERE i.address = b.address
-                                 AND ($2::int IS NULL OR i.block_height <= $2::int)))`,
+          AND NOT EXISTS (SELECT 1 FROM tx_transparent_io i
+                           WHERE i.address = b.address
+                             AND ($2::int IS NULL OR i.block_height <= $2::int))`,
       [addresses, maxHeight ?? null],
     );
+    await db.query(keepEmptied("b.address = ANY($1::text[])"), [addresses]);
   }
 
   /**
@@ -762,6 +789,27 @@ export class PostgresChainStore implements ChainStorePort {
     // Existing rows first, by arithmetic. Restricting to rows already present keeps this disjoint
     // from the recompute below, so no address is counted by both.
     if (txids.length > 0) {
+      // An address that had emptied comes back at zero with the totals it left with, and the update
+      // below adds this block to it like any other. The kept row is used only if it covers the
+      // address's newest block before this one; if not it is dropped, and the address re-derived.
+      await client.query(
+        `WITH back AS (
+           DELETE FROM chain_address_emptied e
+            USING (SELECT DISTINCT address FROM tx_transparent_io
+                    WHERE txid = ANY($1::text[]) AND address IS NOT NULL) touched
+            WHERE e.address = touched.address
+           RETURNING e.address, e.received_zat, e.first_height, e.last_height, e.tx_count
+         )
+         INSERT INTO chain_address_balance
+                (address, balance_zat, received_zat, first_height, last_height, tx_count)
+         SELECT address, 0, received_zat, first_height, last_height, tx_count
+           FROM back
+          WHERE last_height = (SELECT MAX(i.block_height) FROM tx_transparent_io i
+                                WHERE i.address = back.address AND i.block_height < $2::int)
+         ON CONFLICT (address) DO NOTHING`,
+        [txids, height],
+      );
+
       await client.query(
         // `tx_count` is added to, never set: on a row the backfill has not reached it is NULL, and
         // `NULL + n` stays NULL, so the row stays unknown rather than becoming a partial count.
@@ -785,8 +833,8 @@ export class PostgresChainStore implements ChainStorePort {
         [txids, height],
       );
 
-      // Then the addresses this block touched that the table does not hold (new, or previously
-      // emptied and dropped). They are re-derived in full rather than inserted at the delta,
+      // Then the addresses this block touched that the table does not hold (new, or emptied with
+      // nothing kept). They are re-derived in full rather than inserted at the delta,
       // because the delta would understate a returning address's lifetime received and misdate its
       // first height.
       const { rows: unknown } = await client.query<{ address: string }>(
@@ -805,15 +853,11 @@ export class PostgresChainStore implements ChainStorePort {
         height,
       );
 
-      // Spent to nothing: see `recomputeAddresses` on why zero is a deletion. Last, so an address
-      // the recompute above legitimately re-created is not caught by it.
-      await client.query(
-        `DELETE FROM chain_address_balance b
-           WHERE b.balance_zat <= 0
-             AND EXISTS (SELECT 1 FROM tx_transparent_io i
-                          WHERE i.txid = ANY($1::text[]) AND i.address = b.address)`,
-        [txids],
-      );
+      // Spent to nothing: the row leaves the list and its totals are kept. Last, so it also sees an
+      // address restored above that this block did not leave holding anything. Every row the block
+      // touched now carries its height; asking the io table instead would cost a probe per row, and
+      // a block can restore tens of thousands of addresses with zero-value outputs.
+      await client.query(keepEmptied("b.last_height = $1::int"), [height]);
     }
 
     // The unattributed total is the same sum over rows that name no address, and it moves the
