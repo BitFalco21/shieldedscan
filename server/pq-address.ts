@@ -1,4 +1,9 @@
-import { decodeUnifiedAddress, type PostQuantumAddress, type PostQuantumSummary } from "@/domain";
+import {
+  classifyZcashAddress,
+  decodeUnifiedAddress,
+  type PostQuantumAddress,
+  type PostQuantumSummary,
+} from "@/domain";
 import type { ChainIndexStore } from "./chain-index-store";
 import { Cached } from "./cached";
 import { CHAIN_NETWORK } from "./chain-network";
@@ -36,6 +41,14 @@ export function pqLockOf(address: string): string | null {
   return receiver?.kind === "post-quantum" && receiver.scheme === BONSAI_SCHEME
     ? receiver.lock
     : null;
+}
+
+/**
+ * A post-quantum address whose coins this index does not hold: another network's, or another
+ * scheme's. Read by its text it matches no row, which would answer zero for a real address.
+ */
+export function unindexedPq(address: string): boolean {
+  return classifyZcashAddress(address) === "post-quantum" && pqLockOf(address) === null;
 }
 
 /**

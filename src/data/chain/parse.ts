@@ -592,7 +592,7 @@ export function blockRewardZatOf(coinbase: CoinbaseTerms): number {
  * One block from the node's verbosity-2 response. `network` writes the address of a miner paid to a
  * post-quantum lock, which the chain records without one.
  */
-export function parseBlock(raw: RpcBlock, network: UpgradeNetwork = "mainnet"): ParsedBlock {
+export function parseBlock(raw: RpcBlock, network: UpgradeNetwork): ParsedBlock {
   const transactions = raw.tx.map((tx) => parseTransaction(tx, raw.height, raw.time, raw.hash));
 
   let transparentTxCount = 0;

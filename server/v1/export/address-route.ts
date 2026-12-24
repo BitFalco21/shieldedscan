@@ -221,7 +221,7 @@ export function v1AddressExportRoutes(deps: AddressExportDeps): Hono {
         query: { address },
         source: { name: "ShieldedScan", url: `${SITE}/address/${address}` },
         basis:
-          "every transaction that pays this transparent address or spends from it, oldest first, through the block in dataHeight. Transparent value only: a shielded amount has no address to file under.",
+          "every transaction that pays this transparent address (of a `tu1…` address, its post-quantum receiver) or spends from it, oldest first, through the block in dataHeight. Transparent value only: a shielded amount has no address to file under.",
         dataHeight: tip.height,
         transactions: count,
         asOf,

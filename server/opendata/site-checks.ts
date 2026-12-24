@@ -1,3 +1,4 @@
+import { decodeUnifiedAddress } from "@/domain";
 import { base58checkDecode } from "@/domain/encoding/base58check";
 import type { Findings } from "./checks";
 
@@ -103,6 +104,15 @@ export const HEX64 = /^[0-9a-f]{64}$/;
 /** Mainnet P2PKH (`t1…`) and P2SH (`t3…`) prefixes, as `/learn`'s address check reads them. */
 const MAINNET_T_PREFIXES = new Set(["1cb8", "1cbd"]);
 const T_ADDRESS_SHAPE = /^t[13][1-9A-HJ-NP-Za-km-z]{33}$/;
+
+/** A miner's payout address: a t-address, or the `tu1…` address of a mainnet post-quantum lock. */
+export function isMainnetPayoutAddress(text: string): boolean {
+  if (isMainnetTransparentAddress(text)) return true;
+  const decoded = decodeUnifiedAddress(text);
+  return (
+    decoded?.network === "mainnet" && decoded.receivers.every((r) => r.kind === "post-quantum")
+  );
+}
 
 /** A well-formed mainnet transparent address: shape, Base58Check checksum and version prefix. */
 export function isMainnetTransparentAddress(text: string): boolean {

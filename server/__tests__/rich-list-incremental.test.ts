@@ -198,11 +198,11 @@ describeDb("rich list, maintained incrementally", () => {
 
   /** Ingest a producing block, then a block spending its outputs, then one more. */
   async function ingestChain(): Promise<void> {
-    const producer = parseBlock(blockAt(BASE));
+    const producer = parseBlock(blockAt(BASE), "mainnet");
     await store.ingestBlock(producer);
     const producerTxid = producer.transactions.find((t) => t.outputs.length > 0)!.txid;
-    await store.ingestBlock(parseBlock(spendingBlock(BASE + 1, producerTxid)));
-    await store.ingestBlock(parseBlock(blockAt(BASE + 2)));
+    await store.ingestBlock(parseBlock(spendingBlock(BASE + 1, producerTxid), "mainnet"));
+    await store.ingestBlock(parseBlock(blockAt(BASE + 2), "mainnet"));
   }
 
   beforeAll(async () => {
@@ -254,22 +254,22 @@ describeDb("rich list, maintained incrementally", () => {
     await ingestChain();
     const once = await balances();
 
-    await store.ingestBlock(parseBlock(blockAt(BASE)));
-    await store.ingestBlock(parseBlock(blockAt(BASE + 2)));
+    await store.ingestBlock(parseBlock(blockAt(BASE), "mainnet"));
+    await store.ingestBlock(parseBlock(blockAt(BASE + 2), "mainnet"));
 
     expect(await balances()).toEqual(once);
   });
 
   it("restores the balances exactly when a reorg rolls blocks back", async () => {
-    const producer = parseBlock(blockAt(BASE));
+    const producer = parseBlock(blockAt(BASE), "mainnet");
     await store.ingestBlock(producer);
     const atBase = await balances();
     const metaAtBase = await meta();
     expect(atBase.length).toBeGreaterThan(0);
 
     const producerTxid = producer.transactions.find((t) => t.outputs.length > 0)!.txid;
-    await store.ingestBlock(parseBlock(spendingBlock(BASE + 1, producerTxid)));
-    await store.ingestBlock(parseBlock(blockAt(BASE + 2)));
+    await store.ingestBlock(parseBlock(spendingBlock(BASE + 1, producerTxid), "mainnet"));
+    await store.ingestBlock(parseBlock(blockAt(BASE + 2), "mainnet"));
     // The rolled-back blocks must actually have moved something, or this proves nothing.
     expect(await balances()).not.toEqual(atBase);
 
@@ -283,13 +283,13 @@ describeDb("rich list, maintained incrementally", () => {
   });
 
   it("forgets an address the reorg created, and counts it once when the same transaction is mined again", async () => {
-    await store.ingestBlock(parseBlock(blockAt(BASE)));
+    await store.ingestBlock(parseBlock(blockAt(BASE), "mainnet"));
     const atBase = await balances();
     const metaAtBase = await meta();
 
     const payee = "t1CreatedOnlyByTheOrphanedBlockxxxxx";
     const orphaned = payingNewAddress(BASE + 1, payee);
-    await store.ingestBlock(parseBlock(orphaned));
+    await store.ingestBlock(parseBlock(orphaned, "mainnet"));
     // The orphaned block must have created the row, or the rest proves nothing.
     expect((await balances()).some((r) => r.address === payee)).toBe(true);
 
@@ -300,7 +300,9 @@ describeDb("rich list, maintained incrementally", () => {
 
     // The usual reorg shape: the same transactions mined again at the same height under another
     // block hash. The address must be credited once, as the full aggregate settles.
-    await store.ingestBlock(parseBlock({ ...orphaned, hash: "replacement".padEnd(64, "0") }));
+    await store.ingestBlock(
+      parseBlock({ ...orphaned, hash: "replacement".padEnd(64, "0") }, "mainnet"),
+    );
     const incremental = await balances();
     expect(incremental.some((r) => r.address === payee)).toBe(true);
     await store.bootstrapRichList();
@@ -309,9 +311,9 @@ describeDb("rich list, maintained incrementally", () => {
 
   it("repairs the rows the old rollback left standing, and commits only when the list reconciles", async () => {
     await pool.query("DELETE FROM reorg_event");
-    await store.ingestBlock(parseBlock(blockAt(BASE)));
+    await store.ingestBlock(parseBlock(blockAt(BASE), "mainnet"));
     const payee = "t1CreatedOnlyByTheOrphanedBlockxxxxx";
-    await store.ingestBlock(parseBlock(payingNewAddress(BASE + 1, payee)));
+    await store.ingestBlock(parseBlock(payingNewAddress(BASE + 1, payee), "mainnet"));
     const truth = await balances();
     // The node's pool, as ingest would have stored it, made to agree with the true balances —
     // the fixture block carries mainnet's pool, which a nine-block test chain cannot match.
@@ -378,7 +380,7 @@ describeDb("rich list, maintained incrementally", () => {
   });
 
   it("drops an address spent to zero, and re-derives its full history if it is credited again", async () => {
-    const producer = parseBlock(blockAt(BASE));
+    const producer = parseBlock(blockAt(BASE), "mainnet");
     await store.ingestBlock(producer);
     const producerTx = producer.transactions.find((t) => t.outputs.length > 0)!;
     const funded = producerTx.outputs[0]!.address!;
@@ -386,7 +388,7 @@ describeDb("rich list, maintained incrementally", () => {
     expect(beforeSpend).toBeDefined();
 
     // Spend that exact output. The address's balance goes to zero, so its row goes.
-    await store.ingestBlock(parseBlock(spendingBlock(BASE + 1, producerTx.txid)));
+    await store.ingestBlock(parseBlock(spendingBlock(BASE + 1, producerTx.txid), "mainnet"));
     const afterSpend = (await balances()).find((r) => r.address === funded);
     if (afterSpend !== undefined) {
       // The fixture's outputs may not all be spent to exactly zero; the property only holds
@@ -427,11 +429,11 @@ describeDb("rich list, maintained incrementally", () => {
     // Blocks already stored above a watermark (e.g. after the backfiller ran): the forward path
     // alone can never close that gap, because the watermark only moves up.
     const unmaintained = new PostgresChainStore(pool, { maintainRichList: false });
-    const producer = parseBlock(blockAt(BASE));
+    const producer = parseBlock(blockAt(BASE), "mainnet");
     await unmaintained.ingestBlock(producer);
     const producerTxid = producer.transactions.find((t) => t.outputs.length > 0)!.txid;
-    await unmaintained.ingestBlock(parseBlock(spendingBlock(BASE + 1, producerTxid)));
-    await unmaintained.ingestBlock(parseBlock(blockAt(BASE + 2)));
+    await unmaintained.ingestBlock(parseBlock(spendingBlock(BASE + 1, producerTxid), "mainnet"));
+    await unmaintained.ingestBlock(parseBlock(blockAt(BASE + 2), "mainnet"));
     expect(await balances()).toEqual([]);
 
     const applied = await store.catchUpRichList();
@@ -446,7 +448,7 @@ describeDb("rich list, maintained incrementally", () => {
   });
 
   it("refuses a gap too wide to walk rather than walking it a block at a time", async () => {
-    await store.ingestBlock(parseBlock(blockAt(BASE)));
+    await store.ingestBlock(parseBlock(blockAt(BASE), "mainnet"));
     const messages: string[] = [];
     // A cap of zero makes any gap too wide; the catch-up must decline and say so, rather than do
     // a slow `bootstrapRichList` during a follower boot.
@@ -461,7 +463,7 @@ describeDb("rich list, maintained incrementally", () => {
     // No meta row means the tables were never bootstrapped. Starting from zero would give every
     // address a balance counting only from this block forward, presented as its whole holding.
     await pool.query("DELETE FROM chain_rich_list_meta");
-    await store.ingestBlock(parseBlock(blockAt(BASE)));
+    await store.ingestBlock(parseBlock(blockAt(BASE), "mainnet"));
     expect(await balances()).toEqual([]);
   });
 
@@ -484,8 +486,8 @@ describeDb("rich list, maintained incrementally", () => {
     // exercises the difference.
     // Two blocks: the first creates the rows, so the second goes through the delta's increment
     // rather than `recomputeAddresses` (with an empty table the increment never runs).
-    await store.ingestBlock(parseBlock(blockAt(BASE)));
-    await store.ingestBlock(parseBlock(doublePayingBlock(BASE + 1)));
+    await store.ingestBlock(parseBlock(blockAt(BASE), "mainnet"));
+    await store.ingestBlock(parseBlock(doublePayingBlock(BASE + 1), "mainnet"));
     const check = `SELECT b.address, b.tx_count::text AS stored,
              (SELECT count(DISTINCT i.txid)::text FROM tx_transparent_io i WHERE i.address = b.address) AS truth,
              (SELECT count(*)::text FROM tx_transparent_io i WHERE i.address = b.address) AS ios
@@ -510,7 +512,7 @@ describeDb("rich list, maintained incrementally", () => {
     // count of "transactions since we started looking".
     await ingestChain();
     await pool.query("UPDATE chain_address_balance SET tx_count = NULL");
-    await store.ingestBlock(parseBlock(blockAt(BASE + 3)));
+    await store.ingestBlock(parseBlock(blockAt(BASE + 3), "mainnet"));
     const { rows } = await pool.query<{ n: string }>(
       "SELECT count(*)::text AS n FROM chain_address_balance WHERE tx_count IS NOT NULL",
     );
@@ -612,7 +614,7 @@ describeDb("rich list, maintained incrementally", () => {
     // that already had some.
     await ingestChain();
     await store.rollbackAbove(BASE + 1);
-    await store.ingestBlock(parseBlock(blockAt(BASE + 2)));
+    await store.ingestBlock(parseBlock(blockAt(BASE + 2), "mainnet"));
 
     const { rows } = await pool.query<{ n: string }>(
       `SELECT count(*)::text AS n

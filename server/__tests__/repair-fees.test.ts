@@ -18,7 +18,7 @@ const ironwood = block3428150 as unknown as RpcBlock;
 
 /** The row shape the repair reads, built from a parsed transaction as the store would store it. */
 function storedRowFor(block: RpcBlock, prefix: string) {
-  const parsed = parseBlock(block);
+  const parsed = parseBlock(block, "mainnet");
   const tx = parsed.transactions.find((t) => t.txid.startsWith(prefix));
   if (!tx) throw new Error(`fixture has no tx starting ${prefix}`);
   const transparentOut = tx.outputs.reduce((sum, o) => sum + o.valueZat, 0);
@@ -66,7 +66,7 @@ describe("feeForStoredRow", () => {
       ["sprout", sprout],
       ["ironwood", ironwood],
     ] as const) {
-      const parsed = parseBlock(block);
+      const parsed = parseBlock(block, "mainnet");
       for (const tx of parsed.transactions) {
         if (tx.inputRefs.length > 0) continue; // real inputs live in earlier blocks
         const { row } = storedRowFor(block, tx.txid);
@@ -76,7 +76,7 @@ describe("feeForStoredRow", () => {
   });
 
   it("returns null for coinbase, never 0", () => {
-    const parsed = parseBlock(sprout);
+    const parsed = parseBlock(sprout, "mainnet");
     const coinbase = parsed.transactions.find((t) => t.isCoinbase);
     const { row } = storedRowFor(sprout, coinbase!.txid);
     expect(feeForStoredRow(row)).toBeNull();

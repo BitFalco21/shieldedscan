@@ -26,6 +26,7 @@ import { encodeCursor, INT8_SORT_KEY_MAX, seekFromCursors } from "@/data/cursor"
 import type { CursorPage } from "@/data/source";
 import { createPool } from "./pg-pool";
 import { clampPageSize } from "./page-size";
+import { unindexedPq } from "./pq-address";
 import { atOneHeight, byBalance, mergeByBalance, pqAhead, type PqBalance } from "./pq-balances";
 import "./pg-types";
 
@@ -197,7 +198,7 @@ export interface RichListQuery {
 export async function loadRichListPage(
   pool: Pool,
   query: RichListQuery = {},
-): Promise<CursorPage<RichListEntry>> {
+): Promise<CursorPage<RichListEntry> & { height: number }> {
   const limit = clampPageSize(query.limit || undefined, 50);
   const seekAt = seekFromCursors(query, INT8_SORT_KEY_MAX);
   const seek = seekAt?.seek ?? null;
@@ -229,7 +230,7 @@ export async function loadRichListPage(
                      ORDER BY balance_zat DESC, address ASC OFFSET $2::bigint LIMIT 1),`;
       where = `WHERE balance_zat <= (SELECT b FROM boundary)
                  AND (balance_zat < (SELECT b FROM boundary) OR address >= (SELECT a FROM boundary))`;
-      ahead = "LEAST($2::bigint, (SELECT count(*) FROM chain_address_balance))";
+      ahead = "$2::bigint";
       params.push(skip);
     } else if (seek) {
       // Written out rather than as `(balance_zat, address) < ($2, $3)`. A row-value comparison
@@ -302,6 +303,7 @@ export async function loadRichListPage(
    * asking for the next rank, and two ways to name a position would page somewhere unasked.
    */
   return {
+    height: result.height,
     items: page.map((holder, i) => ({ rank: headRank + i, ...holder })),
     nextCursor:
       fromRank === null && last && (after || hasMore)
@@ -310,17 +312,6 @@ export async function loadRichListPage(
     prevCursor:
       fromRank === null && first && seek ? encodeCursor(first.balanceZat, first.address) : null,
   };
-}
-
-/**
- * The height the balances cover, never the live tip: the two diverge whenever ingestion stalls.
- * Separate so the list surface can state what height its figures are as of.
- */
-export async function richListComputedHeight(pool: Pool): Promise<number> {
-  const { rows } = await pool.query<{ computed_height: number }>(
-    "SELECT computed_height FROM chain_rich_list_meta",
-  );
-  return rows[0]?.computed_height ?? 0;
 }
 
 /**
@@ -592,6 +583,9 @@ export async function loadHalvingEvents(
   }));
 }
 
+const PQ_NOT_INDEXED =
+  "this post-quantum address is for another network, or names a scheme this explorer does not index";
+
 export function networkRoutes(chain: HalvingChainSource, connection?: string): Hono {
   const POOL = { max: 2, statement_timeout: 30_000 } as const;
   const pool = createPool(connection, POOL);
@@ -677,7 +671,7 @@ export function networkRoutes(chain: HalvingChainSource, connection?: string): H
       }
       fromRank = Math.floor(parsed);
     }
-    const body: CursorPage<RichListEntry> = await loadRichListPage(pool, {
+    const { height: _, ...body } = await loadRichListPage(pool, {
       limit: Number(c.req.query("limit") ?? 50) || 50,
       before,
       after,
@@ -697,6 +691,7 @@ export function networkRoutes(chain: HalvingChainSource, connection?: string): H
    * construction (see `address-extremes.ts`); token-gated like every /chain path.
    */
   app.get("/chain/addresses/:address/value-extremes", async (c) => {
+    if (unindexedPq(c.req.param("address"))) return c.json({ error: PQ_NOT_INDEXED }, 422);
     return c.json(await addressValueExtremes(pool, c.req.param("address")));
   });
 
@@ -712,6 +707,7 @@ export function networkRoutes(chain: HalvingChainSource, connection?: string): H
    * history under a heading naming a month.
    */
   app.get("/chain/addresses/:address/activity", async (c) => {
+    if (unindexedPq(c.req.param("address"))) return c.json({ error: PQ_NOT_INDEXED }, 422);
     const from = parseUtcDayStart(c.req.query("from"));
     const to = parseUtcDayStart(c.req.query("to"));
     if (from === null || to === null || to <= from) {

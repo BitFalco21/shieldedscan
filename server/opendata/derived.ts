@@ -2,7 +2,7 @@ import { MAX_TAG_LENGTH } from "@/data/chain/coinbase-tag";
 import { selfDeclaredMiner } from "@/domain/mining";
 import { printableOnly } from "@/lib/printable";
 import { addDays, byCodePoint, Findings, utcDay, type BlockRow } from "./checks";
-import { isMainnetTransparentAddress } from "./site-checks";
+import { isMainnetPayoutAddress } from "./site-checks";
 
 /**
  * What the export derives or cross-checks beyond a single table: each block's transactions held to
@@ -317,8 +317,8 @@ export class CoinbaseChecker {
       this.failures.add("miner_address does not match miner_kind", h);
     }
     if (address !== null && !this.valid.has(address)) {
-      if (isMainnetTransparentAddress(address)) this.valid.add(address);
-      else this.failures.add("miner_address is not a mainnet t-address", h);
+      if (isMainnetPayoutAddress(address)) this.valid.add(address);
+      else this.failures.add("miner_address is not a mainnet payout address", h);
     }
     if (miner.coinbase_tag !== null && !isSanitisedCoinbaseTag(miner.coinbase_tag)) {
       this.failures.add("coinbase_tag is not in its sanitised form", h);

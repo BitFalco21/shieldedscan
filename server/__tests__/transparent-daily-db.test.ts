@@ -381,7 +381,7 @@ describeDb("transparent tables", () => {
     // Through the follower's own write path: the kinds, the coinbase and the io rows are what
     // `parseBlock` and `ingestBlock` produce, not what this test assumes they are.
     const raw = block3426950 as unknown as RpcBlock;
-    const parsed = parseBlock(raw);
+    const parsed = parseBlock(raw, "mainnet");
     await new PostgresChainStore(pool, { trackSyncState: false }).ingestBlock(parsed);
     const dayStart = Math.floor(raw.time / DAY) * DAY;
     const row = await computeTransparentDay(pool, dayStart, dayStart + DAY);

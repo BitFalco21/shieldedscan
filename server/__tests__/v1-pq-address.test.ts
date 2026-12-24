@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MemoryStorePort } from "../crosschain-store";
+import { postQuantumAddress } from "@/domain";
+import { unindexedPq } from "../pq-address";
 import { v1Routes } from "../v1/routes";
 import type { ChainIndexStore } from "../chain-index-store";
 
@@ -94,6 +96,14 @@ describe("/v1/addresses for a post-quantum address", () => {
     };
     expect((await read(PQ)).note).toBeUndefined();
     expect((await read(PQ_WITH_ORCHARD)).note).toMatch(/shielded receiver.*private/);
+  });
+
+  it("knows an address whose coins this index does not hold, on another network or scheme", () => {
+    const lock = "ab".repeat(32);
+    expect(unindexedPq(postQuantumAddress(lock, "mainnet")!)).toBe(false);
+    expect(unindexedPq(postQuantumAddress(lock, "testnet")!)).toBe(true);
+    expect(unindexedPq(postQuantumAddress(lock, "mainnet", 2)!)).toBe(true);
+    expect(unindexedPq("t1a7HnBdsBSvkGZQXD5vPYqoWRvnpG555Jy")).toBe(false);
   });
 
   it("pages its history by the lock", async () => {

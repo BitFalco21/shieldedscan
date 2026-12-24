@@ -243,7 +243,7 @@ function listRequest(
   }
   if (family === "address-history") {
     if (typeof args.address !== "string" || args.address.trim() === "") {
-      return refuse("bad-parameter", "address-history needs address: the t1… or t3… address");
+      return refuse("bad-parameter", "address-history needs address: the t1…, t3… or tu1… address");
     }
     return { kind: "address", address: args.address.trim() };
   }

@@ -17,7 +17,7 @@ import { PostgresChainStore } from "../postgres-chain-store";
 /**
  * The block list's rows from the index against the block the node answers: real captured mainnet
  * blocks go through the follower's own write path into a fresh database, and the row the index
- * builds must equal `blockSummaryOf(parseBlock(raw))` field for field (miner, tag, composition and
+ * builds must equal `blockSummaryOf(parseBlock(raw, "mainnet"))` field for field (miner, tag, composition and
  * per-pool counts, reward and funding streams). The fixtures include a Sprout-era block, an
  * Ironwood migration (3,428,150) and a coinbase paying its miner into Ironwood (3,437,300,
  * ZIP 213).
@@ -58,7 +58,7 @@ const runBlock = (height: number): RpcBlock => {
   };
 };
 
-const summaryOf = (raw: RpcBlock) => blockSummaryOf(parseBlock(raw).block);
+const summaryOf = (raw: RpcBlock) => blockSummaryOf(parseBlock(raw, "mainnet").block);
 const withoutFee = <T extends { totalFeeZat: number | null }>(row: T) => ({
   ...row,
   totalFeeZat: null,
@@ -77,8 +77,9 @@ describeDb("ChainIndexStore.blockSummaries", () => {
     pool = new Pool({ connectionString: withDatabase(DATABASE_URL!, TEST_DB) });
     store = new PostgresChainStore(pool, { trackSyncState: false });
     await store.applySchema("./server/schema-chain.sql");
-    for (const raw of FIXTURES) await store.ingestBlock(parseBlock(raw));
-    for (let h = RUN; h < RUN + 7; h += 1) await store.ingestBlock(parseBlock(runBlock(h)));
+    for (const raw of FIXTURES) await store.ingestBlock(parseBlock(raw, "mainnet"));
+    for (let h = RUN; h < RUN + 7; h += 1)
+      await store.ingestBlock(parseBlock(runBlock(h), "mainnet"));
     index = new ChainIndexStore(pool);
   });
 
@@ -124,7 +125,7 @@ describeDb("ChainIndexStore.blockSummaries", () => {
       blocksDescending: async (top: number, count: number) =>
         Array.from({ length: count }, (_, k) => nodeChain.get(top - k))
           .filter((raw): raw is RpcBlock => raw !== undefined)
-          .map((raw) => parseBlock(raw).block),
+          .map((raw) => parseBlock(raw, "mainnet").block),
     };
     const sources = { node, index };
     const page = await listBlockRows(sources, { limit: 3 }, await readBlockListTips(sources));

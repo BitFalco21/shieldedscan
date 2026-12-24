@@ -71,7 +71,7 @@ describeDb("NU8 ingest", () => {
       log: (m) => logged.push(m),
     });
     await store.applySchema("./server/schema-chain.sql");
-    for (const raw of CHAIN) await store.ingestBlock(parseBlock(raw));
+    for (const raw of CHAIN) await store.ingestBlock(parseBlock(raw, "testnet"));
   });
 
   afterAll(async () => {
@@ -183,13 +183,15 @@ describeDb("NU8 ingest", () => {
       txid: `d${t.txid.slice(1)}`,
       ...(t.coinbase ? { coinbase: { ...t.coinbase, blockHeight: 4_727_562 } } : {}),
     }));
-    await expect(store.ingestBlock(parseBlock(doctored))).rejects.toThrow(IngestCheckError);
+    await expect(store.ingestBlock(parseBlock(doctored, "testnet"))).rejects.toThrow(
+      IngestCheckError,
+    );
     const kept = await pool.query("SELECT 1 FROM block WHERE height = 4727562");
     expect(kept.rows).toEqual([]);
 
     // The mainnet policy keeps the block and logs the failure instead.
     const lenient = new PostgresChainStore(pool, { log: (m) => logged.push(m) });
-    await lenient.ingestBlock(parseBlock(doctored));
+    await lenient.ingestBlock(parseBlock(doctored, "testnet"));
     expect(logged.at(-1)).toMatch(/^ingest check FAILED at block 4727562: transparent-pool/);
     await lenient.rollbackAbove(4_731_184);
   });

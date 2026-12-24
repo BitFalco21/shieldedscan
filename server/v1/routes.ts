@@ -16,7 +16,6 @@ import {
   loadRichListSummary,
   loadHalvingEvents,
   observedBlockIntervalSeconds,
-  richListComputedHeight,
   richListStanding,
 } from "../network-routes";
 import {
@@ -926,17 +925,11 @@ export function v1Routes(deps: V1Deps): Hono {
     if (!deps.pool) return upstreamDown(c, "the rich list");
     const cursors = cursorParams(c);
     const { before, after } = cursors;
-    // The height the balances cover travels with the page: a caller has no other way to
-    // learn it, and stamping the tip on hour-old figures would date them to a height they
-    // were never computed at.
-    const [page, height] = await Promise.all([
-      loadRichListPage(deps.pool, {
-        limit: limitParam(c.req.query("limit")),
-        ...(before ? { before } : {}),
-        ...(after ? { after } : {}),
-      }),
-      richListComputedHeight(deps.pool),
-    ]);
+    const page = await loadRichListPage(deps.pool, {
+      limit: limitParam(c.req.query("limit")),
+      ...(before ? { before } : {}),
+      ...(after ? { after } : {}),
+    });
     // `aggregate` rather than a list class: the payload names the height its balances cover, so
     // an hour-old copy is dated rather than wrong, and claiming tip-coupled or immutable would be
     // a lie about freshness.
@@ -945,7 +938,8 @@ export function v1Routes(deps: V1Deps): Hono {
       items: page.items.map(toRichListEntry),
       nextCursor: page.nextCursor,
       prevCursor: page.prevCursor,
-      height,
+      // The height the balances cover, never the tip.
+      height: page.height,
       asOf: Math.floor(Date.now() / 1000),
     } satisfies V1RichListPage);
   });

@@ -1,3 +1,4 @@
+import { postQuantumAddress } from "@/domain";
 import { describe, expect, it } from "vitest";
 import { base58checkEncode } from "@/domain/encoding/base58check";
 import { Findings } from "../checks";
@@ -6,6 +7,7 @@ import {
   checkUtcMidnights,
   compareRows,
   HEX64,
+  isMainnetPayoutAddress,
   isMainnetTransparentAddress,
 } from "../site-checks";
 import { readSiteViews } from "../site-views";
@@ -98,6 +100,12 @@ describe("formats", () => {
     const flipped = good.slice(0, -1) + (good.endsWith("a") ? "b" : "a");
     expect(isMainnetTransparentAddress(flipped)).toBe(false);
     expect(isMainnetTransparentAddress("")).toBe(false);
+    // A miner may also be paid to a post-quantum lock, on this network only and to nothing else.
+    const lock = "ab".repeat(32);
+    expect(isMainnetPayoutAddress(t([0x1c, 0xb8]))).toBe(true);
+    expect(isMainnetPayoutAddress(postQuantumAddress(lock, "mainnet")!)).toBe(true);
+    expect(isMainnetPayoutAddress(postQuantumAddress(lock, "testnet")!)).toBe(false);
+    expect(isMainnetPayoutAddress("tu1notanaddress")).toBe(false);
     expect(isMainnetTransparentAddress("http://evil.example/t1")).toBe(false);
   });
 

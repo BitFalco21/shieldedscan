@@ -21,7 +21,7 @@ const unshielding = block3426987 as unknown as RpcBlock;
 const orchardOnly = block3426998 as unknown as RpcBlock;
 
 const byTxidPrefix = (b: RpcBlock, prefix: string) => {
-  const parsed = parseBlock(b);
+  const parsed = parseBlock(b, "mainnet");
   const tx = parsed.transactions.find((t) => t.txid.startsWith(prefix));
   if (!tx) throw new Error(`fixture no longer contains a tx starting ${prefix}`);
   return tx;
@@ -29,7 +29,7 @@ const byTxidPrefix = (b: RpcBlock, prefix: string) => {
 
 describe("parseBlock", () => {
   it("maps block fields onto the domain shape", () => {
-    const { block } = parseBlock(shielding);
+    const { block } = parseBlock(shielding, "mainnet");
     expect(block.height).toBe(3426950);
     expect(block.hash).toHaveLength(64);
     expect(block.prevHash).toHaveLength(64);
@@ -38,7 +38,7 @@ describe("parseBlock", () => {
   });
 
   it("excludes coinbase from the activity buckets", () => {
-    const { rollup } = parseBlock(shielding);
+    const { rollup } = parseBlock(shielding, "mainnet");
     // 9 transactions: 1 coinbase, 4 transparent, 3 mixed, 1 shielded. Folding coinbase into
     // "transparent" would add +1 per block and deflate every shielded-share figure.
     expect(rollup.transparentTxCount + rollup.mixedTxCount + rollup.shieldedTxCount).toBe(8);
@@ -51,14 +51,14 @@ describe("parseBlock", () => {
     // A t→z transfer has transparent inputs, so `txKind` calls it mixed: `shieldedTxCount`
     // counts only fully shielded (z→z) transactions, the reading the privacy shield grammar
     // also uses.
-    const { rollup } = parseBlock(shielding);
+    const { rollup } = parseBlock(shielding, "mainnet");
     expect(classifyTxKind(byTxidPrefix(shielding, "5ff8c941"))).toBe("mixed");
     expect(classifyTxKind(byTxidPrefix(shielding, "478520e4"))).toBe("mixed");
     expect(rollup.shieldedTxCount).toBe(1);
   });
 
   it("reads the monitored pools and omits unmonitored ones", () => {
-    const { rollup } = parseBlock(unshielding);
+    const { rollup } = parseBlock(unshielding, "mainnet");
     // Ironwood is reported `monitored: false` until NU6.3 activates at height 3,428,143,
     // so it is absent rather than stored as a zero the node never claimed.
     expect(Object.keys(rollup.poolTotals).sort()).toEqual([
@@ -102,7 +102,7 @@ describe("value balance sign", () => {
 
 describe("reconcilePoolFlows", () => {
   it("matches the node's own pool deltas across both pools", () => {
-    const result = reconcilePoolFlows(shielding, parseBlock(shielding));
+    const result = reconcilePoolFlows(shielding, parseBlock(shielding, "mainnet"));
     expect(result.ok).toBe(true);
     expect(result.saplingFromTxs).toBe(2_250_874_631);
     expect(result.orchardFromTxs).toBe(30_425_428);
@@ -117,11 +117,11 @@ describe("reconcilePoolFlows", () => {
         valueDeltaZat: p.valueDeltaZat === null ? null : -p.valueDeltaZat,
       })),
     };
-    expect(reconcilePoolFlows(corrupted, parseBlock(shielding)).ok).toBe(false);
+    expect(reconcilePoolFlows(corrupted, parseBlock(shielding, "mainnet")).ok).toBe(false);
   });
 
   it("holds on a block whose only shielded activity is unshielding", () => {
-    const result = reconcilePoolFlows(unshielding, parseBlock(unshielding));
+    const result = reconcilePoolFlows(unshielding, parseBlock(unshielding, "mainnet"));
     expect(result.ok).toBe(true);
     expect(result.saplingFromTxs).toBe(-625_538_079);
   });
@@ -150,7 +150,7 @@ describe("computeFeeZat", () => {
   });
 
   it("returns null for coinbase rather than 0", () => {
-    const parsed = parseBlock(shielding);
+    const parsed = parseBlock(shielding, "mainnet");
     const coinbase = parsed.transactions.find((t) => t.isCoinbase);
     expect(coinbase).toBeDefined();
     expect(computeFeeZat(coinbase!, 0)).toBeNull();
@@ -159,7 +159,7 @@ describe("computeFeeZat", () => {
 
 describe("transaction shape", () => {
   it("identifies coinbase structurally and emits no input refs for it", () => {
-    const parsed = parseBlock(shielding);
+    const parsed = parseBlock(shielding, "mainnet");
     const coinbase = parsed.transactions.filter((t) => t.isCoinbase);
     expect(coinbase).toHaveLength(1);
     // The coinbase input references no previous output, so it must never enter resolution.
@@ -199,7 +199,7 @@ describe("transaction shape", () => {
 
 describe("block header fields", () => {
   it("carries the header through, keeping nonce and bits as the hex the node sent", () => {
-    const { block } = parseBlock(unshielding);
+    const { block } = parseBlock(unshielding, "mainnet");
     expect(block.version).toBe(4);
     expect(block.bits).toBe("1c00e9e0");
     expect(block.difficulty).toBeCloseTo(146914688.75253874, 6);
@@ -219,7 +219,7 @@ describe("block header fields", () => {
     };
     void finalsaplingroot;
     void finalorchardroot;
-    const { block } = parseBlock(preSapling as RpcBlock);
+    const { block } = parseBlock(preSapling as RpcBlock, "mainnet");
     expect(block.finalSaplingRoot).toBeNull();
     expect(block.finalOrchardRoot).toBeNull();
   });
@@ -229,20 +229,20 @@ describe("coinbase tag", () => {
   it("decodes the miner's message, emoji included", () => {
     // Block 3,426,987's coinbase carries a zebra (U+1F993) then the pool's name written as
     // raw bytes — no push prefix, which is why this filters bytes instead of parsing script.
-    expect(parseBlock(unshielding).block.coinbaseTag).toBe(
+    expect(parseBlock(unshielding, "mainnet").block.coinbaseTag).toBe(
       "🦓bdgjFoundry Zcash Pool #PrivacyMatters",
     );
   });
 
   it("keeps the emoji when the coinbase carries nothing else", () => {
     // 3,426,998's script is just the height push and the zebra: 03b64a3404f09fa693.
-    expect(parseBlock(orchardOnly).block.coinbaseTag).toBe("🦓");
+    expect(parseBlock(orchardOnly, "mainnet").block.coinbaseTag).toBe("🦓");
   });
 });
 
 describe("miner and funding streams", () => {
   it("separates the miner from the NU6 funding stream", () => {
-    const { block } = parseBlock(shielding);
+    const { block } = parseBlock(shielding, "mainnet");
     // 1.25224743 ZEC to the miner; exactly 8% of the 1.5625 ZEC subsidy to the stream.
     expect(block.miner).toEqual({
       kind: "transparent",
@@ -254,17 +254,17 @@ describe("miner and funding streams", () => {
   });
 
   it("counts the whole coinbase payout as the block reward", () => {
-    expect(parseBlock(shielding).block.blockRewardZat).toBe(137_724_743);
+    expect(parseBlock(shielding, "mainnet").block.blockRewardZat).toBe(137_724_743);
   });
 
   it("leaves fees unknown on the parse path, which cannot resolve inputs", () => {
-    expect(parseBlock(shielding).block.totalFeeZat).toBeNull();
+    expect(parseBlock(shielding, "mainnet").block.totalFeeZat).toBeNull();
   });
 
   it("names the miner at NU6.1, with the ZIP-271 disbursement as a non-miner output", () => {
     // Mainnet block 3,146,400: the miner's 1.25 ZEC, the FPF's 0.125 and ZIP 271's ten 7,875 ZEC
     // chunks to the key-holders' multisig, in their on-chain order.
-    const { block } = parseBlock(nu61Block);
+    const { block } = parseBlock(nu61Block, "mainnet");
     expect(block.miner).toEqual({ kind: "transparent", address: NU61_MINER });
     expect(block.coinbaseTag).toBeNull();
     expect(block.blockRewardZat).toBe(7_875_137_500_000);
@@ -275,7 +275,7 @@ describe("miner and funding streams", () => {
 
 describe("block composition", () => {
   it("counts every transaction, coinbase included, without resolving an input", () => {
-    const { block } = parseBlock(unshielding);
+    const { block } = parseBlock(unshielding, "mainnet");
     const { transparentTxs, mixedTxs, shieldedTxs } = block.composition;
     expect(transparentTxs + mixedTxs + shieldedTxs).toBe(block.txids.length);
   });
@@ -283,7 +283,7 @@ describe("block composition", () => {
 
 describe("transaction context fields", () => {
   it("carries locktime and the containing block's hash from the block path", () => {
-    const parsed = parseBlock(unshielding);
+    const parsed = parseBlock(unshielding, "mainnet");
     for (const tx of parsed.transactions) {
       // Every transaction in the four captures has locktime 0 — the observed value.
       expect(tx.lockTime).toBe(0);
@@ -292,7 +292,7 @@ describe("transaction context fields", () => {
   });
 
   it("never carries rawHex out of a block parse — that is the single-lookup path's field", () => {
-    const parsed = parseBlock(unshielding);
+    const parsed = parseBlock(unshielding, "mainnet");
     expect(parsed.transactions.every((tx) => !("rawHex" in tx))).toBe(true);
   });
 });
@@ -323,7 +323,7 @@ describe("ironwood", () => {
   it("keeps every migrating transaction's fee plausible", () => {
     // A blanket sanity check over the block: a Zcash fee is a few thousand zatoshis, so any
     // fee above 0.01 ZEC here would mean a value balance leaked into the fee again.
-    const parsed = parseBlock(ironwood);
+    const parsed = parseBlock(ironwood, "mainnet");
     const fees = parsed.transactions
       .filter((t) => !t.isCoinbase)
       .map((t) => computeFeeZat(t, 0))
@@ -343,7 +343,7 @@ describe("ironwood", () => {
   });
 
   it("reconciles ironwood against the node's own pool delta", () => {
-    const result = reconcilePoolFlows(ironwood, parseBlock(ironwood));
+    const result = reconcilePoolFlows(ironwood, parseBlock(ironwood, "mainnet"));
     expect(result.ok).toBe(true);
     expect(result.ironwoodFromTxs).toBe(302_400_000);
     expect(result.orchardFromTxs).toBe(-302_530_000);
@@ -356,12 +356,12 @@ describe("ironwood", () => {
       ...ironwood,
       tx: ironwood.tx.map((t) => ({ ...t, ironwood: undefined })),
     };
-    expect(reconcilePoolFlows(stripped, parseBlock(stripped)).ok).toBe(false);
+    expect(reconcilePoolFlows(stripped, parseBlock(stripped, "mainnet")).ok).toBe(false);
   });
 
   it("reports ironwood as a pool the transaction touched", () => {
     const tx = byTxidPrefix(ironwood, "25d87ba6");
-    const parsed = parseBlock(ironwood);
+    const parsed = parseBlock(ironwood, "mainnet");
     const shape = parsed.transactions.find((t) => t.txid === tx.txid);
     expect(shape?.ironwood).not.toBeNull();
     // Both pools, newest first — the badge column must name Ironwood, not just Orchard.
@@ -371,7 +371,7 @@ describe("ironwood", () => {
   it("stores the ironwood pool total now that the node monitors it", () => {
     // Pre-activation the node reported `monitored: false` and the total was omitted, so it
     // stored as NULL rather than a zero the node never claimed. That flipped on activation.
-    const { rollup } = parseBlock(ironwood);
+    const { rollup } = parseBlock(ironwood, "mainnet");
     expect(rollup.poolTotals.ironwood).toBe(2_321_766_586);
   });
 });
@@ -410,7 +410,7 @@ describe("sprout", () => {
     // input total of 0 a fact: this block also carries ordinary transparent transactions whose
     // real inputs live in earlier blocks, and passing 0 for those would manufacture a negative
     // fee.
-    const parsed = parseBlock(sprout);
+    const parsed = parseBlock(sprout, "mainnet");
     const fees = parsed.transactions
       .filter((t) => !t.isCoinbase && t.inputRefs.length === 0)
       .map((t) => computeFeeZat(t, 0))
@@ -460,14 +460,14 @@ describe("sprout", () => {
  */
 describe("blockRewardZatOf — every pool is a term, in DOMAIN sign", () => {
   it("adds the ironwood term on a shielded coinbase, matching the node exactly", () => {
-    const { block } = parseBlock(shieldedCoinbase as never);
+    const { block } = parseBlock(shieldedCoinbase as never, "mainnet");
     // 12,500,000 transparent + 125,513,060 into Ironwood. Independently equal to
     // getblocksubsidy(3437300) (1.25 miner + 0.125 streams) plus the block's 513,060 zat of fees.
     expect(block.blockRewardZat).toBe(138_013_060);
   });
 
   it("is POSITIVE — the terms are added, not subtracted", () => {
-    const { block } = parseBlock(shieldedCoinbase as never);
+    const { block } = parseBlock(shieldedCoinbase as never, "mainnet");
     expect(block.blockRewardZat).toBeGreaterThan(0);
     // The exact value the sign error produced, named so a regression cannot pass quietly.
     expect(block.blockRewardZat).not.toBe(-113_013_060);

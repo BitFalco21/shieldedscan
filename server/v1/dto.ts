@@ -706,7 +706,8 @@ export interface V1RichListDistribution {
   totalZat: number;
   /**
    * Transparent value belonging to no single address: bare-pubkey outputs the parser does not
-   * attribute, OP_RETURN, multisig (~798 ZEC). Carried because it is almost all of the gap between
+   * attribute, OP_RETURN, multisig (~798 ZEC). Post-quantum holders are on the list, so not in it.
+   * Carried because it is almost all of the gap between
    * `totalZat` and the node's transparent value pool.
    *
    * Reconcile at a fixed height: the two readings drift apart at the block rate, so comparing at
