@@ -93,6 +93,11 @@ async function findCommonAncestor(deps: FollowDeps, local: ChainSyncState): Prom
  *
  * Shared verbatim by the one-shot backfiller, so the reconciliation gate has one implementation.
  * Returns the number of blocks ingested (zero when `from > to`).
+ *
+ * Each block must name the one before it as its parent, starting from `parentHash` when given. The
+ * node can switch chains between two fetches, and a block stored on an orphan would then match the
+ * node at the tip, where `findCommonAncestor` starts and stops looking. Throwing leaves the orphan
+ * as our tip, so the next pass finds it and rolls it back.
  */
 export async function ingestRange(
   // Structurally narrowed to exactly what the loop touches, which is what lets the
@@ -103,11 +108,17 @@ export async function ingestRange(
   },
   from: number,
   to: number,
+  parentHash?: string,
 ): Promise<number> {
   let ingested = 0;
+  let expected = parentHash;
   for (let height = from; height <= to; height += 1) {
     const raw = await deps.rpc.getBlock(height);
     const parsed = parseBlock(raw, CHAIN_NETWORK);
+    if (expected !== undefined && parsed.block.prevHash !== expected) {
+      throw new Error(`block ${height} does not extend the block stored before it`);
+    }
+    expected = parsed.block.hash;
 
     const reconciliation = reconcilePoolFlows(raw, parsed);
     if (!reconciliation.ok) {
@@ -141,6 +152,7 @@ export async function followOnce(deps: FollowDeps): Promise<FollowResult> {
 
   let resumeFrom = 0;
   let rolledBackTo: number | undefined;
+  let parentHash: string | undefined;
 
   if (local !== null) {
     const ancestor = await findCommonAncestor(deps, local);
@@ -169,10 +181,11 @@ export async function followOnce(deps: FollowDeps): Promise<FollowResult> {
       deps.log(`reorg: rolled back from ${local.tipHeight} to ${ancestor}`);
     }
     resumeFrom = ancestor + 1;
+    parentHash = (await deps.store.hashAt(ancestor)) ?? undefined;
   }
 
   const target = Math.min(nodeTip, resumeFrom + batch - 1);
-  const ingested = await ingestRange(deps, resumeFrom, target);
+  const ingested = await ingestRange(deps, resumeFrom, target, parentHash);
 
   const localTip = ingested > 0 ? target : (local?.tipHeight ?? null);
   return {

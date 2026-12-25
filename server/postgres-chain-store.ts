@@ -91,6 +91,17 @@ export interface ReorgAddressRepair {
   committed: boolean;
 }
 
+/** What a rollback's blocks added for one address, or for outputs naming none (`null`). */
+interface UndoneRow {
+  address: string | null;
+  net: string;
+  received: string;
+  txs: number;
+  last_height: number;
+}
+const isAttributed = (row: UndoneRow): row is UndoneRow & { address: string } =>
+  row.address !== null;
+
 /**
  * Take the balance rows matching `which` (over `b`) that hold nothing out of the list, keeping the
  * totals of those at exactly zero. A row whose count was never filled has nothing exact to keep.
@@ -243,47 +254,48 @@ export class PostgresChainStore implements ChainStorePort {
       // records (the same guard as `#applyBalanceDeltaAt`). Without it a reorg would recompute its
       // handful of addresses into an empty table, and those few would be shown as the chain's whole
       // holdings.
-      const tracksRichList =
-        this.#maintainRichList &&
-        (await client.query("SELECT 1 FROM chain_rich_list_meta WHERE id = TRUE FOR UPDATE")).rows
-          .length > 0;
+      const watermark = this.#maintainRichList
+        ? (
+            await client.query<{ computed_height: number }>(
+              "SELECT computed_height FROM chain_rich_list_meta WHERE id = TRUE FOR UPDATE",
+            )
+          ).rows[0]?.computed_height
+        : undefined;
 
-      // Read the rich list's side of the doomed blocks before the cascade removes it. `tx` is
-      // indexed on `block_height` and `tx_transparent_io` on `txid`, so both halves are index
-      // scans.
-      const affected = tracksRichList
-        ? await client.query<{ address: string | null; unattributed_zat: string }>(
-            `SELECT i.address,
-                    COALESCE(SUM(CASE WHEN i.io = 'out' THEN i.value_zat ELSE -i.value_zat END)
-                             FILTER (WHERE i.address IS NULL), 0)::bigint AS unattributed_zat
-               FROM tx t
-               JOIN tx_transparent_io i ON i.txid = t.txid
-              WHERE t.block_height > $1
-              GROUP BY i.address`,
-            [height],
-          )
-        : null;
+      // What the doomed blocks added to the rich list, read before the cascade removes it. Bounded
+      // by the watermark: a block stored but not yet folded in has nothing to take back. `tx` is
+      // indexed on `block_height` and `tx_transparent_io` on `txid`, so both halves are index scans.
+      const undone =
+        watermark === undefined
+          ? null
+          : (
+              await client.query<UndoneRow>(
+                `SELECT i.address,
+                        COALESCE(SUM(CASE WHEN i.io = 'out' THEN i.value_zat ELSE -i.value_zat END), 0)::text AS net,
+                        COALESCE(SUM(i.value_zat) FILTER (WHERE i.io = 'out'), 0)::text AS received,
+                        COUNT(DISTINCT i.txid)::int AS txs,
+                        MAX(t.block_height) AS last_height
+                   FROM tx t
+                   JOIN tx_transparent_io i ON i.txid = t.txid
+                  WHERE t.block_height > $1 AND t.block_height <= $2
+                  GROUP BY i.address`,
+                [height, watermark],
+              )
+            ).rows;
 
       // The periods the doomed rows leave, read before the cascade removes them: a rollup period
       // may hold no surviving or replacement block, so nothing later would name it.
       await client.query(MARK_ROLLBACK_SQL, [height]);
       await client.query("DELETE FROM block WHERE height > $1", [height]);
-      if (affected !== null) {
-        // After the delete, so the re-derivation reads the chain as it now stands.
-        await this.recomputeAddresses(
-          affected.rows.map((r) => r.address).filter((a): a is string => a !== null),
-          client,
-        );
-        // The unattributed running total has no index to re-derive from, so this term is reversed
-        // by arithmetic: safe because it is a plain sum with an exact inverse, unlike
-        // `first_height`/`last_height`.
-        const undone = affected.rows.reduce((sum, r) => sum + Number(r.unattributed_zat), 0);
+      if (undone !== null && watermark !== undefined) {
+        const covered = Math.min(watermark, height);
+        await this.#undoBalances(client, undone.filter(isAttributed), covered);
+        const unattributed = undone.find((r) => r.address === null)?.net ?? "0";
         await client.query(
           `UPDATE chain_rich_list_meta
-              SET unattributed_zat = unattributed_zat - $1::bigint,
-                  computed_height  = LEAST(computed_height, $2::int)
+              SET unattributed_zat = unattributed_zat - $1::bigint, computed_height = $2::int
             WHERE id = TRUE`,
-          [undone, height],
+          [unattributed, covered],
         );
       }
 
@@ -589,6 +601,72 @@ export class PostgresChainStore implements ChainStorePort {
   }
 
   /**
+   * Take a rollback's blocks back out of the rich list, after their rows are gone. `covered` is the
+   * height the list then stands at.
+   *
+   * By subtraction, not by re-deriving the addresses: a doomed block can pay thousands of addresses
+   * with histories of a million transactions, and this runs while ingestion waits. Balance, received
+   * and count are plain sums. An address first seen at or below `covered` keeps its first height, and
+   * one first seen above it is gone. The new last height is one index probe.
+   *
+   * A row not ending at the address's last doomed block was not built from those blocks, so it, and
+   * an address with no row at all, is re-derived in full.
+   */
+  async #undoBalances(
+    client: PoolClient,
+    undone: (UndoneRow & { address: string })[],
+    covered: number,
+  ): Promise<void> {
+    if (undone.length === 0) return;
+    const addresses = undone.map((r) => r.address);
+    // Those the doomed blocks emptied hold something again, so they start from their kept totals.
+    await client.query(
+      `WITH back AS (
+         DELETE FROM chain_address_emptied WHERE address = ANY($1::text[])
+         RETURNING address, received_zat, first_height, last_height, tx_count
+       )
+       INSERT INTO chain_address_balance
+              (address, balance_zat, received_zat, first_height, last_height, tx_count)
+       SELECT address, 0, received_zat, first_height, last_height, tx_count FROM back
+       ON CONFLICT (address) DO NOTHING`,
+      [addresses],
+    );
+    const { rows: reversed } = await client.query<{ address: string }>(
+      `UPDATE chain_address_balance b
+          SET balance_zat  = b.balance_zat - d.net,
+              received_zat = b.received_zat - d.received,
+              tx_count     = b.tx_count - d.txs,
+              last_height  = COALESCE((SELECT MAX(i.block_height) FROM tx_transparent_io i
+                                        WHERE i.address = b.address AND i.block_height <= $6::int),
+                                      b.last_height)
+         FROM unnest($1::text[], $2::bigint[], $3::bigint[], $4::int[], $5::int[])
+              AS d(address, net, received, txs, last_height)
+        WHERE b.address = d.address AND b.last_height = d.last_height
+       RETURNING b.address`,
+      [
+        addresses,
+        undone.map((r) => r.net),
+        undone.map((r) => r.received),
+        undone.map((r) => r.txs),
+        undone.map((r) => r.last_height),
+        covered,
+      ],
+    );
+    await client.query(
+      "DELETE FROM chain_address_balance WHERE address = ANY($1::text[]) AND first_height > $2::int",
+      [addresses, covered],
+    );
+    await client.query(keepEmptied("b.address = ANY($1::text[])"), [addresses]);
+
+    const done = new Set(reversed.map((r) => r.address));
+    await this.recomputeAddresses(
+      addresses.filter((a) => !done.has(a)),
+      client,
+      covered,
+    );
+  }
+
+  /**
    * Re-derive these addresses' balances from `tx_transparent_io`, replacing whatever is stored.
    *
    * The exact counterpart to the delta below, and why rollback does not reverse arithmetic:
@@ -596,7 +674,7 @@ export class PostgresChainStore implements ChainStorePort {
    * are MIN/MAX, and undoing the block that set one leaves the previous value unknowable.
    *
    * Cheap because it is bounded by each address's own history (an `io_address_idx` range scan) and
-   * the callers are rare: a reorg, or an address the table has never seen.
+   * the callers are rare: an address the table has never seen, or one a rollback cannot reverse.
    *
    * An address that re-derives to zero leaves the table, which lists holders, and its totals are
    * kept in `chain_address_emptied`. A negative balance cannot come from the chain, so storing one

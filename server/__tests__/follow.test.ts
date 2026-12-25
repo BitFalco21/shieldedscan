@@ -77,6 +77,29 @@ describe("followOnce", () => {
     expect(store.ingested.map((b) => b.block.height)).toEqual([0, 1, 2, 3, 4]);
   });
 
+  it("refuses a block that does not extend the stored one, and recovers on the next pass", async () => {
+    const store = new MemoryChainStore();
+    // The node reorganises between fetching block 2 and block 3: 3 names a block 2 we never saw.
+    let switched = false;
+    const onFork = (height: number): RpcBlock => ({
+      ...blockAt(height),
+      hash: `hash-${height}fork`.padEnd(64, "0"),
+      previousblockhash: `hash-${height - 1}${height > 2 ? "fork" : ""}`.padEnd(64, "0"),
+    });
+    const rpc = new FakeRpc(3, new Set([2, 3]), (height) => {
+      if (height === 3) switched = true;
+      return switched ? onFork(height) : blockAt(height);
+    });
+    await expect(followOnce({ rpc, store, log: silent, batch: 10 })).rejects.toThrow(
+      /does not extend/,
+    );
+    expect(await store.hashAt(3)).toBeNull();
+
+    const result = await followOnce({ rpc, store, log: silent, batch: 10 });
+    expect(result).toMatchObject({ rolledBackTo: 1, localTip: 3 });
+    expect(await store.hashAt(2)).toBe(onFork(2).hash);
+  });
+
   it("stops at the batch limit and reports not caught up", async () => {
     const store = new MemoryChainStore();
     const result = await followOnce({ rpc: new FakeRpc(1000), store, log: silent, batch: 3 });
