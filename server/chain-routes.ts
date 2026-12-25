@@ -1,7 +1,7 @@
 import { coalesced } from "./coalesce";
 import { Hono } from "hono";
 import { blockRowsReader, type BlockRowsReader } from "./block-list";
-import { findBlockRef, fromNode } from "./block-ref";
+import { findBlockRef } from "./block-ref";
 import type { ChainIndexStore } from "./chain-index-store";
 import { NoNodeError } from "./index-chain-source";
 import {
@@ -163,8 +163,9 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
     // where it holds another block, or none yet, the node is asked what is at that height.
     if (id.length === 64) {
       const stored = await extras.chainIndex?.blockAt(block.height).catch(() => undefined);
-      if (stored?.pools.hash !== block.hash && (await fromNode(id, source)) === undefined) {
-        return c.json({ error: "not found" }, 404);
+      if (stored?.pools.hash !== block.hash) {
+        const current = await source.getBlock(String(block.height));
+        if (current?.hash !== block.hash) return c.json({ error: "not found" }, 404);
       }
     }
     return c.json(block);

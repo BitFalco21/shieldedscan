@@ -153,9 +153,13 @@ function ReleaseLadder({ summary }: { summary: NetSummary }) {
               <span className={`net-row-name ${v.version === g.newest ? "text-ink" : ""}`.trim()}>
                 <span className="truncate">{v.version}</span>
                 {v.version === g.newest ? (
-                  <Badge tone="accent">
-                    {isNewestSeen(g.versions, v.version) ? "newest seen" : "newest on 3+ nodes"}
-                  </Badge>
+                  isNewestSeen(g.versions, v.version) ? (
+                    <Badge tone="accent">newest seen</Badge>
+                  ) : (
+                    <Badge tone="accent" title="The newest release on three nodes or more">
+                      newest on 3+
+                    </Badge>
+                  )
                 ) : null}
               </span>
               <NetBar

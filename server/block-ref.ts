@@ -27,7 +27,7 @@ export async function findBlockRef(
  * A block from the node, or undefined when it is not in the chain: the node can still hold, and
  * return by hash, a block a reorg replaced. Its height would then name the replacing block.
  */
-export async function fromNode<B extends BlockRef>(
+async function fromNode<B extends BlockRef>(
   idOrHeight: string,
   node: { getBlock(idOrHeight: string): Promise<B | undefined> },
 ): Promise<B | undefined> {
