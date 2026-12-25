@@ -58,13 +58,29 @@ const COVERAGE = {
   ],
 };
 
+/** One derivation per snapshot: the answer is the same for every caller until the next crawl read. */
+function perSnapshot<S extends object, T>(derive: (snapshot: S) => T): (snapshot: S) => T {
+  const done = new WeakMap<S, T>();
+  return (snapshot) => {
+    const held = done.get(snapshot);
+    if (held !== undefined) return held;
+    const value = derive(snapshot);
+    done.set(snapshot, value);
+    return value;
+  };
+}
+
 export function v1NodesRoutes(reader: NetmapReader): Hono {
   const app = new Hono();
   app.onError(routeGroupErrors("the node map could not be read just now; retry shortly"));
 
+  const summaryOf = perSnapshot(deriveSummary);
+  const mapOf = perSnapshot(deriveMap);
+  const healthOf = perSnapshot(deriveHealth);
+
   app.get("/v1/nodes", async (c) => {
     rejectUnknown(c.req.query(), []);
-    const s = deriveSummary(await reader.read());
+    const s = summaryOf(await reader.read());
     setCache(c, "nodes");
     return c.json({
       coverage: COVERAGE,
@@ -163,7 +179,7 @@ export function v1NodesRoutes(reader: NetmapReader): Hono {
 
   app.get("/v1/nodes/geography", async (c) => {
     rejectUnknown(c.req.query(), []);
-    const m = deriveMap(await reader.read());
+    const m = mapOf(await reader.read());
     setCache(c, "nodes");
     return c.json({
       coverage: COVERAGE,
@@ -195,7 +211,7 @@ export function v1NodesRoutes(reader: NetmapReader): Hono {
 
   app.get("/v1/nodes/concentration", async (c) => {
     rejectUnknown(c.req.query(), []);
-    const h = deriveHealth(await reader.read());
+    const h = healthOf(await reader.read());
     const share = (s: { pct: number; numerator: number; denominator: number }) => ({
       pct: s.pct,
       numerator: s.numerator,

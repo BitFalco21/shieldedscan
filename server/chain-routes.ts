@@ -1,3 +1,4 @@
+import { coalesced } from "./coalesce";
 import { Hono } from "hono";
 import { blockRowsReader, type BlockRowsReader } from "./block-list";
 import { findBlockRef } from "./block-ref";
@@ -155,8 +156,17 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
   );
 
   app.get("/chain/blocks/:idOrHeight", async (c) => {
-    const block = await source.getBlock(c.req.param("idOrHeight"));
+    const id = c.req.param("idOrHeight");
+    const block = await source.getBlock(id);
     if (!block) return c.json({ error: "not found" }, 404);
+    // The node can still hold a block a reorg replaced. Asked for by hash it is not in the chain,
+    // and its page would show the replacing block's transactions.
+    if (id.length === 64 && extras.chainIndex) {
+      const stored = await extras.chainIndex.blockAt(block.height);
+      if (stored !== undefined && stored.pools.hash !== block.hash) {
+        return c.json({ error: "not found" }, 404);
+      }
+    }
     return c.json(block);
   });
 
@@ -295,16 +305,19 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
     );
   });
 
-  app.get("/chain/mempool/stats", async (c) => c.json(await source.getMempoolStats()));
+  // One read can cost a node call per pending transaction, so readers share it for a few seconds.
+  const mempoolStats = coalesced<Awaited<ReturnType<typeof source.getMempoolStats>>>(5_000, 1);
+  const mempoolPage = coalesced<Awaited<ReturnType<typeof source.listMempool>>>(5_000, 50);
 
-  app.get("/chain/mempool", async (c) =>
-    c.json(
-      await source.listMempool(
-        pageParam(c.req.query("page")),
-        sizeParam(c.req.query("pageSize"), 25),
-      ),
-    ),
+  app.get("/chain/mempool/stats", async (c) =>
+    c.json(await mempoolStats("", () => source.getMempoolStats())),
   );
+
+  app.get("/chain/mempool", async (c) => {
+    const page = pageParam(c.req.query("page"));
+    const size = sizeParam(c.req.query("pageSize"), 25);
+    return c.json(await mempoolPage(`${page}|${size}`, () => source.listMempool(page, size)));
+  });
 
   /**
    * Search resolves a raw query to whatever it turns out to be.

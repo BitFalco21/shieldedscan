@@ -625,17 +625,12 @@ export const REFERENCE_TOPICS = {
          *
          * Only fragments read verbatim on the page are quoted: a quotation is a claim about what a
          * document says, and is never assembled from search snippets.
-         *
-         * NOT re-read on 2026-12-04: tachyon.z.cash answered HTTP 404 ("Site not found · GitHub
-         * Pages") that day, and no tachyon-zcash repository reported a Pages site. The reading day
-         * stays 2026-08-27 because nothing was re-read; re-verify when the site answers, or withdraw
-         * the entry if it does not come back.
          */
         id: "tachyon-stated-goals",
-        fact: 'Project Tachyon’s own site, read on 2026-08-27, describes it as "a proposed Zcash upgrade actively developed by community members" and states that it "shrinks transactions by two orders of magnitude", "removes runaway state growth for validators", yields "full post-quantum privacy" as a side-effect, and that "All network upgrades require community approval before activation". Every one of those is a stated goal of a proposal rather than a measurement of anything deployed: two orders of magnitude is what Tachyon says it aims at, and the page gives no throughput figure and no date. Never present one of them as a property Zcash has today. The site could not be reached when last checked, on 2026-12-04, so its page may have changed or gone.',
+        fact: 'Project Tachyon’s own site, read on 2026-12-25, describes it as "a proposed Zcash upgrade actively developed by community members" and states that it "shrinks transactions by two orders of magnitude", "removes runaway state growth for validators", yields "full post-quantum privacy" as a side-effect, and that "All network upgrades require community approval before activation". Every one of those is a stated goal of a proposal rather than a measurement of anything deployed: two orders of magnitude is what Tachyon says it aims at, and the page gives no throughput figure and no date. Never present one of them as a property Zcash has today.',
         source: "the Project Tachyon site at tachyon.z.cash",
         href: "https://tachyon.z.cash/",
-        verifiedOn: "2026-08-27",
+        verifiedOn: "2026-12-25",
         inFlight: true,
       },
     ],

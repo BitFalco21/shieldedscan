@@ -276,7 +276,7 @@ export function enrichSoftwareProfile(
   const zakura = p.client === "Zakura";
   // Only a version in a release's shape can be the newest: free text a node sent is not a release.
   const newest = newestRelease(
-    p.releases.map((r) => r.version).filter((v) => v !== null && VERSION_SHAPE.test(v)),
+    p.releases.filter((r) => r.version !== null && VERSION_SHAPE.test(r.version)),
   );
   const onNewest = newest === null ? 0 : (p.releases.find((r) => r.version === newest)?.nodes ?? 0);
   const recordingSince = p.history[0]?.day ?? null;

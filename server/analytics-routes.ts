@@ -1,3 +1,4 @@
+import { createWindowAdmission, windowBusyResponse } from "./v1/windowed/admission";
 import { Hono } from "hono";
 import { Pool } from "pg";
 import type {
@@ -1428,8 +1429,10 @@ export function analyticsRoutes(
    * Checking that echo is the caller's job: an older service would ignore an unknown `?from=` and
    * answer over all of history.
    *
-   * Uncached; see `loadChainWindow`.
+   * Uncached; see `loadChainWindow`. A question to the agent can ask for all of history, so only two
+   * run at once, as on the public windows.
    */
+  const admitWindow = createWindowAdmission();
   app.get("/chain/analytics/window", async (c) => {
     const q = c.req.query();
     const fromTimestamp = parseUtcDayStart(q.from);
@@ -1444,23 +1447,33 @@ export function analyticsRoutes(
     // agent's dispatch rejects a typo with a message before sending it.
     const migrationSource = parseMigrationSource(q.migrationSource);
     const migrationDestination = parseMigrationDestination(q.migrationDestination);
-    return c.json(
-      await loadChainWindow(
-        pool,
-        {
-          ...(fromTimestamp === null ? {} : { fromTimestamp }),
-          ...(toTimestamp === null ? {} : { toTimestamp }),
-          ...(minCrossingZat === null ? {} : { minCrossingZat }),
-          ...(minCrossingValue === null ? {} : { minCrossingValue, crossingCurrency: currency }),
-          ...(migrationSource === null ? {} : { migrationSource }),
-          ...(migrationDestination === null ? {} : { migrationDestination }),
-        },
-        parseChainWindowGroupBy(q.groupBy),
-        // Migrations and value floors are priced day by day, so the currency must reach the SQL: an
-        // all-time total converted at one rate would be fiction.
-        currency,
-      ),
-    );
+    try {
+      return c.json(
+        await admitWindow(() =>
+          loadChainWindow(
+            pool,
+            {
+              ...(fromTimestamp === null ? {} : { fromTimestamp }),
+              ...(toTimestamp === null ? {} : { toTimestamp }),
+              ...(minCrossingZat === null ? {} : { minCrossingZat }),
+              ...(minCrossingValue === null
+                ? {}
+                : { minCrossingValue, crossingCurrency: currency }),
+              ...(migrationSource === null ? {} : { migrationSource }),
+              ...(migrationDestination === null ? {} : { migrationDestination }),
+            },
+            parseChainWindowGroupBy(q.groupBy),
+            // Migrations and value floors are priced day by day, so the currency must reach the SQL: an
+            // all-time total converted at one rate would be fiction.
+            currency,
+          ),
+        ),
+      );
+    } catch (error) {
+      const busy = windowBusyResponse(error as Error, c, Math.floor(Date.now() / 1000));
+      if (busy !== null) return busy;
+      throw error;
+    }
   });
 
   return app;

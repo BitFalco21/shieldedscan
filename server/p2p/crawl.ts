@@ -49,6 +49,8 @@ const MAX_DIAL_PER_CYCLE = 10_000;
 /** Bytes read from one peer before hanging up: twice the largest message, where a whole answer to
  * getaddr is about 60 KB. */
 const MAX_BYTES_PER_PEER = 4 * 1024 * 1024;
+/** Bytes queued for a peer that has stopped reading before hanging up. */
+const MAX_UNREAD_BYTES = 64 * 1024;
 /** A ping carries an 8-byte nonce. Anything else is not echoed. */
 const PING_BYTES = 8;
 
@@ -211,10 +213,12 @@ export function probePeer(
         for (const message of reader.push(chunk)) {
           switch (message.command) {
             case "version":
+              if (version !== null) break;
               version = parseVersion(message.payload);
               socket.write(buildVerack(magic));
               break;
             case "verack":
+              if (sawVerack) break;
               sawVerack = true;
               pingMs = Date.now() - started;
               socket.write(
@@ -225,6 +229,8 @@ export function probePeer(
               break;
             case "ping":
               if (message.payload.length !== PING_BYTES) return finish("malformed ping");
+              // A peer that keeps pinging and never reads would queue our answers without end.
+              if (socket.writableLength > MAX_UNREAD_BYTES) return finish("stopped reading");
               socket.write(buildPong(magic, message.payload));
               break;
             case "addr":

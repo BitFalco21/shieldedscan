@@ -96,6 +96,30 @@ describe("txAction", () => {
     expect(action.amountZat).toBe(300_000_000);
   });
 
+  it("does not call a pool's net loss a shielding", () => {
+    const action = txAction({
+      ...base,
+      transparentInputs: [{ address: "t1Alice", valueZat: 10_000 }],
+      orchard: { actions: 2, valueBalanceZat: -5_000 },
+      feeZat: 15_000,
+    });
+    const sentence = read(action.parts);
+    expect(sentence).toBe("Spent {t1Alice} together with 0.00005 ZEC from [orchard] on the fee");
+    expect(sentence).not.toMatch(/Shielded/);
+    expect(action.amountZat).toBeNull();
+  });
+
+  it("does not say a transparent transaction moved value when every output is zero", () => {
+    const action = txAction({
+      ...base,
+      transparentInputs: [{ address: "t1Alice", valueZat: 500_000_000 }],
+      transparentOutputs: [{ address: "t1Bob", valueZat: 0 }],
+      feeZat: 500_000_000,
+    });
+    expect(read(action.parts)).toBe("Spent {t1Alice} and paid 0.00 ZEC to {t1Bob}");
+    expect(action.amountZat).toBe(0);
+  });
+
   it("describes an unshielding by what LEFT THE POOL, not by what landed", () => {
     const action = txAction({
       ...base,

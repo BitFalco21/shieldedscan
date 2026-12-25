@@ -38,7 +38,7 @@ export function ClientHeadline({ software, profile, marks, countdown }: ClientHe
     soon && soon.byHeight !== null && marks !== null
       ? estimateStop(soon.byHeight, marks.tipHeight, marks.spacingSeconds, marks.asOf).at
       : null;
-  const newest = newestRelease(profile.releases.map((r) => r.version));
+  const newest = newestRelease(profile.releases);
   const onNewest = profile.releases.find((r) => r.version === newest)?.nodes ?? 0;
   return (
     <p className="max-w-[72ch] text-[17px] leading-relaxed text-balance text-ink">

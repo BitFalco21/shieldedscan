@@ -205,6 +205,7 @@ export function pulseRoutes(deps: PulseRouteDeps): Hono {
    * only removes repeat cost between blocks. Single-flight, as for `/chain/blocks`.
    */
   const frame = coalesced<PulseFrame | null>(FRAME_TTL_MS);
+  const window = coalesced<PulseWindowFrame>(FRAME_TTL_MS, 30);
   const ribbons = new Cached<PulseRibbonsPayload | null>(RIBBONS_TTL_MS, {
     staleMs: RIBBONS_STALE_MS,
   });
@@ -312,46 +313,52 @@ export function pulseRoutes(deps: PulseRouteDeps): Hono {
     const hit = windows.get(key);
     if (settled && hit && now() - hit.at < WINDOW_CACHE_MS) return c.json(hit.value);
 
-    const rows = await deps.index.listPulseBlocks({
-      fromSeconds: applied.fromSeconds,
-      toSeconds: applied.toSeconds,
-    });
-    const first = rows[0];
-    // The block before the window, for the first block's interval and lockbox delta. Fetched rather
-    // than folded into the range, so the window stays exactly half-open.
-    const previous =
-      first === undefined ? null : ((await deps.index.blockAt(first.pools.height - 1)) ?? null);
-    const blocks = await buildBlocks(rows, previous, {
-      perBlock: PULSE_EVENTS_PER_BLOCK,
-      total: PULSE_HYDRATION_CAP,
-    });
-    const [transfers, ledger] = await Promise.all([
-      deps.store.list(
-        { limit: PULSE_WINDOW_SWAPS },
-        { fromTimestamp: applied.fromSeconds, toTimestamp: applied.toSeconds },
-      ),
-      // This hour's outputs, not the chain's newest: drawing the newest under a clock set in the
-      // past would misstate when they happened.
-      deps.index.listLedgerRowsForHeights(
-        rows.map((r) => r.pools.height),
-        PULSE_WINDOW_LEDGER_ROWS,
-      ),
-    ]);
-    const folded = foldSwaps(blocks, swapEvents(transfers.items));
-    const payload: PulseWindowFrame = {
-      applied,
-      blocks: folded.blocks,
-      swaps: folded.unpaired,
-      ledger: ledger.rows,
-      // Exact: the read asks for one row more than it carries, so this means the hour holds more
-      // outputs than are here.
-      ...(ledger.truncated ? { ledgerTruncated: true as const } : {}),
-      // Either kind of slice: a block whose events were capped, or an hour holding more crossings
-      // than one response carries. Which block is capped is marked on the block itself.
-      ...(folded.blocks.some((b) => b.truncated) || transfers.items.length >= PULSE_WINDOW_SWAPS
-        ? { truncated: true as const }
-        : {}),
-    };
+    // The newest hours are rebuilt as they fill: once per tip and per few seconds, however many ask.
+    const payload = await window(
+      `${key}|${newest?.pools.height}`,
+      async (): Promise<PulseWindowFrame> => {
+        const rows = await deps.index.listPulseBlocks({
+          fromSeconds: applied.fromSeconds,
+          toSeconds: applied.toSeconds,
+        });
+        const first = rows[0];
+        // The block before the window, for the first block's interval and lockbox delta. Fetched rather
+        // than folded into the range, so the window stays exactly half-open.
+        const previous =
+          first === undefined ? null : ((await deps.index.blockAt(first.pools.height - 1)) ?? null);
+        const blocks = await buildBlocks(rows, previous, {
+          perBlock: PULSE_EVENTS_PER_BLOCK,
+          total: PULSE_HYDRATION_CAP,
+        });
+        const [transfers, ledger] = await Promise.all([
+          deps.store.list(
+            { limit: PULSE_WINDOW_SWAPS },
+            { fromTimestamp: applied.fromSeconds, toTimestamp: applied.toSeconds },
+          ),
+          // This hour's outputs, not the chain's newest: drawing the newest under a clock set in the
+          // past would misstate when they happened.
+          deps.index.listLedgerRowsForHeights(
+            rows.map((r) => r.pools.height),
+            PULSE_WINDOW_LEDGER_ROWS,
+          ),
+        ]);
+        const folded = foldSwaps(blocks, swapEvents(transfers.items));
+        return {
+          applied,
+          blocks: folded.blocks,
+          swaps: folded.unpaired,
+          ledger: ledger.rows,
+          // Exact: the read asks for one row more than it carries, so this means the hour holds more
+          // outputs than are here.
+          ...(ledger.truncated ? { ledgerTruncated: true as const } : {}),
+          // Either kind of slice: a block whose events were capped, or an hour holding more crossings
+          // than one response carries. Which block is capped is marked on the block itself.
+          ...(folded.blocks.some((b) => b.truncated) || transfers.items.length >= PULSE_WINDOW_SWAPS
+            ? { truncated: true as const }
+            : {}),
+        };
+      },
+    );
     if (settled) {
       windows.set(key, { at: now(), value: payload });
       // Bounded: a replay can ask for any hour of history, and this must not become a leak.

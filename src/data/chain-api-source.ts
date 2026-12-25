@@ -1076,19 +1076,39 @@ export function createChainApiSource(config: ChainApiConfig) {
       }
     },
 
-    async getBlock(idOrHeight: string): Promise<BlockDetail | undefined> {
-      const res = await request(
-        config,
-        `/chain/blocks/${encodeURIComponent(idOrHeight)}`,
-        await this.blockRevalidate(idOrHeight),
-      );
-      if (res.status === 404) return undefined;
-      const body = await json<unknown>(res, "block");
-      // A list row is an API without a node: the block, its header not read.
-      if (!isBlock(body) && !isBlockSummary(body)) {
-        throw new Error("chain API returned an unrecognised block shape");
+    /** Whether a reorg could still replace this height. An unknown tip answers no: the stored copy stands. */
+    async isReorgable(height: number): Promise<boolean> {
+      try {
+        return (await this.getChainFacts()).height - height < REORG_DEPTH;
+      } catch {
+        return false;
       }
-      return body;
+    },
+
+    async getBlock(idOrHeight: string): Promise<BlockDetail | undefined> {
+      const read = async (revalidate: number): Promise<BlockDetail | undefined> => {
+        const res = await request(
+          config,
+          `/chain/blocks/${encodeURIComponent(idOrHeight)}`,
+          revalidate,
+        );
+        if (res.status === 404) return undefined;
+        const body = await json<unknown>(res, "block");
+        // A list row is an API without a node: the block, its header not read.
+        if (!isBlock(body) && !isBlockSummary(body)) {
+          throw new Error("chain API returned an unrecognised block shape");
+        }
+        return body;
+      };
+      const window = await this.blockRevalidate(idOrHeight);
+      const stored = await read(window);
+      // Asked by hash: the hash names one block for good, and whether it is still in the chain is
+      // settled only past reorg reach.
+      return stored !== undefined &&
+        window === REVALIDATE_IMMUTABLE_SECONDS &&
+        (await this.isReorgable(stored.height))
+        ? read(0)
+        : stored;
     },
 
     /**
@@ -1142,11 +1162,7 @@ export function createChainApiSource(config: ChainApiConfig) {
       return page(body, isTransaction, "transactions");
     },
 
-    /**
-     * Cached long even though a transaction inside reorg depth could move to a different block:
-     * its depth is unknowable before fetching, and the failure mode is a stale confirmation
-     * count after a shallow reorg — cosmetic, self-healing and rare.
-     */
+    /** Cached long once its block is past reorg reach, which only the answer itself says. */
     async getTransaction(txid: string): Promise<Transaction | undefined> {
       const read = async (revalidate: number) => {
         const res = await request(
@@ -1165,7 +1181,12 @@ export function createChainApiSource(config: ChainApiConfig) {
       // Unconfirmed is the one answer that expires, and only the body says so, after the cache has
       // stored it. It is asked again uncached, or a mined transaction would read "in the mempool"
       // for as long as the stored copy lasts.
-      return stored?.blockHeight === null ? read(0) : stored;
+      if (stored?.blockHeight === null) return read(0);
+      // Within reorg reach the block can still be replaced, and a stored copy would go on gaining
+      // confirmations for a transaction no longer in the chain.
+      return stored !== undefined && (await this.isReorgable(stored.blockHeight))
+        ? read(0)
+        : stored;
     },
 
     /**

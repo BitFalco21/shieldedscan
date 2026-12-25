@@ -1,13 +1,18 @@
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 
 /**
- * A stable, non-reversible id for a node, so the topology is drawable and a list row is
- * addressable without publishing an address. Salted with the graph's own subject so it
- * cannot be joined against anything else, and truncated — a graph needs only that two ids
- * differ. Twelve hex characters over ~2,000 nodes leaves collisions at ~1e-8.
+ * A stable id for a node, so the topology is drawable and a list row is addressable without
+ * publishing an address. Twelve hex characters over ~2,000 nodes leaves collisions at ~1e-8.
+ *
+ * Keyed with the service's own token, which every API container shares and no reader has. An
+ * unkeyed hash would publish the address: there are only 2^32 IPv4 addresses to try. Rotating the
+ * token changes every id.
  */
 export function anonId(host: string, port: number): string {
-  return createHash("sha256").update(`netmap:${host}:${port}`).digest("hex").slice(0, 12);
+  return createHmac("sha256", process.env.EXPLORER_API_TOKEN ?? "")
+    .update(`netmap:${host}:${port}`)
+    .digest("hex")
+    .slice(0, 12);
 }
 
 /** A public /24 cluster label — the derived form of an IPv4 (`192.42.116.x`). Never the host. */

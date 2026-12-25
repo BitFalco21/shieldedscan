@@ -231,6 +231,22 @@ export function txAction(tx: Transaction): TxAction {
         limit: "Where the value went — no output names an address this explorer can decode.",
       };
     }
+    if (sideZat(outputs) === 0) {
+      return {
+        parts: [
+          verb("Spent"),
+          text(" "),
+          ...transparentSide(inputs, "input"),
+          text(" and paid "),
+          zec(0),
+          text(" to "),
+          ...transparentSide(outputs, "output"),
+        ],
+        amountZat: 0,
+        limitLabel: "ON CHAIN",
+        limit: "Nothing withheld: no output received any value, so none of it was a payment.",
+      };
+    }
     return {
       parts: [
         verb("Moved"),
@@ -265,6 +281,31 @@ export function txAction(tx: Transaction): TxAction {
 
   if (direction === "shielding") {
     const where = poolWords(pools);
+    // The fee took more than the inputs brought, so the pools lost value and nothing was shielded.
+    if (reportsValueBalance(tx) && netShieldedZat(tx) < 0) {
+      return {
+        parts: [
+          verb("Spent"),
+          text(" "),
+          ...transparentSide(inputs, "input", "transparent"),
+          text(" together with "),
+          zec(crossedZat),
+          text(" from "),
+          ...ends(pools),
+          ...(outputs.length === 0
+            ? [text(" on the fee")]
+            : [
+                text(", and sent "),
+                zec(sideZat(outputs)),
+                text(" to "),
+                ...transparentSide(outputs, "output"),
+              ]),
+        ],
+        amountZat: null,
+        limitLabel: "NOT ON CHAIN",
+        limit: `What stayed inside ${where}, and who holds it.`,
+      };
+    }
     return {
       parts: [
         verb("Shielded", "shielded"),

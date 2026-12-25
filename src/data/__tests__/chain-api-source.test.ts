@@ -222,11 +222,21 @@ describe("error contract", () => {
     expect(fetchMock.mock.calls.map(([, init]) => init.next.revalidate)).toEqual([3_600, 0]);
   });
 
-  it("reads a mined transaction once", async () => {
-    const fetchMock = stub(200, tx);
-    vi.stubGlobal("fetch", fetchMock);
-    await createChainApiSource(config).getTransaction(tx.txid);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+  it("reads a settled transaction once, and one a reorg can still move again", async () => {
+    const readsWithTip = async (height: number) => {
+      const fetchMock = stub(
+        200,
+        { ...tx, blockHeight: 500 },
+        { "/chain/info": { ...facts, height } },
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      await createChainApiSource(config).getTransaction(tx.txid);
+      return fetchMock.mock.calls
+        .filter(([url]) => String(url).includes("/chain/transactions/"))
+        .map(([, init]) => (init as { next: { revalidate: number } }).next.revalidate);
+    };
+    expect(await readsWithTip(5_000)).toEqual([3_600]);
+    expect(await readsWithTip(510)).toEqual([3_600, 0]);
   });
 
   it("accepts a null blockHeight, which means mempool", async () => {
@@ -398,13 +408,17 @@ describe("requests", () => {
     expect(initFor(fetchMock, "/chain/blocks/100").next?.revalidate).toBeLessThanOrEqual(60);
   });
 
-  it("caches hash-addressed blocks long without consulting the tip", async () => {
-    // A reorg mints a different hash; it never changes what an existing hash refers to.
-    const fetchMock = stub(200, block);
-    vi.stubGlobal("fetch", fetchMock);
-    await createChainApiSource(config).getBlock("a".repeat(64));
-    expect(fetchMock.mock.calls).toHaveLength(1);
-    expect(initFor(fetchMock, "/chain/blocks/").next?.revalidate).toBe(3600);
+  it("caches a hash-addressed block long once settled, and re-reads one a reorg can replace", async () => {
+    const readsWithTip = async (height: number) => {
+      const fetchMock = stub(200, block, { "/chain/info": { ...facts, height } });
+      vi.stubGlobal("fetch", fetchMock);
+      await createChainApiSource(config).getBlock("a".repeat(64));
+      return fetchMock.mock.calls
+        .filter(([url]) => String(url).includes("/chain/blocks/"))
+        .map(([, init]) => (init as { next: { revalidate: number } }).next.revalidate);
+    };
+    expect(await readsWithTip((block as Block).height + 5_000)).toEqual([3_600]);
+    expect(await readsWithTip((block as Block).height + 5)).toEqual([3_600, 0]);
   });
 
   it("barely caches the mempool, which has no immutable form", async () => {

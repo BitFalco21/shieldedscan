@@ -1227,3 +1227,11 @@ describe("splitLeadingWorking", () => {
     expect(split!.answer.startsWith("This explorer has")).toBe(true);
   });
 });
+
+it("sanitises one long unbroken run in one piece without freezing", () => {
+  const s = new StreamSanitizer();
+  const started = performance.now();
+  s.push("a".repeat(200_000));
+  s.flush();
+  expect(performance.now() - started).toBeLessThan(1_000);
+});

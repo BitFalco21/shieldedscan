@@ -3,6 +3,22 @@ import { ExpensiveToolLimiter, forwardedClient } from "../mcp-limits";
 import { V1_EXPENSIVE_LIMITS } from "../v1/descriptor";
 
 describe("ExpensiveToolLimiter", () => {
+  it("widens an address many people share, and not the ceiling over everyone", () => {
+    const path = "/v1/addresses/t1abc/activity";
+    const allowed = (factor: number) => {
+      let t = 60_000_000;
+      const limiter = new ExpensiveToolLimiter(() => t);
+      let n = 0;
+      for (let i = 0; i < 50; i += 1) {
+        if (limiter.take(path, "a", factor) === 0) n += 1;
+        t += 1_000;
+      }
+      return n;
+    };
+    expect(allowed(1)).toBe(10);
+    expect(allowed(3)).toBe(30);
+  });
+
   it("knows which paths are expensive", () => {
     expect(ExpensiveToolLimiter.groupOf("/v1/addresses/t1abc/activity?from=a")).toBe(
       "addressWindows",

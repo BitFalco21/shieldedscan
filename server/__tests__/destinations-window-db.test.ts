@@ -61,7 +61,7 @@ const UNIFIED =
 const ROWS: CrossChainTransfer[] = [
   transfer("before-from", FROM - 1),
   transfer("at-from", FROM, { zcashAddress: UNIFIED }),
-  transfer("inside", FROM + 86_400, { zcashAddress: null }),
+  transfer("in-side", FROM + 86_400, { zcashAddress: null }),
   transfer("eth-inside", FROM + 3_600, { counterpartChain: "ETH", counterpartAsset: "ETH" }),
   transfer("before-to", TO - 1, { zcashAddress: UNIFIED }),
   transfer("at-to", TO),

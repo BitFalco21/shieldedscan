@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CRAWL_LIMIT,
   PAGE_LIMIT,
+  POLL_LIMIT,
   RateLimiter,
   crawlLimiters,
   crawlVerdict,
@@ -207,5 +208,21 @@ describe("answer-time AI fetchers are allowed", () => {
     expect(isBlockedAgent("Mozilla/5.0 (compatible; OAI-SearchBot/1.0)")).toBe(false);
     expect(isBlockedAgent("Mozilla/5.0 (compatible; PerplexityBot/1.0)")).toBe(false);
     expect(isBlockedAgent("Mozilla/5.0 (compatible; GPTBot/1.2)")).toBe(true);
+  });
+});
+
+describe("polling endpoints", () => {
+  it("are counted on their own, so a busy tab never uses up a reader's pages", () => {
+    const limiters = crawlLimiters();
+    const ask = (pathname: string) =>
+      crawlVerdict(
+        { pathname, userAgent: "Mozilla/5.0", clientId: "203.0.113.7" },
+        limiters,
+        1_000,
+      );
+    for (let i = 0; i < POLL_LIMIT; i += 1) expect(ask("/api/live")).toBe("allow");
+    expect(ask("/api/pulse/window")).toBe("throttled");
+    expect(ask("/")).toBe("allow");
+    expect(ask("/tx/abc")).toBe("allow");
   });
 });

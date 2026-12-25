@@ -1,3 +1,4 @@
+import { BlockList, isIPv4 } from "node:net";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
@@ -55,6 +56,16 @@ export const MCP_RATE_LIMITS = {
   },
   globalCeiling: { events: 1800, windowSeconds: 60 },
 } as const;
+
+/** How much wider the connector's per-address budget is, here as in Caddy. */
+const CONNECTOR_FACTOR =
+  MCP_RATE_LIMITS.connector.perIpSustained.events / MCP_RATE_LIMITS.perIpSustained.events;
+const connectorRange = new BlockList();
+{
+  const [network, prefix] = MCP_RATE_LIMITS.connector.cidr.split("/");
+  connectorRange.addSubnet(network!, Number(prefix));
+}
+const isConnector = (address: string): boolean => isIPv4(address) && connectorRange.check(address);
 
 /** Newest first. A client asking for one of these gets it back; anything else gets the newest. */
 export const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -502,7 +513,8 @@ export function mcpRoutes(deps: McpDeps): Hono {
       });
     }
     // Calls reach /v1 in-process, past Caddy's per-endpoint zones, so the same limits apply here.
-    const wait = limiter.take(target.path, forwardedClient(c.req.header("x-forwarded-for")));
+    const client = forwardedClient(c.req.header("x-forwarded-for"));
+    const wait = limiter.take(target.path, client, isConnector(client) ? CONNECTOR_FACTOR : 1);
     if (wait > 0) {
       return rpcResult(id, {
         content: [

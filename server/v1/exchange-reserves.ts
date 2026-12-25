@@ -223,7 +223,10 @@ export function v1ExchangeReservesRoutes(deps: V1ExchangeReservesDeps): Hono {
         deps.pool,
         members.map((m) => m.address),
       ));
-  const memo = new Cached<ReserveRows>(MEMO_MS, { staleMs: STALE_MS });
+  // The daily history is built with the rows: it is the same for every window asked.
+  const memo = new Cached<ReserveRows & { days: ReturnType<typeof exchangeReserveDays> }>(MEMO_MS, {
+    staleMs: STALE_MS,
+  });
 
   app.onError(routeGroupErrors("the chain index could not answer just now; retry shortly"));
 
@@ -232,11 +235,13 @@ export function v1ExchangeReservesRoutes(deps: V1ExchangeReservesDeps): Hono {
     rejectUnknown(q, ["from", "to", "interval", "exchange", "addresses"]);
     const w = parseSeriesWindow(q);
     const query = parseExchangeReservesQuery(q);
-    const loaded = await memo.get(load);
-    const days = exchangeReserveDays(loaded.rows, members, loaded.computedThrough);
+    const loaded = await memo.get(async () => {
+      const rows = await load();
+      return { ...rows, days: exchangeReserveDays(rows.rows, members, rows.computedThrough) };
+    });
     const built = buildExchangeReserves(
       {
-        days,
+        days: loaded.days,
         rows: loaded.rows,
         computedThrough: loaded.computedThrough,
         beyondLiveTail: loaded.beyondLiveTail,

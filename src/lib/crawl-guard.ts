@@ -67,6 +67,13 @@ export function isBlockedAgent(userAgent: string | null): boolean {
 const EXPENSIVE_PATH =
   /^\/(tx|block|address)\/|^\/(blocks|txs|search|cross-chain)(\/|$)|^\/api\/(hub-queue|resolve|learn)(\/|$)|\/(card|opengraph-image[^/]*)$/;
 
+/** What an open page asks for by itself every few seconds. */
+const POLL_PATH = /^\/api\/(live|stats|supply|pulse|network)(\/|$)/;
+
+export function isPollPath(pathname: string): boolean {
+  return POLL_PATH.test(pathname);
+}
+
 export function isExpensivePath(pathname: string): boolean {
   return EXPENSIVE_PATH.test(pathname);
 }
@@ -78,6 +85,8 @@ export function isExpensivePath(pathname: string): boolean {
 export const CRAWL_LIMIT = 240;
 /** Renders of every other page a minute from one visitor. */
 export const PAGE_LIMIT = 300;
+/** Polls a minute from one visitor: many open tabs, or a room of people behind one address. */
+export const POLL_LIMIT = 600;
 export const CRAWL_WINDOW_MS = 60_000;
 /** Bound on remembered addresses, so a spoofed-address flood cannot grow the map forever. */
 const MAX_TRACKED = 20_000;
@@ -151,11 +160,13 @@ export function visitorKey(address: string): string {
 export interface CrawlLimiters {
   expensive: RateLimiter;
   page: RateLimiter;
+  poll: RateLimiter;
 }
 
 export const crawlLimiters = (): CrawlLimiters => ({
   expensive: new RateLimiter(CRAWL_LIMIT),
   page: new RateLimiter(PAGE_LIMIT),
+  poll: new RateLimiter(POLL_LIMIT),
 });
 
 export type CrawlVerdict = "allow" | "blocked-agent" | "throttled";
@@ -175,6 +186,10 @@ export function crawlVerdict(
 ): CrawlVerdict {
   if (isBlockedAgent(request.userAgent)) return "blocked-agent";
   if (request.clientId === null) return "allow";
-  const limiter = isExpensivePath(request.pathname) ? limiters.expensive : limiters.page;
+  const limiter = isPollPath(request.pathname)
+    ? limiters.poll
+    : isExpensivePath(request.pathname)
+      ? limiters.expensive
+      : limiters.page;
   return limiter.allow(visitorKey(request.clientId), now) ? "allow" : "throttled";
 }

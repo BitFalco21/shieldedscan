@@ -72,6 +72,12 @@ describe("matcher", () => {
     "/address/t1abc",
     "/ai-agent",
     "/api/resolve",
+    "/api/live",
+    "/api/stats",
+    "/api/supply",
+    "/api/pulse/live",
+    "/api/pulse/window",
+    "/api/network/topology",
     "/network/nodes",
     // The view rewrite lives here, so the page must stay matched.
     "/shielded",
@@ -79,12 +85,6 @@ describe("matcher", () => {
 
   it.each([
     "/_next/static/chunks/x.js",
-    "/api/live",
-    "/api/stats",
-    "/api/supply",
-    "/api/pulse/live",
-    "/api/pulse/window",
-    "/api/network/topology",
     "/hero-city/city-2560.webp",
     "/fonts/JetBrainsMono-Regular.woff2",
     "/brand/avatar.png",
@@ -95,7 +95,7 @@ describe("matcher", () => {
     "/donate-qr.svg",
     "/robots.txt",
     "/sitemap.xml",
-  ])("skips a static asset or a CDN-keyed poll: %s", (p) => expect(matches(p)).toBe(false));
+  ])("skips a static asset: %s", (p) => expect(matches(p)).toBe(false));
 
   it("skips every file the site serves from public/, which one page loads by the dozen", () => {
     const files = readdirSync("public", { recursive: true, withFileTypes: true })
