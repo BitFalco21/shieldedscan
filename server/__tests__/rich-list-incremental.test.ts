@@ -512,6 +512,62 @@ describeDb("rich list, maintained incrementally", () => {
       expect(await kept()).toBeUndefined();
     });
 
+    it("takes a reorg back by subtraction, without reading the history", async () => {
+      await store.ingestBlock(pays(BASE + 2));
+      await pool.query(
+        "UPDATE chain_address_balance SET received_zat = received_zat + 7 WHERE address = $1",
+        [PAYEE],
+      );
+      const before = BigInt((await held())!.received_zat);
+      const paid = BigInt((await held())!.balance_zat);
+      await store.rollbackAbove(BASE + 1);
+      expect(BigInt((await kept())!.received)).toBe(before - paid);
+      expect(await kept()).toMatchObject({ first: BASE, last: BASE + 1, n: "2" });
+    });
+
+    it("equals a rebuild after a reorg several blocks deep, and after the replacing blocks", async () => {
+      await store.ingestBlock(pays(BASE + 2));
+      await store.ingestBlock(spends(BASE + 3, BASE + 2));
+      await store.ingestBlock(pays(BASE + 4));
+      const unattributed = async () => {
+        const { rows } = await pool.query<{ z: string }>(
+          `SELECT COALESCE(SUM(CASE WHEN io = 'out' THEN value_zat ELSE -value_zat END), 0)::text AS z
+             FROM tx_transparent_io WHERE address IS NULL`,
+        );
+        return rows[0]!.z;
+      };
+      await store.rollbackAbove(BASE + 2);
+      expect((await meta()).unattributed_zat).toBe(await unattributed());
+      const afterReorg = await balances();
+      expect(afterReorg.find((r) => r.address === PAYEE)).toMatchObject({ tx_count: "3" });
+      await store.ingestBlock(spends(BASE + 3, BASE + 2));
+      await store.rollbackAbove(BASE + 2);
+      expect(await balances()).toEqual(afterReorg);
+      await expectEqualToRebuild();
+    });
+
+    it("takes back only the blocks the list had counted", async () => {
+      await store.ingestBlock(pays(BASE + 2));
+      // Stored, and not folded in: what a pass without the rich list leaves behind.
+      const other = new PostgresChainStore(pool);
+      await other.ingestBlock(pays(BASE + 3));
+      await store.rollbackAbove(BASE + 1);
+      expect((await meta()).computed_height).toBe(BASE + 1);
+      expect(await kept()).toMatchObject({ last: BASE + 1, n: "2" });
+      await expectEqualToRebuild();
+    });
+
+    it("re-derives a row that does not end at the block being taken back", async () => {
+      await store.ingestBlock(pays(BASE + 2));
+      await pool.query(
+        "UPDATE chain_address_balance SET last_height = $2, tx_count = 40 WHERE address = $1",
+        [PAYEE, BASE],
+      );
+      await store.rollbackAbove(BASE + 1);
+      expect(await held()).toBeUndefined();
+      expect(await kept()).toMatchObject({ last: BASE + 1, n: "2" });
+    });
+
     it("keeps an address paid nothing out of the list, and counts the transaction", async () => {
       const block = payingNewAddress(BASE + 2, PAYEE);
       const out = block.tx[1]!.vout[0]!;
