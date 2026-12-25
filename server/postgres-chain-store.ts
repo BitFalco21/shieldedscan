@@ -669,9 +669,7 @@ export class PostgresChainStore implements ChainStorePort {
   /**
    * Re-derive these addresses' balances from `tx_transparent_io`, replacing whatever is stored.
    *
-   * The exact counterpart to the delta below, and why rollback does not reverse arithmetic:
-   * `balance_zat` and `received_zat` would subtract back cleanly, but `first_height`/`last_height`
-   * are MIN/MAX, and undoing the block that set one leaves the previous value unknowable.
+   * The exact counterpart to the delta below and to its reversal, `#undoBalances`.
    *
    * Cheap because it is bounded by each address's own history (an `io_address_idx` range scan) and
    * the callers are rare: an address the table has never seen, or one a rollback cannot reverse.

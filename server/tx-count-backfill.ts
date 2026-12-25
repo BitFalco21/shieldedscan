@@ -524,9 +524,8 @@ async function assertStillValid(
     );
   }
 
-  // A reorg at or below H replaced blocks a chunk had already counted. `rollbackAbove` hands every
-  // address in the orphaned blocks to `recomputeAddresses`, which assigns an exact count, but that
-  // does not cover an address appearing only in the replacement block at a height ≤ H. So refuse.
+  // A reorg at or below H replaced blocks a chunk had already counted. `rollbackAbove` takes
+  // their transactions back off every address that has a count, but that does not cover an address appearing only in the replacement block at a height ≤ H. So refuse.
   // `reorg_event` is written in the same transaction as the rollback, so it is an exact audit
   // trail.
   const { rows: reorgs } = await pool.query<{ n: string }>(

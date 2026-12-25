@@ -603,9 +603,8 @@ CREATE TABLE IF NOT EXISTS chain_value_extremes (
 -- I/O rows by `txid` (the primary-key prefix, as `#deriveFees` uses) and upserts them. There is no
 -- index on `block_height`, so keying the delta on a height range would reintroduce the full scan.
 --
--- Rollback recomputes rather than reverses: `balance_zat` and `received_zat` would reverse by
--- arithmetic, but `first_height`/`last_height` are MIN/MAX with no inverse. `recomputeAddresses`
--- re-derives every affected address from `io_address_idx` after the delete.
+-- A rollback subtracts what its blocks added, and probes `io_address_idx` for the new `last_height`.
+-- `recomputeAddresses` re-derives only an address that cannot be reversed that way.
 --
 -- Only addresses with a positive balance are held. A negative balance would mean a missing input,
 -- so none should ever appear. A balance reaching exactly zero leaves the table, because the page
