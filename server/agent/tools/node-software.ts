@@ -4,6 +4,7 @@ import {
   CURRENT_UPGRADE_RELEASES,
   estimateStop,
   halfwayTimes,
+  isNewestSeen,
   newestRelease,
   readinessHistory,
   summarizeUpgradeReadiness,
@@ -313,6 +314,9 @@ export function enrichSoftwareProfile(
     nodes: p.nodes,
     shareOfAnswering: shareText(p.nodes, p.answering),
     newestRelease: newest === null ? null : versionName(newest),
+    ...(newest !== null && !isNewestSeen(p.releases, newest)
+      ? { newestReleaseMeans: "the newest release on three nodes or more; fewer run a newer one" }
+      : {}),
     // No newest release, no share: a "no version" row is not a release anyone is on.
     onNewestShare: newest === null ? null : shareText(onNewest, p.nodes),
     behindTipBlocks: p.behindTipBlocks,

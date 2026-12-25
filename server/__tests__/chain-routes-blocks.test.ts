@@ -48,19 +48,26 @@ describe("/chain/blocks", () => {
 describe("/chain/blocks/:id", () => {
   it("does not serve a block a reorg replaced, which the node may still hold", async () => {
     const block = blocks[0]!;
-    const source = { getBlock: async () => block } as unknown as NodeChainSource;
-    const ask = async (stored: string | undefined, id: string) => {
+    const replacing = { ...block, hash: "f".repeat(64) };
+    const ask = async (current: typeof block, stored: string | null) => {
+      const source = {
+        getBlock: async (id: string) => (id === block.hash ? block : current),
+      } as unknown as NodeChainSource;
       const chainIndex = {
-        blockAt: async () => (stored === undefined ? undefined : { pools: { hash: stored } }),
+        blockAt: async () => {
+          if (stored === null) throw new Error("the index is down");
+          return { pools: { hash: stored } };
+        },
       } as unknown as ChainIndexStore;
       const blockRows = vi.fn<BlockRowsReader>();
-      return (await chainRoutes(source, { blockRows, chainIndex }).request(`/chain/blocks/${id}`))
-        .status;
+      const routes = chainRoutes(source, { blockRows, chainIndex });
+      return (await routes.request(`/chain/blocks/${block.hash}`)).status;
     };
-    expect(await ask(block.hash, block.hash)).toBe(200);
-    expect(await ask("f".repeat(64), block.hash)).toBe(404);
-    // The newest block or two, which the index does not hold yet.
-    expect(await ask(undefined, block.hash)).toBe(200);
+    expect(await ask(block, block.hash)).toBe(200);
+    expect(await ask(replacing, replacing.hash)).toBe(404);
+    // The index is behind and still holds the old block, or cannot answer: the node decides.
+    expect(await ask(block, "e".repeat(64))).toBe(200);
+    expect(await ask(block, null)).toBe(200);
   });
 
   it("reads the mempool once for readers who ask together", async () => {

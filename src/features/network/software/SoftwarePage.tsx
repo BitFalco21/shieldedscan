@@ -2,7 +2,7 @@ import type { NetReleases, NetSummary } from "@/domain";
 import { DataUnavailable } from "@/components/DataUnavailable";
 import { ChartFigure } from "@/features/charts/ChartFigure";
 import { chartData } from "@/features/charts/chart-data";
-import { compareVersionsDesc, newestRelease } from "@/domain";
+import { compareVersionsDesc, isNewestSeen, newestRelease } from "@/domain";
 import { ClientMark } from "@/components/ClientMark";
 import { Panel } from "@/components/Panel";
 import { netPct } from "../net-format";
@@ -152,7 +152,11 @@ function ReleaseLadder({ summary }: { summary: NetSummary }) {
             <div key={v.version} className="net-row net-row-wide">
               <span className={`net-row-name ${v.version === g.newest ? "text-ink" : ""}`.trim()}>
                 <span className="truncate">{v.version}</span>
-                {v.version === g.newest ? <Badge tone="accent">newest seen</Badge> : null}
+                {v.version === g.newest ? (
+                  <Badge tone="accent">
+                    {isNewestSeen(g.versions, v.version) ? "newest seen" : "newest on 3+ nodes"}
+                  </Badge>
+                ) : null}
               </span>
               <NetBar
                 share={v.count / max}

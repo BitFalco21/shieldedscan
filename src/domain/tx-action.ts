@@ -2,7 +2,7 @@ import type { CrossChainProtocol } from "./crosschain";
 import { protocolLabel } from "./crosschain";
 import { netShieldedZat, reportsValueBalance, txDirection, txKind } from "./classify";
 import type { PoolName } from "./pool";
-import { poolMigration, txPools } from "./pool";
+import { poolBalances, poolMigration, txPools } from "./pool";
 import type { Transaction } from "./transaction";
 import type { FlowEnd, TxTypeName } from "./tx-flow-path";
 import { txFlowPath } from "./tx-flow-path";
@@ -281,29 +281,32 @@ export function txAction(tx: Transaction): TxAction {
 
   if (direction === "shielding") {
     const where = poolWords(pools);
-    // The fee took more than the inputs brought, so the pools lost value and nothing was shielded.
-    if (reportsValueBalance(tx) && netShieldedZat(tx) < 0) {
+    // The pools lost value on balance, so nothing was shielded: the transparent inputs did not cover
+    // the fee, or value moved between pools and part of it paid.
+    if (crossedZat !== null && netShieldedZat(tx) < 0) {
+      const balances = poolBalances(tx).filter((b) => b.zat !== 0);
+      const allPaid = balances.every((b) => b.zat < 0);
       return {
-        parts: [
-          verb("Spent"),
-          text(" "),
-          ...transparentSide(inputs, "input", "transparent"),
-          text(" together with "),
-          zec(crossedZat),
-          text(" from "),
-          ...ends(pools),
-          ...(outputs.length === 0
-            ? [text(" on the fee")]
-            : [
-                text(", and sent "),
-                zec(sideZat(outputs)),
-                text(" to "),
-                ...transparentSide(outputs, "output"),
-              ]),
-        ],
+        parts: allPaid
+          ? [
+              verb("Spent"),
+              text(" "),
+              ...transparentSide(inputs, "input"),
+              text(" and "),
+              zec(crossedZat),
+              text(" from "),
+              ...ends(balances.map((b) => b.pool)),
+              text(" on the fee"),
+            ]
+          : [
+              verb("Moved", "shielded"),
+              text(" value between "),
+              ...ends(["transparent", ...pools]),
+              text(" in opposite directions"),
+            ],
         amountZat: null,
         limitLabel: "NOT ON CHAIN",
-        limit: `What stayed inside ${where}, and who holds it.`,
+        limit: `Who holds what is inside ${where}, and where it goes next.`,
       };
     }
     return {

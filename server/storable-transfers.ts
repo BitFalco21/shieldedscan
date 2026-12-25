@@ -10,8 +10,8 @@ const TRANSFER_ID = /^[a-z-]{1,24}-[A-Za-z0-9]{1,128}$/;
 const CHAIN = /^[A-Z0-9_-]{1,24}$/;
 
 /** A venue's free text without control characters or line breaks, and of a length a page can hold. */
-function plain(text: string | null, max: number): string | null {
-  if (text === null) return null;
+function plain(text: string | null | undefined, max: number): string | null {
+  if (text === null || text === undefined) return null;
   const clean = String(text)
     .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "")
     .slice(0, max);
@@ -31,22 +31,34 @@ export function storableTransfers(
   nowSec: number,
 ): CrossChainTransfer[] {
   const byId = new Map<string, CrossChainTransfer>();
+  let unusable = 0;
   for (const t of transfers) {
     if (!Number.isSafeInteger(t.timestamp)) continue;
     if (t.timestamp < ZCASH_LAUNCH_SEC || t.timestamp > nowSec + MAX_CLOCK_SKEW_SEC) continue;
-    if (!TRANSFER_ID.test(t.id) || !CHAIN.test(t.counterpartChain)) continue;
-    if (!Number.isSafeInteger(t.zecAmountZat) || t.zecAmountZat <= 0) continue;
+    if (
+      !TRANSFER_ID.test(t.id) ||
+      !CHAIN.test(t.counterpartChain) ||
+      !Number.isSafeInteger(t.zecAmountZat) ||
+      t.zecAmountZat <= 0
+    ) {
+      unusable += 1;
+      continue;
+    }
     if (byId.has(t.id)) continue;
     byId.set(t.id, {
       ...t,
       counterpartAsset: plain(t.counterpartAsset, 64) ?? `${t.counterpartChain} asset`,
       counterpartAddress: plain(t.counterpartAddress, 256),
       counterpartTxHash: plain(t.counterpartTxHash, 256),
+      counterpartAssetId: plain(t.counterpartAssetId, 512),
+      venueDepositAddress: plain(t.venueDepositAddress, 512),
       zcashTxid: plain(t.zcashTxid, 128),
       // Kept when no known form matches, because the destinations page counts those; it only has to
       // be a word that can sit in a link.
       zcashAddress: /^[A-Za-z0-9]{1,1024}$/.test(t.zcashAddress ?? "") ? t.zcashAddress : null,
     });
   }
+  // Never silent: a venue that changes its ids would otherwise only show as a falling total.
+  if (unusable > 0) console.warn(`cross-chain: ${unusable} transfers dropped, unusable shape`);
   return [...byId.values()];
 }

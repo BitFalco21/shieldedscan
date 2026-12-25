@@ -97,16 +97,32 @@ describe("txAction", () => {
   });
 
   it("does not call a pool's net loss a shielding", () => {
-    const action = txAction({
+    const tx: Transaction = {
       ...base,
       transparentInputs: [{ address: "t1Alice", valueZat: 10_000 }],
       orchard: { actions: 2, valueBalanceZat: -5_000 },
       feeZat: 15_000,
-    });
+    };
+    const action = txAction(tx);
     const sentence = read(action.parts);
-    expect(sentence).toBe("Spent {t1Alice} together with 0.00005 ZEC from [orchard] on the fee");
-    expect(sentence).not.toMatch(/Shielded/);
+    expect(sentence).toBe("Spent {t1Alice} and 0.00005 ZEC from [orchard] on the fee");
+    expect(txActionText(tx).text).toMatch(
+      /^Spent 1 transparent input and 0\.00005 ZEC from (the )?Orchard( pool)? on the fee/,
+    );
     expect(action.amountZat).toBeNull();
+
+    // One pool gained: no share of what moved is the fee's, and none is named.
+    const between = txAction({
+      ...base,
+      transparentInputs: [{ address: "t1Alice", valueZat: 10_000 }],
+      sapling: { spends: 1, outputs: 0, valueBalanceZat: -100_010_000 },
+      orchard: { actions: 2, valueBalanceZat: 100_000_000 },
+      feeZat: 20_000,
+    });
+    expect(read(between.parts)).toBe(
+      "Moved value between [transparent], [orchard] and [sapling] in opposite directions",
+    );
+    expect(between.amountZat).toBeNull();
   });
 
   it("does not say a transparent transaction moved value when every output is zero", () => {

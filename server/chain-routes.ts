@@ -1,7 +1,7 @@
 import { coalesced } from "./coalesce";
 import { Hono } from "hono";
 import { blockRowsReader, type BlockRowsReader } from "./block-list";
-import { findBlockRef } from "./block-ref";
+import { findBlockRef, fromNode } from "./block-ref";
 import type { ChainIndexStore } from "./chain-index-store";
 import { NoNodeError } from "./index-chain-source";
 import {
@@ -159,11 +159,11 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
     const id = c.req.param("idOrHeight");
     const block = await source.getBlock(id);
     if (!block) return c.json({ error: "not found" }, 404);
-    // The node can still hold a block a reorg replaced. Asked for by hash it is not in the chain,
-    // and its page would show the replacing block's transactions.
-    if (id.length === 64 && extras.chainIndex) {
-      const stored = await extras.chainIndex.blockAt(block.height);
-      if (stored !== undefined && stored.pools.hash !== block.hash) {
+    // By hash the node can return a block a reorg replaced. The index settles it in one key read;
+    // where it holds another block, or none yet, the node is asked what is at that height.
+    if (id.length === 64) {
+      const stored = await extras.chainIndex?.blockAt(block.height).catch(() => undefined);
+      if (stored?.pools.hash !== block.hash && (await fromNode(id, source)) === undefined) {
         return c.json({ error: "not found" }, 404);
       }
     }

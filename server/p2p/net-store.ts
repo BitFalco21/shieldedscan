@@ -89,9 +89,9 @@ export class NetStore {
 
   /**
    * The addresses to dial this cycle, at most `limit`: nodes that answered in the last 30 days come
-   * first, then every other address in turn, least recently tried first. So a known node is always
-   * tried again, an invented address waits its turn, and one that answered once and left does not
-   * hold a place for good. Torv3 rows are recorded but never dialled (no Tor
+   * first, then every other address in turn, never tried and least recently tried first. So a known
+   * node is always tried again and one that answered once and left holds no place for good; the
+   * cap on new addresses a cycle keeps invented ones from taking every turn. Torv3 rows are recorded but never dialled (no Tor
    * client). The cap keeps a peer that gossips thousands of invented addresses from crowding out
    * real nodes or turning the crawler into a scanner.
    *

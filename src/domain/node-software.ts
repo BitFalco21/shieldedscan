@@ -364,6 +364,17 @@ export function newestRelease(
   return establishedReleases([releases])[0] ?? null;
 }
 
+/** Whether nothing newer was seen at all, however few nodes ran it. */
+export function isNewestSeen(
+  releases: ReadonlyArray<{ version: string | null }>,
+  version: string,
+): boolean {
+  return !releases.some(
+    (r) =>
+      r.version !== null && isRelease(r.version) && compareVersionsDesc(r.version, version) < 0,
+  );
+}
+
 export interface ReleaseGroup {
   key: string;
   label: string;
