@@ -273,7 +273,10 @@ export class StreamSanitizer {
  */
 function safeEmitPoint(buf: string): number {
   // Start of the trailing non-whitespace run; equals buf.length when it ends in whitespace.
-  const target = buf.search(/\S*$/);
+  // A backward walk: `search(/\S*$/)` retries at every character of an unbroken run, which is
+  // quadratic and froze the process for seconds on a long one.
+  let target = buf.length;
+  while (target > 0 && !/\s/.test(buf[target - 1]!)) target -= 1;
   type State = "text" | "linktext" | "afterbracket" | "linkhref" | "linkhrefParen" | "tag";
   let state: State = "text";
   let safe = 0;

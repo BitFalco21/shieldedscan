@@ -1,5 +1,6 @@
 import {
   estimateStop,
+  isNewestSeen,
   newestRelease,
   type BlockMarks,
   type NodeSoftware,
@@ -38,7 +39,7 @@ export function ClientHeadline({ software, profile, marks, countdown }: ClientHe
     soon && soon.byHeight !== null && marks !== null
       ? estimateStop(soon.byHeight, marks.tipHeight, marks.spacingSeconds, marks.asOf).at
       : null;
-  const newest = newestRelease(profile.releases.map((r) => r.version));
+  const newest = newestRelease(profile.releases);
   const onNewest = profile.releases.find((r) => r.version === newest)?.nodes ?? 0;
   return (
     <p className="max-w-[72ch] text-[17px] leading-relaxed text-balance text-ink">
@@ -58,8 +59,11 @@ export function ClientHeadline({ software, profile, marks, countdown }: ClientHe
         </>
       ) : newest !== null ? (
         <>
-          {formatCount(onNewest)} of its {formatCount(profile.nodes)} listening nodes run {newest},
-          the newest release seen.
+          {formatCount(onNewest)} of its {formatCount(profile.nodes)} listening nodes run {newest},{" "}
+          {isNewestSeen(profile.releases, newest)
+            ? "the newest release seen"
+            : "the newest release on three nodes or more"}
+          .
         </>
       ) : (
         <>

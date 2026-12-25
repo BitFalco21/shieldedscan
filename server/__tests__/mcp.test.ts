@@ -391,8 +391,8 @@ describe("tools/call", () => {
   });
 
   it("applies the per-endpoint limits Caddy cannot see to the expensive tools", async () => {
-    const app = server();
-    const callAs = (ip: string) =>
+    const shared = server();
+    const callAs = (ip: string, app = shared) =>
       app.request("http://x/mcp", {
         method: "POST",
         headers: {
@@ -423,6 +423,18 @@ describe("tools/call", () => {
     expect(limited).toBeGreaterThan(0);
     const other = await (await callAs("203.0.113.6")).json();
     expect(String(other.result?.content?.[0]?.text ?? "")).not.toMatch(/^rate limited/);
+
+    // A connector address carries many people, so it goes further before the same refusal.
+    const passed = async (ip: string) => {
+      const app = server();
+      let n = 0;
+      for (let i = 0; i < 40; i += 1) {
+        const body = await (await callAs(ip, app)).json();
+        if (!String(body.result?.content?.[0]?.text ?? "").startsWith("rate limited")) n += 1;
+      }
+      return n;
+    };
+    expect(await passed("160.79.104.10")).toBeGreaterThan(await passed("203.0.113.7"));
   });
 
   it("refuses an identifier that would climb out of its route", async () => {

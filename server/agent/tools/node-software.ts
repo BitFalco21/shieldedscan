@@ -4,6 +4,7 @@ import {
   CURRENT_UPGRADE_RELEASES,
   estimateStop,
   halfwayTimes,
+  isNewestSeen,
   newestRelease,
   readinessHistory,
   summarizeUpgradeReadiness,
@@ -276,7 +277,7 @@ export function enrichSoftwareProfile(
   const zakura = p.client === "Zakura";
   // Only a version in a release's shape can be the newest: free text a node sent is not a release.
   const newest = newestRelease(
-    p.releases.map((r) => r.version).filter((v) => v !== null && VERSION_SHAPE.test(v)),
+    p.releases.filter((r) => r.version !== null && VERSION_SHAPE.test(r.version)),
   );
   const onNewest = newest === null ? 0 : (p.releases.find((r) => r.version === newest)?.nodes ?? 0);
   const recordingSince = p.history[0]?.day ?? null;
@@ -313,6 +314,9 @@ export function enrichSoftwareProfile(
     nodes: p.nodes,
     shareOfAnswering: shareText(p.nodes, p.answering),
     newestRelease: newest === null ? null : versionName(newest),
+    ...(newest !== null && !isNewestSeen(p.releases, newest)
+      ? { newestReleaseMeans: "the newest release on three nodes or more; fewer run a newer one" }
+      : {}),
     // No newest release, no share: a "no version" row is not a release anyone is on.
     onNewestShare: newest === null ? null : shareText(onNewest, p.nodes),
     behindTipBlocks: p.behindTipBlocks,

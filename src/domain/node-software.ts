@@ -335,10 +335,44 @@ export function isPrereleaseOrOwnBuild(version: string): boolean {
   return /-/.test(version);
 }
 
+/**
+ * How many nodes must run a version before it can be the newest release seen. A version is
+ * whatever a node says it is, so one node could otherwise name a release nobody published.
+ */
+const MIN_NODES_FOR_NEWEST = 3;
+
+/** The versions enough nodes ran on one of `days`; every plain release when none qualifies. */
+function establishedReleases(
+  days: ReadonlyArray<ReadonlyArray<{ version: string | null; nodes: number }>>,
+): string[] {
+  const plain = new Set<string>();
+  const established = new Set<string>();
+  for (const releases of days) {
+    for (const { version, nodes } of releases) {
+      if (version === null || !isRelease(version)) continue;
+      plain.add(version);
+      if (nodes >= MIN_NODES_FOR_NEWEST) established.add(version);
+    }
+  }
+  return [...(established.size > 0 ? established : plain)].sort(compareVersionsDesc);
+}
+
 /** The newest plain release this client's nodes ran on the newest recorded day, or today. */
-export function newestRelease(versions: ReadonlyArray<string | null>): string | null {
-  const plain = versions.filter((v): v is string => v !== null && isRelease(v));
-  return plain.sort(compareVersionsDesc)[0] ?? null;
+export function newestRelease(
+  releases: ReadonlyArray<{ version: string | null; nodes: number }>,
+): string | null {
+  return establishedReleases([releases])[0] ?? null;
+}
+
+/** Whether nothing newer was seen at all, however few nodes ran it. */
+export function isNewestSeen(
+  releases: ReadonlyArray<{ version: string | null }>,
+  version: string,
+): boolean {
+  return !releases.some(
+    (r) =>
+      r.version !== null && isRelease(r.version) && compareVersionsDesc(r.version, version) < 0,
+  );
 }
 
 export interface ReleaseGroup {
@@ -360,7 +394,7 @@ export function releaseGroups(history: readonly ClientReleaseDay[]): {
   groupOf: (version: string | null) => string;
 } {
   const last = history.at(-1);
-  const newest = newestRelease(last ? last.releases.map((r) => r.version) : []);
+  const newest = newestRelease(last?.releases ?? []);
   const lines = new Set<string>();
   for (const d of history) {
     for (const r of d.releases) {
@@ -442,13 +476,7 @@ export interface HalfwayTime {
  * began, so its time is a lower bound, and the page says the release was already out.
  */
 export function halfwayTimes(history: readonly ClientReleaseDay[], count = 2): HalfwayTime[] {
-  const versions = new Set<string>();
-  for (const d of history) {
-    for (const r of d.releases)
-      if (r.version !== null && isRelease(r.version)) versions.add(r.version);
-  }
-  return [...versions]
-    .sort(compareVersionsDesc)
+  return establishedReleases(history.map((d) => d.releases))
     .slice(0, count)
     .map((version) => {
       const seen = history.find((d) =>

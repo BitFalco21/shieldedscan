@@ -394,15 +394,21 @@ describeDb("fee convention day", () => {
       (x) => zip317FromIndex(indexedShape(x)).kind === "exact",
     ).slice(0, 5);
     await add(...exact.map((x) => seedOf(x)));
-    const recorder = (txid: string, actions: number) =>
+    const recorder = (txid: string, actions: number, extraBytes = 0) =>
       pool.query(
-        `INSERT INTO mempool_tx (txid, first_polled_at, span_id, logical_actions) VALUES ($1, 1, 1, $2)`,
-        [txid, actions],
+        `INSERT INTO mempool_tx (txid, first_polled_at, span_id, logical_actions, size_bytes)
+         SELECT $1, 1, 1, $2, size_bytes + $3::int FROM tx WHERE txid = $1`,
+        [txid, actions, extraBytes],
       );
     await recorder(exact[0]!.txid, capturedActions(exact[0]!));
     let r = await compute();
     expect(r.state).toMatchObject({ crossChecked: 1, crossCheckMismatches: 0 });
     expect(total(await cells(), "at-5000")).toBe(5);
+
+    // Another copy of the same txid, of another size, is not the mined one and compares with nothing.
+    await recorder(exact[2]!.txid, capturedActions(exact[2]!) + 1, 7);
+    r = await compute();
+    expect(r.state).toMatchObject({ crossChecked: 1, crossCheckMismatches: 0 });
 
     await recorder(exact[1]!.txid, capturedActions(exact[1]!) + 1);
     r = await compute();

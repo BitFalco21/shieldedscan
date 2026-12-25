@@ -2,7 +2,7 @@ import type { NetReleases, NetSummary } from "@/domain";
 import { DataUnavailable } from "@/components/DataUnavailable";
 import { ChartFigure } from "@/features/charts/ChartFigure";
 import { chartData } from "@/features/charts/chart-data";
-import { compareVersionsDesc } from "@/domain";
+import { compareVersionsDesc, isNewestSeen, newestRelease } from "@/domain";
 import { ClientMark } from "@/components/ClientMark";
 import { Panel } from "@/components/Panel";
 import { netPct } from "../net-format";
@@ -126,6 +126,11 @@ function ReleaseLadder({ summary }: { summary: NetSummary }) {
       .filter((v) => v.client === c.client)
       .reduce((s, v) => s + v.count, 0),
     nodes: c.numerator,
+    newest: newestRelease(
+      summary.versions
+        .filter((v) => v.client === c.client)
+        .map((v) => ({ version: v.version, nodes: v.count })),
+    ),
   }));
   return (
     <div className="grid gap-1.5">
@@ -143,11 +148,19 @@ function ReleaseLadder({ summary }: { summary: NetSummary }) {
           {/* The wide name column, like the protocol rows: at 9rem the "newest seen" badge
               truncated the version itself. Every row of a group takes it, so the bars still
               start on one line. */}
-          {g.versions.map((v, i) => (
+          {g.versions.map((v) => (
             <div key={v.version} className="net-row net-row-wide">
-              <span className={`net-row-name ${i === 0 ? "text-ink" : ""}`.trim()}>
+              <span className={`net-row-name ${v.version === g.newest ? "text-ink" : ""}`.trim()}>
                 <span className="truncate">{v.version}</span>
-                {i === 0 ? <Badge tone="accent">newest seen</Badge> : null}
+                {v.version === g.newest ? (
+                  isNewestSeen(g.versions, v.version) ? (
+                    <Badge tone="accent">newest seen</Badge>
+                  ) : (
+                    <Badge tone="accent" title="The newest release on three nodes or more">
+                      newest on 3+
+                    </Badge>
+                  )
+                ) : null}
               </span>
               <NetBar
                 share={v.count / max}

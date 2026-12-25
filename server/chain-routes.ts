@@ -1,3 +1,4 @@
+import { coalesced } from "./coalesce";
 import { Hono } from "hono";
 import { blockRowsReader, type BlockRowsReader } from "./block-list";
 import { findBlockRef } from "./block-ref";
@@ -155,8 +156,18 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
   );
 
   app.get("/chain/blocks/:idOrHeight", async (c) => {
-    const block = await source.getBlock(c.req.param("idOrHeight"));
+    const id = c.req.param("idOrHeight");
+    const block = await source.getBlock(id);
     if (!block) return c.json({ error: "not found" }, 404);
+    // By hash the node can return a block a reorg replaced. The index settles it in one key read;
+    // where it holds another block, or none yet, the node is asked what is at that height.
+    if (id.length === 64) {
+      const stored = await extras.chainIndex?.blockAt(block.height).catch(() => undefined);
+      if (stored?.pools.hash !== block.hash) {
+        const current = await source.getBlock(String(block.height));
+        if (current?.hash !== block.hash) return c.json({ error: "not found" }, 404);
+      }
+    }
     return c.json(block);
   });
 
@@ -295,16 +306,19 @@ export function chainRoutes(source: ChainRouteSource, extras: ChainRouteExtras =
     );
   });
 
-  app.get("/chain/mempool/stats", async (c) => c.json(await source.getMempoolStats()));
+  // One read can cost a node call per pending transaction, so readers share it for a few seconds.
+  const mempoolStats = coalesced<Awaited<ReturnType<typeof source.getMempoolStats>>>(5_000, 1);
+  const mempoolPage = coalesced<Awaited<ReturnType<typeof source.listMempool>>>(5_000, 50);
 
-  app.get("/chain/mempool", async (c) =>
-    c.json(
-      await source.listMempool(
-        pageParam(c.req.query("page")),
-        sizeParam(c.req.query("pageSize"), 25),
-      ),
-    ),
+  app.get("/chain/mempool/stats", async (c) =>
+    c.json(await mempoolStats("", () => source.getMempoolStats())),
   );
+
+  app.get("/chain/mempool", async (c) => {
+    const page = pageParam(c.req.query("page"));
+    const size = sizeParam(c.req.query("pageSize"), 25);
+    return c.json(await mempoolPage(`${page}|${size}`, () => source.listMempool(page, size)));
+  });
 
   /**
    * Search resolves a raw query to whatever it turns out to be.

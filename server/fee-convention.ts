@@ -169,7 +169,8 @@ export const FEE_CONVENTION_DAY_SQL = `
          coalesce(io.n_in, 0) AS n_in, coalesce(io.p2pkh, 0) AS p2pkh,
          coalesce(io.p2sh, 0) AS p2sh, coalesce(io.other, 0) AS other,
          c.block_hash AS bytes_hash, c.status AS bytes_status,
-         c.input_bytes, c.output_bytes, m.logical_actions AS mempool_actions
+         c.input_bytes, c.output_bytes, m.logical_actions AS mempool_actions,
+         m.size_bytes AS mempool_size
     FROM t
     JOIN block b ON b.height = t.block_height
     LEFT JOIN io ON io.txid = t.txid
@@ -199,6 +200,7 @@ export interface FeeConventionDayRow {
   input_bytes: number | null;
   output_bytes: number | null;
   mempool_actions: number | null;
+  mempool_size: number | null;
 }
 
 type Segment = { kind: FeeConventionDayRow["kind"]; direction: string };
@@ -332,7 +334,9 @@ export function deriveFeeConventionDay(
   rows.forEach((r, i) => {
     const o = outcomes[i]!;
     if (o.measured) {
-      if (r.mempool_actions !== null) {
+      // A v5 txid does not cover the scripts, so the pending copy can differ from the mined one. Only
+      // the same size makes the two counts comparable.
+      if (r.mempool_actions !== null && r.mempool_size === r.size_bytes) {
         crossChecked += 1;
         if (r.mempool_actions !== o.actions) {
           mismatches.push({ txid: r.txid, ours: o.actions, recorder: r.mempool_actions });

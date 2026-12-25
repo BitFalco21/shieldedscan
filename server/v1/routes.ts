@@ -619,7 +619,8 @@ export function v1Routes(deps: V1Deps): Hono {
      */
     const page = await blockRows(query);
     const fees = page.feesStated ? "stated" : "omitted";
-    setCache(c, before || after ? "listCursored" : "listHead");
+    // `at` moves with the chain when it names a recent instant, so it is not a fixed page.
+    setCache(c, (before || after) && atTs === null ? "listCursored" : "listHead");
     return c.json({
       items: page.items.map((row) => toBlock(row, fees)),
       nextCursor: page.nextCursor,
@@ -718,7 +719,7 @@ export function v1Routes(deps: V1Deps): Hono {
       }
     }
     if (!tx) return transactionNotFound(c, txid);
-    setCache(c, "aggregate");
+    setCache(c, tx.blockHeight === null ? "mempool" : "reorgable");
     /*
      * Ordinal offsets into one immutable transaction, the single place this API uses an offset.
      * It is exact: a confirmed transaction's input at ordinal 1,000 is the same input on every
@@ -1007,7 +1008,7 @@ export function v1Routes(deps: V1Deps): Hono {
     // site's own search uses, so the two can never disagree about what a txid looks like.
     if (query.type === "height") {
       const block = await findBlockRef(String(query.height), deps.chainIndex, deps.chain);
-      setCache(c, "aggregate");
+      setCache(c, block ? "reorgable" : "notYet");
       return c.json(
         answer(block ? { type: "block", height: block.height, hash: block.hash } : null),
       );
@@ -1017,7 +1018,7 @@ export function v1Routes(deps: V1Deps): Hono {
         findBlockRef(query.hash, deps.chainIndex, deps.chain),
         transactionExists(deps.chain, query.hash),
       ]);
-      setCache(c, "aggregate");
+      setCache(c, block || txFound ? "reorgable" : "notYet");
       if (block) return c.json(answer({ type: "block", height: block.height, hash: block.hash }));
       if (txFound) return c.json(answer({ type: "transaction", txid: query.hash }));
       return c.json(answer(null));

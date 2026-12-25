@@ -20,7 +20,21 @@ export async function findBlockRef(
   node: { getBlock(idOrHeight: string): Promise<BlockRef | undefined> },
 ): Promise<BlockRef | undefined> {
   const stored = index ? await fromIndex(idOrHeight, index).catch(() => undefined) : undefined;
-  return stored ?? node.getBlock(idOrHeight);
+  return stored ?? fromNode(idOrHeight, node);
+}
+
+/**
+ * A block from the node, or undefined when it is not in the chain: the node can still hold, and
+ * return by hash, a block a reorg replaced. Its height would then name the replacing block.
+ */
+async function fromNode<B extends BlockRef>(
+  idOrHeight: string,
+  node: { getBlock(idOrHeight: string): Promise<B | undefined> },
+): Promise<B | undefined> {
+  const block = await node.getBlock(idOrHeight);
+  if (block === undefined || classifySearchQuery(idOrHeight).type !== "hash64") return block;
+  const current = await node.getBlock(String(block.height));
+  return current?.hash === block.hash ? block : undefined;
 }
 
 async function fromIndex(
@@ -54,7 +68,7 @@ export async function findBlockSummary(
     ? await summaryFromIndex(idOrHeight, index).catch(() => undefined)
     : undefined;
   if (stored) return stored;
-  const block = await node.getBlock(idOrHeight);
+  const block = await fromNode(idOrHeight, node);
   return block && blockSummaryOf(block);
 }
 

@@ -23,7 +23,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   // through the data source's own caching with no route-level override, deliberately: a "now"
   // a few seconds old is still today's value.
   const [zcashTx, chain] = await Promise.all([
-    transfer.zcashTxid === null ? null : data.getTransaction(transfer.zcashTxid),
+    // Only the link needs it, so a failed read costs the link and not the page.
+    nullIfTransient(async () =>
+      transfer.zcashTxid === null ? null : data.getTransaction(transfer.zcashTxid),
+    ),
     nullIfTransient(() => data.getChainInfo()),
   ]);
   const zcashTxHref = transfer.zcashTxid !== null && zcashTx ? `/tx/${transfer.zcashTxid}` : null;

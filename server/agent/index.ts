@@ -110,6 +110,8 @@ export interface AgentRouteDeps {
   onTiming?: (timing: TurnTiming) => void;
   /** `TURN_TIMEOUT_MS` unless a test needs a turn to run out. */
   turnTimeoutMs?: number;
+  /** `WRITE_TIMEOUT_MS` unless a test needs a reader to stall. */
+  writeTimeoutMs?: number;
 }
 
 /**
@@ -127,6 +129,9 @@ export interface AgentRouteDeps {
  * whether or not it is aborted, and the visitor always has `stop`.
  */
 export const TURN_TIMEOUT_MS = 600_000;
+
+/** The longest one write waits for a page that has stopped reading. */
+const WRITE_TIMEOUT_MS = 30_000;
 /** Concurrent turns per process; beyond it a caller WAITS briefly, then is told "busy". */
 export const MAX_IN_FLIGHT = 8;
 /**
@@ -198,6 +203,12 @@ export function agentRoutes(deps: AgentRouteDeps): Hono {
   app.get("/agent/health", (c) => c.json({ ok: true }));
 
   app.post("/agent/ask", async (c) => {
+    // CORS only withholds the answer: a page elsewhere can still send a `text/plain` POST without a
+    // preflight, and it would run a paid turn. A caller that is not a browser sends no Origin.
+    const origin = c.req.header("Origin");
+    if (origin !== undefined && !isSiteOrigin(origin)) {
+      return c.json(agentError(c, "invalid_request", "this origin may not call the agent"), 403);
+    }
     let raw: unknown;
     try {
       raw = await c.req.json();
@@ -254,8 +265,10 @@ export function agentRoutes(deps: AgentRouteDeps): Hono {
     // One turn's ceiling: the visitor closing the tab aborts the provider fetch (a cost control),
     // and the timeout bounds a hung provider. The clock starts after admission, so time spent
     // waiting for a slot is not charged to the turn.
+    const stalled = new AbortController();
     const signal = AbortSignal.any([
       c.req.raw.signal,
+      stalled.signal,
       AbortSignal.timeout(deps.turnTimeoutMs ?? TURN_TIMEOUT_MS),
     ]);
     let tokensIn = 0;
@@ -265,10 +278,16 @@ export function agentRoutes(deps: AgentRouteDeps): Hono {
     return streamSSE(
       c,
       async (stream) => {
-        // A write waits for the reader, so it too ends with the turn's clock: a page that stops
-        // reading must not hold the slot.
-        const write = (event: string, data: unknown) =>
-          untilAborted(stream.writeSSE({ event, data: JSON.stringify(data) }), signal);
+        // A write waits for the reader. One that stops reading must not hold the slot, so a write
+        // it does not take within `WRITE_TIMEOUT_MS` ends the turn.
+        const write = async (event: string, data: unknown) => {
+          const timer = setTimeout(() => stalled.abort(), deps.writeTimeoutMs ?? WRITE_TIMEOUT_MS);
+          try {
+            await untilAborted(stream.writeSSE({ event, data: JSON.stringify(data) }), signal);
+          } finally {
+            clearTimeout(timer);
+          }
+        };
         try {
           const turn = runAgentTurn(
             {

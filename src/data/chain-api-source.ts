@@ -1055,17 +1055,15 @@ export function createChainApiSource(config: ChainApiConfig) {
 
     /**
      * Cache window for a height-addressed block: within REORG_DEPTH of the tip the height→block
-     * mapping can still change, so it gets the short window. Hash-addressed lookups are
-     * immutable — a reorg mints a different hash.
+     * mapping can still change, so it gets the short window. A hash names one block for good, but
+     * not whether it is still in the chain, so a lookup by hash is never cached.
      *
      * If the tip cannot be learned, use the short window: over-caching a reorgable block serves
      * wrong data, under-caching an immutable one costs a round trip.
      */
     async blockRevalidate(idOrHeight: string): Promise<number> {
       const height = Number(idOrHeight);
-      if (!Number.isInteger(height) || idOrHeight.trim() === "") {
-        return REVALIDATE_IMMUTABLE_SECONDS;
-      }
+      if (!Number.isInteger(height) || idOrHeight.trim() === "") return 0;
       try {
         const tip = (await this.getChainFacts()).height;
         return tip - height < REORG_DEPTH
@@ -1143,29 +1141,18 @@ export function createChainApiSource(config: ChainApiConfig) {
     },
 
     /**
-     * Cached long even though a transaction inside reorg depth could move to a different block:
-     * its depth is unknowable before fetching, and the failure mode is a stale confirmation
-     * count after a shallow reorg — cosmetic, self-healing and rare.
+     * Never cached. Whether a transaction is mined, and in which block, can change until it is past
+     * reorg reach, and a stored copy outlives that: an expired one is served again before it is
+     * refreshed, and a 404 does not replace it.
      */
     async getTransaction(txid: string): Promise<Transaction | undefined> {
-      const read = async (revalidate: number) => {
-        const res = await request(
-          config,
-          `/chain/transactions/${encodeURIComponent(txid)}`,
-          revalidate,
-        );
-        if (res.status === 404) return undefined;
-        const body = await json<unknown>(res, "transaction");
-        if (!isTransaction(body)) {
-          throw new Error("chain API returned an unrecognised transaction shape");
-        }
-        return withCheckedPqSpends(body);
-      };
-      const stored = await read(REVALIDATE_IMMUTABLE_SECONDS);
-      // Unconfirmed is the one answer that expires, and only the body says so, after the cache has
-      // stored it. It is asked again uncached, or a mined transaction would read "in the mempool"
-      // for as long as the stored copy lasts.
-      return stored?.blockHeight === null ? read(0) : stored;
+      const res = await request(config, `/chain/transactions/${encodeURIComponent(txid)}`, 0);
+      if (res.status === 404) return undefined;
+      const body = await json<unknown>(res, "transaction");
+      if (!isTransaction(body)) {
+        throw new Error("chain API returned an unrecognised transaction shape");
+      }
+      return withCheckedPqSpends(body);
     },
 
     /**

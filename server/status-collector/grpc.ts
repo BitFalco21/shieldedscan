@@ -11,7 +11,7 @@ const SERVICE = "/cash.z.wallet.sdk.rpc.CompactTxStreamer";
 /** An empty request message in gRPC's length-prefixed framing: no compression, length 0. */
 const EMPTY_FRAME = Buffer.from([0, 0, 0, 0, 0]);
 /** Both answers are a few hundred bytes; anything past this is not a light-wallet server. */
-const MAX_BODY_BYTES = 1 << 20;
+const MAX_BODY_BYTES = 16 * 1024;
 
 export interface GrpcResult {
   ok: boolean;
@@ -35,7 +35,8 @@ export function grpcUnary(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      session.close();
+      // Not `close()`, which waits for a server that may never hang up; the answer is complete.
+      session.destroy();
       resolve({ ...r, ms: Date.now() - started });
     };
     const session = connect(`https://${host}:${port}`, { servername: host });

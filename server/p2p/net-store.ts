@@ -73,6 +73,9 @@ export async function retryOnDeadlock<T>(write: () => Promise<T>): Promise<T> {
   }
 }
 
+/** How long after its last answer a node keeps its place at the front of the dial order. */
+const RECENTLY_ANSWERED_SEC = 30 * 86_400;
+
 export class NetStore {
   readonly #pool: Pool;
 
@@ -85,8 +88,10 @@ export class NetStore {
   }
 
   /**
-   * The addresses to dial this cycle, at most `limit`: nodes that answered within the window come
-   * first, then the most recently advertised. Torv3 rows are recorded but never dialled (no Tor
+   * The addresses to dial this cycle, at most `limit`: nodes that answered in the last 30 days come
+   * first, then every other address in turn, never tried and least recently tried first. So a known
+   * node is always tried again and one that answered once and left holds no place for good; the
+   * cap on new addresses a cycle keeps invented ones from taking every turn. Torv3 rows are recorded but never dialled (no Tor
    * client). The cap keeps a peer that gossips thousands of invented addresses from crowding out
    * real nodes or turning the crawler into a scanner.
    *
@@ -97,7 +102,7 @@ export class NetStore {
   async dialableNodes(limit: number, now = Math.floor(Date.now() / 1000)): Promise<NodeIdentity[]> {
     const { rows } = await this.#pool.query<NodeIdentity>(
       `SELECT host, port, network FROM (
-         SELECT host, port, network, last_reachable, last_seen,
+         SELECT host, port, network, last_reachable, last_seen, last_attempt,
                 row_number() OVER (
                   PARTITION BY CASE WHEN network = 'ipv6'
                     THEN network(set_masklen(host::inet, 64))::text ELSE host END
@@ -113,9 +118,15 @@ export class NetStore {
            FROM net_node WHERE network IN ('ipv4', 'ipv6')
        ) n
        WHERE network = 'ipv4' OR (place <= $3 AND place48 <= $4)
-       ORDER BY last_reachable DESC NULLS LAST, last_seen DESC
+       ORDER BY COALESCE(last_reachable >= $5, false) DESC, last_attempt NULLS FIRST, last_seen DESC
        LIMIT $1`,
-      [limit, now - REACHABLE_WINDOW_SEC, MAX_DIAL_PER_V6_64, MAX_DIAL_PER_V6_48],
+      [
+        limit,
+        now - REACHABLE_WINDOW_SEC,
+        MAX_DIAL_PER_V6_64,
+        MAX_DIAL_PER_V6_48,
+        now - RECENTLY_ANSWERED_SEC,
+      ],
     );
     return rows;
   }

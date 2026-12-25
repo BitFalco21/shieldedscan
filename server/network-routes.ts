@@ -99,7 +99,8 @@ function toSplit(s: NodeSubsidy): SubsidySplit {
  *
  * Exported because both halving surfaces need it (this route and `/v1/network/halving`), so the
  * site cannot publish two estimated dates for one event. Absurd gaps are excluded rather than
- * clamped, so a bad timestamp leaves the average alone.
+ * clamped, so a bad timestamp leaves the average alone. A negative gap counts: a block stamped ahead
+ * makes the gap before it too long and the one after it negative, and only together are they right.
  *
  * 0 rather than a substituted target, so the caller decides: `estimateSecondsBetween` falls back
  * to the consensus target, and the page can say which it used.
@@ -114,7 +115,7 @@ export async function observedBlockIntervalSeconds(pool: Pool): Promise<number> 
          FROM block, tip
         WHERE height > tip.h - $1
           AND height >= CASE WHEN tip.h >= $2 THEN $2 ELSE 0 END
-     ) g WHERE gap IS NOT NULL AND gap BETWEEN 0 AND 3600`,
+     ) g WHERE gap BETWEEN -7200 AND 7200`,
     [INTERVAL_SAMPLE_BLOCKS, NU7_HEIGHT],
   );
   const mean = rows[0]?.mean;

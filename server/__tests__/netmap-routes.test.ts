@@ -31,6 +31,10 @@ describe("derived-only helpers", () => {
     expect(id).not.toContain("192");
     expect(anonId("192.42.116.44", 8233)).toBe(id); // stable across calls
     expect(anonId("192.42.116.45", 8233)).not.toBe(id); // distinct addresses differ
+    // Trying every IPv4 address does not find it: the hash is keyed with a secret.
+    vi.stubEnv("EXPLORER_API_TOKEN", "another-secret");
+    expect(anonId("192.42.116.44", 8233)).not.toBe(id);
+    vi.unstubAllEnvs();
   });
 });
 

@@ -137,6 +137,24 @@ describeDb("NetStore", () => {
     expect(repeated.map((n) => n.host)).toEqual([answering.host]);
   });
 
+  it("gives every address its turn, whatever is announced and whoever answered once", async () => {
+    const now = 100 * 86_400;
+    await store.recordSeen(now - 50, [node("198.51.100.1"), node("198.51.100.2")]);
+    await store.recordSeen(now, [node("198.51.100.3"), node("198.51.100.4")]);
+    const set = (host: string, attempt: number | null, reachable: number | null) =>
+      pool.query("UPDATE net_node SET last_attempt = $2, last_reachable = $3 WHERE host = $1", [
+        host,
+        attempt,
+        reachable,
+      ]);
+    await set("198.51.100.1", now - 9_000, null); // real, tried longest ago, seen least recently
+    await set("198.51.100.2", now - 10, now - 86_400); // answered yesterday
+    await set("198.51.100.3", now - 600, now - 40 * 86_400); // answered once, long gone
+    await set("198.51.100.4", now - 600, null);
+    const order = (await store.dialableNodes(2, now)).map((n) => n.host);
+    expect(order).toEqual(["198.51.100.2", "198.51.100.1"]);
+  });
+
   it("dials a bounded number of addresses in one IPv6 /48, however many /64s it is split in", async () => {
     const hosts = Array.from({ length: MAX_DIAL_PER_V6_48 + 40 }, (_, i) => ({
       host: `2a01:4f8:1:${(i + 1).toString(16)}::1`,

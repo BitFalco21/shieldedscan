@@ -23,7 +23,7 @@ export interface ClientTilesProps {
  * week's blocks built on it, its nodes on the newest release, and those behind our tip.
  */
 export function ClientTiles({ software, profile, marks }: ClientTilesProps) {
-  const newest = newestRelease(profile.releases.map((r) => r.version));
+  const newest = newestRelease(profile.releases);
   const onNewest = profile.releases.find((r) => r.version === newest)?.nodes ?? 0;
   const half = newest === null ? undefined : halfwayTimes(profile.history, 1)[0];
   const behind = profile.releases.reduce((s, r) => s + r.behindTip, 0);

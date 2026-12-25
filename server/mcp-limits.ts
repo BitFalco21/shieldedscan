@@ -39,15 +39,17 @@ export class ExpensiveToolLimiter {
 
   /**
    * Counts one call by `client` to `path`. Returns 0 when it may proceed, otherwise the seconds
-   * until it may; a refused call is not counted.
+   * until it may; a refused call is not counted. `perClientFactor` widens the two per-client
+   * budgets for an address many people share; the ceiling over everyone does not move.
    */
-  take(path: string, client: string): number {
+  take(path: string, client: string, perClientFactor = 1): number {
     const group = ExpensiveToolLimiter.groupOf(path);
     if (group === null) return 0;
     const limits = V1_EXPENSIVE_LIMITS[group];
+    const widened = (w: RateWindow): RateWindow => ({ ...w, events: w.events * perClientFactor });
     const checks: Array<[string, RateWindow]> = [
-      [`${group}|burst|${client}`, limits.perIpBurst],
-      [`${group}|sustained|${client}`, limits.perIpSustained],
+      [`${group}|burst|${client}`, widened(limits.perIpBurst)],
+      [`${group}|sustained|${client}`, widened(limits.perIpSustained)],
       [`${group}|global`, limits.globalCeiling],
     ];
     const nowMs = this.now();

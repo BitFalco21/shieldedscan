@@ -188,6 +188,44 @@ describe("POST /agent/ask", () => {
     await expect.poll(() => budget.recorded.length, { timeout: 2_000 }).toBe(1);
   });
 
+  it("frees the slot soon after a page stops reading, long before the turn's clock", async () => {
+    const budget = okBudget();
+    const a = agentRoutes({
+      v1: makeV1(),
+      chain: makeChain(),
+      budget,
+      streamer: async function* (_params, signal) {
+        while (!signal.aborted) {
+          yield { type: "content", text: "The pool balance is public. ".repeat(50) };
+          await new Promise((r) => setTimeout(r, 1));
+        }
+        throw new Error("aborted");
+      },
+      writeTimeoutMs: 100,
+    });
+    const res = await a.request(ask({ messages: [{ role: "user", content: "hi" }] }));
+    expect(res.status).toBe(200); // and its body is never read
+    await expect.poll(() => budget.recorded.length, { timeout: 2_000 }).toBe(1);
+  });
+
+  it("runs no turn for a page on another site, preflight or not", async () => {
+    const budget = okBudget();
+    const { app: a } = app(undefined, budget);
+    const post = (headers: Record<string, string>) =>
+      a.request(
+        new Request("http://localhost/agent/ask", {
+          method: "POST",
+          headers: { "Content-Type": "text/plain", ...headers },
+          body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+        }),
+      );
+    expect((await post({ Origin: "https://evil.example" })).status).toBe(403);
+    expect((await post({ Origin: "null" })).status).toBe(403);
+    expect(budget.recorded).toHaveLength(0);
+    expect((await post({ Origin: "https://shieldedscan.xyz" })).status).toBe(200);
+    expect((await post({})).status).toBe(200);
+  });
+
   it("a model failure mid-stream becomes an SSE error event, not a broken pipe", async () => {
     async function* failing(): AsyncGenerator<StreamEvent> {
       yield { type: "content", text: "partial" };

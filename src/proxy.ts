@@ -164,15 +164,13 @@ export function proxy(request: NextRequest): NextResponse {
 
 export const config = {
   /**
-   * Pages, detail routes and `/api/resolve` — nothing the CDN answers on its own.
+   * Pages, detail routes and `/api` — no static file.
    *
    * Every request matched here is counted against its visitor, so static files are left out: one
-   * page loads dozens. So are the CDN-cached polling endpoints (`/api/live`, `/api/stats`,
-   * `/api/supply`, `/api/pulse/*`, `/api/network/*`), which answer only their canonical URLs and
-   * cost the same whoever polls. `/api/resolve` stays matched because each distinct query is a real
-   * lookup.
+   * page loads dozens. Everything under `/api` is counted: a polling endpoint is
+   * answered by the CDN when it can be, and what reaches here is a real read.
    */
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|api/(?:live|stats|supply|pulse|network)|fonts/|flags/|ecosystem/logos/|hero-city/|brand/|og.png|icon.png|icon-|apple-icon.png|donate-qr.svg|robots.txt|sitemap.xml).*)",
+    "/((?!_next/static|_next/image|favicon.ico|fonts/|flags/|ecosystem/logos/|hero-city/|brand/|og.png|icon.png|icon-|apple-icon.png|donate-qr.svg|robots.txt|sitemap.xml).*)",
   ],
 };

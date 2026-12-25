@@ -221,6 +221,10 @@ export interface ZnsTrackerDeps {
   sleep?: (ms: number) => Promise<void>;
 }
 
+/** Bech32m allows an address all in capitals; every page and lookup here reads the lower-case form. */
+const canonicalAddress = (address: string): string =>
+  address === address.toUpperCase() ? address.toLowerCase() : address;
+
 export class ZnsTracker {
   #snapshot: ZnsSnapshot | null = null;
   #refreshing = false;
@@ -375,7 +379,7 @@ export class ZnsTracker {
       byName.set(r.name, {
         registration: {
           name: r.name,
-          address: r.address,
+          address: canonicalAddress(r.address),
           txid: r.txid,
           height: r.height,
           timestamp: block.timestamp,
@@ -405,7 +409,7 @@ export class ZnsTracker {
         height: e.height,
         timestamp: block.timestamp,
         // A release carries the address it ended; the history says where an action pointed.
-        address: bound ? e.address : null,
+        address: bound ? canonicalAddress(e.address) : null,
       });
       historyByName.set(e.name, list);
     }

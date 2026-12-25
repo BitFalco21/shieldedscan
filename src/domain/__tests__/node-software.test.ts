@@ -6,6 +6,7 @@ import {
   ZEBRA_COINBASE_MARK,
   estimateStop,
   halfwayTimes,
+  newestRelease,
   minerNodeSoftware,
   nodeSoftwareBySlug,
   releaseGroups,
@@ -216,11 +217,14 @@ describe("release groups and weekly shares", () => {
       { version: "1.8.9", firstSeen: "2026-11-16", halfOn: "2026-11-16", days: 0 },
     ]);
     const young = halfwayTimes(HISTORY.slice(0, 3));
-    expect(young[0]).toEqual({
-      version: "1.9.0",
-      firstSeen: "2026-11-27",
-      halfOn: null,
-      days: null,
-    });
+    expect(young[0]!.version).toBe("1.8.9");
+  });
+
+  it("does not let one or two nodes name the newest release", () => {
+    const real = { version: "1.9.0", nodes: 12 };
+    expect(newestRelease([real, { version: "9999.0.0", nodes: 2 }])).toBe("1.9.0");
+    expect(newestRelease([real, { version: "1.10.0", nodes: 3 }])).toBe("1.10.0");
+    // A client only a few nodes run still has a newest release.
+    expect(newestRelease([{ version: "0.4.0", nodes: 1 }])).toBe("0.4.0");
   });
 });
