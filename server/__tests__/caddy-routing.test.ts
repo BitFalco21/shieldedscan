@@ -136,6 +136,44 @@ describe("the websites", () => {
   });
 });
 
+describe("the rate limits", () => {
+  /** Every `rate_limit` in the file, in order, with the key of each zone it holds. */
+  const limits = [...caddyfile.matchAll(/^\trate_limit (@\S+) \{\n([\s\S]*?)^\t\}$/gm)].map(
+    (m) => ({
+      matcher: m[1]!,
+      body: m[2]!,
+      keys: [...m[2]!.matchAll(/^\t\t\tkey (\S+)$/gm)].map((k) => k[1]!),
+    }),
+  );
+  const PER_CALLER = "{remote_host}";
+
+  it("never lets one caller's refused requests use up the ceiling over everyone", () => {
+    expect(limits.length).toBeGreaterThan(10);
+    expect(limits).toHaveLength(caddyfile.match(/^\s*rate_limit\b/gm)!.length);
+    // In one block the wider zone counts a request before the narrower one refuses it.
+    for (const { matcher, keys } of limits) {
+      expect(keys.length, matcher).toBeGreaterThan(0);
+      expect(new Set(keys.map((k) => k === PER_CALLER)).size, `${matcher}: ${keys}`).toBe(1);
+    }
+    for (const [i, { matcher, keys }] of limits.entries()) {
+      if (keys[0] === PER_CALLER) continue;
+      const before = limits.slice(0, i).filter((l) => l.keys[0] === PER_CALLER);
+      // `/mcp` splits its callers in two groups, which together are the whole of `@mcp`.
+      const groups = matcher === "@mcp" ? ["@mcp_direct", "@mcp_connector"] : [matcher];
+      expect(
+        before.map((l) => l.matcher),
+        `${matcher}'s ceiling comes before its limit per caller`,
+      ).toEqual(expect.arrayContaining(groups));
+    }
+  });
+
+  it("keeps no metrics, which would remember every caller's address until a restart", () => {
+    expect(caddyfile).toMatch(/^\(no_key_metrics\) \{\n\tdisable_metrics\n\}$/m);
+    for (const { matcher, body } of limits)
+      expect(body, matcher).toMatch(/^\t\timport no_key_metrics$/m);
+  });
+});
+
 describe("the listener", () => {
   it("offers only the protocols whose ports are published", () => {
     expect(caddyfile).toMatch(/^\tservers \{\n\t\tprotocols h1 h2\n\t\}$/m);

@@ -43,6 +43,12 @@
 	}
 }
 
+# The limiter's metrics keep one entry per key, a visitor's address, until the process ends. Its
+# counters forget an address within minutes, and nothing else may remember it. In every `rate_limit`.
+(no_key_metrics) {
+	disable_metrics
+}
+
 # While an API container is being replaced its address refuses connections for a few seconds: the
 # request waits for the new one instead of failing. Only a connection that was never made is tried
 # again. One that broke afterwards may have been acted on, so it is never sent twice, a GET included.
@@ -95,12 +101,17 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# Netlify, whose egress comes from many shifting shared IPs, so a per-IP limit would throttle
 	# the site's own pages under load. The frontend never calls /v1.
 	#
+	# A ceiling over all callers always has a `rate_limit` of its own, after the per-address one. Zones
+	# in one block are tried widest first and each counts the request before the next can refuse it, so
+	# in a shared block one address's refused requests would use up everybody's ceiling.
+	#
 	# Every /v1 request is limited regardless of headers. The global zone is keyed on a constant:
 	# it backstops distributed floods and stores no client identity at all. Counters stay in
 	# memory; never add a `storage` block to rate_limit, which would write client keys to disk.
 
 	@v1 path /v1 /v1/*
 	rate_limit @v1 {
+		import no_key_metrics
 		zone v1_ip {
 			key {remote_host}
 			events 300
@@ -111,6 +122,9 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 			events 20
 			window 1s
 		}
+	}
+	rate_limit @v1 {
+		import no_key_metrics
 		# Sized from a capacity test that served three times this at a p95 of ~37 ms with ingestion
 		# unaffected. The heavy paths have their own groups below and their own bounds in the app.
 		zone v1_global {
@@ -128,6 +142,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# six hours. These zones keep one address from holding both slots.
 	@v1_analytics path /v1/analytics/activity /v1/analytics/shielding-flow /v1/analytics/migrations /v1/analytics/miners /v1/crosschain/aggregate /v1/mempool/waits
 	rate_limit @v1_analytics {
+		import no_key_metrics
 		zone v1_analytics_ip {
 			key {remote_host}
 			events 30
@@ -138,6 +153,9 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 			events 3
 			window 1s
 		}
+	}
+	rate_limit @v1_analytics {
+		import no_key_metrics
 		zone v1_analytics_global {
 			key v1_analytics
 			events 600
@@ -151,6 +169,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# from using the node's public capacity. 60 a minute still walks a hundred blocks a second.
 	@v1_block_list path /v1/blocks
 	rate_limit @v1_block_list {
+		import no_key_metrics
 		zone v1_blocks_ip {
 			key {remote_host}
 			events 60
@@ -161,6 +180,9 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 			events 5
 			window 1s
 		}
+	}
+	rate_limit @v1_block_list {
+		import no_key_metrics
 		zone v1_blocks_global {
 			key v1_blocks
 			events 600
@@ -175,6 +197,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# holds the two together.
 	@v1_address path_regexp ^/v1/addresses/[^/]+/(activity|extremes)$
 	rate_limit @v1_address {
+		import no_key_metrics
 		zone v1_address_ip {
 			key {remote_host}
 			events 10
@@ -185,6 +208,9 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 			events 2
 			window 1s
 		}
+	}
+	rate_limit @v1_address {
+		import no_key_metrics
 		zone v1_address_global {
 			key v1_address
 			events 120
@@ -199,6 +225,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# test holds the two together.
 	@v1_address_export path_regexp ^/v1/addresses/[^/]+/export$
 	rate_limit @v1_address_export {
+		import no_key_metrics
 		zone v1_address_export_ip {
 			key {remote_host}
 			events 5
@@ -209,6 +236,9 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 			events 1
 			window 1s
 		}
+	}
+	rate_limit @v1_address_export {
+		import no_key_metrics
 		zone v1_address_export_global {
 			key v1_address_export
 			events 60
@@ -239,6 +269,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 		not remote_ip 160.79.104.0/21
 	}
 	rate_limit @mcp_direct {
+		import no_key_metrics
 		zone mcp_ip {
 			key {remote_host}
 			events 300
@@ -251,6 +282,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 		}
 	}
 	rate_limit @mcp_connector {
+		import no_key_metrics
 		zone mcp_connector_ip {
 			key {remote_host}
 			events 900
@@ -263,6 +295,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 		}
 	}
 	rate_limit @mcp {
+		import no_key_metrics
 		zone mcp_global {
 			key mcp
 			events 1800
@@ -300,6 +333,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# `server/agent/__tests__/budget.test.ts` parses the figures above and asserts the arithmetic.
 	@agent path /agent /agent/*
 	rate_limit @agent {
+		import no_key_metrics
 		zone agent_ip {
 			key {remote_host}
 			events 5
@@ -315,6 +349,9 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 			events 2
 			window 1s
 		}
+	}
+	rate_limit @agent {
+		import no_key_metrics
 		zone agent_global {
 			key agent
 			events 10
@@ -326,6 +363,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# included, and each check reads the database.
 	@health path /health
 	rate_limit @health {
+		import no_key_metrics
 		zone health {
 			key {remote_host}
 			events 30
@@ -341,6 +379,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 		not path /mcp /mcp/*
 	}
 	rate_limit @unauthenticated {
+		import no_key_metrics
 		zone unauthenticated {
 			key {remote_host}
 			events 20
@@ -426,6 +465,7 @@ api-testnet.shieldedscan.xyz {
 	}
 	@probe_testnet path /health /metrics /debug /status /admin /internal /_health /stats
 	rate_limit @probe_testnet {
+		import no_key_metrics
 		zone probe_testnet_ip {
 			key {remote_host}
 			events 30
@@ -433,6 +473,7 @@ api-testnet.shieldedscan.xyz {
 		}
 	}
 	rate_limit @unauthenticated_testnet {
+		import no_key_metrics
 		zone unauthenticated_testnet {
 			key {remote_host}
 			events 20
