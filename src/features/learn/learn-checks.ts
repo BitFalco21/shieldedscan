@@ -88,7 +88,7 @@ export function stepVerdict(step: TxStepId, shape: LearnShape): StepVerdict {
         return {
           ok: false,
           message:
-            "That’s an unshielding: it sent ZEC to a public t1… address, so the amount and the receiver are visible. To stay private, send to a u1… or zs1… address.",
+            "That’s an unshielding: it sent ZEC to a public t1… address, so the amount and the receiver are visible. To stay private, send to a u1… address.",
         };
       }
       if (shape === "shielding") {
@@ -102,7 +102,7 @@ export function stepVerdict(step: TxStepId, shape: LearnShape): StepVerdict {
         return {
           ok: false,
           message:
-            "That’s a transparent transaction: everything about it is public. Send from your shielded balance to a u1… or zs1… address.",
+            "That’s a transparent transaction: everything about it is public. Send from your shielded balance to a u1… address.",
         };
       }
       return {

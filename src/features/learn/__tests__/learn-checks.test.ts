@@ -22,7 +22,9 @@ describe("stepVerdict", () => {
     expect(!shield.ok && shield.message).toContain("Shield action");
 
     const send = stepVerdict("send", "unshielding");
-    expect(!send.ok && send.message).toContain("u1… or zs1…");
+    expect(!send.ok && send.message).toContain("send to a u1… address");
+    // Since NU8 a zs1 address can be paid only from ZEC already in Sapling.
+    expect(!send.ok && send.message).not.toContain("zs1");
 
     const unshield = stepVerdict("unshield", "shielded");
     expect(!unshield.ok && unshield.message).toContain("t1");

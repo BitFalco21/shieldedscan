@@ -187,8 +187,8 @@ export function ShieldedAddressPage({ address, kind, searchedName }: ShieldedAdd
           ) : (
             <>
               A <code className="text-ink">zs1…</code> address receives into the Sapling shielded
-              pool — superseded by <code className="text-ink">u1…</code> unified addresses for new
-              activity.
+              pool. Since NU8 only ZEC already in Sapling can pay it; other payments need a{" "}
+              <code className="text-ink">u1…</code> unified address.
             </>
           )}
         </Strip>
@@ -301,7 +301,7 @@ function ReceiverRow({ receiver }: { receiver: UnifiedReceiver }) {
             shielded receiver
             <InfoTip
               label="sapling receiver"
-              text="The standalone form of this Sapling receiver — a diversifier plus the key senders encrypt payments to. Paying it pays this unified address through Sapling."
+              text="The standalone form of this Sapling receiver — a diversifier plus the key senders encrypt payments to. Paying it pays this unified address through Sapling, which since NU8 only ZEC already in Sapling can do."
             />
           </span>
           <Link

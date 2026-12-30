@@ -272,7 +272,7 @@ export function TxDetailPage({ tx, tipHeight, priceUsd, usdNow, crossings }: TxD
     {
       label: "VERSION",
       value: `${tx.version}${tx.version === 5 ? " (NU5)" : ""}`,
-      hint: "The transaction format. Version 5 arrived with NU5 and is what Orchard transactions use.",
+      hint: "The transaction format. Version 5 arrived with NU5, the upgrade that added Orchard.",
     },
     {
       // Last, and its own hint says why: fees are priced by ZIP-317 on logical actions, so

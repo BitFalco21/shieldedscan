@@ -94,7 +94,8 @@ export function AddressCheckResult({ check, example }: AddressCheckResultProps) 
           </div>
           <p className="max-w-[64ch] text-sm text-ink">
             <b className="font-semibold text-ink-bright">This address receives privately.</b>{" "}
-            Sapling is an older format; newer wallets give a u1… address.
+            Sapling is an older format: since the NU8 upgrade it can only be paid from ZEC already
+            in Sapling. To receive any other ZEC, use a u1… address, which newer wallets give.
           </p>
         </div>
       );
