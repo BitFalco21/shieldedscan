@@ -1189,4 +1189,11 @@ export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
     url: "https://x.com/zec_forge",
     source: "creator community for Zcash",
   },
+  {
+    id: "zcash-afrique",
+    name: "Zcash Afrique",
+    category: "community",
+    url: "https://x.com/ZcashAfrique",
+    source: "Zcash community account for Africa",
+  },
 ];
