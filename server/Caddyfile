@@ -469,6 +469,8 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# Before `@v1`, which matches the same path.
 	reverse_proxy @v1_stream explorer-stream:8080 {
 		import wait_for_upstream
+		# A reload would otherwise end every WebSocket at once. The stream ends each within 65 minutes.
+		stream_close_delay 70m
 	}
 
 	# ------------------------------------------------------- /v1, /mcp

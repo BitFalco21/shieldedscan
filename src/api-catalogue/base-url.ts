@@ -10,6 +10,12 @@ export const API_BASE_URL = apiBaseUrl;
  */
 export const CURL = isOnion ? "curl --proxy socks5h://127.0.0.1:9050" : "curl";
 
+/** Where a WebSocket to the public API is opened. */
+export const WEBSOCKET_BASE_URL = API_BASE_URL.replace(/^http/, "ws");
+
+/** The start of the documented WebSocket line; the onion one goes through Tor's usual local port. */
+export const WEBSOCKET_CLIENT = isOnion ? "websocat --socks5 127.0.0.1:9050" : "npx wscat -c";
+
 /**
  * The MCP server's address to paste into an assistant: never the onion one, because assistants
  * connect from their own servers or without a Tor proxy, and neither can reach it. `/mcp` on the

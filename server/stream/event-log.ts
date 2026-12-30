@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { CHANNELS, type ChainBlock, type Channel, type ResetReason } from "./events";
+import type { Format } from "./format";
 
 /** How long an event can be asked for again, and the most that are kept of one channel. */
 export const KEEP_SEC = 600;
@@ -9,12 +10,17 @@ interface Entry {
   /** The event's number: one count over both channels. */
   n: number;
   at: number;
-  /** The event without its id: the id names the channels asked for, so it differs per client. */
-  body: string;
-  /** The finished bytes per set of channels, made once and shared by every client. */
+  type: string;
+  json: string;
+  /**
+   * The finished bytes per format and set of channels, since the id names the channels: made once
+   * and shared by every client.
+   */
   frames: Map<string, Buffer>;
   /** Our chain once this event had happened. */
   chain: readonly ChainBlock[];
+  /** Set where this event takes blocks back: from this height up, whatever was told of them is void. */
+  undoneFrom: number | null;
 }
 
 /** What is kept of one channel, apart from the other: a flood of transactions costs no block. */
@@ -35,9 +41,6 @@ export function channelSet(channels: Iterable<Channel>): ChannelSet {
   const ordered = CHANNELS.filter((c) => asked.has(c));
   return { channels: ordered, code: ordered.map((c) => c[0]).join("") };
 }
-
-export const eventBody = (type: string, data: unknown): string =>
-  `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
 
 /**
  * Every recent event, once, in one order. A client is a position in that order, whether it is
@@ -80,10 +83,11 @@ export class EventLog {
     data: unknown,
     chain: readonly ChainBlock[],
     now: number,
+    undoneFrom: number | null = null,
   ): void {
     this.#last += 1;
-    const body = eventBody(type, data);
-    this.#kept[channel].entries.push({ n: this.#last, at: now, body, frames: new Map(), chain });
+    const entry = { n: this.#last, at: now, type, json: JSON.stringify(data), chain, undoneFrom };
+    this.#kept[channel].entries.push({ ...entry, frames: new Map() });
     this.trim(now);
   }
 
@@ -126,19 +130,22 @@ export class EventLog {
 
   /**
    * The next events after `position`, up to about `maxBytes`, and the position they lead to. Null
-   * when that position is no longer kept: what followed it is lost to this client.
+   * when that position is no longer kept: what followed it is lost to this client. `undoneFrom` is
+   * the lowest height that any of them takes back.
    */
   after(
     position: number,
     set: ChannelSet,
     maxBytes: number,
-  ): { bytes: Buffer | null; position: number } | null {
+    format: Format,
+  ): { frames: Buffer[]; position: number; undoneFrom: number | null } | null {
     if (!this.holds(position, set)) return null;
     const queues = set.channels.map((channel) => {
       const { entries } = this.#kept[channel];
       return { entries, next: firstAfter(entries, position) };
     });
     const frames: Buffer[] = [];
+    let undoneFrom: number | null = null;
     let size = 0;
     while (size < maxBytes) {
       const [queue] = queues
@@ -151,19 +158,22 @@ export class EventLog {
       const entry = queue.entries[queue.next]!;
       queue.next += 1;
       position = entry.n;
-      const frame = this.#frame(entry, set);
+      if (entry.undoneFrom !== null) {
+        undoneFrom = Math.min(undoneFrom ?? entry.undoneFrom, entry.undoneFrom);
+      }
+      const frame = this.#frame(entry, set, format);
       frames.push(frame);
       size += frame.length;
     }
-    const bytes = frames.length > 1 ? Buffer.concat(frames) : (frames[0] ?? null);
-    return { bytes, position };
+    return { frames, position, undoneFrom };
   }
 
-  #frame(entry: Entry, set: ChannelSet): Buffer {
-    let frame = entry.frames.get(set.code);
+  #frame(entry: Entry, set: ChannelSet, format: Format): Buffer {
+    const kind = `${format.name}-${set.code}`;
+    let frame = entry.frames.get(kind);
     if (frame === undefined) {
-      frame = Buffer.from(`id: ${this.idAt(entry.n, set)}\n${entry.body}`);
-      entry.frames.set(set.code, frame);
+      frame = format.frame(entry.type, entry.json, this.idAt(entry.n, set));
+      entry.frames.set(kind, frame);
     }
     return frame;
   }

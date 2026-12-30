@@ -306,7 +306,11 @@ export function renderApiEndpointSection(query: string | null): string {
   const found = query === null ? null : findApiEndpoint(query);
   const body =
     found !== null
-      ? renderApiEndpoint(found)
+      ? // One path can be documented twice: `/v1/stream` is also a WebSocket.
+        apiEndpoints()
+          .filter((e) => e.path === found.path)
+          .map(renderApiEndpoint)
+          .join("\n\n")
       : `No catalogued endpoint matches ${query === null ? "(no endpoint given)" : `"${query}"`}. The full list, which is every endpoint that exists:\n` +
         apiEndpoints()
           .map((e) => `- ${e.method} ${e.path} — ${e.title}`)

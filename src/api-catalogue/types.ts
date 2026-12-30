@@ -38,9 +38,9 @@ export interface ApiEndpoint {
   /**
    * Set where the answer never ends. `exampleResponse` is then the data of the first event, `example`
    * is what follows on the wire, and `client` is a program that listens. Such an endpoint has no
-   * "try it", which waits for a whole answer.
+   * "try it", which waits for a whole answer. `webSocket` where curl cannot speak it.
    */
-  stream?: { example: string; client: string };
+  stream?: { example: string; client: string; webSocket?: true };
 }
 
 export interface ApiGroup {

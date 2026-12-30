@@ -143,7 +143,7 @@ export const PRIVACY_PROCESSED: readonly PrivacyClaim[] = [
   {
     id: "counters-in-memory",
     label: "Rate-limit counters are held in memory only.",
-    body: "They count the requests from each IP address, a minute at a time (an hour for questions to Zeno), so that one visitor cannot overwhelm a single server. Over Tor they count each Tor circuit, a temporary connection that names nobody. For the data API’s live stream, which this site does not use, they also hold which connections an address, or an IPv6 network, has open, until the last one closes. They are never written to disk, and they are gone when the process restarts.",
+    body: "They count the requests from each IP address, a minute at a time (an hour for questions to Zeno), so that one visitor cannot overwhelm a single server. Over Tor they count each Tor circuit, a temporary connection that names nobody. For the data API’s live stream, which this site does not use, they also hold which connections an address, or an IPv6 network, has open, until the last one closes, and the public Zcash addresses that a program asks to be told about, until its connection closes. They are never written to disk, and they are gone when the process restarts.",
   },
   {
     id: "p2p-node-addresses",
@@ -153,7 +153,7 @@ export const PRIVACY_PROCESSED: readonly PrivacyClaim[] = [
   {
     id: "no-profile",
     label: "This project builds no profile.",
-    body: "Two things on its own servers link one request to another. One is the count above: how many came from an IP address, or a Tor circuit, in that time, never which pages. The other is the data API’s live stream, one connection that stays open for up to about an hour: a program that comes back says where in the stream it stopped, a number that is the same for everyone. This project gives you no identifier: no cookie, no fingerprint, no account. Cloudflare can recognise a browser through its cookies, as described above.",
+    body: "Two things on its own servers link one request to another. One is the count above: how many came from an IP address, or a Tor circuit, in that time, never which pages. The other is the data API’s live stream, one connection that stays open for up to about an hour: a program that comes back says where in the stream it stopped, a number that is the same for everyone. A program can also ask there to be told about public Zcash addresses it names: that list is kept in memory for that connection alone, and is never logged. This project gives you no identifier: no cookie, no fingerprint, no account. Cloudflare can recognise a browser through its cookies, as described above.",
   },
 ];
 

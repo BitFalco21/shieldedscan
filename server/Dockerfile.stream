@@ -1,5 +1,5 @@
-# The live stream (`GET /v1/stream`): one process that reads the newest blocks and pending
-# transactions once a second and sends them to every open connection.
+# The live stream (`/v1/stream`): one process that reads the newest blocks and pending transactions
+# once a second and sends them to every open connection, server-sent events and WebSocket alike.
 #
 # Its own image and container: thousands of open connections must never cost the API a request. It is
 # given a read-only database login and nothing else, no node and no token.
@@ -22,7 +22,8 @@ COPY --from=build /app/dist/stream.mjs ./stream.mjs
 USER node
 EXPOSE 8080
 
-# Healthy while both the blocks and the pending transactions were read in the last 30 seconds.
+# Healthy while both the blocks and the pending transactions were read in the last 30 seconds, and what
+# the blocks did to addresses in the last two minutes.
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
 

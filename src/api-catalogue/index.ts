@@ -9,7 +9,7 @@
  * examples change in the same commit — the same rule the fixtures follow.
  */
 
-import { API_BASE_URL, CURL } from "./base-url";
+import { API_BASE_URL, CURL, WEBSOCKET_BASE_URL, WEBSOCKET_CLIENT } from "./base-url";
 import { CHAIN_GROUP } from "./groups/chain";
 import { STREAM_GROUP } from "./groups/stream";
 import { RICH_LIST_GROUP } from "./groups/rich-list";
@@ -55,7 +55,8 @@ export const API_GROUPS: ApiGroup[] = withFormatParam([
 ]);
 
 /**
- * The one-line curl a reader copies, built from the endpoint's own pinned examples.
+ * The one-line command a reader copies, a curl except for a WebSocket, built from the endpoint's own
+ * pinned examples.
  *
  * Lives here rather than in the component so a test can shell-parse the real string. A
  * placeholder such as `<name>` would be a bash redirection, a syntax error.
@@ -65,6 +66,9 @@ export const API_GROUPS: ApiGroup[] = withFormatParam([
  * cannot run.
  */
 export function curlCommand(endpoint: ApiEndpoint): string {
+  if (endpoint.stream?.webSocket) {
+    return `${WEBSOCKET_CLIENT} ${WEBSOCKET_BASE_URL}${endpoint.path}`;
+  }
   const path = endpoint.path.replace(/\{(\w+)\}/g, (_match, name: string) => {
     const example = endpoint.params.find((p) => p.kind === "path" && p.name === name)?.example;
     return example ?? `'<${name}>'`;

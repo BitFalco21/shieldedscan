@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "../base-url";
-import type { ApiGroup } from "../types";
+import type { ApiGroup, ApiParam } from "../types";
+import { streamWebSocket } from "./stream-websocket";
 
 /** The events after `hello`, as they arrive. Blocks and transaction are real ones, read on 2026-12-30. */
 const EVENTS = `id: 5f0c1d9a7b3e-bm-41
@@ -106,6 +107,24 @@ async function readPending(after) {
 
 connect();`;
 
+const PARAMS: ApiParam[] = [
+  {
+    name: "channels",
+    kind: "query",
+    type: "comma-separated channels",
+    required: false,
+    description: "`blocks`, `mempool`, or both with a comma. Default: both.",
+  },
+  {
+    name: "lastEventId",
+    kind: "query",
+    type: "string",
+    required: false,
+    description:
+      "The last `id` you received, to continue after it. The `Last-Event-ID` header, which browsers send by themselves, wins over it.",
+  },
+];
+
 export const STREAM_GROUP: ApiGroup = {
   id: "stream",
   label: "Live stream",
@@ -117,23 +136,7 @@ export const STREAM_GROUP: ApiGroup = {
       title: "Blocks, reorgs and pending transactions as they happen",
       description:
         "One connection that stays open (server-sent events) and tells you within seconds of a new block, a reorg or a transaction our node lists as pending. When we could not watch, it says so.",
-      params: [
-        {
-          name: "channels",
-          kind: "query",
-          type: "comma-separated channels",
-          required: false,
-          description: "`blocks`, `mempool`, or both with a comma. Default: both.",
-        },
-        {
-          name: "lastEventId",
-          kind: "query",
-          type: "string",
-          required: false,
-          description:
-            "The last `id` you received, to continue after it. The `Last-Event-ID` header, which browsers send by themselves, wins over it.",
-        },
-      ],
+      params: PARAMS,
       exampleResponse: `{
   "channels": {
     "blocks": {
@@ -167,5 +170,6 @@ export const STREAM_GROUP: ApiGroup = {
       ],
       stream: { example: EVENTS, client: CLIENT },
     },
+    streamWebSocket(PARAMS),
   ],
 };

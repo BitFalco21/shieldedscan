@@ -361,6 +361,8 @@ http://api.shield2h2hjg7jlwn3qip7rbwbw5kvbkz7j4jndb65etbxmmnbfu26yd.onion {
 	# Before `@tor_v1`, which matches the same path.
 	reverse_proxy @tor_v1_stream explorer-stream:8080 {
 		import wait_for_upstream
+		# A reload would otherwise end every WebSocket at once. The stream ends each within 65 minutes.
+		stream_close_delay 70m
 	}
 	reverse_proxy @tor_v1 explorer-api-public:8080 {
 		import wait_for_upstream

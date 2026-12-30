@@ -174,6 +174,11 @@ function ParamsTable({ endpoint }: { endpoint: ApiEndpoint }) {
   );
 }
 
+function firstLabel({ stream }: ApiEndpoint): string {
+  if (stream === undefined) return "EXAMPLE RESPONSE · 200";
+  return stream.webSocket ? "THE ANSWER TO WATCH" : "FIRST EVENT · ITS DATA";
+}
+
 function EndpointSection({ endpoint }: { endpoint: ApiEndpoint }) {
   return (
     <section
@@ -212,7 +217,7 @@ function EndpointSection({ endpoint }: { endpoint: ApiEndpoint }) {
             <TryIt method={endpoint.method} path={endpoint.path} params={endpoint.params} />
           )}
           <CodeBlock
-            label={endpoint.stream ? "FIRST EVENT · ITS DATA" : "EXAMPLE RESPONSE · 200"}
+            label={firstLabel(endpoint)}
             code={endpoint.exampleResponse}
             copyLabel={`example response for ${endpoint.path}`}
             className="min-w-0"

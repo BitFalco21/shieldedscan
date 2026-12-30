@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { channelSet, EventLog, KEEP_EVENTS, KEEP_SEC } from "../stream/event-log";
+import { SSE } from "../stream/format";
 import { chain } from "./support/stream-chain";
 
 const T = 1_798_000_000;
@@ -17,7 +18,7 @@ function logWith(events: number, only?: "blocks"): EventLog {
   return log;
 }
 const text = (log: EventLog, position: number, set = BOTH) =>
-  log.after(position, set, 1e9)?.bytes?.toString() ?? null;
+  log.after(position, set, 1e9, SSE)?.frames.join("") || null;
 
 describe("continuing from an id", () => {
   it("goes on after the event it names, live and replayed alike", () => {
@@ -43,7 +44,7 @@ describe("continuing from an id", () => {
     expect(text(log, 0, BLOCKS)).toBe(
       'id: run-b-1\nevent: test\ndata: {"n":1}\n\nid: run-b-3\nevent: test\ndata: {"n":3}\n\n',
     );
-    expect(log.after(3, BLOCKS, 1e9)).toEqual({ bytes: null, position: 4 });
+    expect(log.after(3, BLOCKS, 1e9, SSE)).toEqual({ frames: [], position: 4, undoneFrom: null });
   });
 
   it("is refused for other channels, or the one added would look complete", () => {
@@ -61,7 +62,7 @@ describe("continuing from an id", () => {
     const log = logWith(KEEP_EVENTS + 3, "blocks");
     expect(log.size).toBe(KEEP_EVENTS);
     expect(log.resume("run-bm-2", BOTH)).toEqual({ reset: "id-not-kept" });
-    expect(log.after(2, BOTH, 1e9)).toBeNull();
+    expect(log.after(2, BOTH, 1e9, SSE)).toBeNull();
     expect(log.resume("run-bm-3", BOTH)).toEqual({ position: 3 });
     expect(text(log, 3)).toMatch(/^id: run-bm-4\n/);
   });
@@ -76,7 +77,7 @@ describe("continuing from an id", () => {
     expect(log.chainAt(1).at(-1)?.height).toBe(101);
     expect(log.chainAt(log.last).at(-1)?.height).toBe(102);
     expect(text(log, 1, BLOCKS)).toBe('id: run-b-2\nevent: block\ndata: {"n":2}\n\n');
-    expect(log.after(1, BLOCKS, 1e9)!.position).toBe(log.last);
+    expect(log.after(1, BLOCKS, 1e9, SSE)!.position).toBe(log.last);
     expect(log.resume("run-bm-1", BOTH)).toEqual({ reset: "id-not-kept" });
   });
 
@@ -101,10 +102,20 @@ describe("continuing from an id", () => {
     expect(log.chainAt(1).at(-1)?.height).toBe(101);
   });
 
+  it("names the lowest height that a piece takes back, whichever event did", () => {
+    const log = logWith(1);
+    log.append("blocks", "reorg", {}, held, T, 101);
+    log.append("blocks", "reorg", {}, held, T, 105);
+    log.append("blocks", "block", {}, held, T);
+    expect(log.after(0, BOTH, 1e9, SSE)!.undoneFrom).toBe(101);
+    expect(log.after(2, BOTH, 1e9, SSE)!.undoneFrom).toBe(105);
+    expect(log.after(3, BOTH, 1e9, SSE)!.undoneFrom).toBeNull();
+  });
+
   it("hands over a bounded piece at a time", () => {
     const log = logWith(100);
-    const piece = log.after(0, BOTH, 200)!;
+    const piece = log.after(0, BOTH, 200, SSE)!;
     expect(piece.position).toBeLessThan(10);
-    expect(log.after(piece.position, BOTH, 1e9)!.position).toBe(100);
+    expect(log.after(piece.position, BOTH, 1e9, SSE)!.position).toBe(100);
   });
 });
