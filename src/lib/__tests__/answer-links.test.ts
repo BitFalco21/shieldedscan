@@ -58,6 +58,18 @@ describe("isAllowedAnswerUrl", () => {
     }
   });
 
+  it("admits the one cited page of a host that is otherwise not linkable", () => {
+    expect(isAllowedAnswerUrl("https://zakura.com/announcements/hinoki/")).toBe(true);
+    for (const bad of [
+      "https://zakura.com/",
+      "https://zakura.com/announcements/hinoki/?to=elsewhere",
+      "https://zakura.com/announcements/hinoki/more",
+      "https://zakura.com.evil.example/announcements/hinoki/",
+    ]) {
+      expect(isAllowedAnswerUrl(bad), bad).toBe(false);
+    }
+  });
+
   it("admits every GitHub discussion the quantum roadmap cites in an allowed repository", () => {
     const cited = QUANTUM_ROADMAP.flatMap((step) => step.sources.map((s) => s.href)).filter(
       (href) => /github\.com\/zcash\/[^/]+\/(?:issues|pull)\//.test(href),

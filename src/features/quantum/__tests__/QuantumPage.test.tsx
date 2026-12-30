@@ -106,7 +106,7 @@ describe("QuantumPage", () => {
     expect(text()).toContain(`The Ironwood pool, at block ${formatCount(postNu7.height)}.`);
     // One sentence carries the limit: the figure is an upper bound.
     expect(text()).toContain(
-      "That protocol is not built yet. An upper bound: wallets build and check notes this way, but the spend proof does not, so a note made by other software might not be recoverable.",
+      "That protocol is not deployed yet. An upper bound: wallets build and check notes this way, but the spend proof does not, so a note made by other software might not be recoverable.",
     );
     expect(text()).toContain("daily closes since NU6.3 (28 Jul 2026)");
   });
@@ -159,7 +159,7 @@ describe("QuantumPage", () => {
     render(
       <QuantumPage chain={null} supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />,
     );
-    expect(text()).toContain("only live and scheduled rows have a mainnet height");
+    expect(text()).toContain("only live and scheduled rows have a set mainnet height");
     const steps = document.querySelectorAll("li[data-step]");
     expect(steps).toHaveLength(QUANTUM_ROADMAP.length);
     steps.forEach((li, i) => {
@@ -258,7 +258,7 @@ describe("the fixture's daily closes", () => {
   /** No step is scheduled today; the next one must still read as scheduled until its height. */
   it("renders a scheduled step as scheduled, then live at its height", () => {
     const step = {
-      ...QUANTUM_ROADMAP[1]!,
+      ...QUANTUM_ROADMAP.find((s) => s.status === "research")!,
       status: "scheduled" as const,
       stage: "testnet" as const,
       mainnetHeight: 4_000_000,

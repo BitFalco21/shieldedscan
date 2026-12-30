@@ -33,7 +33,7 @@ const entries = (): readonly ReferenceEntry[] =>
  * `guard.test.ts` owns the sanitiser's behaviour.
  */
 const LINKABLE =
-  /^(?:\/|https:\/\/(?:z\.cash|zips\.z\.cash|tachyon\.z\.cash|electriccoin\.co|github\.com\/zcash))/;
+  /^(?:\/|https:\/\/(?:z\.cash|zips\.z\.cash|tachyon\.z\.cash|electriccoin\.co|github\.com\/zcash|zakura\.com\/announcements\/hinoki\/$))/;
 
 describe("the committed reference corpus", () => {
   it("carries its ten topics, none of them empty", () => {
@@ -89,12 +89,13 @@ describe("the committed reference corpus", () => {
     const unlinked = entries()
       .filter((e) => e.href === undefined)
       .map((e) => e.id);
-    // Epoch: its only source is shieldedlabs.net, which an answer may not link. Named in the fact,
-    // as /quantum links it.
+    // Epoch and the FROST notice: their hosts (shieldedlabs.net, the forum) are ones an
+    // answer may not link. Named in the fact, as /quantum links them.
     expect(unlinked).toEqual([
       "nu7-zebra-release",
       "nu7-coinholder-vote",
       "epoch-pq-shielded-pool",
+      "exposed-frost",
     ]);
   });
 

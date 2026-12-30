@@ -41,8 +41,15 @@ const CITED_DISCUSSIONS: ReadonlySet<string> = new Set([
   "/zcash/zips/issues/1302",
   "/zcash/zips/pull/1499",
   "/zcash/zips/pull/1508",
+  "/zcash/zips/pull/1629",
+  "/zcash/zips/pull/1634",
   "/zcash/orchard/pull/605",
+  "/zcash/orchard/pull/621",
+  "/zcash/orchard/pull/622",
 ]);
+
+/** Pages on hosts not otherwise linkable, each cited by a committed reference entry. */
+const CITED_PAGES: ReadonlySet<string> = new Set(["https://zakura.com/announcements/hinoki/"]);
 
 /** Whether an absolute URL is one an answer may link: https, and an exact host or repository. */
 export function isAllowedAnswerUrl(href: string): boolean {
@@ -54,7 +61,7 @@ export function isAllowedAnswerUrl(href: string): boolean {
   }
   if (url.protocol !== "https:" || url.username !== "" || url.password !== "") return false;
   if (url.port !== "") return false;
-  if (HOSTS.has(url.hostname)) return true;
+  if (HOSTS.has(url.hostname) || CITED_PAGES.has(url.href)) return true;
   if (url.hostname !== "github.com") return false;
   if (CITED_DISCUSSIONS.has(url.pathname)) return true;
   const path = /^\/([\w.-]+\/[\w.-]+)(?:\/|\/(?:tree|blob)\/([\w.-]+)(?:\/[\w.\-/]*)?)?$/.exec(

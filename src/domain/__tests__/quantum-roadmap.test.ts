@@ -13,11 +13,13 @@ import { formatCount } from "@/lib/format";
 const onAllowedHost = (href: string) => QUANTUM_SOURCE_HOSTS.some((host) => href.startsWith(host));
 
 describe("the quantum roadmap", () => {
-  it("has six steps: the first and Bonsai live, the rest unscheduled", () => {
-    expect(QUANTUM_ROADMAP).toHaveLength(6);
+  it("has eight steps: the first and Bonsai live, the rest unscheduled", () => {
+    expect(QUANTUM_ROADMAP).toHaveLength(8);
     expect(QUANTUM_ROADMAP.map((s) => s.status)).toEqual([
       "live",
-      "research",
+      "proposed",
+      "proposed",
+      "proposed",
       "live",
       "research",
       "proposed",
@@ -50,7 +52,7 @@ describe("the quantum roadmap", () => {
     expect(quantumStepAt(scheduled, 3_999_999)).toEqual({ status: "scheduled", stage: "testnet" });
     expect(quantumStepAt(scheduled, 4_000_000)).toEqual({ status: "live", stage: "mainnet" });
     expect(quantumStepAt(scheduled, null)).toEqual({ status: "scheduled", stage: "testnet" });
-    const research = QUANTUM_ROADMAP[1]!;
+    const research = QUANTUM_ROADMAP.find((s) => s.status === "research")!;
     expect(quantumStepAt(research, 9_999_999).status).toBe("research");
   });
 
@@ -109,16 +111,34 @@ describe("the quantum roadmap", () => {
   it("says no ZIP has been submitted, not that none exists, where a team drafts its own", () => {
     const when = (id: string) => QUANTUM_ROADMAP.find((s) => s.id === id)!.when;
     expect(when("tachyon-ml-kem")).toMatch(/no ZIP submitted$/);
-    // Bonsai's were submitted in December 2026. They are drafts, and the step says so.
-    expect(when("bonsai-transparent-signatures")).toMatch(
-      /ZIPs 273, 274, 280 and 333 are still drafts$/,
-    );
+    expect(when("hinoki-proofs")).toMatch(/no ZIP submitted for Hinoki$/);
+    expect(when("bonsai-transparent-signatures")).toMatch(/ZIPs 273, 274, 280 and 333 are Final$/);
     expect(JSON.stringify(QUANTUM_ROADMAP)).not.toMatch(/no ZIP(?! submitted)/);
+  });
+
+  /** A target is not a schedule: Hinoki, recovery and the Sapling pause each say whose it is. */
+  it("words every January 2027 date as its authors' target, and never as set", () => {
+    const targets = QUANTUM_ROADMAP.filter((s) => s.status === "proposed" && /2027/.test(s.when));
+    expect(targets.map((s) => s.id)).toEqual([
+      "recovery-protocol",
+      "hinoki-proofs",
+      "sapling-pause",
+    ]);
+    for (const step of targets) {
+      expect(step.when, step.id).toMatch(/^Its authors target .* · not scheduled/);
+      expect(step.mainnetHeight, step.id).toBeUndefined();
+    }
+  });
+
+  it("says what Hinoki leaves unprotected, on its step and where note encryption is listed", () => {
+    expect(QUANTUM_ROADMAP.find((s) => s.id === "hinoki-proofs")!.not).toMatch(/Note encryption/);
+    const encryption = QUANTUM_EXPOSURES.find((e) => e.id === "exposed-note-encryption")!;
+    expect(encryption.text).toMatch(/Hinoki would not change this/);
   });
 
   it("never calls Zcash quantum-secure or a recovery protocol built", () => {
     const text = JSON.stringify([QUANTUM_ROADMAP, QUANTUM_EXPOSURES]);
     expect(text).not.toMatch(/is quantum-secure|quantum-proof|recovery protocol is live/i);
-    expect(QUANTUM_ROADMAP[0]!.what).toMatch(/Recovery itself is not built/);
+    expect(QUANTUM_ROADMAP[0]!.what).toMatch(/Recovery itself is not deployed/);
   });
 });

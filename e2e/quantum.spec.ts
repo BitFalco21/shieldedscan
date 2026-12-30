@@ -65,9 +65,9 @@ test.describe("/quantum", () => {
   test("every source opens in a new tab with no referrer", async ({ page }) => {
     await page.goto("/quantum");
     const steps = page.locator("li[data-step]");
-    expect(await steps.count()).toBe(6);
+    expect(await steps.count()).toBe(8);
     const links = page.locator("li[data-step] a");
-    expect(await links.count()).toBeGreaterThanOrEqual(6);
+    expect(await links.count()).toBeGreaterThanOrEqual(8);
     for (const link of await links.all()) {
       await expect(link).toHaveAttribute("target", "_blank");
       await expect(link).toHaveAttribute("rel", "noreferrer");

@@ -70,12 +70,12 @@ export const REFERENCE_GROUP: ApiGroup = {
     },
     {
       "name": "roadmap",
-      "entries": 10,
-      "about": "What Zcash is proposing rather than running, and the records of NU7 and NU8: the coinholder vote on NU7's scope, the issuance proposals and Project Tachyon."
+      "entries": 11,
+      "about": "What Zcash is proposing rather than running, and the records of NU7 and NU8: the coinholder vote on NU7's scope, the issuance proposals, NU9 and Project Tachyon."
     },
     {
       "name": "quantum",
-      "entries": 10,
+      "entries": 13,
       "about": "Zcash's quantum readiness: Ironwood's recoverable notes, the main planned post-quantum steps with their status and sources, and what no pool protects yet."
     }
   ],

@@ -11,9 +11,13 @@ import { GLOSSARY, REFERENCE_TOPIC_LIST, v1ReferenceRoutes } from "../v1/referen
  * glossary naming an endpoint that does not exist.
  */
 
-// After every in-flight reading, so each age is a real, positive count of days.
-// After every committed reading day, so no in-flight fact is read "in the future".
-const NOW = Date.UTC(2026, 11, 28, 12);
+// Three and a half days after the newest committed reading, so every age is a positive count.
+const NEWEST_READING = Math.max(
+  ...Object.values(REFERENCE_TOPICS).flatMap((t) =>
+    t.entries.map((e) => ("verifiedOn" in e ? Date.parse(`${e.verifiedOn}T00:00:00Z`) : 0)),
+  ),
+);
+const NOW = NEWEST_READING + 3.5 * 86_400_000;
 const app = () => v1ReferenceRoutes(() => NOW);
 const get = async (q = "") => {
   const res = await app().request(`/v1/reference${q}`);
@@ -69,6 +73,7 @@ describe("/v1/reference", () => {
     for (const e of inFlight) {
       const days = Math.floor((NOW - Date.parse(`${e.verifiedOn}T00:00:00Z`)) / 86_400_000);
       expect(e.readDaysAgo, e.id).toBe(days);
+      expect(days, e.id).toBeGreaterThanOrEqual(3);
     }
     expect(body.inFlightRule).toMatch(/verifiedOn/);
     // A settled fact carries no age, and a topic with none in flight carries no rule.

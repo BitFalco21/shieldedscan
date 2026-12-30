@@ -137,7 +137,7 @@ const TOPIC_ABOUT: Readonly<Record<ReferenceTopicName, string>> = {
     "How the block subsidy has been split between the miner, the funding streams and the lockbox, era by era.",
   governance: "How Zcash changes: the ZIP process and the organisations named in it.",
   roadmap:
-    "What Zcash is proposing rather than running, and the records of NU7 and NU8: the coinholder vote on NU7's scope, the issuance proposals and Project Tachyon.",
+    "What Zcash is proposing rather than running, and the records of NU7 and NU8: the coinholder vote on NU7's scope, the issuance proposals, NU9 and Project Tachyon.",
   quantum:
     "Zcash's quantum readiness: Ironwood's recoverable notes, the main planned post-quantum steps with their status and sources, and what no pool protects yet.",
 };
