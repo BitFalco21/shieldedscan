@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLAIMS, CLAIM_GROUPS, VERDICT_LABEL } from "../claims";
+import { CLAIMS, CLAIM_GROUPS, VERDICT_LABEL } from "@/content/fact-check-claims";
 
 /**
  * The content rules for `/fact-check`, pinned so they cannot drift one edit at a time. A test

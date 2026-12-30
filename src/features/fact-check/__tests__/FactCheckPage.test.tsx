@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 // A test may read the fixture modules directly; app code never does.
 import { getChainInfo, getSupplyBreakdown } from "@/fixtures";
 import { formatZecWhole } from "@/lib/format";
-import { CLAIMS } from "../claims";
+import { CLAIMS } from "@/content/fact-check-claims";
 import { FactCheckPage } from "../FactCheckPage";
 import { VerdictTag } from "../VerdictTag";
 

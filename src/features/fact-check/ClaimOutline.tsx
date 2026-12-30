@@ -1,4 +1,4 @@
-import { CLAIM_GROUPS, CLAIMS } from "./claims";
+import { CLAIM_GROUPS, CLAIMS } from "@/content/fact-check-claims";
 
 /**
  * The page's outline: every claim, under its group, as a plain anchor link.

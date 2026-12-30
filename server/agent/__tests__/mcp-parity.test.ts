@@ -279,6 +279,10 @@ const PRIVATE_READS: Readonly<Record<string, PrivateRead>> = {
     lacks: "every month's ZEC through each venue, both directions, in one read",
   },
   "/chain/analytics/tx-counts": { twin: "analytics-records" },
+  "/chain/mining/terms": {
+    unpublished:
+      "the subsidy, solution rate and price behind /mining-cost in one read, each already published on its own",
+  },
   "/chain/zips": {
     unpublished:
       "an index of ZIP headers whose canonical machine-readable source is github.com/zcash/zips itself",

@@ -7,7 +7,7 @@ import {
 } from "@/domain";
 import { formatCount, formatSharePct, formatZec, formatZecWhole } from "@/lib/format";
 import { network } from "@/lib/network";
-import type { LiveFigureId } from "./claims";
+import type { LiveFigureId } from "@/content/fact-check-claims";
 
 /**
  * One live figure under a claim: what it is, its value, and when it was read.

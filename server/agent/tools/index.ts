@@ -15,6 +15,14 @@ import {
   renderPages,
   renderPrivacy,
 } from "../site-guide";
+import {
+  asMiningTerms,
+  renderEcosystem,
+  renderFactCheck,
+  renderLearn,
+  renderMiningCost,
+} from "../site-content";
+import { MINING_TERMS_PATH } from "../../mining-terms-routes";
 import { callsFor } from "./calls";
 import { isRefusal, parseChartArgs } from "./chart-args";
 import { ChartSourceCache } from "./chart-cache";
@@ -203,6 +211,21 @@ export class AgentTools {
   }
 
   /**
+   * The electricity cost of one ZEC per country, from the committed tariffs and the terms the page
+   * reads. A failed read keeps the tariffs and gives no cost.
+   */
+  async #miningCost(): Promise<ToolResult> {
+    let terms = null;
+    try {
+      const res = await this.#chain.request(MINING_TERMS_PATH);
+      if (res.ok) terms = asMiningTerms(parseJson(await res.text()));
+    } catch {
+      terms = null;
+    }
+    return { content: renderMiningCost(terms), endpoints: ["site:mining-cost"] };
+  }
+
+  /**
    * Run one tool call. `rawArgs` is the JSON string exactly as the model produced it. Never throws for
    * bad input — a malformed call is an error message for the model, so it can correct itself; only a
    * transport-level failure of /v1 itself propagates.
@@ -309,6 +332,12 @@ export class AgentTools {
         return { content: renderCoverage(), endpoints: [COVERAGE_SOURCE] };
       if (section === "privacy") return { content: renderPrivacy(), endpoints: [PRIVACY_SOURCE] };
       if (section === "labels") return this.#labels();
+      if (section === "ecosystem")
+        return { content: renderEcosystem(), endpoints: ["site:ecosystem"] };
+      if (section === "fact-check")
+        return { content: renderFactCheck(), endpoints: ["site:fact-check"] };
+      if (section === "learn") return { content: renderLearn(), endpoints: ["site:learn"] };
+      if (section === "mining-cost") return this.#miningCost();
       if (section === "api-endpoint") {
         const endpoint = typeof args.endpoint === "string" ? args.endpoint.trim() : "";
         return {

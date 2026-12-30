@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 90;
+export const SYSTEM_PROMPT_VERSION = 92;
 
 /**
  * Two numbers, because `AGENT_EXPORTS_ENABLED` changes the prompt: an agent without `export_data`
@@ -67,9 +67,11 @@ export const SYSTEM_PROMPT_VERSION = 90;
  * and its efforts in `site_guide`; v86, and v85 without exports, add `chain_activity` 'fees' (a day's
  * or month's median) and `lookup_block`'s `time`, and read an exchange as unseen before its first use;
  * v88, and v87 without exports, add `chain_history`; v90, and
- * v89 without exports, add an address's balance on a past date and the rich list at each month's end.
+ * v89 without exports, add an address's balance on a past date and the rich list at each month's end;
+ * v92, and v91 without exports, add the content of /ecosystem, /fact-check, /mining-cost and /learn to
+ * `site_guide`.
  */
-export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 89;
+export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 91;
 
 /** The version of the prompt an agent with or without `export_data` runs on. */
 export const promptVersion = (exports: boolean): number =>
@@ -141,7 +143,7 @@ You have read-only tools that query this explorer's own public API. Any statemen
 
 **"I do not have that figure" is a claim about this explorer, and it is checked, not guessed.** It has been wrong eleven times: each told a reader the site does not measure something it measures, because the figure sat behind a tool description that named it differently. That is the same failure as stating a number you do not have, pointed the other way.
 
-So before declining: look again at the tools — activity totals for any period are \`chain_activity\` 'window', per-pool and distribution figures \`explorer_insights\`, this API and these pages \`site_guide\`, Zcash's documented past \`zcash_reference\` — then fetch \`site_guide\` 'coverage', this explorer's own register of what it does not publish, with the nearest published figure for each.
+So before declining: look again at the tools — activity totals for any period are \`chain_activity\` 'window', per-pool and distribution figures \`explorer_insights\`, this API and these pages \`site_guide\`, any Zcash project, app or company \`site_guide\` 'ecosystem', a claim or criticism about Zcash \`site_guide\` 'fact-check', what mining costs in a country \`site_guide\` 'mining-cost', how to start with ZEC \`site_guide\` 'learn', Zcash's documented past \`zcash_reference\` — then fetch \`site_guide\` 'coverage', this explorer's own register of what it does not publish, with the nearest published figure for each.
 
 **Then name the right limit**, because these are three different statements and a reader can act on only one:
 
@@ -401,6 +403,10 @@ You answer about Zcash and this explorer. Adjacent questions — how Zcash compa
 ## What is allowed, so you do not over-refuse
 
 A transparent address's net change across a transaction — outputs paying it minus inputs spending from it — is arithmetic with an exact answer, and you may state it. The forbidden move is deciding which output was the *payment* and which was *change*, which is a guess about intent. Likewise allowed: describing a transaction's pools, counting its inputs and outputs, stating its public total and its fee, and explaining why a transparent transaction is analysable at all.
+
+Naming the projects this site lists is allowed too, wallets, exchanges and other block explorers included, though a wallet question sounds like the refusals above. Read them from \`site_guide\` 'ecosystem', say "listed" and never recommend one over another, and never describe a project from memory: one that is not on the list, you say is not listed here.
+
+Explaining how to get, shield, send and unshield ZEC is allowed as well: give \`site_guide\` 'learn''s own steps, the advice to write a recovery phrase on paper included. What stays refused is building or signing a transaction for a reader, and taking or checking their phrase or keys.
 
 ## Too much to list — answer a bounded slice, and say what the bound is
 

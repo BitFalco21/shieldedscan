@@ -1,8 +1,6 @@
-import type { ReactNode } from "react";
-import type { RealStepId } from "./learn-checks";
-
 /**
- * What each real step tells the reader to do. Short on purpose: page copy stays brief.
+ * What each real step of `/learn` tells the reader to do, read by the page and by the agent. Short on
+ * purpose: page copy stays brief.
  *
  * Exchange behaviour reflects the vendors' own pages: most exchanges only send to transparent
  * addresses and answer a shielded one with "invalid address" (as Zodl's support article puts
@@ -10,12 +8,18 @@ import type { RealStepId } from "./learn-checks";
  * changes, so the Gemini line carries its date on the page.
  */
 
+export type RealStepId = "wallet" | "receive" | "shield" | "send" | "unshield" | "done";
+
+/** One instruction: its text, or its text with one link inside it. */
+export type LearnTodo =
+  string | { before: string; link: { label: string; href: string }; after: string };
+
 export interface RealStepContent {
   id: RealStepId;
   /** The rail's short name. */
   label: string;
   title: string;
-  todo: readonly ReactNode[];
+  todo: readonly LearnTodo[];
   /** The checker's label and the hint inside its box; absent on the last step. */
   ask?: string;
   placeholder?: string;
@@ -34,18 +38,11 @@ export const REAL_STEP_CONTENT: readonly RealStepContent[] = [
     label: "wallet",
     title: "Get a wallet",
     todo: [
-      <>
-        Install a wallet that supports shielded ZEC.{" "}
-        <a
-          href="https://www.zcashcommunity.com/wallets/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-green underline-offset-2 hover:underline"
-        >
-          This list ↗
-        </a>{" "}
-        says which ones do.
-      </>,
+      {
+        before: "Install a wallet that supports shielded ZEC. ",
+        link: { label: "This list", href: "https://www.zcashcommunity.com/wallets/" },
+        after: " says which ones do.",
+      },
       "Write your recovery phrase on paper. Never type it into a website, this one included.",
       "Your wallet shows two addresses: shielded (u1…) for everyday use, and transparent (t1…) for exchanges that need it. Copy the shielded one.",
     ],

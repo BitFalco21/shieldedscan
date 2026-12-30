@@ -12,6 +12,7 @@
  * re-sanitises assistant turns the browser sends back; see its docstring.
  */
 
+import { ELECTRICITY_TARIFFS } from "@/data/electricity";
 import {
   acceptsEffort,
   agentModel,
@@ -23,6 +24,7 @@ import {
 } from "@/domain";
 import { printableOnly } from "@/lib/printable";
 import { entityHrefIsRoutable } from "@/lib/entity-page";
+import { ECOSYSTEM_ENTRIES } from "@/domain/ecosystem";
 import { isAllowedAnswerUrl } from "@/lib/answer-links";
 import { ONION_HOST } from "@/lib/onion";
 import { isSameOriginPath } from "@/lib/safe-href";
@@ -182,9 +184,20 @@ function keepAllowed(match: string, toUrl: (address: string) => string): string 
   let end = match.length;
   while (end > 0 && AFTER_ADDRESS.has(match[end - 1]!)) end--;
   const address = match.slice(0, end);
-  const allowed = isOwnOnionAddress(address) || isAllowedAnswerUrl(toUrl(address));
+  const allowed =
+    LISTED_NAMES.has(address.toLowerCase()) ||
+    isOwnOnionAddress(address) ||
+    isAllowedAnswerUrl(toUrl(address));
   return (allowed ? address : REMOVED_LINK) + match.slice(end);
 }
+
+/** Listed projects, and services and sources an answer credits, known by a domain. Never with a path. */
+const LISTED_NAMES: ReadonlySet<string> = new Set([
+  "crates.io",
+  "peer.xyz",
+  ELECTRICITY_TARIFFS.source.toLowerCase(),
+  ...ECOSYSTEM_ENTRIES.map((e) => e.name.toLowerCase()).filter((name) => name.includes(".")),
+]);
 
 /** What stands in for a URL the answer may not carry. Plain text; nothing here is fetchable. */
 const REMOVED_LINK = "[link removed]";
