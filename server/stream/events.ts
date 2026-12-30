@@ -37,8 +37,9 @@ export interface ReorgEvent {
 }
 
 /**
- * `not-watching`: nobody was recording the mempool, or, for blocks, nothing tells us whether our
- * index keeps up. `read-failed`: our database did not answer. `index-behind`: our node has blocks
+ * `not-watching`: nobody was recording the mempool, or our clock was set back; for blocks, nothing
+ * tells us whether our index keeps up. `read-failed`: no answer from our database, or blocks that do
+ * not link. `index-behind`: our node has blocks
  * our index lacks.
  */
 export type GapReason = "not-watching" | "read-failed" | "index-behind";
@@ -94,7 +95,7 @@ export const REREAD: Record<Channel, string> = {
 /** What each channel cannot promise, said in every `hello`. */
 export const CHANNEL_LIMITS: Record<Channel, string> = {
   blocks:
-    "A block can still be undone by a reorg: wait for confirmations. A reorg undone between two of our reads, a second apart, is not announced.",
+    "A block can still be undone by a reorg: wait for confirmations. A reorg undone between two of our reads, a second apart, is not announced. If our node were cut off from the network, this would look like a quiet chain.",
   mempool:
     "Our own node's mempool. About 1% of mined transactions (402 of 39,786 counted on 2026-12-30) were never listed by our node first and are never announced. One that leaves and returns is not announced again, leaving is not announced, and an event can come after the block that holds the transaction.",
 };

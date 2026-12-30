@@ -137,7 +137,9 @@ export class Feed {
 
   onPending({ span, rows }: PendingRead, now: number): void {
     this.#noticeSilence("mempool", now);
-    const { gap } = this.#watch.judge(span, now);
+    const setBack = this.#tracker.takeSetBack();
+    const gap =
+      this.#watch.judge(span, now).gap ?? (setBack === null ? null : { from: setBack, to: now });
     if (gap) this.#openGap("mempool", "not-watching", gap.from, now, gap.to);
     for (const row of this.#tracker.accept(rows, now)) {
       this.#emit("mempool", "transaction", transactionEvent(row), now);

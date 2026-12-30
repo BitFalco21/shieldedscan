@@ -4,6 +4,8 @@ import type { TransactionEvent } from "./events";
 
 /** Rows our recorder first listed this recently are read again every second. */
 export const PENDING_WINDOW_SEC = 120;
+/** A clock set back by less than this still leaves every new row inside the window. */
+const CLOCK_SLACK_SEC = 30;
 /** How long a transaction waits for its privacy kind, which the recorder learns a moment later. */
 export const KIND_WAIT_SEC = 5;
 /** Most transactions announced per read: a flood is spread out rather than pushing clients off. */
@@ -51,6 +53,7 @@ export class PendingTracker {
   readonly #seen = new Map<string, number>();
   readonly #waiting = new Map<string, { row: PendingRow; since: number }>();
   #windowStart = 0;
+  #setBackFrom: number | null = null;
   #primed = false;
   #backlog = 0;
 
@@ -59,10 +62,26 @@ export class PendingTracker {
     return this.#backlog;
   }
 
-  /** Where the next read starts. It never moves back, or a clock step would repeat old rows. */
+  /**
+   * Where the next read starts. It does not follow a clock that slips back a little, or old rows
+   * would repeat. Once the clock is set back further, new rows would stay before it unseen, so it
+   * starts over as after a restart.
+   */
   windowStart(now: number): number {
-    this.#windowStart = Math.max(this.#windowStart, now - PENDING_WINDOW_SEC);
+    const start = now - PENDING_WINDOW_SEC;
+    if (this.#windowStart > start + CLOCK_SLACK_SEC) {
+      this.#windowStart = start;
+      this.#primed = false;
+      this.#setBackFrom = start;
+    } else this.#windowStart = Math.max(this.#windowStart, start);
     return this.#windowStart;
+  }
+
+  /** Since when arrivals may have been passed over by the last `accept`, or null. Told once. */
+  takeSetBack(): number | null {
+    const from = this.#setBackFrom;
+    this.#setBackFrom = null;
+    return from;
   }
 
   /** The rows to announce now, oldest first. */

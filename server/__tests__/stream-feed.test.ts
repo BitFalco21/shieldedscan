@@ -215,6 +215,27 @@ describe("the mempool channel", () => {
     expect(vouched).toEqual([true, false, true]);
   });
 
+  it("reports a clock set back as a gap, and announces what comes after it", () => {
+    const w = world();
+    w.pending(T + 3_600);
+    w.events();
+    w.pending(T, [pendingRow(1)]);
+    expect(w.events()).toEqual([
+      [
+        "gap",
+        {
+          channel: "mempool",
+          reason: "not-watching",
+          from: T - 120,
+          to: T,
+          reread: "/v1/mempool/transactions",
+        },
+      ],
+    ]);
+    w.pending(T + 1, [pendingRow(1), pendingRow(2)]);
+    expect(w.events()).toMatchObject([["transaction", { txid: pendingRow(2).txid }]]);
+  });
+
   it("sends one event for a gap that began and ended between two reads", () => {
     const w = world();
     w.pending(T + 2, [], watchSpan({ startedAt: T + 1, lastPollAt: T + 1, polls: 1 }));

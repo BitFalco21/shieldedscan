@@ -140,7 +140,7 @@ export const STREAM_GROUP: ApiGroup = {
       "readAt": 1798647470,
       "vouched": true,
       "gaps": [],
-      "limits": "A block can still be undone by a reorg: wait for confirmations. A reorg undone between two of our reads, a second apart, is not announced."
+      "limits": "A block can still be undone by a reorg: wait for confirmations. A reorg undone between two of our reads, a second apart, is not announced. If our node were cut off from the network, this would look like a quiet chain."
     },
     "mempool": {
       "readAt": 1798647470,
@@ -160,9 +160,9 @@ export const STREAM_GROUP: ApiGroup = {
         '**Start:** connect first. `hello` comes first and lists our newest 101 blocks: take your chain from it, not from a page read earlier. Then read `/v1/mempool/transactions` with `cache: "no-store"` until its `asOf` is later than `hello`\'s. A transaction can reach you both ways.',
         "**`block`** joined our chain; the rest of it is at `/v1/blocks/{heightOrHash}`. If its `prevHash` is not your newest block, start again. **`reorg`** lists blocks that left the chain, newest first; the ones that replace them follow as `block` events, sometimes seconds later. Wait for confirmations before you act on a block.",
         "**`transaction`** is one our node newly lists as pending. `kind` is null when we could not read the body within about 5 seconds; every null has its reason in `unknowns`.",
-        "**`gap`** means we could not watch, or cannot tell. `to` is null while it lasts, and a second event with `to` set ends it. After a `mempool` gap read `reread` again: transactions may have come and gone unseen. `blocks` arriving after a gap are complete but late; if they are not, you get a `reset`. Reasons: `not-watching`, `read-failed` (our database did not answer), `index-behind` (our node has blocks our index lacks).",
+        "**`gap`** means we could not watch, or cannot tell. `to` is null while it lasts, and a second event with `to` set ends it; one already over comes as a single event with `to` set. After a `mempool` gap read `reread` again: transactions may have come and gone unseen. `blocks` arriving after a gap are complete but late; if they are not, you get a `reset`. Reasons: `not-watching`, `read-failed` (our database did not answer, or gave blocks that do not link), `index-behind` (our node has blocks our index lacks).",
         "**`reset`** means we cannot continue from where you were: `id-not-kept` (too old, or we restarted), `other-channels` (an id is only good for the channels it was given for) or `blocks-skipped` (it carries the new list). Start again.",
-        "**`heartbeat`** comes every 20 seconds. `vouched` false means that we cannot say the channel is complete right now. If you hear nothing for a minute, reconnect.",
+        "**`heartbeat`** comes every 20 seconds. `vouched` false means that we cannot say the channel is complete right now: a gap is open, our index has been behind our node for 10 seconds, or transactions are waiting to be sent. If you hear nothing for a minute, reconnect.",
         "**Coming back:** events are kept for ten minutes, at most 5,000 per channel. Opening more than 10 connections from one address closes the oldest. We end every connection after about an hour, and at each release; come back with your last id. A browser's `EventSource` does that by itself, but gives up for good on a 429 or a 503: create a new one, as the example does. In other languages use a server-sent events client, ignore fields and events you do not know, and wait as long as `retry` says.",
       ],
       stream: { example: EVENTS, client: CLIENT },

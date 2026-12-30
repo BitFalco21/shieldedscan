@@ -36,12 +36,24 @@ describe("which pending transactions are announced", () => {
     }
   });
 
-  it("does not repeat old rows when the clock steps back", () => {
+  it("does not repeat old rows when the clock slips back a little", () => {
     const tracker = primed();
-    tracker.accept([pendingRow(1, { firstPolledAt: T })], T);
-    const late = tracker.windowStart(T + PENDING_WINDOW_SEC + 50);
-    tracker.accept([], T + PENDING_WINDOW_SEC + 50);
-    expect(tracker.windowStart(T)).toBe(late);
+    const late = tracker.windowStart(T + 200);
+    tracker.accept([], T + 200);
+    expect(tracker.windowStart(T + 180)).toBe(late);
+    expect(tracker.takeSetBack()).toBeNull();
+  });
+
+  it("starts over when the clock is set back, and says from when it may have missed some", () => {
+    const tracker = primed();
+    tracker.windowStart(T + 3_600);
+    tracker.accept([], T + 3_600);
+    expect(tracker.windowStart(T)).toBe(T - PENDING_WINDOW_SEC);
+    expect(tracker.takeSetBack()).toBe(T - PENDING_WINDOW_SEC);
+    expect(tracker.takeSetBack()).toBeNull();
+    expect(tracker.accept([pendingRow(1)], T)).toEqual([]);
+    tracker.windowStart(T + 1);
+    expect(tracker.accept([pendingRow(1), pendingRow(2)], T + 1)).toEqual([pendingRow(2)]);
   });
 
   it("waits a few seconds for the kind, then says it is unknown", () => {
