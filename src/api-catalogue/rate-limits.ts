@@ -114,7 +114,7 @@ export const API_RATE_LIMITS: ApiRateLimitRow[] = [
     scope: "Stream, per IP, opened",
     limit: "30 connections",
     window: "1 minute",
-    note: "On top of the general limits, for opening /v1/stream. Wait between attempts, as the stream's own `retry` asks.",
+    note: "On top of the general limits, for opening /v1/stream. Wait between attempts, as the stream's own retry line asks.",
   },
   {
     scope: "Stream, all callers, opened",
