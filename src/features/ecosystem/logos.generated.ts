@@ -90,6 +90,7 @@ export const ECOSYSTEM_LOGOS: ReadonlySet<string> = new Set([
   "trust-wallet",
   "unstoppable",
   "valar-group",
+  "veilx",
   "viabtc",
   "vizor",
   "vultisig",
