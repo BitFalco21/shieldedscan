@@ -6,6 +6,7 @@ import {
   type NodeCountries,
   type NodeHosting,
   type NodeSoftwareDay,
+  type NetReleases,
 } from "@/domain";
 import {
   deriveCountries,
@@ -16,7 +17,7 @@ import {
   deriveReleases,
   deriveSummary,
 } from "../netmap/derive";
-import type { NetmapReader } from "../netmap/snapshot";
+import type { NetmapReader, NetmapSnapshot } from "../netmap/snapshot";
 import { MAINNET_SITE_URL as SITE } from "@/lib/network";
 import { ParamError, rejectUnknown } from "./params";
 import { cursorParams, limitParam, routeGroupErrors, setCache } from "./http";
@@ -75,12 +76,23 @@ export function v1NodesRoutes(reader: NetmapReader): Hono {
   app.onError(routeGroupErrors("the node map could not be read just now; retry shortly"));
 
   const summaryOf = perSnapshot(deriveSummary);
+  const releasesOf = perSnapshot((snap: NetmapSnapshot) => {
+    // The other counts do not need this one, so it cannot take them down with it.
+    try {
+      return deriveReleases(snap);
+    } catch {
+      return null;
+    }
+  });
   const mapOf = perSnapshot(deriveMap);
   const healthOf = perSnapshot(deriveHealth);
 
   app.get("/v1/nodes", async (c) => {
     rejectUnknown(c.req.query(), []);
-    const s = summaryOf(await reader.read());
+    const snap = await reader.read();
+    const s = summaryOf(snap);
+    const unknowns: Record<string, string> = {};
+    const releases = releasesNow(releasesOf(snap), unknowns);
     setCache(c, "nodes");
     return c.json({
       coverage: COVERAGE,
@@ -106,6 +118,7 @@ export function v1NodesRoutes(reader: NetmapReader): Hono {
           protocolVersion: p.protocolVersion,
           nodes: p.count,
         })),
+        releases,
         crawls: {
           count: s.crawls.count,
           firstStartedAt: s.crawls.firstStartedAt,
@@ -116,7 +129,9 @@ export function v1NodesRoutes(reader: NetmapReader): Hono {
       notes: [
         "A node is answering when it completed a handshake with our crawler within answeringWindowSeconds.",
         "A user agent is the node's own claim about its software and is not verified.",
+        "releases adds up to answering. behindTip counts nodes more than behindTipBlocks blocks behind our own newest block when they last answered; tipUnknown counts those whose lag we cannot tell, never counted as up to date.",
       ],
+      unknowns,
       asOf: s.asOf,
     });
   });
@@ -252,6 +267,33 @@ export function v1NodesRoutes(reader: NetmapReader): Hono {
   });
 
   return app;
+}
+
+/** The releases answering nodes run now, on the wire; what is null has its reason in `unknowns`. */
+function releasesNow(r: NetReleases | null, unknowns: Record<string, string>) {
+  if (r === null) {
+    unknowns["data.releases"] = "unmeasured";
+    return null;
+  }
+  // The threshold depends on the block spacing at our tip, so without a tip there is none.
+  const noTip = (r.tipHeight ?? null) === null;
+  if (noTip) unknowns["data.releases.behindTipBlocks"] = "unmeasured";
+  return {
+    basis: r.basis,
+    behindTipBlocks: noTip ? null : r.behindTipBlocks,
+    groups: r.groups.map((g, i) => {
+      for (const field of ["version", "protocolVersion"] as const)
+        if (g[field] === null) unknowns[`data.releases.groups.${i}.${field}`] = "nonexistent";
+      return {
+        client: g.client,
+        version: g.version,
+        protocolVersion: g.protocolVersion,
+        nodes: g.nodes,
+        behindTip: g.behindTip,
+        tipUnknown: g.tipUnknown,
+      };
+    }),
+  };
 }
 
 /**
