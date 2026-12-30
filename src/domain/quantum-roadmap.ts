@@ -145,6 +145,16 @@ const TACHYON_BOOK: QuantumSource = {
   prose: "the Tachyon book's deep-dive chapter",
 };
 
+/**
+ * The proposed Sapling pause, as `/shielded` announces it: the block and day in the step below. If
+ * the proposal is dropped or moved, edit both together.
+ */
+export const SAPLING_PAUSE = {
+  stepId: "sapling-pause",
+  height: 3_775_000,
+  day: "12 January 2027",
+} as const;
+
 export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
   {
     id: "ironwood-recoverable-notes",
@@ -234,7 +244,7 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     verifiedOn: CHECKED,
   },
   {
-    id: "sapling-pause",
+    id: SAPLING_PAUSE.stepId,
     status: "proposed",
     stage: "zip",
     title: "Pause of the Sapling pool",

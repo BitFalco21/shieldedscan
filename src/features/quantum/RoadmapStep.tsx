@@ -26,7 +26,8 @@ export function RoadmapStep({ step, height }: RoadmapStepProps) {
   const checked = formatDayShort(Date.parse(`${step.verifiedOn}T00:00:00Z`) / 1000);
   return (
     <li
-      className="hairline-b grid gap-6 py-5 last:border-0 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]"
+      id={step.id}
+      className="hairline-b grid scroll-mt-20 gap-6 py-5 last:border-0 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]"
       data-step={step.id}
     >
       <div className="min-w-0">

@@ -1,6 +1,7 @@
 import type { SupplyBreakdown } from "@/domain";
 import { PageHeader } from "@/components/PageHeader";
 import { AllPoolsLive } from "./AllPoolsLive";
+import { SaplingPauseNotice } from "./SaplingPauseNotice";
 import { ShieldedViewTabs } from "./ShieldedViewTabs";
 
 export interface AllPoolsPageProps {
@@ -13,6 +14,7 @@ export function AllPoolsPage({ supply }: AllPoolsPageProps) {
     <>
       <PageHeader eyebrow="SHIELDED" title="Every ZEC, in every pool">
         <ShieldedViewTabs active="all" />
+        <SaplingPauseNotice height={supply.height} />
       </PageHeader>
       <AllPoolsLive initial={supply} />
     </>
