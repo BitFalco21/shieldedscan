@@ -381,9 +381,9 @@ export const CLAIMS: readonly Claim[] = [
       SPEC,
       zip(0, "ZIP Process"),
       {
-        label: "Zcash Labs, NU7 coinholder vote",
-        href: "https://zcashlabs.org/voting",
-        verifiedOn: "2026-09-27",
+        label: "Zcash Community Forum, NU7 poll results",
+        href: "https://forum.zcashcommunity.com/t/nu7-sentiment-polls-results/57590",
+        verifiedOn: "2026-12-30",
       },
     ],
   },
