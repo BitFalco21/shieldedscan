@@ -9,7 +9,7 @@ import type { EcosystemEntry } from "./ecosystem";
  * The day the list last changed, printed on the page as "Last updated on". Bump it in the
  * commit that adds, removes or rewrites an entry.
  */
-export const ECOSYSTEM_UPDATED_ON = "2026-12-30";
+export const ECOSYSTEM_UPDATED_ON = "2026-12-31";
 
 export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
   {
