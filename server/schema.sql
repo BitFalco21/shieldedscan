@@ -824,6 +824,8 @@ CREATE TABLE IF NOT EXISTS mempool_tip_seen (
   seen_at  BIGINT  NOT NULL,
   span_id  INTEGER NOT NULL
 );
+-- The newest tip, read every second by the live stream (`server/stream/`).
+CREATE INDEX IF NOT EXISTS mempool_tip_seen_at ON mempool_tip_seen (seen_at);
 
 -- How long transactions waited to be mined, per UTC day, kept by `MempoolWaitTracker` from the
 -- recorder's tables above and read by `/v1/mempool/waits`. API-owned. Exact counts, because a

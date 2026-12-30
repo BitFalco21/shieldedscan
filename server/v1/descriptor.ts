@@ -66,6 +66,19 @@ export const V1_EXPENSIVE_LIMITS = {
 } as const;
 
 /**
+ * `GET /v1/stream` is one long answer, so besides how often a caller may connect (Caddy's part) it
+ * bounds how many connections stay open, which the stream's own process counts (`server/stream/`).
+ * The ceiling on connecting is above the connections held, so that everyone can come back within the
+ * minute after a restart: a browser's `EventSource` gives up for good on any answer but a 200.
+ */
+export const V1_STREAM_LIMITS = {
+  appliesTo: ["/v1/stream"],
+  perIpSustained: { events: 30, windowSeconds: 60 },
+  globalCeiling: { events: 1500, windowSeconds: 60 },
+  openAtOnce: { perIp: 5, allCallers: 1000, allOverTor: 100 },
+} as const;
+
+/**
  * The ceilings over everyone who comes through Tor (`server/Caddyfile.onion`), a minute each. Apart
  * from the ones above and smaller: a Tor circuit costs nothing to open, so a limit per caller holds
  * nobody back there. Tor can so never use up the ceilings everyone else shares. What it does share is
@@ -79,6 +92,7 @@ export const V1_TOR_CEILINGS = {
   addressExport: 6,
   nameLookups: 120,
   mcp: 450,
+  stream: 150,
 } as const;
 
 /**
@@ -135,6 +149,7 @@ export function v1DescriptorRoutes(extensionEndpoints: readonly string[]): Hono 
         perIpSustained: { events: 300, windowSeconds: 60 },
         globalCeiling: { events: 3600, windowSeconds: 60 },
         ...V1_EXPENSIVE_LIMITS,
+        stream: V1_STREAM_LIMITS,
         overTor: {
           note: "at the onion address the limits per IP apply per Tor circuit, and these ceilings over everyone on Tor replace the ones above",
           baseUrl: ONION_API_URL,
@@ -162,6 +177,12 @@ export function v1DescriptorRoutes(extensionEndpoints: readonly string[]): Hono 
         shares: "every percentage is {pct, numerator, denominator}",
       },
       endpoints,
+      // Not among the endpoints: another process answers it, so this one cannot say that it is there.
+      stream: {
+        endpoint: "GET /v1/stream",
+        type: "text/event-stream",
+        note: "blocks, reorgs and new pending transactions as they happen; served beside this API by a process of its own, which a self-hosted copy may not run",
+      },
       exports: exportsDescriptor(endpoints),
       refused: [
         {

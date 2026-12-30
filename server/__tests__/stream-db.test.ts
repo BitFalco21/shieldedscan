@@ -1,0 +1,235 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { get, type IncomingMessage } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { Pool } from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { MempoolRecorder, PostgresMempoolStore } from "../mempool-recorder";
+import { createPool } from "../pg-pool";
+import { PostgresChainStore } from "../postgres-chain-store";
+import { StreamReader, streamPool } from "../stream/reader";
+import { createStreamService, type StreamService } from "../stream/service";
+import { chainBlock, freshDatabase } from "./support/rollup-chain";
+
+/**
+ * The stream against a real Postgres that the follower's own store and the mempool recorder write,
+ * with a client connected throughout. The stream's own connection may only read.
+ *
+ *   TEST_DATABASE_URL=postgres://explorer:test@127.0.0.1:55432/explorer \
+ *     npx vitest run --no-file-parallelism server/__tests__/stream-db.test.ts
+ */
+const DATABASE_URL = process.env.TEST_DATABASE_URL;
+const describeDb = DATABASE_URL ? describe : describe.skip;
+const TEST_DB = "explorer_stream_test";
+const BASE = 3_500_000;
+const now = () => Math.floor(Date.now() / 1000);
+
+describeDb("the live stream over Postgres", () => {
+  let pool: Pool;
+  let readOnly: Pool;
+  let chain: PostgresChainStore;
+  let recorder: MempoolRecorder;
+  let service: StreamService;
+  let res: IncomingMessage;
+  let text = "";
+  const failures: string[] = [];
+  /** What the recorder's node lists, and the tip it is on. */
+  const node = { mempool: {} as Record<string, object>, tip: { height: BASE + 4, hash: "tip-4" } };
+
+  /** One block on a chain of one fork, linked to whatever block is really below it. */
+  async function ingest(height: number, fork: string, parentFork = fork): Promise<string> {
+    const parsed = chainBlock({ height, time: 1_798_000_000 + height, template: "coinbase", fork });
+    const parent = chainBlock({
+      height: height - 1,
+      time: 0,
+      template: "coinbase",
+      fork: parentFork,
+    });
+    parsed.block.prevHash = parent.block.hash;
+    await chain.ingestBlock(parsed);
+    return parsed.block.hash;
+  }
+
+  const events = (): { type: string; data: Record<string, unknown> }[] =>
+    [...text.matchAll(/^event: (.+)\ndata: (.+)\n$/gm)].map((m) => ({
+      type: m[1]!,
+      data: JSON.parse(m[2]!) as Record<string, unknown>,
+    }));
+  const since = (mark: number) => events().slice(mark);
+  const until = (check: () => void, timeout = 8_000) =>
+    vi.waitFor(check, { timeout, interval: 50 });
+
+  beforeAll(async () => {
+    const url = await freshDatabase(DATABASE_URL!, TEST_DB);
+    pool = createPool(url);
+    await pool.query(readFileSync("server/schema.sql", "utf8"));
+    chain = new PostgresChainStore(pool, { maintainRichList: false });
+    for (let i = 0; i < 5; i += 1) await ingest(BASE + i, "a");
+
+    recorder = new MempoolRecorder({
+      rpc: {
+        mempool: async () => node.mempool,
+        tip: async () => node.tip,
+        transaction: async () => {
+          throw new Error("no body");
+        },
+      },
+      store: new PostgresMempoolStore(pool),
+      network: "mainnet",
+      log: () => undefined,
+    });
+    node.mempool["c".repeat(64)] = { size: 300, fee: 0.0001, time: now(), height: BASE + 4 };
+    await recorder.pass();
+
+    const readOnlyUrl = new URL(url);
+    readOnlyUrl.searchParams.set("options", "-c default_transaction_read_only=on");
+    readOnly = streamPool(readOnlyUrl.toString());
+    service = createStreamService({
+      reader: new StreamReader(readOnly),
+      report: (message) => failures.push(message),
+    });
+    await new Promise<void>((resolve) => service.server.listen(0, "127.0.0.1", resolve));
+    service.start();
+    const { port } = service.server.address() as AddressInfo;
+    res = await vi.waitFor(
+      () =>
+        new Promise<IncomingMessage>((resolve, reject) => {
+          get({ port, host: "127.0.0.1", path: "/v1/stream", agent: false }, (r) => {
+            if (r.statusCode === 200) resolve(r);
+            else reject(new Error(String(r.statusCode)));
+          }).on("error", reject);
+        }),
+      { timeout: 8_000 },
+    );
+    res.setEncoding("utf8");
+    res.on("data", (chunk: string) => (text += chunk));
+    await until(() => expect(events()[0]?.type).toBe("hello"));
+  }, 60_000);
+
+  afterAll(async () => {
+    await service?.stop();
+    await readOnly?.end();
+    await pool?.end();
+  });
+
+  it("greets with the chain the index holds, and vouches for both channels", () => {
+    const hello = events()[0]!.data as {
+      blocks: { height: number }[];
+      channels: Record<string, { vouched: boolean }>;
+    };
+    expect(hello.blocks.map((b) => b.height)).toEqual([4, 3, 2, 1, 0].map((i) => BASE + i));
+    expect(hello.channels.blocks!.vouched).toBe(true);
+    expect(hello.channels.mempool!.vouched).toBe(true);
+    // What was pending before the start is not news.
+    expect(events()).toHaveLength(1);
+  });
+
+  it("replays a reorg made by the follower's own store", async () => {
+    const mark = events().length;
+    const joined = await ingest(BASE + 5, "a");
+    await until(() => expect(since(mark)).toHaveLength(1));
+    await chain.rollbackAbove(BASE + 3);
+    await until(() => expect(since(mark)).toHaveLength(2));
+    const replaced = [await ingest(BASE + 4, "b", "a"), await ingest(BASE + 5, "b")];
+    await until(() => expect(since(mark)).toHaveLength(4));
+
+    const [block, reorg, ...replacement] = since(mark);
+    expect(block).toMatchObject({ type: "block", data: { height: BASE + 5, hash: joined } });
+    expect(reorg).toMatchObject({
+      type: "reorg",
+      data: { fromHeight: BASE + 4, removed: [{ height: BASE + 5 }, { height: BASE + 4 }] },
+    });
+    expect(replacement.map((e) => [e.type, e.data.hash])).toEqual(
+      replaced.map((hash) => ["block", hash]),
+    );
+    const { rows } = await pool.query("SELECT * FROM block WHERE height = $1", [BASE + 5]);
+    expect(replacement[1]!.data).toEqual({
+      height: BASE + 5,
+      hash: rows[0].hash,
+      prevHash: rows[0].prev_hash,
+      timestamp: Number(rows[0].timestamp),
+      txCount: rows[0].tx_count,
+    });
+  }, 30_000);
+
+  it("announces a transaction the recorder lists, once, with an unknown kind said to be so", async () => {
+    const mark = events().length;
+    const txid = "d".repeat(64);
+    node.mempool[txid] = { size: 208, fee: 0.00002, time: now(), height: BASE + 4 };
+    await recorder.pass();
+    await until(() => expect(since(mark)).toHaveLength(1), 10_000);
+    expect(since(mark)[0]).toEqual({
+      type: "transaction",
+      data: {
+        txid,
+        seenAt: expect.any(Number) as number,
+        sizeBytes: 208,
+        feeZat: 2_000,
+        feeRateZatPerByte: 9.61538,
+        kind: null,
+        unknowns: { kind: "unmeasured" },
+      },
+    });
+    await recorder.pass();
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    expect(since(mark)).toHaveLength(1);
+  }, 30_000);
+
+  it("turns a database that stops answering into gaps, and tells what happened meanwhile", async () => {
+    const mark = events().length;
+    await recorder.pass();
+    // A lock held on the tables: the reads wait, as they do when the disk stalls.
+    const blocker = await pool.connect();
+    await blocker.query("BEGIN; LOCK TABLE block, mempool_tx IN ACCESS EXCLUSIVE MODE");
+    try {
+      await until(
+        () => expect(since(mark).filter((e) => e.data.reason === "read-failed")).toHaveLength(2),
+        25_000,
+      );
+    } finally {
+      await blocker.query("ROLLBACK");
+      blocker.release();
+    }
+    const hash = await ingest(BASE + 6, "b");
+    await recorder.pass();
+    await until(() => {
+      const closed = since(mark).filter((e) => e.type === "gap" && e.data.to !== null);
+      expect(closed.map((e) => e.data.channel)).toEqual(
+        expect.arrayContaining(["blocks", "mempool"]),
+      );
+      expect(since(mark)).toContainEqual(
+        expect.objectContaining({ type: "block", data: expect.objectContaining({ hash }) }),
+      );
+    }, 15_000);
+    expect(failures.join("\n")).toMatch(/read failed/);
+  }, 60_000);
+
+  it("survives losing its connections", async () => {
+    const mark = events().length;
+    await pool.query(
+      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+        WHERE datname = $1 AND query LIKE '%json_agg%' AND pid <> pg_backend_pid()`,
+      [TEST_DB],
+    );
+    const hash = await ingest(BASE + 7, "b");
+    await until(() =>
+      expect(since(mark)).toContainEqual(
+        expect.objectContaining({ type: "block", data: expect.objectContaining({ hash }) }),
+      ),
+    );
+  }, 30_000);
+
+  it("finds the node's newest tip through an index, however many it has seen", async () => {
+    const client = await pool.connect();
+    try {
+      await client.query("SET enable_seqscan = off");
+      const { rows } = await client.query<{ "QUERY PLAN": string }>(
+        "EXPLAIN SELECT height, seen_at FROM mempool_tip_seen ORDER BY seen_at DESC LIMIT 1",
+      );
+      expect(rows.map((r) => r["QUERY PLAN"]).join("\n")).toContain("mempool_tip_seen_at");
+    } finally {
+      await client.query("RESET enable_seqscan");
+      client.release();
+    }
+  });
+});
