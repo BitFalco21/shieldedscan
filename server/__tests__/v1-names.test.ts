@@ -44,6 +44,7 @@ const RELEASE: Row = {
   height: SYNCED,
 };
 const KITTY = row("kitty", { txid: "e".repeat(64), height: TIP, address: item("adrian").address });
+const UPDATED = row("adrian", { last_action: "update", txid: "d".repeat(64), height: SYNCED });
 const ROWS: Row[] = [
   ...REGISTRY.result.items.filter((r) => r.name !== "shmoko"),
   KITTY,
@@ -77,7 +78,7 @@ async function world(
     ...(over.heights ? { heights: over.heights } : {}),
     registries: [registryOf(over.rows ?? ROWS)],
     eventLogs: [eventLogOf(over.events ?? [RELEASE, ...LOG])],
-    onChain: [RELEASE, KITTY],
+    onChain: [RELEASE, KITTY, UPDATED],
   });
   await t.refresh();
   const { names, paths } = replicaOf(() => primaryApp(t));
@@ -233,6 +234,19 @@ describe("a name our own checks excluded", () => {
     expect((await get("0xsahand")).body.status).toBe("registered");
     // The name page holds no address for it either, and does not call it unregistered.
     expect(t.lookupName("adrian")).toMatchObject({ registrations: [], withheld: true });
+  });
+
+  // Each differs from the listed row in one thing only.
+  it.each([
+    ["the transaction", { txid: "f".repeat(64) }],
+    ["the action", { action: "claim" }],
+    ["the address", { address: item("adrian").address }],
+  ])("includes one whose newest log entry differs in %s", async (_, over) => {
+    const rows = [...ROWS.filter((r) => r.name !== "adrian"), UPDATED];
+    const agreeing = await world({ rows, events: [entry(UPDATED), ...LOG] });
+    expect((await agreeing.get("adrian")).body.status).toBe("registered");
+    const { get } = await world({ rows, events: [entry(UPDATED, over), ...LOG] });
+    expect((await get("adrian")).body).toMatchObject({ status: "unverified", address: null });
   });
 
   it.each([7, "", " "])(

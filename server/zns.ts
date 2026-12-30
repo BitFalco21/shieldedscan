@@ -321,6 +321,7 @@ export class ZnsTracker implements ZnsNameSource {
     throw new Error(`registry exceeded ${MAX_PAGES} pages — refusing a partial snapshot`);
   }
 
+  /** The whole log, or a throw: names missing from a partial one would look like they failed a check. */
   async #events(): Promise<ZnsLogEntry[]> {
     const events: ZnsLogEntry[] = [];
     let served = 0;
@@ -331,7 +332,12 @@ export class ZnsTracker implements ZnsNameSource {
       if (parsed === null) throw new Error("unrecognised events page shape");
       events.push(...parsed.events);
       served += parsed.served;
-      if (parsed.served < PAGE_SIZE || served >= parsed.total) return events;
+      if (parsed.served < PAGE_SIZE || served >= parsed.total) {
+        if (served === 0 || served !== parsed.total) {
+          throw new Error("event log walk does not match its total");
+        }
+        return events;
+      }
     }
     throw new Error(`event log exceeded ${MAX_PAGES} pages — refusing a partial snapshot`);
   }
@@ -399,7 +405,8 @@ export class ZnsTracker implements ZnsNameSource {
       const last = newest.get(r.name);
       // The list is read before the log. A last entry that is not this binding means the name has
       // moved or been released since, and the address listed may no longer be its holder's.
-      const isLatest = last?.action === r.lastAction && last.txid === r.txid;
+      const isLatest =
+        last?.action === r.lastAction && last.txid === r.txid && last.address === r.address;
       if (
         !isLatest ||
         parseZnsName(r.name) !== r.name ||

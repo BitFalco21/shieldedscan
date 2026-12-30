@@ -72,9 +72,9 @@ export interface ZnsNameEvent {
  * One name lookup's answer. The normalised name is echoed so the adapter can refuse a
  * response to a different question.
  *
- * `withheld` is not "no such name": it means the registry was too far behind our chain, or
- * unread for too long, to be trusted at all, and `registrations` is then empty. Rendered as
- * unavailable, never as a miss.
+ * `withheld` is not "no such name": it means the registry was too far behind our chain or unread
+ * for too long, or that what it says of this name failed our checks. `registrations` is then empty.
+ * Rendered as unavailable, never as a miss.
  */
 export interface ZnsLookup {
   query: string;

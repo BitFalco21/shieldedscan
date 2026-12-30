@@ -218,6 +218,19 @@ describe("ZnsTracker", () => {
     expect(log[0]).toMatch(/does not match its total/);
   });
 
+  it.each([
+    ["falls short of its own total", EVENTS.result.events.slice(0, 20)],
+    ["is empty", []],
+  ])("keeps what it held when the event log %s", async (_, events) => {
+    const partial = { result: { events, total: events.length && EVENTS.result.total } };
+    const { t, log } = tracker({ eventLogs: [EVENTS, EVENTS, EVENTS, EVENTS, partial] });
+    await t.refresh();
+    const before = t.current();
+    await t.refresh();
+    expect(t.current()).toBe(before);
+    expect(log.at(-1)).toMatch(/event log walk does not match/);
+  });
+
   it("excludes, and counts, a name whose transaction is not on our chain", async () => {
     const { t } = tracker({ missing: [item("adrian").txid as string] });
     await t.refresh();
