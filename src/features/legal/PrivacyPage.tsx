@@ -1,4 +1,5 @@
 import Link from "@/components/Link";
+import { TorLogo } from "@/components/TorLogo";
 import { CopyButton } from "@/components/CopyButton";
 import { Panel } from "@/components/Panel";
 import { PRIVACY_LAST_UPDATED, X_PROJECT_HANDLE, X_PROJECT_URL } from "@/lib/links";
@@ -90,6 +91,7 @@ export function PrivacyPage() {
       <div id="tor" className="scroll-mt-20">
         <Panel title="OVER TOR" className="mt-3">
           <div className="max-w-2xl space-y-3 py-1 text-sm leading-relaxed wrap-anywhere text-ink-dim">
+            <TorLogo height={36} alt="Tor" />
             <p>
               <PrivacyText text={PRIVACY_TOR_INTRO} />
             </p>
@@ -99,7 +101,7 @@ export function PrivacyPage() {
             </p>
             <ClaimList claims={PRIVACY_TOR} />
             <p className="text-xs text-ink-faint">
-              Tor is a trademark of{" "}
+              Tor and its logo are trademarks of{" "}
               <a
                 href="https://www.torproject.org/"
                 target="_blank"

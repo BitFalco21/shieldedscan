@@ -3,10 +3,11 @@ import { Panel } from "@/components/Panel";
 import { PrivacyShield } from "@/components/PrivacyShield";
 import { formatZecCompact } from "@/lib/format";
 
+// Orchard has let ZEC out but not in since NU6.3 (ZIP 2006), on both networks.
 const meta: Record<ShieldedPool["pool"], { name: string; sub: string }> = {
   ironwood: { name: "Ironwood", sub: "NU6.3 (2026) — turnstile-guarded" },
-  orchard: { name: "Orchard", sub: "NU5 (2022) — current standard" },
-  sapling: { name: "Sapling", sub: "2018 — still active" },
+  orchard: { name: "Orchard", sub: "NU5 (2022) — exits only since NU6.3" },
+  sapling: { name: "Sapling", sub: "2018" },
   sprout: { name: "Sprout", sub: "2016 — legacy, winding down" },
 };
 
@@ -69,16 +70,25 @@ export interface PoolCardProps {
   pool: ShieldedPool;
   /** True from NU7, which disallows v4 transactions and with them every Sprout spend (ZIP 2003). */
   sproutFrozen?: boolean;
+  /** True from NU8, after which no ZEC can enter Sapling (ZIP 219). */
+  saplingClosed?: boolean;
   /** This pool's share of the total shielded supply, 0–100. */
   sharePct: number;
 }
 
-export function PoolCard({ pool, sharePct, sproutFrozen = false }: PoolCardProps) {
+export function PoolCard({
+  pool,
+  sharePct,
+  sproutFrozen = false,
+  saplingClosed = false,
+}: PoolCardProps) {
   const base = poolMeta(pool.pool);
   const m =
     pool.pool === "sprout" && sproutFrozen
       ? { ...base, sub: "2016 — frozen since NU7, can no longer be spent" }
-      : base;
+      : pool.pool === "sapling" && saplingClosed
+        ? { ...base, sub: "2018 — exits only since NU8" }
+        : base;
   return (
     <Panel density="compact" className="flex-1">
       <div className="flex items-center justify-between gap-2">
