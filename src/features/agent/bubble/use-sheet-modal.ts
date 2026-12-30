@@ -1,15 +1,7 @@
 "use client";
 
-import { useEffect, useSyncExternalStore, type RefObject } from "react";
-
-/** Below Tailwind's `sm`, where the panel is a bottom sheet over most of the screen. */
-const PHONE = "(max-width: 39.99rem)";
-
-function subscribe(onChange: () => void): () => void {
-  const query = window.matchMedia(PHONE);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
+import { useEffect, type RefObject } from "react";
+import { useIsPhone } from "@/lib/use-is-phone";
 
 /**
  * Make the open panel modal on a phone, and only there.
@@ -20,11 +12,7 @@ function subscribe(onChange: () => void): () => void {
  * sheet. Returns whether that is in force, for `aria-modal`.
  */
 export function useSheetModal(panel: RefObject<HTMLElement | null>, open: boolean): boolean {
-  const phone = useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(PHONE).matches,
-    () => false,
-  );
+  const phone = useIsPhone();
   const modal = open && phone;
 
   useEffect(() => {

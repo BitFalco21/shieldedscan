@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { agentAskUrl } from "@/lib/agent";
 import { apiBaseUrl } from "@/lib/site";
 import { askAgent, endOfStream, historyFor } from "./agent-client";
+import { useAgentChoice } from "./agent-choice";
 import { withChart } from "./chart-view";
 import { withExport } from "./export-view";
 import type { AgentPage } from "./agent-client";
@@ -35,6 +36,7 @@ export function useZenoConversation(
   { seed, refocusWithin }: ZenoConversationOptions = {},
 ) {
   const [draft, setDraft] = useState("");
+  const choice = useAgentChoice();
   const [exchanges, setExchanges] = useState<Exchange[]>(() => [...(seed ?? [])]);
   const [busy, setBusy] = useState(false);
   /**
@@ -74,6 +76,8 @@ export function useZenoConversation(
     if (busy || exchanges.length === 0) return;
     const within = refocusWithin?.current;
     const active = document.activeElement;
+    // Choosing a model or an effort while the answer landed: that menu keeps the focus.
+    if (active?.closest('[role="menu"]')) return;
     // The disabled box blurred itself, so focus "nowhere" means it was still with us. (Safari does
     // not focus a clicked link, so a reader who clicked one in the page still loses focus to us.)
     const ours = !within || active === null || active === document.body || within.contains(active);
@@ -131,8 +135,12 @@ export function useZenoConversation(
         history,
         controller.signal,
         page,
+        choice,
       )) {
         switch (event.event) {
+          case "model":
+            patch({ answeredBy: event.choice });
+            break;
           case "status": {
             // One vocabulary for the trail's header and its rows: the words are built here once
             // and stored, so a step cannot be described one way while it runs and another way

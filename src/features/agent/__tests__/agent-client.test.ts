@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { askAgent, endOfStream, historyFor, type AgentStreamEvent } from "../agent-client";
+import { AGENT_MODELS } from "@/domain";
+import type { AgentChoice } from "../agent-choice";
 import { parseAskBody } from "../../../../server/agent/guard";
 
 /**
@@ -307,5 +309,82 @@ describe("a refusal by the rate limit", () => {
     ))
       events.push(e);
     expect(events).toEqual([{ event: "error", message }]);
+  });
+});
+
+describe("a choice refused by an API that predates the pickers", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says what still works, never the refusal's own words", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json(
+        { error: { code: "invalid_request", message: "unknown key: model" } },
+        { status: 400 },
+      ),
+    );
+    const events: AgentStreamEvent[] = [];
+    for await (const e of askAgent(
+      "https://api.example/agent/ask",
+      [{ role: "user", content: "q" }],
+      new AbortController().signal,
+      undefined,
+      { model: "glm", effort: "auto" },
+    ))
+      events.push(e);
+    expect(events).toEqual([
+      {
+        event: "error",
+        message: "That model or effort is not available right now. Pick DeepSeek and auto.",
+      },
+    ]);
+  });
+});
+
+describe("the chosen model and effort", () => {
+  const original = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = original;
+  });
+
+  async function asked(events: string, choice?: AgentChoice) {
+    let body: unknown;
+    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body));
+      return new Response(events);
+    }) as unknown as typeof globalThis.fetch;
+    const seen: AgentStreamEvent[] = [];
+    for await (const event of askAgent(
+      "https://api.example/agent/ask",
+      [{ role: "user", content: "hi" }],
+      new AbortController().signal,
+      undefined,
+      choice,
+    )) {
+      seen.push(event);
+    }
+    return { body, seen };
+  }
+
+  it("travel with the question, in a body the gate accepts, for every pair on offer", async () => {
+    for (const model of AGENT_MODELS) {
+      for (const effort of model.efforts) {
+        const { body } = await asked("", { model: model.id, effort });
+        expect(parseAskBody(body, AGENT_MODELS), `${model.id} ${effort}`).toMatchObject({
+          ok: true,
+          model: { id: model.id },
+          effort,
+        });
+      }
+    }
+  });
+
+  it("are read back from the server, and dropped when this build does not know them", async () => {
+    const sse = (data: unknown) => `event: model\ndata: ${JSON.stringify(data)}\n\n`;
+    const { seen } = await asked(
+      sse({ model: "glm", effort: "low" }) +
+        sse({ model: "glm", effort: "xhigh" }) +
+        sse({ model: "other", effort: "low" }),
+    );
+    expect(seen).toEqual([{ event: "model", choice: { model: "glm", effort: "low" } }]);
   });
 });

@@ -1,5 +1,6 @@
 import type { DataExportCard, PlottedChart } from "@/domain";
 import type { AgentSource } from "./agent-client";
+import type { AgentChoice } from "./agent-choice";
 import { THINKING_FIRST, type AgentStep } from "./trail-steps";
 import type { ZenoTurn } from "./zeno-mood";
 
@@ -34,6 +35,11 @@ export interface Exchange {
    */
   answer: string;
   sources: AgentSource[];
+  /**
+   * What answered, as the server reported it: never the picker's state, which may have moved on.
+   * Null until it says so, and for good from an API that does not.
+   */
+  answeredBy: AgentChoice | null;
   /**
    * Charts drawn for this answer, from the server's `chart` events. Never part of `answer`, so
    * never replayed as history or copied with the text.
@@ -74,6 +80,7 @@ export function newExchange(id: number, question: string, at: number): Exchange 
     working: "",
     answer: "",
     sources: [],
+    answeredBy: null,
     charts: [],
     exports: [],
     // Seeded, not empty: an empty trail renders nothing, and the seconds between pressing send

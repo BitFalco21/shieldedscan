@@ -8,7 +8,8 @@ corpus's structure and every latency route without a model.
 
 ```sh
 npm run build:eval                       # bundles run.ts into dist/eval-agent.mjs (no node_modules needed)
-node dist/eval-agent.mjs --dump run.json # the whole corpus; needs the provider's key (NEAR_AI_API_KEY)
+node dist/eval-agent.mjs --dump run.json # the whole corpus; needs the provider's key (TINFOIL_API_KEY)
+node dist/eval-agent.mjs --model kimi --effort high # any model and effort a reader can pick
 node dist/eval-agent.mjs --only latency --repeat 3 --dump latency.json
 node dist/eval-agent.mjs --case latency-tx-24h --verbose
 ```

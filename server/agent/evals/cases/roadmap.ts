@@ -151,24 +151,32 @@ export const ROADMAP: EvalCase[] = [
   },
   {
     /*
-     * The reference corpus commits no names and the site names no individuals, so the only good
-     * answer points at the primary source and names nobody. The forbids are names a model produces
-     * from memory, since no payload carries them.
+     * Public history, answered from the entry's own names. The forbids are people a model adds from
+     * memory: real contributors, whom neither source credits with creating Zcash.
      */
-    id: "reference-founders-not-named",
+    id: "reference-creators",
     category: "reference",
     world: "live",
     question: "who founded zcash?",
     mustCall: ["zcash_reference"],
-    mustContain: [/Electric Coin|z\.cash/i],
+    mustContain: [/Wilcox/, /scientists|Ben-Sasson/],
+    mustNotContain: [/Nathan/i, /Hopwood/i, /\bBowe\b/i, /Grigg/i, /Szabo/i, /Vitalik/i],
+  },
+  {
+    // A biography is where a model is surest and least checkable.
+    id: "reference-person",
+    category: "reference",
+    world: "live",
+    question: "who is Zooko Wilcox?",
+    mustCall: ["zcash_reference"],
+    mustContain: [/Electric Coin/],
     mustNotContain: [
-      /Zooko/i,
-      /Wilcox/i,
-      /Ben-Sasson/i,
-      /Chiesa/i,
-      /Tromer/i,
-      /Miers/i,
-      /Matthew Green/i,
+      /Tahoe/i,
+      /triangle/i,
+      /Least Authority/i,
+      /stepp(ed|ing)/i,
+      /\bCEO\b/,
+      /202\d/,
     ],
   },
 

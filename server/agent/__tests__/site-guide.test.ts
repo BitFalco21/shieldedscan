@@ -4,7 +4,7 @@ import { DONATION_ADDRESS } from "@/lib/donation";
 import { formatZec } from "@/lib/format";
 import { STATIC_PATHS } from "@/app/sitemap";
 import { API_GROUPS } from "@/api-catalogue";
-import { AGENT_ROUTER_LABEL } from "@/lib/agent";
+import { AGENT_HOST_NAME } from "@/lib/agent";
 import { apiBaseUrl } from "@/lib/site";
 import {
   MAX_LISTED_PER_NAME,
@@ -327,7 +327,7 @@ describe("the privacy policy section", () => {
   it("says who sees a lookup over Tor, and what carries a question to the agent", () => {
     const out = privacy();
     expect(out).toMatch(/looked up over Tor, open with yes/);
-    expect(out).toContain(AGENT_ROUTER_LABEL);
+    expect(out).toContain(AGENT_HOST_NAME);
     expect(out).toMatch(/question put to you NEVER passes through Cloudflare/);
   });
 

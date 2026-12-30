@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildRequestBody, parseSseStream, type ChatMessage } from "../chat-client";
+import type { WireEffort } from "../effort";
 import { PROVIDERS, resolveProvider } from "../provider";
 
 /**
@@ -245,11 +246,41 @@ describe("the NEAR AI body", () => {
   });
 });
 
+describe("the Tinfoil body", () => {
+  const at = (effort?: WireEffort) =>
+    buildRequestBody(
+      {
+        model: PROVIDERS.tinfoil.model,
+        messages: MESSAGES,
+        tools: [],
+        maxTokens: 8_000,
+        ...(effort === undefined ? {} : { effort }),
+      },
+      "tinfoil",
+    );
+
+  it("sends the effort, and never leaves it out: each model then thinks as hard as it can", () => {
+    expect(at("xhigh").reasoning_effort).toBe("xhigh");
+    expect(at().reasoning_effort).toBe("none");
+  });
+
+  it("asks for usage the OpenAI way and sends no other host's fields", () => {
+    expect(at("low").stream_options).toEqual({ include_usage: true });
+    for (const key of ["usage", "reasoning", "provider"]) expect(at("low")).not.toHaveProperty(key);
+  });
+
+  it("reads thinking under Tinfoil's own name, as a heartbeat without its text", async () => {
+    const stream = sse(chunk({ reasoning: "The user wants" }), chunk({ content: "391" }));
+    const events = [];
+    for await (const e of parseSseStream(stream)) events.push(e);
+    expect(events.map((e) => e.type)).toEqual(["reasoning", "content", "done"]);
+    expect(JSON.stringify(events)).not.toContain("The user wants");
+  });
+});
+
 describe("resolveProvider", () => {
-  it("defaults to NEAR AI — the TEE host is the point of the move", () => {
-    // NEAR AI is the default. OpenRouter stays in the table as the rollback path, reachable with
-    // one env var and no code change.
-    expect(resolveProvider({}).id).toBe("near-ai");
+  it("defaults to the host that serves every model; the others are one env var away", () => {
+    expect(resolveProvider({}).id).toBe("tinfoil");
     expect(resolveProvider({ AGENT_INFERENCE_PROVIDER: "openrouter" }).id).toBe("openrouter");
   });
 
@@ -265,7 +296,8 @@ describe("resolveProvider", () => {
     expect(() => resolveProvider({ AGENT_INFERENCE_PROVIDER: "nearai" })).toThrow(/not a provider/);
   });
 
-  it("keys the two hosts to different env vars", () => {
-    expect(PROVIDERS.openrouter.keyEnv).not.toBe(PROVIDERS["near-ai"].keyEnv);
+  it("keys every host to its own env var", () => {
+    const names = Object.values(PROVIDERS).map((p) => p.keyEnv);
+    expect(new Set(names).size).toBe(names.length);
   });
 });

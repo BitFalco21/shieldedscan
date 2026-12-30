@@ -258,15 +258,14 @@ export const REFERENCE_TOPICS = {
       },
       {
         /*
-         * Committed absence: naming people is out of scope on this site, so the corpus states that it
-         * commits no names, giving the model a sentence to quote instead of an absence to reason about,
-         * and points at the primary source.
+         * Neither source lists "founders", and models add names to that word from memory, so the
+         * entry says who did what and closes the list.
          */
-        id: "founders-not-named",
-        fact: "This corpus commits no names of Zcash's founders, creators or team members, and this explorer names no individuals anywhere. For who founded Zcash and built the protocol, the primary source is Electric Coin Company's own published history at electriccoin.co and the Zcash community pages at z.cash; state that, and do not supply any name from memory.",
-        source: `${ECC}, its published history (named, not transcribed)`,
-        href: "https://electriccoin.co/",
-        verifiedOn: "2026-08-27",
+        id: "creators",
+        fact: 'Who created Zcash. The Zcash project site says it "was invented by a group of scientists and brought to life by Electric Coin Co. and Zooko Wilcox". Its protocol was developed from Zerocash, a 2014 paper by Eli Ben-Sasson, Alessandro Chiesa, Christina Garman, Matthew Green, Ian Miers, Eran Tromer and Madars Virza. The company was formed in 2015 as the Zerocoin Electric Coin Company, and Zcash launched on 2016-10-28. Neither source gives a list of "founders": asked for them, say who did what, and add no name that is not here.',
+        source: `${ZCASH_SITE}, "Who created Zcash?", and the Zerocash paper (IACR ePrint 2014/349)`,
+        href: "https://z.cash/learn/who-created-zcash/",
+        verifiedOn: "2026-12-30",
       },
       {
         id: "counterfeiting-vulnerability",
@@ -463,7 +462,7 @@ export const REFERENCE_TOPICS = {
     ],
   },
   governance: {
-    note: `How Zcash changes, and who the named parties are. Describe the PROCESS and the roles; this bucket says nothing about any individual, and naming people is out of scope here as it is everywhere else on this site. A ZIP's status is not a prediction — an accepted ZIP is not a shipped feature, and never state that an upgrade will activate on a date.`,
+    note: `How Zcash changes, and who the named parties are. Describe the PROCESS and the roles; this bucket names no individual. Who created Zcash is in 'history'. A ZIP's status is not a prediction — an accepted ZIP is not a shipped feature, and never state that an upgrade will activate on a date.`,
     entries: [
       {
         id: "zip-process",

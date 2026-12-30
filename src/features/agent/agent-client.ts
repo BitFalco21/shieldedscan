@@ -11,12 +11,15 @@
  */
 
 import {
+  acceptsEffort,
+  findAgentModel,
   parseDataExportCard,
   parsePlottedChart,
   type DataExportCard,
   type PlottedChart,
 } from "@/domain";
 import { capitalise } from "@/lib/format";
+import { DEFAULT_AGENT_CHOICE, type AgentChoice } from "./agent-choice";
 
 export interface AgentTurn {
   role: "user" | "assistant";
@@ -69,6 +72,8 @@ export function historyFor(past: readonly PastExchange[], question: string): Age
 }
 
 export type AgentStreamEvent =
+  /** Which model is answering, and at what effort. An older API sends none. */
+  | { event: "model"; choice: AgentChoice }
   /**
    * `detail` is the subject of a lookup — "3428150", "7 days" — built server-side from the
    * model's own arguments and sanitised there (`describeToolCall`). The trail renders it after
@@ -133,6 +138,9 @@ function messageFor(code: string, fallback: string, waitSeconds = 0): string {
       return fallback.startsWith("the agent")
         ? `${capitalise(fallback)}.`
         : "The agent is resting — its allowance is spent. Try again in a few minutes.";
+    case "choice_unavailable":
+      // The server's sentence names the model or effort, and the way on.
+      return `${capitalise(fallback)}.`;
     case "rate_limited":
       // Past a minute it is the hourly limit, and "a few seconds" would send the reader back to it.
       return waitSeconds > 60
@@ -141,7 +149,10 @@ function messageFor(code: string, fallback: string, waitSeconds = 0): string {
     case "upstream_unavailable":
       return NO_TEXT_NOTE;
     default:
-      return fallback;
+      // An API that predates the pickers, after a rollback. It still answers the defaults.
+      return /^unknown key: (model|effort)/.test(fallback)
+        ? "That model or effort is not available right now. Pick DeepSeek and auto."
+        : fallback;
   }
 }
 
@@ -202,6 +213,7 @@ export async function* askAgent(
   messages: AgentTurn[],
   signal: AbortSignal,
   page?: AgentPage,
+  choice: AgentChoice = DEFAULT_AGENT_CHOICE,
 ): AsyncGenerator<AgentStreamEvent> {
   let res: Response;
   try {
@@ -209,7 +221,14 @@ export async function* askAgent(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       // `page` is omitted rather than sent as null when the console asks from no particular page.
-      body: JSON.stringify(page === undefined ? { messages } : { messages, page }),
+      // So are the model and effort while they are the defaults: an API that predates them refuses
+      // the keys, and still answers this.
+      body: JSON.stringify({
+        messages,
+        ...(page === undefined ? {} : { page }),
+        ...(choice.model === DEFAULT_AGENT_CHOICE.model ? {} : { model: choice.model }),
+        ...(choice.effort === DEFAULT_AGENT_CHOICE.effort ? {} : { effort: choice.effort }),
+      }),
       signal,
     });
   } catch {
@@ -285,6 +304,13 @@ function parseEvent(raw: string): AgentStreamEvent | null {
     return null;
   }
   switch (name) {
+    case "model": {
+      // Dropped when it names anything this build does not list: a wrong label is worse than none.
+      const model = findAgentModel(payload.model);
+      return model !== undefined && acceptsEffort(model, payload.effort)
+        ? { event: "model", choice: { model: model.id, effort: payload.effort } }
+        : null;
+    }
     case "status":
       return {
         event: "status",

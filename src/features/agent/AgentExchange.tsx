@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { CopyButton } from "@/components/CopyButton";
-import { chartKey, exportKey } from "@/domain";
+import { agentModel, chartKey, exportKey } from "@/domain";
 import { AgentChart } from "./AgentChart";
 import { AgentExport } from "./AgentExport";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 import { AgentSources } from "./AgentSources";
 import { AgentTrail } from "./AgentTrail";
 import type { Exchange } from "./exchange";
+import { ModelLogo } from "./ModelLogo";
 
 /**
  * One turn of the conversation: the question as typed, the trail of what Zeno did, the answer,
@@ -126,6 +127,13 @@ export function AgentExchange({
       )}
 
       {exchange.sources.length > 0 && <AgentSources sources={exchange.sources} />}
+
+      {hasAnswer && exchange.answeredBy !== null && (
+        <p className="mt-3 flex items-center gap-1.5 text-[11px] text-ink-faint">
+          <ModelLogo model={exchange.answeredBy.model} className="h-3.5 w-3.5" />
+          {agentModel(exchange.answeredBy.model).name} TEE · {exchange.answeredBy.effort}
+        </p>
+      )}
 
       {/* Copy, at the foot of the turn below its sources, once the turn has settled: beside a
           half-written answer it would copy half an answer. It is handed `exchange.answer`,

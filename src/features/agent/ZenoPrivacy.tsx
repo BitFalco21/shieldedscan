@@ -1,6 +1,6 @@
 "use client";
 
-import { AGENT_HOST_NAME, AGENT_MODEL_FAMILY } from "@/lib/agent";
+import { AGENT_HOST_NAME, agentModelNames } from "@/lib/agent";
 import { DATA_FLOW_ID } from "./ZenoDisclosures";
 
 /** Opens "what leaves this site when you ask", which holds the full account, and takes focus there. */
@@ -19,8 +19,8 @@ export interface ZenoPrivacyProps {
 }
 
 /**
- * Where Zeno thinks: a model sealed in a hardware enclave. Render it only while
- * `AGENT_IS_ATTESTED` holds, because it is a privacy claim about the host in use.
+ * Where Zeno thinks: a model sealed in a hardware enclave. A privacy claim about the host in use, so
+ * it changes with the host.
  *
  * "Built so" rather than "nobody can": the guarantee is the host's hardware and attestation, and
  * this site can check the attestation but not audit the host.
@@ -51,8 +51,9 @@ export function ZenoPrivacy({ variant, className = "" }: ZenoPrivacyProps) {
         Private AI
       </span>
       <span className="mt-1 block text-xs leading-relaxed text-ink-dim group-hover:text-ink">
-        {AGENT_MODEL_FAMILY}, sealed in a TEE at {AGENT_HOST_NAME}. Built so neither company can
-        read your question. We relay it and keep no copy.
+        {agentModelNames()}, sealed in a TEE at {AGENT_HOST_NAME}. Built so neither{" "}
+        {AGENT_HOST_NAME} nor the model&rsquo;s maker can read your question. We relay it and keep
+        no copy.
       </span>
     </button>
   );

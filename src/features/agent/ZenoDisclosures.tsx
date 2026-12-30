@@ -1,5 +1,5 @@
 import Link from "@/components/Link";
-import { AGENT_IS_ATTESTED, AGENT_MODEL_LABEL, AGENT_ROUTER_LABEL } from "@/lib/agent";
+import { AGENT_HOST_NAME, agentModelNames } from "@/lib/agent";
 
 /** The data-flow disclosure, which the "Private AI" card opens. */
 export const DATA_FLOW_ID = "zeno-data-flow";
@@ -9,8 +9,7 @@ export const DATA_FLOW_ID = "zeno-data-flow";
  * disclosures every place Zeno answers must carry. One component, so `/ai-agent` and the
  * `/learn` drawer cannot describe the same flow differently.
  *
- * No JavaScript: each is a `<details>` the reader controls. The attestation wording is decided
- * at build time from the flag.
+ * No JavaScript: each is a `<details>` the reader controls.
  */
 export function ZenoDisclosures() {
   return (
@@ -41,11 +40,11 @@ export function ZenoDisclosures() {
         <p>
           Your question, and the earlier turns of the same conversation, go from your browser to
           this project&rsquo;s API and from there to{" "}
-          <span className="text-ink">{AGENT_ROUTER_LABEL}</span>, which runs{" "}
-          <span className="text-ink">{AGENT_MODEL_LABEL}</span>
-          {AGENT_IS_ATTESTED
-            ? " in a trusted execution environment (TEE): locked hardware, built so that neither the host nor the model’s maker can read your question, with a signed proof of what is running. It is still someone else’s machine, and the guarantee is theirs to keep."
-            : " in its Incognito tier: the model itself runs at an external provider, outside NEAR’s enclaves, and publishes no attestation. NEAR states it keeps nothing; the provider’s own terms apply to what it receives. This is a promise, not a proof. This site last ran an attested model until 2026-09-30 and moved off it because NEAR’s enclave answered too slowly; it will move back when an attested model answers in reasonable time."}
+          <span className="text-ink">{AGENT_HOST_NAME}</span>, which runs {agentModelNames()} in a
+          trusted execution environment (TEE): locked hardware, built so that neither the host nor
+          the model&rsquo;s maker can read your question. Our server checks its signed proof before
+          sending anything. It is still someone else&rsquo;s machine, and the guarantee is theirs to
+          keep.
         </p>
         <p className="mt-3">
           Nothing is stored here: not the question, not the answer, not an identifier. Reloading the

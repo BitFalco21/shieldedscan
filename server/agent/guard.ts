@@ -12,6 +12,15 @@
  * re-sanitises assistant turns the browser sends back; see its docstring.
  */
 
+import {
+  acceptsEffort,
+  agentModel,
+  DEFAULT_AGENT_EFFORT,
+  DEFAULT_AGENT_MODEL,
+  OFFERED_AGENT_MODELS,
+  type AgentEffort,
+  type AgentModel,
+} from "@/domain";
 import { printableOnly } from "@/lib/printable";
 import { entityHrefIsRoutable } from "@/lib/entity-page";
 import { isAllowedAnswerUrl } from "@/lib/answer-links";
@@ -29,7 +38,7 @@ export const MAX_HISTORY_MESSAGES = 8;
 /** Per-question cap. A question is a sentence, not a document. */
 export const MAX_USER_MESSAGE_CHARS = 1_500;
 /**
- * Assistant turns are our own prior outputs, so this is derived from `MAX_OUTPUT_TOKENS` rather
+ * Assistant turns are our own prior outputs, so this is derived from `MAX_ANSWER_CHARS` rather
  * than chosen: the browser replays every answer as history, and a cap below what the loop can emit
  * would turn the site's longest answers into a 400 on the next question. Exported so
  * `loop.test.ts` can pin the relationship.
@@ -54,24 +63,37 @@ export type ParsedAsk =
       messages: AskMessage[];
       /** The page the question was asked from, when it names one (`page-context.ts`). */
       page: AskPage | null;
+      /** The model and effort asked for, or the defaults when the request names none. */
+      model: AgentModel;
+      effort: AgentEffort;
     }
   | { ok: false; error: string };
 
 const fail = (error: string): ParsedAsk => ({ ok: false, error });
+
+const ASK_KEYS: ReadonlySet<string> = new Set(["messages", "page", "model", "effort"]);
 
 /**
  * Validate the POST body. Unknown keys are rejected rather than ignored, as /v1's
  * `rejectUnknownParams` does: a silently ignored extra is a smuggling surface, and two names for
  * one slot with a silent winner sends a caller somewhere they did not ask to go.
  */
-export function parseAskBody(raw: unknown): ParsedAsk {
+export function parseAskBody(
+  raw: unknown,
+  models: readonly AgentModel[] = OFFERED_AGENT_MODELS,
+): ParsedAsk {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return fail("body must be a JSON object");
   }
   const body = raw as Record<string, unknown>;
   for (const key of Object.keys(body)) {
-    if (key !== "messages" && key !== "page") return fail(`unknown key: ${key}`);
+    if (!ASK_KEYS.has(key)) return fail(`unknown key: ${key}`);
   }
+  const model =
+    "model" in body ? models.find((m) => m.id === body.model) : agentModel(DEFAULT_AGENT_MODEL);
+  if (model === undefined) return fail("unknown model");
+  const effort = "effort" in body ? body.effort : DEFAULT_AGENT_EFFORT;
+  if (!acceptsEffort(model, effort)) return fail(`${model.name} has no such effort`);
   let page: AskPage | null = null;
   if ("page" in body) {
     if (!isAskPage(body.page)) return fail("unknown page");
@@ -110,7 +132,7 @@ export function parseAskBody(raw: unknown): ParsedAsk {
   if (messages[messages.length - 1]!.role !== "user") {
     return fail("the last message must be from the user");
   }
-  return { ok: true, messages, page };
+  return { ok: true, messages, page, model, effort };
 }
 
 // ---------------------------------------------------------------- output sanitiser

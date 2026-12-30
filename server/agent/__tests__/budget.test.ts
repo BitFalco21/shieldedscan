@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
-import { TURN_TOKEN_CEILING } from "../loop";
+import { AGENT_MODELS } from "@/domain";
+import { effortPlan, TURN_TOKEN_CEILING } from "../effort";
 import { AgentBudget, TURN_RESERVE_TOKENS, utcDayKey } from "../budget";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -191,7 +192,10 @@ describe("the /agent budget and rate limits are sized against each other", () =>
 
   it("states a cost, a budget and four zones that can all be read back", () => {
     expect(measuredTokensPerRequest).toBeGreaterThan(1_000);
-    expect(worstTokensPerRequest).toBe(TURN_TOKEN_CEILING);
+    const ceilings = AGENT_MODELS.flatMap((m) =>
+      m.efforts.map((effort) => effortPlan(m.id, effort).turnTokens),
+    );
+    expect(worstTokensPerRequest).toBe(Math.max(...ceilings));
     expect(dailyTokenBudget).toBeGreaterThan(0);
     expect(zone("agent_global").window).toBe("1m");
     expect(zone("agent_ip").window).toBe("1m");

@@ -4,10 +4,10 @@ import type { CompletionParams, StreamEvent } from "../chat-client";
 import {
   MAX_CONCURRENT_LOOKUPS,
   MAX_TOOL_CALLS_PER_TURN,
-  TURN_TOKEN_CEILING,
   runAgentTurn,
   type AgentEvent,
 } from "../loop";
+import { TURN_TOKEN_CEILING } from "../effort";
 import { formatTurnTiming, type TurnTiming } from "../timing";
 import { AgentTools, type ToolResult } from "../tools";
 import { toolDefinitions } from "../tools/definitions";
@@ -520,7 +520,8 @@ describe("a turn's tokens", () => {
     const t = await greedy({ perRound: 3, resultChars: 4_000 });
     expect(t.lookups).toBeGreaterThanOrEqual(9);
     const results = t.params.at(-1)!.messages.filter((m) => m.role === "tool");
-    expect(results.every((m) => m.content?.startsWith("x".repeat(4_000)))).toBe(true);
+    // Nine is three rounds. A fourth may lose a result to the answer's room.
+    expect(results.slice(0, 9).every((m) => m.content?.startsWith("x".repeat(4_000)))).toBe(true);
   });
 
   it("leaves out results that would not fit beside the answer, and says so to the model", async () => {

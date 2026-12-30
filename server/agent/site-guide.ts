@@ -8,6 +8,7 @@ import {
 } from "@/domain";
 import { formatZec } from "@/lib/format";
 import { asRecord } from "./tools/json";
+import { AGENT_HOST_NAME, agentModelNames } from "@/lib/agent";
 import { DONATION_ADDRESS } from "@/lib/donation";
 import { STATIC_PATHS } from "@/app/sitemap";
 import { REACHABLE_WINDOW_SEC } from "../netmap/snapshot";
@@ -199,7 +200,7 @@ export const SITE_PAGES: Readonly<Record<string, PageEntry>> = {
     what: "Terms of use: what this explorer provides, on what basis, and the limits of relying on it.",
   },
   "/ai-agent": {
-    what: "This page — the conversational answerer, and what leaves the site when you ask it something.",
+    what: `This page — the conversational answerer, and what leaves the site when you ask it something. The model is ${agentModelNames()}, in a trusted execution environment at ${AGENT_HOST_NAME}. Under the ask box a reader picks how long it thinks; "auto" lets Zeno choose per question. The Zeno button on other pages has the same menu.`,
   },
 };
 
