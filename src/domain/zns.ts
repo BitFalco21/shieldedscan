@@ -96,7 +96,10 @@ export interface ZnsLookup {
  * ending needs its dot.
  */
 export function parseZnsName(raw: string): string | null {
-  let q = raw.trim().toLowerCase();
+  let q = raw.trim();
+  // Before lower-casing, which turns the Kelvin sign into an ordinary k.
+  if (/[^\x00-\x7f]/.test(q)) return null;
+  q = q.toLowerCase();
   const suffix = ZNS_INPUT_SUFFIXES.find((s) => q.endsWith(s));
   if (suffix !== undefined) q = q.slice(0, -suffix.length);
   return ZNS_NAME_RE.test(q) ? q : null;
