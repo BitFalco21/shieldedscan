@@ -9,6 +9,7 @@ import {
   type CrossChainTransfer,
   type MempoolStats,
   type ReorgEvent,
+  type OrphanRateSeries,
   type ReorgSummary,
   type AddressLabel,
   MINING_POOLS,
@@ -118,6 +119,7 @@ import type {
 } from "./dto";
 import type { RpcBlockSubsidy, RpcSubsidyStream } from "../node-rpc";
 import { zec } from "./format";
+import { toOrphanRate, toReorgWeeks, type ReorgWeeksRead } from "./reorg-history";
 
 /**
  * Domain → wire: the one place the two vocabularies meet, built on the domain's derived
@@ -630,8 +632,18 @@ export function toReorgEvent(event: ReorgEvent): V1ReorgEvent {
   };
 }
 
-export function toReorgSummary(summary: ReorgSummary, pollIntervalSeconds: number): V1ReorgSummary {
+export function toReorgSummary(
+  summary: ReorgSummary,
+  pollIntervalSeconds: number,
+  history: { orphanRate: OrphanRateSeries | null; weeks: ReorgWeeksRead | null },
+): V1ReorgSummary {
   const unknowns: V1Unknowns = summary.deepestDepth === null ? { deepestDepth: "nonexistent" } : {};
+  const { orphanRate, weeks } = history;
+  if (orphanRate === null) unknowns["orphanRate"] = "unmeasured";
+  if (weeks === null) {
+    unknowns["weeks"] = "unmeasured";
+    unknowns["weeksAsOf"] = "unmeasured";
+  }
   return withUnknowns(
     {
       scope: {
@@ -645,6 +657,9 @@ export function toReorgSummary(summary: ReorgSummary, pollIntervalSeconds: numbe
       },
       observedCount: summary.observedCount,
       deepestDepth: summary.deepestDepth,
+      orphanRate: orphanRate === null ? null : toOrphanRate(orphanRate, unknowns),
+      weeks: weeks === null ? null : toReorgWeeks(weeks, unknowns),
+      weeksAsOf: weeks?.asOf ?? null,
       asOf: now(),
     },
     unknowns,

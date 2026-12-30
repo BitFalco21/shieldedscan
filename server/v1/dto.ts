@@ -910,8 +910,45 @@ export interface V1ReorgSummary {
   scope: V1ObservedCoverage;
   observedCount: number;
   deepestDepth: number | null;
+  /** Null, `unmeasured`, when it could not be read; the counts above stand. */
+  orphanRate: V1OrphanRate | null;
+  /** Every ISO week from the one observation began in to the running one, oldest first. */
+  weeks: V1ReorgWeek[] | null;
+  /** When `weeks` was read: it is held a few minutes, so it can be older than `asOf`. */
+  weeksAsOf: number | null;
   unknowns?: V1Unknowns;
   asOf: number;
+}
+
+/** Orphaned blocks per hundred canonical ones, with both counts. */
+export interface V1OrphanRateSpan {
+  /** Null over no blocks, never 0. */
+  ratePct: number | null;
+  orphans: number;
+  blocks: number;
+}
+
+export interface V1OrphanRate {
+  /** When the rate was read; the trailing windows end here. */
+  asOf: number;
+  upgrade: { name: string; height: number; activatedAt: number | null } | null;
+  windows: (V1OrphanRateSpan & {
+    window: "24h" | "7d" | "30d" | "before-upgrade" | "since-upgrade";
+    firstBlockAt: number | null;
+    lastBlockAt: number | null;
+    /** The window reaches back to before observation began, so it holds less than its name. */
+    partial: boolean;
+  })[];
+  days: (V1OrphanRateSpan & { day: string; partial: boolean })[];
+}
+
+export interface V1ReorgWeek {
+  /** The Monday the week starts on, UTC. */
+  weekStart: string;
+  reorgs: number;
+  /** Null in a week with no reorg. */
+  deepest: number | null;
+  partial: boolean;
 }
 
 export interface V1MempoolSummary {

@@ -23,6 +23,7 @@ import { V1_MINING_PATH, v1MiningRoutes } from "../v1/mining";
 import { V1_NODES_PATHS, v1NodesRoutes } from "../v1/network-nodes";
 import { V1_ATTESTATIONS_PATHS, v1AttestationRoutes } from "../v1/attestations";
 import type { AttestationReader } from "../attestation/routes";
+import { reorgHistoryReader } from "../v1/reorg-history";
 import { type V1ChainPort, type V1Extension, v1Routes } from "../v1/routes";
 import { V1_TRANSPARENT_PATH, v1TransparentRoutes } from "../v1/transparent-series";
 import { V1_FEE_CONVENTION_PATH, v1FeeConventionRoutes } from "../v1/fee-convention";
@@ -116,20 +117,9 @@ function v1Extensions(
   deps: V1AppDeps,
   analytics: V1Extension[],
   v1Pool: Pool | undefined,
+  seriesPool: Pool | undefined,
 ): V1Extension[] {
   const out: V1Extension[] = [...analytics];
-  /*
-   * Memo-backed daily series: one query per series per ten minutes, single-flight, so their cost is
-   * set by the memo, not by traffic. On a pool of their own with a 30 s bound rather than the /v1
-   * pool's 5 s, because every memo refresh is a cold run and some take longer than 5 s cold.
-   */
-  const seriesPool = v1Pool
-    ? createPool(DATABASE_URL, {
-        max: 3,
-        statement_timeout: 30_000,
-        connectionTimeoutMillis: 15_000,
-      })
-    : undefined;
   if (seriesPool) {
     out.push({
       routes: v1SeriesRoutes({
@@ -285,6 +275,18 @@ export function createV1App(deps: V1AppDeps): Hono | undefined {
         connectionTimeoutMillis: 10_000,
       })
     : undefined;
+  /*
+   * Memo-backed daily series: one query per series per ten minutes, single-flight, so their cost is
+   * set by the memo, not by traffic. On a pool of their own with a 30 s bound rather than the /v1
+   * pool's 5 s, because every memo refresh is a cold run and some take longer than 5 s cold.
+   */
+  const seriesPool = USE_POSTGRES
+    ? createPool(DATABASE_URL, {
+        max: 3,
+        statement_timeout: 30_000,
+        connectionTimeoutMillis: 15_000,
+      })
+    : undefined;
   const { publicChainSource, publicChainIndex, price, stats24h } = deps;
   return v1Routes({
     ...(publicChainSource
@@ -305,8 +307,9 @@ export function createV1App(deps: V1AppDeps): Hono | undefined {
       "near-intents": Boolean(INTENTS_JWT),
     },
     reorgPollSeconds: FOLLOW_IDLE_MS / 1000,
+    ...(seriesPool ? { reorgHistory: reorgHistoryReader(seriesPool, NETWORK) } : {}),
     ...(publicChainIndex ? { chainIndex: publicChainIndex } : {}),
     ...(deps.hubQueue ? { hubQueue: deps.hubQueue } : {}),
-    extensions: v1Extensions(deps, analytics, v1Pool),
+    extensions: v1Extensions(deps, analytics, v1Pool, seriesPool),
   });
 }

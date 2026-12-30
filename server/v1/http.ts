@@ -39,6 +39,8 @@ const CACHE_CLASSES = {
   rejection: "public, max-age=60",
   /** A daily series held in a ten-minute memo over hourly matviews. */
   series: "public, max-age=300, s-maxage=300, stale-while-revalidate=600",
+  /** An answer missing a part that could not be read: short, so the gap is not held. */
+  incomplete: "public, max-age=15, s-maxage=15",
   /** The node map's snapshot, itself at most 30 seconds old. */
   nodes: "public, max-age=60, s-maxage=60, stale-while-revalidate=300",
   /** The hub enclave's attestation record: no stale window, since its verdict ages. */
