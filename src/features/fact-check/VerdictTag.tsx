@@ -1,5 +1,5 @@
 import { Badge } from "@/components/Badge";
-import { VERDICT_LABEL, VERDICT_MEANING, type Verdict } from "./claims";
+import { VERDICT_LABEL, VERDICT_MEANING, type Verdict } from "@/content/fact-check-claims";
 
 export interface VerdictTagProps {
   verdict: Verdict;

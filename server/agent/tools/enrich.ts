@@ -13,9 +13,11 @@ import {
   orchardDrainSeries,
   rankBuckets,
   utcDayFromSeconds,
+  setupFreeShieldedZat,
   shieldedShareOfCirculatingPct,
   shieldedVsTransparentPct,
   utcDayFromMs,
+  type SupplyBreakdown,
 } from "@/domain";
 import {
   compareToZec,
@@ -440,6 +442,24 @@ function shieldedShareOfCirculating(p: Record<string, unknown>): unknown {
   };
 }
 
+/** ZEC in the shielded pools that needed no trusted setup, out of all shielded ZEC, as /fact-check. */
+function setupFreeShareOfShielded(p: Record<string, unknown>): unknown {
+  const shielded = p.shieldedZat;
+  if (typeof shielded !== "number" || shielded <= 0 || !Array.isArray(p.pools)) return null;
+  const pools = p.pools.map(asRecord);
+  if (pools.some((x) => typeof x?.pool !== "string" || typeof x.balanceZat !== "number"))
+    return null;
+  const setupFree = setupFreeShieldedZat({ pools } as unknown as SupplyBreakdown);
+  return {
+    pct: Number(((setupFree / shielded) * 100).toFixed(2)),
+    numerator: setupFree,
+    numeratorZec: formatZecAmount(setupFree),
+    denominator: shielded,
+    denominatorZec: formatZecAmount(shielded),
+    meaning: "shielded ZEC in pools whose proofs need no trusted setup, out of all shielded ZEC",
+  };
+}
+
 /**
  * A valuation beside every published pool balance, and beside nothing else.
  *
@@ -468,6 +488,7 @@ export function withPoolValues(payload: unknown, v: Valuation): unknown {
     // The headline on /shielded, computed here because the model may not divide. Shipped with both terms
     // in /v1's percentage shape, so it can be checked rather than taken on trust.
     shieldedShareOfCirculating: shieldedShareOfCirculating(p),
+    setupFreeShareOfShielded: setupFreeShareOfShielded(p),
     // Emitted whether or not it holds a figure: a missing key and an explicit null read alike to a reader
     // but behave differently under a spread, and the reason for the null stops it being reported as zero.
     // `currency` is echoed rather than assumed: an older deployment would ignore an unknown currency and

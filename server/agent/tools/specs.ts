@@ -508,9 +508,13 @@ export const SITE_GUIDE_SECTIONS = [
   "coverage",
   "privacy",
   "labels",
+  "ecosystem",
+  "fact-check",
+  "mining-cost",
+  "learn",
 ] as const;
 
-/** Citation keys for the four sections that read committed constants and fetch nothing. */
+/** Citation keys for the sections that read committed constants. */
 export const SITE_PAGES_SOURCE = "site:pages";
 
 export const COVERAGE_SOURCE = "site:coverage";
@@ -520,6 +524,14 @@ export const API_DOCS_SOURCE = "site:api-docs";
 export const PRIVACY_SOURCE = "site:privacy";
 
 export const LABELS_SOURCE = "site:labels";
+
+/** The sections that carry a page's own content, each citing that page. */
+export const PAGE_CONTENT_SOURCES = {
+  "site:ecosystem": { label: "Zcash ecosystem", href: "/ecosystem" },
+  "site:fact-check": { label: "fact-check", href: "/fact-check" },
+  "site:mining-cost": { label: "mining cost by country", href: "/mining-cost" },
+  "site:learn": { label: "getting started", href: "/learn" },
+} as const;
 
 /**
  * Every labelled address's balance and rank, read beside the label table (`site_guide` labels).

@@ -22,8 +22,9 @@ import {
   ownTransparentAddresses,
   stepVerdict,
 } from "./learn-checks";
-import type { AddressCheck, RealStepId, StepVerdict, TxStepId } from "./learn-checks";
-import { REAL_STEP_CONTENT } from "./learn-steps";
+import type { AddressCheck, StepVerdict, TxStepId } from "./learn-checks";
+import { REAL_STEP_CONTENT, type RealStepId } from "@/content/learn-steps";
+import { LearnTodoText } from "./LearnTodoText";
 import { BTN, BTN_PRIMARY } from "./learn-ui";
 
 export interface RealGuideProps {
@@ -244,7 +245,9 @@ export function RealGuide({ priceUsd, pageUrl }: RealGuideProps) {
                 <span aria-hidden className="text-green">
                   ›
                 </span>
-                <span>{line}</span>
+                <span>
+                  <LearnTodoText todo={line} />
+                </span>
               </li>
             ))}
           </ol>

@@ -49,6 +49,7 @@ import {
   LABELS_SOURCE,
   MARKET_PATH,
   PRICE_HISTORY_PATH,
+  PAGE_CONTENT_SOURCES,
   PRIVACY_SOURCE,
   RECENT_BLOCKS_PATH,
   RECENT_TRANSACTIONS_PATH,
@@ -318,6 +319,10 @@ export function sourceLinkFor(endpoint: string): SourceLink | null {
    * the link beneath the answer, so the model never writes one.
    */
   if (endpoint === OPEN_DATASET_SOURCE) return { label: "open dataset", href: OPEN_DATASET_URL };
+  // A page's own content cites that page.
+  if (Object.hasOwn(PAGE_CONTENT_SOURCES, endpoint)) {
+    return PAGE_CONTENT_SOURCES[endpoint as keyof typeof PAGE_CONTENT_SOURCES];
+  }
   if (endpoint === API_DOCS_SOURCE) return { label: "API reference", href: "/api-docs" };
   /*
    * 'privacy' cites the page: the answer summarises a legal document that is one click away, and every

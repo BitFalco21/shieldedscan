@@ -1,6 +1,6 @@
 import Link from "@/components/Link";
 import { Unmeasured } from "@/components/Unmeasured";
-import type { Claim } from "./claims";
+import type { Claim } from "@/content/fact-check-claims";
 import type { LiveFigure } from "./figures";
 import { VerdictTag } from "./VerdictTag";
 

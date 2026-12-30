@@ -1,7 +1,7 @@
 import { PageHeader } from "@/components/PageHeader";
 import { ScrollSpy } from "@/components/ScrollSpy";
 import type { ChainInfo, SupplyBreakdown } from "@/domain";
-import { CLAIM_GROUPS, CLAIMS } from "./claims";
+import { CLAIM_GROUPS, CLAIMS } from "@/content/fact-check-claims";
 import { ClaimEntry } from "./ClaimEntry";
 import { ClaimOutline } from "./ClaimOutline";
 import { factCheckFigures } from "./figures";

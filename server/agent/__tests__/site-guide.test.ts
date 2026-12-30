@@ -270,7 +270,18 @@ describe("the tool definition", () => {
       expect(def!.function.description, `description omits ${String(word)}`).toMatch(word);
     }
     expect(def!.function.parameters.properties.section).toMatchObject({
-      enum: ["api", "api-endpoint", "pages", "coverage", "privacy", "labels"],
+      enum: [
+        "api",
+        "api-endpoint",
+        "pages",
+        "coverage",
+        "privacy",
+        "labels",
+        "ecosystem",
+        "fact-check",
+        "mining-cost",
+        "learn",
+      ],
     });
   });
 });

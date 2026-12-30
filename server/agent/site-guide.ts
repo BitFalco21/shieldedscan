@@ -191,7 +191,9 @@ export const SITE_PAGES: Readonly<Record<string, PageEntry>> = {
   "/ecosystem": {
     what: "The projects that build on, carry or serve Zcash — wallets, exchanges and swaps, payments, mining pools, nodes and infrastructure, explorers and data, developer tools, organisations and community — as a map (2D or 3D, searchable) and a list, each linking to the project's own site. An editorial list with a check date: listing is not an endorsement or an audit, and a missing project can be reported to @0xfalcoo on X.",
   },
-  "/about": { what: "What this explorer is and what it is trying to do differently." },
+  "/about": {
+    what: "What this explorer is, who runs it and where its numbers come from. It is run and paid for by one person, named there by handle. Chain data comes from its own full Zcash archive node, which runs Zakura, never from another explorer's API; every transaction since genesis is indexed, with transparent inputs and outputs resolved. Cross-chain figures come from the public APIs of swap protocols, prices from public market data with the source stored beside each. It never renders a shielded value as zero, never guesses who paid whom, and has no viewing-key field, no linkability analysis, no privacy score and no tracking of its own. Bugs and suggestions go to the X accounts linked there.",
+  },
   "/brand": { what: "The site's palette, marks and downloadable brand assets." },
   "/privacy": {
     what: "What this project does not collect (it sets no cookies, runs no trackers and keeps no visitor logs of its own), what Cloudflare does in front of the website to keep bots out (it sets cookies and checks the browser), and every company a request passes through.",

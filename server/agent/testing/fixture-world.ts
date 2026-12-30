@@ -1,3 +1,5 @@
+import { getMiningTerms } from "@/fixtures/mining-terms";
+import { MINING_TERMS_PATH } from "../../mining-terms-routes";
 import { v1SeriesRoutes } from "../../v1/analytics-series";
 import { Hono } from "hono";
 import type { Pool } from "pg";
@@ -1962,6 +1964,7 @@ export function chainApp(
     [ZIP_INDEX_KEY]: getZipIndex(),
     [MARKET_SNAPSHOT_KEY]: MARKET_SNAPSHOT,
     [TX_COUNTS_KEY]: TX_COUNTS_FIXTURE,
+    [MINING_TERMS_PATH]: getMiningTerms(),
     [ADDRESS_EXTREMES_KEY]: ADDRESS_VALUE_EXTREMES_FIXTURE,
     [ADDRESS_ACTIVITY_KEY]: ADDRESS_ACTIVITY_FIXTURE,
     ...CHART_SOURCE_PAYLOADS,
@@ -1971,6 +1974,11 @@ export function chainApp(
   for (const path of Object.keys(CHART_SOURCE_PAYLOADS)) {
     app.get(path, (c) => c.json(payloads[path] as never));
   }
+  // The terms behind `site_guide` 'mining-cost'. `null` is the read failing.
+  app.get(MINING_TERMS_PATH, (c) => {
+    const terms = payloads[MINING_TERMS_PATH];
+    return terms === null ? c.json({ error: "upstream" }, 502) : c.json(terms as never);
+  });
   // The per-address extrema drill-down `lookup_address` fetches behind its flag.
   app.get("/chain/addresses/:address/value-extremes", (c) =>
     c.json(payloads[ADDRESS_EXTREMES_KEY] as never),

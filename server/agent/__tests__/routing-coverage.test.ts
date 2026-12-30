@@ -539,6 +539,11 @@ describe("a tool description names the quantities its payload carries", () => {
       // derives from `ADDRESS_LABELS` so every printed name appears with every address it covers,
       // and checks each address's printed balance and rank against the payload.
       "site_guide:labels",
+      // The four pages' own content as prose; `site-content.test.ts` holds each to its page's source.
+      "site_guide:ecosystem",
+      "site_guide:fact-check",
+      "site_guide:mining-cost",
+      "site_guide:learn",
       // make_chart: every series, window and drawing option returns the same summary keys (first,
       // last, extremes, change), none of them a quantity a description must name; the series
       // themselves are each drawn by the catalogue sweep in `chart-tool.test.ts`.

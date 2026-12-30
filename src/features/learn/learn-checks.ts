@@ -2,6 +2,7 @@ import { classifyZcashAddress, decodeUnifiedAddress } from "@/domain";
 import type { LearnShape, UnifiedReceiver } from "@/domain";
 import { base58checkDecode } from "@/domain/encoding/base58check";
 import type { LearnExampleShape } from "@/lib/learn-lookup";
+import type { RealStepId } from "@/content/learn-steps";
 
 /**
  * The rules of the real-mode guide on `/learn`: what each step expects, what the reader is told
@@ -9,7 +10,6 @@ import type { LearnExampleShape } from "@/lib/learn-lookup";
  * so every message a beginner can see is pinned by a test.
  */
 
-export type RealStepId = "wallet" | "receive" | "shield" | "send" | "unshield" | "done";
 export type TxStepId = "receive" | "shield" | "send" | "unshield";
 
 /** Whether a step asks for a transaction ID, as every step but the first and last does. */
