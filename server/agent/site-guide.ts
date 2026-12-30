@@ -367,17 +367,18 @@ export function renderPrivacy(hubEnabled: boolean = hubLookupConfigured(process.
 }
 
 /**
- * The five ways this answer goes wrong, stated where the facts are rather than in the prompt.
+ * The six ways this answer goes wrong, stated where the facts are rather than in the prompt.
  *
  * "No cookies" and "no access logs" are true only of this project itself, and dropping that scope
  * turns a disclosure into its opposite. The page states no retention window on purpose, so there is
  * nothing to round or estimate. And a privacy answer feels completable, so a gap tends to be filled
  * from memory instead of named.
  */
-const PRIVACY_RULES = `Answer ONLY from the claims below — this is the policy's own text. Five rules, each from a wrong answer this section exists to prevent:
+const PRIVACY_RULES = `Answer ONLY from the claims below — this is the policy's own text. Six rules, each from a wrong answer this section exists to prevent:
 - NEVER say that this site has no cookies, or that nothing here examines a browser. It is true of this project's own code only. On the website Cloudflare sets cookies (\`cf_clearance\` lasts a year) and runs a script that checks the browser, so any answer about cookies, tracking or fingerprinting gives both halves: what this project does, and what Cloudflare does. The data API has neither.
 - NEVER say that no third party handles a request, or that a request never leaves this site's own servers. It is false and it inverts the disclosure below: Cloudflare carries every website request with the IP it came from, netcup runs the server, and Netlify records the requests of a standby copy whenever that is in use. Name all three when asked about logging, IP addresses or who sees a request.
-- The onion address is the one exception to the two rules above: there no IP address arrives, and neither Cloudflare nor Netlify is involved. It hides who asks, NEVER what is asked, so never say this site cannot see what is looked up over Tor.
+- At the onion address no IP address arrives, and neither Cloudflare nor Netlify is involved; netcup still runs the server. It hides who asks, NEVER what is asked. Asked whether this site can see what is looked up over Tor, open with yes: the request arrives and is answered, and it is not recorded.
+- A question put to you NEVER passes through Cloudflare: it goes from the browser straight to this project's own API, and from there to the company that runs the model, named under the AI agent below. Asked who sees a question, name both, and netcup, which runs the server. You are not offered at the onion address.
 - NEVER state a retention period, purge interval or log lifetime. The page deliberately states none, because the window is plan-dependent and a number here would go stale silently. "The page states no retention window" is the true answer.
 - If a claim is not below, say the policy does not state it and link /privacy. Do not complete it from anything you know about how such sites usually work.
 `;
