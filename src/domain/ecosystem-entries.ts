@@ -9,7 +9,7 @@ import type { EcosystemEntry } from "./ecosystem";
  * The day the list last changed, printed on the page as "Last updated on". Bump it in the
  * commit that adds, removes or rewrites an entry.
  */
-export const ECOSYSTEM_UPDATED_ON = "2026-12-23";
+export const ECOSYSTEM_UPDATED_ON = "2026-12-30";
 
 export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
   {
@@ -598,8 +598,22 @@ export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
     id: "zaino",
     name: "Zaino",
     category: "infrastructure",
-    url: "https://github.com/zingolabs/zaino",
+    url: "https://github.com/umbriel-sys/zaino",
+    source: "Zcash indexer by Umbriel Systems",
+  },
+  {
+    id: "zingod",
+    name: "Zingod",
+    category: "infrastructure",
+    url: "https://github.com/zingolabs/zingod",
     source: "Zcash indexer by Zingo Labs",
+  },
+  {
+    id: "ztreamer",
+    name: "ztreamer",
+    category: "infrastructure",
+    url: "https://github.com/zcashlabs/ztreamer",
+    source: "indexer and light-wallet server by Zcash Labs",
   },
   {
     id: "lightwalletd",
@@ -623,6 +637,20 @@ export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
     source: "public light-wallet servers and their uptime monitor",
   },
   {
+    id: "fastz-cash",
+    name: "fastz.cash",
+    category: "infrastructure",
+    url: "https://fastz.cash/",
+    source: "public light-wallet servers run by Zcash Labs",
+  },
+  {
+    id: "zovereign",
+    name: "Zovereign",
+    category: "infrastructure",
+    url: "https://zcashlabs.github.io/zovereign/",
+    source: "full node and light-wallet server in one container, by Zcash Labs",
+  },
+  {
     id: "zcash-block-explorer",
     name: "Zcash Block Explorer",
     category: "explorer",
@@ -630,11 +658,11 @@ export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
     source: "block explorer",
   },
   {
-    id: "cipherscan",
-    name: "CipherScan",
+    id: "zecblock",
+    name: "ZecBlock",
     category: "explorer",
-    url: "https://cipherscan.app/",
-    source: "block explorer with privacy analytics",
+    url: "https://zecblock.com/",
+    source: "block explorer with privacy analytics, formerly CipherScan",
   },
   {
     id: "zec-stats",
@@ -756,6 +784,20 @@ export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
     source: "Zingo Labs' wallet library",
   },
   {
+    id: "zcash-js",
+    name: "zcash.js",
+    category: "developer",
+    url: "https://github.com/zcashlabs/zcashjs",
+    source: "TypeScript SDK by Zcash Labs",
+  },
+  {
+    id: "thus-spoke-zakura",
+    name: "Thus Spoke Zakura",
+    category: "developer",
+    url: "https://github.com/zcashlabs/thus-spoke-zakura",
+    source: "local test network for Zcash developers, by Zcash Labs",
+  },
+  {
     id: "ledger-zcash",
     name: "ledger-zcash",
     category: "developer",
@@ -871,7 +913,7 @@ export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
     id: "zcash-labs",
     name: "Zcash Labs",
     category: "organisation",
-    url: "https://zcashlabs.org/",
+    url: "https://zcashlabs.com/",
     source: "coinholder grant application #60",
   },
   {
