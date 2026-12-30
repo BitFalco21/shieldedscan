@@ -57,7 +57,7 @@ describe("LearnZeno", () => {
         <AskZeno question="What does shielding do?" />
       </LearnZeno>,
     );
-    const drawer = screen.getByRole("dialog", { hidden: true });
+    const drawer = screen.getByLabelText("Ask Zeno", { selector: "aside" });
     expect(drawer.hidden).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "Ask Zeno: What does shielding do?" }));
@@ -114,7 +114,7 @@ describe("LearnZeno", () => {
         <AskZeno question="What does shielding do?" />
       </LearnZeno>,
     );
-    const drawer = screen.getByRole("dialog", { hidden: true });
+    const drawer = screen.getByLabelText("Ask Zeno", { selector: "aside" });
     fireEvent.click(screen.getByRole("button", { name: "ask zeno" }));
     expect(drawer.hidden).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Close Zeno" }));

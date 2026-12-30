@@ -1,5 +1,5 @@
 /**
- * A thin client over OpenAI-compatible chat completions (OpenRouter and NEAR AI), hand-rolled:
+ * A thin client over OpenAI-compatible chat completions (see `provider.ts` for the hosts), hand-rolled:
  * it is ~150 lines of fetch and SSE parsing, every line of which we want to own when a stream
  * misbehaves.
  *
@@ -9,7 +9,9 @@
  * other, so both are mandatory.
  */
 
+import type { WireEffort } from "./effort";
 import type { InferenceProvider, ProviderId } from "./provider";
+import { AttestedHost } from "./tinfoil";
 
 export type ChatMessage =
   | { role: "system" | "user"; content: string }
@@ -31,12 +33,12 @@ export interface AssembledToolCall {
 export type StreamEvent =
   | { type: "content"; text: string }
   /**
-   * A `reasoning_content` delta arrived. Carries no text on purpose: a model's reasoning is never
+   * A `reasoning` or `reasoning_content` delta arrived. Carries no text on purpose: a model's reasoning is never
    * the answer, the trail or the raw observer's. It exists so the stall and idle clocks in
    * `loop.ts`, which race the next parsed event, can see that a thinking model is alive rather than
    * treating a long think as a dead call.
    */
-  | { type: "reasoning" }
+  | { type: "reasoning"; chars: number }
   | {
       type: "done";
       finishReason: string | null;
@@ -57,6 +59,8 @@ export interface Usage {
    * it. Absent is "not reported", never zero.
    */
   cachedTokens?: number;
+  /** Worked out here, because the host sent no count. */
+  estimated?: true;
 }
 
 export interface CompletionParams {
@@ -65,6 +69,8 @@ export interface CompletionParams {
   /** OpenAI-format tool definitions; empty means the model may not call tools. */
   tools: readonly unknown[];
   maxTokens: number;
+  /** How hard to think, on the host that takes an effort; `none` when absent. */
+  effort?: WireEffort;
 }
 
 export function buildRequestBody(
@@ -97,6 +103,14 @@ export function buildRequestBody(
       reasoning_effort: "low",
     };
   }
+  if (provider === "tinfoil") {
+    return {
+      ...common,
+      stream_options: { include_usage: true },
+      // Always sent: left out, each model thinks as hard as it can.
+      reasoning_effort: params.effort ?? "none",
+    };
+  }
   return {
     ...common,
     // The final stream chunk carries the usage block the daily budget is metered from.
@@ -123,6 +137,18 @@ export interface ChatClientConfig {
   baseUrl: string;
   /** Which host's body shape to build: the hosts disagree, silently, about what they honour. */
   provider: ProviderId;
+  /** The verified connection to send over, for a host reached only through one. */
+  attested?: AttestedHost;
+}
+
+/** The host answered with an error status, before any of the stream. */
+export class ProviderError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
 /** The model, abstracted so the loop tests script it and the route passes a real host. */
@@ -133,8 +159,15 @@ export type ChatStreamer = (
 
 /** A streamer bound to one inference host and its key. */
 export function streamerFor(provider: InferenceProvider, apiKey: string): ChatStreamer {
-  return (params, signal) =>
-    streamChat({ apiKey, baseUrl: provider.baseUrl, provider: provider.id }, params, signal);
+  const attested = provider.id === "tinfoil" ? new AttestedHost() : undefined;
+  attested?.warm();
+  const config: ChatClientConfig = {
+    apiKey,
+    baseUrl: provider.baseUrl,
+    provider: provider.id,
+    ...(attested === undefined ? {} : { attested }),
+  };
+  return (params, signal) => streamChat(config, params, signal);
 }
 
 /**
@@ -147,8 +180,12 @@ export async function* streamChat(
   params: CompletionParams,
   signal: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
+  // Never the plain request below: the pages say this host is proven before it is asked.
+  if (config.provider === "tinfoil" && config.attested === undefined) {
+    throw new Error("tinfoil is reached only over a verified connection");
+  }
   const startedAt = performance.now();
-  const res = await fetch(`${config.baseUrl}/chat/completions`, {
+  const init = {
     method: "POST",
     headers: {
       Authorization: `Bearer ${config.apiKey}`,
@@ -156,10 +193,16 @@ export async function* streamChat(
     },
     body: JSON.stringify(buildRequestBody(params, config.provider)),
     signal,
-  });
+  };
+  const res = await (config.attested === undefined
+    ? fetch(`${config.baseUrl}/chat/completions`, init)
+    : config.attested.post("/chat/completions", init));
   if (!res.ok || res.body === null) {
     const detail = await res.text().catch(() => "");
-    throw new Error(`${config.provider} answered ${res.status}: ${detail.slice(0, 300)}`);
+    throw new ProviderError(
+      res.status,
+      `${config.provider} answered ${res.status}: ${detail.slice(0, 300)}`,
+    );
   }
   yield* parseSseStream(res.body, startedAt);
 }
@@ -168,7 +211,9 @@ interface SseChunk {
   choices?: {
     delta?: {
       content?: string | null;
+      /** Thinking, under the name each host gives it. */
       reasoning_content?: string | null;
+      reasoning?: string | null;
       tool_calls?: {
         index: number;
         id?: string;
@@ -235,9 +280,8 @@ export async function* parseSseStream(
     if (delta?.content != null && delta.content !== "") {
       yield { type: "content", text: delta.content };
     }
-    if (delta?.reasoning_content != null && delta.reasoning_content !== "") {
-      yield { type: "reasoning" };
-    }
+    const thinking = delta?.reasoning_content || delta?.reasoning || "";
+    if (thinking !== "") yield { type: "reasoning", chars: thinking.length };
     for (const frag of delta?.tool_calls ?? []) {
       const existing = partials.get(frag.index) ?? { id: "", name: "", arguments: "" };
       if (frag.id !== undefined) existing.id = frag.id;

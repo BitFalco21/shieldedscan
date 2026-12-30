@@ -1,17 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { SYSTEM_PROMPT, SYSTEM_PROMPT_VERSION, turnContext } from "../prompt";
-import { PROVIDERS, resolveProvider } from "../provider";
-import { SHIELDED_UPGRADES } from "@/domain";
+import { modelIdFor, PROVIDERS, resolveProvider } from "../provider";
+import { AGENT_MODELS, agentModel, DEFAULT_AGENT_MODEL, SHIELDED_UPGRADES } from "@/domain";
 import { NEXT_HALVING_HEIGHT, NU7_HEIGHT, NU8 } from "@/domain";
 import { REFERENCE_TOPICS } from "../reference";
 import { decodeUnifiedAddress } from "@/domain/unified";
 import { DONATION_ADDRESS } from "@/lib/donation";
-import {
-  AGENT_HOST_NAME,
-  AGENT_MODEL_FAMILY,
-  AGENT_MODEL_LABEL,
-  AGENT_ROUTER_LABEL,
-} from "@/lib/agent";
+import { AGENT_HOST_NAME } from "@/lib/agent";
 
 /**
  * The prompt is prose, but its load-bearing properties are mechanical and pinned here: the model
@@ -23,7 +18,8 @@ describe("model pin", () => {
   it("is a dated snapshot, never the floating alias", () => {
     // The model id belongs to the host and lives in `provider.ts` alone, so one vendor's id cannot
     // be sent to the other.
-    expect(resolveProvider({}).model).toBe(PROVIDERS["near-ai"].model);
+    expect(resolveProvider({}).model).toBe(PROVIDERS.tinfoil.model);
+    expect(PROVIDERS.tinfoil.model).toMatch(/-\d{4}$/);
   });
 });
 
@@ -45,11 +41,15 @@ describe("identity", () => {
     expect(SYSTEM_PROMPT).not.toMatch(/\bglm\b|zhipu|z\.ai/i);
   });
 
-  it("the frontend's model label matches the wire's — they are a second copy by necessity", () => {
-    expect(AGENT_MODEL_LABEL).toBe(PROVIDERS["near-ai"].modelLabel);
-    expect(AGENT_MODEL_LABEL.startsWith(`${AGENT_MODEL_FAMILY} `)).toBe(true);
-    expect(AGENT_ROUTER_LABEL.startsWith(`${AGENT_HOST_NAME} `)).toBe(true);
-    expect(AGENT_ROUTER_LABEL).toBe(PROVIDERS["near-ai"].routerLabel);
+  it("the page names the host that is on the wire — a second copy by necessity", () => {
+    expect(AGENT_HOST_NAME).toBe(resolveProvider({}).routerLabel);
+    expect(agentModel(DEFAULT_AGENT_MODEL).name).toBe(resolveProvider({}).modelLabel);
+  });
+
+  it("the host serves every model the pages offer", () => {
+    for (const model of AGENT_MODELS) {
+      expect(modelIdFor(resolveProvider({}), model.id), model.id).not.toBeNull();
+    }
   });
 });
 
@@ -458,7 +458,7 @@ describe("versioning", () => {
     // Bump the version on any change to the prompt or the tool definitions (a definition sits in
     // the fixed prefix on every turn). The corpus records this number, so a change that leaves it
     // alone makes past runs unattributable to the prompt that produced them.
-    expect(SYSTEM_PROMPT_VERSION).toBe(82);
+    expect(SYSTEM_PROMPT_VERSION).toBe(84);
   });
 });
 

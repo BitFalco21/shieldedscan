@@ -9,8 +9,7 @@ import { ZenoDisclosures } from "./ZenoDisclosures";
  * JavaScript.
  *
  * The disclosures live in `ZenoDisclosures`, shared with the Zeno drawer on `/learn` so both
- * places say the same thing; the attestation wording is decided at build time like every other
- * flag-derived sentence.
+ * places say the same thing.
  */
 export function AgentPage() {
   return (

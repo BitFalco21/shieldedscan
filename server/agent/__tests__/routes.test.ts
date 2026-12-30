@@ -1,7 +1,17 @@
+import { AGENT_MODELS } from "@/domain";
 import { TURN_RESERVE_TOKENS } from "../budget";
 import { describe, expect, it } from "vitest";
-import type { CompletionParams, StreamEvent } from "../chat-client";
-import { agentRoutes, describeWait, MAX_ASK_BODY_BYTES, type BudgetPort } from "../index";
+import { ProviderError, type CompletionParams, type StreamEvent } from "../chat-client";
+import { ModelAllowance } from "../model-allowance";
+import { PROVIDERS } from "../provider";
+import {
+  agentRoutes,
+  describeWait,
+  MAX_ASK_BODY_BYTES,
+  MAX_SLOW_IN_FLIGHT,
+  type AgentRouteDeps,
+  type BudgetPort,
+} from "../index";
 import { AdmissionGate } from "../../admission-gate";
 import { makeChain, makeV1 } from "../testing/fixture-world";
 
@@ -427,5 +437,124 @@ describe("AdmissionGate", () => {
     const envelope = (await refused.json()) as { error: { code: string } };
     expect(envelope.error.code).toBe("rate_limited");
     void pending;
+  });
+});
+
+describe("the model and effort a reader picks", () => {
+  const question = [{ role: "user", content: "hi" }];
+  const build = (over: Partial<AgentRouteDeps> = {}, turns = [answer("hello")]) => {
+    const { streamer, calls } = scripted(turns);
+    const routes = agentRoutes({
+      v1: makeV1(),
+      chain: makeChain(),
+      budget: okBudget(),
+      streamer,
+      provider: PROVIDERS.tinfoil,
+      models: AGENT_MODELS,
+      ...over,
+    });
+    return { app: routes, calls };
+  };
+  const errorOf = async (res: Response) =>
+    ((await res.json()) as { error: { code: string; message: string } }).error;
+
+  it("reach the host as its own names, and the page as what answered", async () => {
+    const { app: a, calls } = build();
+    const res = await a.request(ask({ messages: question, model: "kimi", effort: "max" }));
+    const body = await res.text();
+    expect(calls[0]).toMatchObject({ model: "kimi-k3-1-pro", effort: "max", maxTokens: 32_000 });
+    expect(body.startsWith('event: model\ndata: {"model":"kimi","effort":"max"}')).toBe(true);
+  });
+
+  it("default to DeepSeek on auto, so a page that sends neither still works", async () => {
+    const { app: a, calls } = build();
+    const body = await (await a.request(ask({ messages: question }))).text();
+    expect(calls[0]).toMatchObject({ model: PROVIDERS.tinfoil.model, effort: "none" });
+    expect(body).toContain('{"model":"deepseek","effort":"auto"}');
+  });
+
+  it("are refused when they are not on the list, before any model call", async () => {
+    const { app: a, calls } = build();
+    for (const extra of [
+      { model: "gpt" },
+      { model: null },
+      { effort: "none" },
+      { effort: "XHIGH" },
+      { model: "glm", effort: "xhigh" },
+    ]) {
+      const res = await a.request(ask({ messages: question, ...extra }));
+      expect(res.status, JSON.stringify(extra)).toBe(400);
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("cannot be a model the page does not offer today", async () => {
+    const { app: a, calls } = build({ models: undefined });
+    for (const model of ["glm", "kimi"]) {
+      expect((await a.request(ask({ messages: question, model }))).status).toBe(400);
+    }
+    const offered = await a.request(ask({ messages: question, model: "deepseek" }));
+    expect(await offered.text()).toContain('"stopReason":"complete"');
+    expect(calls).toHaveLength(1);
+  });
+
+  it("name the way on when the host in use does not serve the model", async () => {
+    const { app: a, calls } = build({ provider: PROVIDERS["near-ai"] });
+    const res = await a.request(ask({ messages: question, model: "glm" }));
+    expect(res.status).toBe(503);
+    expect(await errorOf(res)).toEqual({
+      code: "choice_unavailable",
+      message: "GLM-5.3 is not offered now — choose DeepSeek V4.1 Flash to go on",
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("never switch by themselves: a busy model says so and answers nothing", async () => {
+    const busy = async function* (): AsyncGenerator<StreamEvent> {
+      throw new ProviderError(429, "tinfoil answered 429: slow down, key sk-1");
+    };
+    const { app: a } = build({ streamer: busy });
+    const body = await (await a.request(ask({ messages: question, model: "kimi" }))).text();
+    expect(body).toContain("Kimi K3.1 Pro is busy — try again shortly, or choose DeepSeek");
+    expect(body).not.toContain("sk-1");
+    expect(body).not.toContain("event: delta");
+  });
+
+  it("rest one model on its own share and leave the others answering", async () => {
+    const allowance = new ModelAllowance(1_000_000);
+    allowance.record("kimi", Date.now(), 1_000_000);
+    const { app: a } = build({ allowance });
+    const refused = await a.request(ask({ messages: question, model: "kimi" }));
+    expect(refused.status).toBe(503);
+    expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect((await errorOf(refused)).message).toMatch(/resting.*choose DeepSeek V4\.1 Flash/);
+    expect((await a.request(ask({ messages: question }))).status).toBe(200);
+  });
+
+  it("cannot fill every slot with the slowest questions", async () => {
+    let finish = () => {};
+    const finished = new Promise<void>((resolve) => (finish = resolve));
+    const slow = async function* (p: CompletionParams): AsyncGenerator<StreamEvent> {
+      if (p.effort === "max") await finished;
+      yield* answer("ok");
+    };
+    const { app: a } = build({ streamer: slow });
+    // The slots, and everyone who may wait for one.
+    const asked = Array.from({ length: MAX_SLOW_IN_FLIGHT + 6 }, async () =>
+      (await a.request(ask({ messages: question, effort: "max" }))).text(),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const refused = await a.request(ask({ messages: question, effort: "max" }));
+    expect(refused.status).toBe(503);
+    expect((await errorOf(refused)).message).toMatch(/too many max questions/);
+    const quick = await a.request(ask({ messages: question }));
+    expect(await quick.text()).toContain('"stopReason":"complete"');
+    finish();
+    for (const body of await Promise.all(asked)) {
+      expect(body).toContain('"stopReason":"complete"');
+    }
+    // Every slot came back.
+    const after = await a.request(ask({ messages: question, effort: "max" }));
+    expect(after.status).toBe(200);
   });
 });

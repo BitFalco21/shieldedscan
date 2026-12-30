@@ -28,6 +28,8 @@ below is included under its own terms, which continue to apply.
 - **Country flags** (`public/flags/`) — [flag-icons](https://github.com/lipis/flag-icons) 7.2.3
   (MIT, © 2013 Panayiotis Lipiridis), with the country table generated from its `country.json`
   by `brand/derive-country-codes.py`.
+- **AI model icons** (`public/brand/models/`) — each model maker's own mark, shown to identify the model
+  that answers.
 - **Ecosystem project icons** (`public/ecosystem/logos/`) — each is the named project's own mark,
   shown to identify it on the ecosystem map.
 

@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 import { hasDotSegment } from "@/lib/path-segments";
 import { AgentBudget } from "../agent/budget";
 import { agentRoutes } from "../agent/index";
+import { ModelAllowance } from "../agent/model-allowance";
 import { resolveProvider } from "../agent/provider";
 import type { ChainRequester } from "../agent/tools";
 import type { BearerAuth } from "../auth";
@@ -32,6 +33,12 @@ export function mountAgent(
   // on an unrecognised value rather than falling back, so a typo fails at boot instead of sending
   // one vendor's key to the other.
   const inferenceProvider = resolveProvider();
+  // The site says every question goes to a proven enclave, and names it. The other hosts are for the
+  // eval runner.
+  if (inferenceProvider.id !== "tinfoil") {
+    log(`AGENT_INFERENCE_PROVIDER=${inferenceProvider.id} is not verified — /agent not mounted`);
+    return;
+  }
   const inferenceKey = process.env[inferenceProvider.keyEnv];
   if (!inferenceKey) {
     log(`AGENT_ENABLED set but ${inferenceProvider.keyEnv} missing — /agent not mounted`);
@@ -89,6 +96,7 @@ export function mountAgent(
       v1: v1Requester,
       chain: chainRequester,
       budget,
+      allowance: new ModelAllowance(dailyTokenBudget),
       fx: fxRates,
       apiKey: inferenceKey,
       provider: inferenceProvider,

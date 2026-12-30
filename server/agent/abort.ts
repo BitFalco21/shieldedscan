@@ -20,3 +20,6 @@ export async function untilAborted<T>(
     signal.removeEventListener("abort", stop);
   }
 }
+
+/** Why a call was abandoned: the host went quiet. A reader leaving aborts with any other reason. */
+export class HostSilent extends Error {}

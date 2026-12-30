@@ -1,3 +1,4 @@
+import { OFFERED_AGENT_MODELS } from "@/domain/agent-models";
 import { isTestnet } from "./network";
 
 /**
@@ -20,19 +21,19 @@ export const isAgentEnabled = process.env.NEXT_PUBLIC_AGENT_ENABLED === "1" && !
 export const agentAskUrl = (apiBaseUrl: string): string => `${apiBaseUrl}/agent/ask`;
 
 /**
- * The model and its host, named on the page and on `/privacy` so a visitor knows a question
- * leaves for a third party before they type it.
+ * The company whose enclaves run the models, named on the page and on `/privacy` so a visitor knows
+ * a question leaves for a third party before they type it. The models themselves are
+ * `OFFERED_AGENT_MODELS`.
  *
- * Edit together with `server/agent/provider.ts`, which is what is actually on the wire. The
+ * Edit together with `server/agent/provider.ts`, which is what is actually on the wire: the
  * frontend cannot import from `server/`, so this is a second copy by necessity, and naming the
- * wrong vendor would be a false privacy claim. `AGENT_IS_ATTESTED` gates the enclave wording,
- * so switching between an attested and an external model is a flag flip, not a prose edit.
+ * wrong company would be a false privacy claim. So would the enclave wording around it, were the
+ * models ever moved to a host that proves nothing.
  */
-export const AGENT_MODEL_LABEL = "DeepSeek V4.1 Flash 1017";
-/** The model's short name, where the exact release would be noise. */
-export const AGENT_MODEL_FAMILY = "DeepSeek";
-/** True: the model runs inside NEAR AI's attested TEE, which publishes a signed report per model. */
-export const AGENT_IS_ATTESTED = true;
-export const AGENT_ROUTER_LABEL = "NEAR AI Cloud";
-/** The company behind it, where the product name would be noise. */
-export const AGENT_HOST_NAME = "NEAR AI";
+export const AGENT_HOST_NAME = "Tinfoil";
+
+/** The offered models as a phrase, "A" or "A, B or C", with each name passed through `mark`. */
+export const agentModelNames = (mark: (name: string) => string = (name) => name): string =>
+  new Intl.ListFormat("en", { type: "disjunction" })
+    .format(OFFERED_AGENT_MODELS.map((model) => mark(model.name)))
+    .replace(/, or /, " or ");

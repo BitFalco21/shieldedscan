@@ -15,7 +15,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { createPool } from "../../../pg-pool";
 import { runAgentTurn, type AgentEvent } from "../../loop";
+import { DEFAULT_AGENT_EFFORT, DEFAULT_AGENT_MODEL } from "@/domain";
 import { streamerFor } from "../../chat-client";
+import { effortPlan } from "../../effort";
 import { SYSTEM_PROMPT_VERSION } from "../../prompt";
 import { resolveProvider } from "../../provider";
 import { AgentTools, type ChainRequester, type V1Requester } from "../../tools";
@@ -185,7 +187,13 @@ async function askOne(
   let answer = "";
   let ending = "incomplete";
   const events: AsyncGenerator<AgentEvent> = runAgentTurn(
-    { streamer: streamerFor(provider, key), tools, now: Date.now },
+    {
+      streamer: streamerFor(provider, key),
+      tools,
+      now: Date.now,
+      model: provider.model,
+      plan: effortPlan(DEFAULT_AGENT_MODEL, DEFAULT_AGENT_EFFORT),
+    },
     [{ role: "user", content: question }],
     AbortSignal.timeout(300_000),
   );

@@ -10,9 +10,16 @@ import {
   StreamSanitizer,
   type AskMessage,
 } from "./guard";
-import type { ChatMessage, ChatStreamer, CompletionParams, StreamEvent } from "./chat-client";
+import type {
+  ChatMessage,
+  ChatStreamer,
+  CompletionParams,
+  StreamEvent,
+  Usage,
+} from "./chat-client";
 import type { AskPage } from "./ask-pages";
-import { untilAborted } from "./abort";
+import { HostSilent, untilAborted } from "./abort";
+import { MAX_OUTPUT_TOKENS, PLAIN_PLAN, type EffortPlan } from "./effort";
 import { pageContext } from "./page-context";
 import { systemPromptFor, turnContext } from "./prompt";
 import { resolveProvider } from "./provider";
@@ -31,6 +38,8 @@ import {
   exportKey,
   MAX_CHARTS_PER_ANSWER,
   MAX_EXPORTS_PER_ANSWER,
+  type AgentEffort,
+  type AgentModelId,
   type DataExportCard,
   type PlottedChart,
 } from "@/domain";
@@ -45,44 +54,32 @@ import {
 /**
  * Lookups per turn. Generous on purpose: a question that compares several things legitimately needs
  * one read each, and a cap that cuts it off leaves an honest but unfinished answer. Spend is bounded
- * by `TURN_TOKEN_CEILING`, not here: each round re-sends the turn so far, so a turn that looks up one
+ * by the turn's token ceiling (`effort.ts`), not here: each round re-sends the turn so far, so a turn that looks up one
  * thing at a time costs far more than one that asks for everything together.
  */
 export const MAX_TOOL_CALLS_PER_TURN = 15;
-/**
- * The most tokens one turn may spend, over all its model calls. The prompt and tool definitions alone
- * are about 31,000 on every call, and turns average about 80,000; this leaves room for four rounds of
- * ordinary lookups, or three with a long series among them, before the answer. When another round
- * would not leave enough for the answer and one retry of it, the model is offered no more tools and
- * told to answer with what it has.
- *
- * `budget.test.ts` sizes the daily budget and the rate limits on it.
- */
-export const TURN_TOKEN_CEILING = 200_000;
 /** Prompt characters per token until the provider's first count says better; English runs about 4. */
 const CHARS_PER_TOKEN = 4;
 /**
- * Per model call, not per turn: a turn may make up to `MAX_MODEL_CALLS` of them, and usually only
- * the last is prose.
+ * The longest answer a reply may carry, in characters: `MAX_OUTPUT_TOKENS` of prose. The reply limit
+ * cannot bound it, because at the higher efforts most of that limit is room to think.
  *
- * Sized for the answers this agent is actually asked for — multi-window tables in ZEC and dollars
- * — not from short samples. A cut-off answer is worse than a long one: the last thing a grounded
- * answer says is often a refusal, and a half-stated refusal reads as a hedge.
- *
- * Two things bound it:
- *  - Every completion token can be answer text, and the browser replays each answer as history,
- *    so the cap must stay under `MAX_ASSISTANT_MESSAGE_CHARS` or the site's own longest answers
- *    would 400 on the follow-up. `loop.test.ts` pins that relationship, and the dependent
- *    constants (`MAX_ASSISTANT_MESSAGE_CHARS`, `MAX_NARRATION_CHARS`, `MAX_ASK_BODY_BYTES`,
- *    `TURN_TIMEOUT_MS`) move with it.
- *  - The daily budget, not this cap, bounds spend. A per-turn cap that truncates only decides
- *    whether the same tokens go to finished answers or to halves of them.
+ * The browser replays each answer as history, so it must stay under `MAX_ASSISTANT_MESSAGE_CHARS`,
+ * or the site's own longest answers would 400 on the follow-up. `loop.test.ts` pins that.
  */
-export const MAX_OUTPUT_TOKENS = 4_000;
+export const MAX_ANSWER_CHARS = MAX_OUTPUT_TOKENS * 4;
+/** Lookups in one round that mark a question as worth thinking about, under `auto`. */
+const MANY_LOOKUPS = 3;
 /** Model calls per turn: every useful path is ≤ tool executions + a forced-prose round. */
 const MAX_MODEL_CALLS = MAX_TOOL_CALLS_PER_TURN + 2;
 
 export type AgentEvent =
+  /**
+   * Which model answers this turn and at what effort, first of all and from the server, so the page
+   * labels an answer with what produced it rather than with what was asked for. Added by the route;
+   * an older console drops it as unknown.
+   */
+  | { event: "model"; data: { model: AgentModelId; effort: AgentEffort } }
   | {
       event: "status";
       data:
@@ -155,7 +152,7 @@ export interface AgentLoopDeps {
   streamer: ChatStreamer;
   tools: AgentTools;
   /** Called once per model call with its usage block — the budget meters from this. */
-  onUsage?: (usage: { promptTokens: number; completionTokens: number }) => void;
+  onUsage?: (usage: Usage) => void;
   /**
    * Observer for the model's text before the sanitiser sees it. Production passes nothing, and that
    * absence is the security property: raw text is deliberately not an `AgentEvent`, so there is no
@@ -168,6 +165,8 @@ export interface AgentLoopDeps {
    */
   onRawText?: (text: string) => void;
   model?: string;
+  /** How hard to think and what the turn may spend (`effortPlan`); `PLAIN_PLAN` when absent. */
+  plan?: EffortPlan;
   /**
    * How long a model call may produce nothing before it is abandoned and retried once. Injectable
    * for tests; production takes `STALL_RETRY_MS`. A stalled call often answers the identical question
@@ -269,14 +268,14 @@ export const STALL_RETRY_MS = 30_000;
 export const MODEL_IDLE_MS = 20_000;
 
 /** Thrown internally when a model call produced no event inside the stall window. */
-class ModelStall extends Error {
+class ModelStall extends HostSilent {
   constructor() {
     super("model call produced nothing inside the stall window");
   }
 }
 
 /** Thrown internally when a model call went silent mid-stream for longer than the idle window. */
-class ModelIdle extends Error {
+class ModelIdle extends HostSilent {
   constructor() {
     super("model call went silent mid-stream for longer than the idle window");
   }
@@ -337,7 +336,7 @@ async function* callModelOnce(
         yield next.value;
       }
     } catch (error) {
-      attempt.abort();
+      attempt.abort(error);
       const retriable = !sawEvent && !outerSignal.aborted && !retryState.used;
       if (!retriable) throw error;
       retryState.used = true;
@@ -459,6 +458,12 @@ async function* turn(
    */
   let apiAnswer = false;
   let toolBudget = MAX_TOOL_CALLS_PER_TURN;
+  const plan = deps.plan ?? PLAIN_PLAN;
+  /** This call's effort, raised at most once: each change re-reads a prompt the host had cached. */
+  let effort = plan.start;
+  /** A reply was lost to thinking, so the turn stays at the least the model can think. */
+  let thinkingOverran = false;
+  let toolRounds = 0;
   /** Tokens spent so far, and how many each prompt character has cost, as the provider counts them. */
   let spent = 0;
   let tokensPerChar = 1 / CHARS_PER_TOKEN;
@@ -466,10 +471,14 @@ async function* turn(
     Math.ceil(JSON.stringify([messages, tools]).length * tokensPerChar);
   /** What the next call can cost at most: its prompt and a full-length reply. */
   const nextCall = (tools: CompletionParams["tools"]): number =>
-    promptTokens(tools) + MAX_OUTPUT_TOKENS;
+    promptTokens(tools) + plan.replyTokens;
   /** Whether that many calls without tools still fit: the answer is one, its retry another. */
-  const roomFor = (answers: number): boolean =>
-    spent + answers * nextCall([]) <= TURN_TOKEN_CEILING;
+  const roomFor = (answers: number): boolean => spent + answers * nextCall([]) <= plan.turnTokens;
+  /** Counts one call's tokens against the turn and the budget. */
+  const charge = (usage: Usage): void => {
+    deps.onUsage?.(usage);
+    spent += usage.promptTokens + usage.completionTokens;
+  };
   const retryState = { used: false };
   /*
    * The deliberation retry is its own budget, separate from `retryState`, which covers a call that
@@ -488,7 +497,7 @@ async function* turn(
     if (
       call > 0 &&
       toolBudget > 0 &&
-      spent + nextCall(deps.tools.defs()) + 2 * nextCall([]) > TURN_TOKEN_CEILING
+      spent + nextCall(deps.tools.defs()) + 2 * nextCall([]) > plan.turnTokens
     ) {
       toolBudget = 0;
       const last = messages.at(-1)!;
@@ -502,7 +511,8 @@ async function* turn(
       messages,
       // Once the budget is spent the model is offered NO tools, which forces prose.
       tools: toolBudget > 0 ? deps.tools.defs() : [],
-      maxTokens: MAX_OUTPUT_TOKENS,
+      maxTokens: plan.replyTokens,
+      effort,
     };
 
     let final: Extract<StreamEvent, { type: "done" }> | null = null;
@@ -516,12 +526,26 @@ async function* turn(
      */
     let roundText = "";
     let deliberating = false;
+    /** The answer passed `MAX_ANSWER_CHARS`: the rest is read for its usage and not shown. */
+    let overlong = false;
+    /** Characters received, thinking included: the bill for a call whose usage never came. */
+    let received = 0;
+    let reasoned = false;
+    const sent = promptTokens(params.tools);
+    const estimate = (): Usage => ({
+      promptTokens: sent,
+      completionTokens: Math.ceil(received / CHARS_PER_TOKEN),
+      estimated: true,
+    });
     // One attempt per pass; only a mid-stream idle runs a second (see the catch).
     for (;;) {
       final = null;
       emittedText = false;
       roundText = "";
       deliberating = false;
+      overlong = false;
+      received = 0;
+      reasoned = false;
       const timed = timer.startCall();
       try {
         for await (const event of callModelOnce(deps, params, signal, retryState)) {
@@ -529,9 +553,13 @@ async function* turn(
           if (event.type === "content") {
             // Before the sanitiser, and never as an event — see `onRawText`.
             deps.onRawText?.(event.text);
-            roundText += event.text;
+            received += event.text.length;
+            const text = event.text.slice(0, Math.max(0, MAX_ANSWER_CHARS - roundText.length));
+            if (text.length < event.text.length) overlong = true;
+            if (text === "") continue;
+            roundText += text;
             if (!deliberating && readsAsDeliberation(roundText)) deliberating = true;
-            const safe = sanitizer.push(event.text);
+            const safe = sanitizer.push(text);
             if (safe !== "") {
               if (deliberating) {
                 // Known working: to the trail's live line, never to the answer (see `working`).
@@ -542,6 +570,8 @@ async function* turn(
               }
             }
           } else if (event.type === "reasoning") {
+            received += event.chars;
+            reasoned = true;
             // A heartbeat only: it has already reset the clocks inside `callModelOnce`, and must
             // not stand in for the round's final event.
           } else {
@@ -552,6 +582,8 @@ async function* turn(
         break;
       } catch (error) {
         timed.end(null);
+        // Cut off after it began, or while the host was working on it: billed there, so counted here.
+        if (received > 0 || signal.aborted) charge(estimate());
         /*
          * A call that went silent mid-stream is re-run once, on the stall retry's terms: nothing of
          * it is committed, because the answer renders only at `done`. The trail's live line is taken
@@ -584,28 +616,47 @@ async function* turn(
         throw error;
       }
     }
-    const sent = promptTokens(params.tools);
-    if (final?.usage != null) {
-      deps.onUsage?.(final.usage);
-      spent += final.usage.promptTokens + final.usage.completionTokens;
-      if (final.usage.promptTokens > 0) tokensPerChar *= final.usage.promptTokens / sent;
-    } else {
-      spent += sent;
+    charge(final?.usage ?? estimate());
+    if (final?.usage != null && final.usage.promptTokens > 0) {
+      tokensPerChar *= final.usage.promptTokens / sent;
     }
 
-    if (final === null || final.toolCalls.length === 0) {
+    // The reply limit can cut a call in half. That one is not run, nor shown to the model again.
+    const cutOff = final?.finishReason === "length";
+    const toolCalls = (final?.toolCalls ?? []).filter((c) => !cutOff || isJson(c.arguments));
+    const lostCall = toolCalls.length < (final?.toolCalls.length ?? 0);
+    if (lostCall) {
+      thinkingOverran = true;
+      effort = plan.floor;
+    }
+
+    if (final === null || toolCalls.length === 0) {
       /*
-       * An empty answering round is re-asked once, with the tool results kept.
+       * An empty answering round is re-asked once, with the tool results kept. So is one whose lookup
+       * was cut in half, and an answer cut short because thinking had used up the reply.
        *
        * A final model call can return zero tokens after every lookup succeeded — invisible to both
        * silence clocks because the call ended. Asking again costs one model call and no tool calls
-       * (tools are stripped: the round had everything and wrote nothing). Its own budget, separate from
+       * (tools are stripped: the round had everything and wrote nothing), or, when the reply went
+       * on thinking alone, a call that thinks less. Its own budget, separate from
        * the transport and deliberation retries, so one turn cannot spend three extra calls.
        */
-      if (roundText.trim() === "" && final !== null) {
-        if (!emptyRoundRetryUsed && roomFor(1)) {
+      const nothing = roundText.trim() === "" || lostCall;
+      const thoughtTooLong = cutOff && reasoned && !overlong && effort !== plan.floor;
+      const retry = !emptyRoundRetryUsed && roomFor(1);
+      if (final !== null && (nothing || (thoughtTooLong && retry))) {
+        if (roundText !== "") sanitizer = new StreamSanitizer();
+        if (emittedText) yield { event: "reset", data: {} };
+        if (retry) {
           emptyRoundRetryUsed = true;
-          toolBudget = 0;
+          if (cutOff) {
+            // It thought until the reply ran out, so it may still need its lookups: the tools stay
+            // and the thinking goes.
+            thinkingOverran = true;
+            effort = plan.floor;
+          } else {
+            toolBudget = 0;
+          }
           yield { event: "status", data: { state: "thinking" } };
           continue;
         }
@@ -640,7 +691,7 @@ async function* turn(
         // observer.
         deps.onRawText?.(split.answer);
         const body = sanitizer.push(split.answer) + sanitizer.flush();
-        yield* finishTurn(body, endpoints, answeredStopReason(final), charts, exports);
+        yield* finishTurn(body, endpoints, answeredStopReason(final, overlong), charts, exports);
         return;
       }
       /*
@@ -697,7 +748,13 @@ async function* turn(
         yield* unansweredEnding(dedupeSources(endpoints));
         return;
       }
-      yield* finishTurn(sanitizer.flush(), endpoints, answeredStopReason(final), charts, exports);
+      yield* finishTurn(
+        sanitizer.flush(),
+        endpoints,
+        answeredStopReason(final, overlong),
+        charts,
+        exports,
+      );
       return;
     }
 
@@ -728,7 +785,7 @@ async function* turn(
     messages.push({
       role: "assistant",
       content: null,
-      tool_calls: final.toolCalls.map((c) => ({
+      tool_calls: toolCalls.map((c) => ({
         id: c.id,
         type: "function" as const,
         function: { name: c.name, arguments: c.arguments },
@@ -759,7 +816,7 @@ async function* turn(
     const readOnce = new Map<string, Promise<ToolResult>>();
     const limit = concurrencyLimit(MAX_CONCURRENT_LOOKUPS);
     let lane: Promise<unknown> = Promise.resolve();
-    for (const toolCall of final.toolCalls) {
+    for (const toolCall of toolCalls) {
       // The visitor may leave at any status yielded below; stop emitting and starting reads then.
       if (signal.aborted) return;
       if (toolBudget <= 0) {
@@ -848,6 +905,12 @@ async function* turn(
       }
       endpoints.push(...result.endpoints);
     });
+    toolRounds++;
+    // What a question needs shows in its lookups, not its wording: several of them, or a second
+    // round, is what `auto` thinks harder about.
+    if (!thinkingOverran && (toolRounds > 1 || final.toolCalls.length >= MANY_LOOKUPS)) {
+      effort = plan.deeper;
+    }
 
     /*
      * The round is over and the model is about to read what came back, so say so.
@@ -860,8 +923,8 @@ async function* turn(
      * The same `thinking` state rather than a new wire value: it is the same fact (a model call is about
      * to be made), and an older console renders a plainer row instead of an unknown one.
      *
-     * It is a fact about our execution, never the model's reasoning, which stays off so deliberation
-     * can never be published as the answer.
+     * It is a fact about our execution, never the model's reasoning, which the client reduces to a
+     * heartbeat so that none of it can be published as the answer.
      */
     yield { event: "status", data: { state: "thinking" } };
   }
@@ -872,9 +935,21 @@ async function* turn(
 
 type StopReason = Extract<AgentEvent, { event: "done" }>["data"]["stopReason"];
 
-/** How an answering round ended: cut by the output cap, or finished. */
-function answeredStopReason(final: Extract<StreamEvent, { type: "done" }> | null): StopReason {
-  return final?.finishReason === "length" ? "length" : "complete";
+/** How an answering round ended: cut by the output cap or the answer's own, or finished. */
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function answeredStopReason(
+  final: Extract<StreamEvent, { type: "done" }> | null,
+  overlong: boolean,
+): StopReason {
+  return overlong || final?.finishReason === "length" ? "length" : "complete";
 }
 
 /**

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { agentModel, DEFAULT_AGENT_EFFORT, DEFAULT_AGENT_MODEL } from "@/domain";
 import {
   FORMAT_DIRECTIVE_NOTICE,
   hasOutputFormatDirective,
@@ -36,12 +37,18 @@ describe("parseAskBody", () => {
 
   it("accepts a single user message", () => {
     const parsed = parseAskBody({ messages: [user("what is Ironwood?")] });
-    expect(parsed).toEqual({ ok: true, messages: [user("what is Ironwood?")], page: null });
+    expect(parsed).toEqual({
+      ok: true,
+      messages: [user("what is Ironwood?")],
+      page: null,
+      model: agentModel(DEFAULT_AGENT_MODEL),
+      effort: DEFAULT_AGENT_EFFORT,
+    });
   });
 
   it("accepts the page a question was asked from, and only a page it knows", () => {
     const asked = { messages: [user("what does shielding do?")] };
-    expect(parseAskBody({ ...asked, page: "learn" })).toEqual({
+    expect(parseAskBody({ ...asked, page: "learn" })).toMatchObject({
       ok: true,
       messages: [user("what does shielding do?")],
       page: "learn",

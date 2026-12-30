@@ -5,13 +5,16 @@ import { requestId } from "hono/request-id";
 import { streamSSE } from "hono/streaming";
 import { parseAskBody } from "./guard";
 import { runAgentTurn } from "./loop";
-import { streamerFor, type ChatStreamer } from "./chat-client";
-import { resolveProvider, type InferenceProvider } from "./provider";
+import { ProviderError, streamerFor, type ChatStreamer } from "./chat-client";
+import { effortPlan, isSlowEffort } from "./effort";
+import type { ModelAllowance } from "./model-allowance";
+import { modelIdFor, resolveProvider, type InferenceProvider } from "./provider";
 import type { FxPort } from "../fx-rates";
 import { AgentTools, type ChainRequester, type V1Requester } from "./tools";
 import { AdmissionGate } from "../admission-gate";
 import { untilAborted } from "./abort";
 import { TURN_RESERVE_TOKENS } from "./budget";
+import { agentModel, DEFAULT_AGENT_MODEL, type AgentModel } from "@/domain";
 import { DAY_SECONDS } from "@/domain/time";
 import type { TurnTiming } from "./timing";
 
@@ -32,7 +35,15 @@ import type { TurnTiming } from "./timing";
  * contract, and agent-only codes do not belong in the data API's descriptor.
  */
 type AgentErrorCode =
-  "invalid_request" | "budget_exhausted" | "rate_limited" | "upstream_unavailable";
+  | "invalid_request"
+  | "budget_exhausted"
+  | "rate_limited"
+  | "upstream_unavailable"
+  /** The chosen model or effort cannot answer now and another can: the message says which. */
+  | "choice_unavailable";
+
+/** The way on when a chosen model cannot answer. Never taken for the reader: they chose it. */
+const SWITCH_MODEL = `choose ${agentModel(DEFAULT_AGENT_MODEL).name} to go on`;
 
 /** "40 seconds", "12 minutes", "2 hours" — coarse on purpose; it is an estimate of a refill. */
 export function describeWait(seconds: number): string {
@@ -83,6 +94,10 @@ export interface AgentRouteDeps {
    */
   chain: ChainRequester;
   budget: BudgetPort;
+  /** What a reader may ask for; `OFFERED_AGENT_MODELS` unless a test offers more. */
+  models?: readonly AgentModel[];
+  /** What each dearer model may use of the budget; absent, they are held only by the whole. */
+  allowance?: ModelAllowance;
   /**
    * USD→currency rates, so a reader can ask for a figure in something other than dollars.
    *
@@ -144,6 +159,12 @@ export const MAX_IN_FLIGHT = 8;
  * is kept.
  */
 const MAX_WAITING = 16;
+/**
+ * Of the slots, how many the slowest efforts may hold. One of those turns can run for minutes, and
+ * without this a few of them would keep every quick question waiting.
+ */
+export const MAX_SLOW_IN_FLIGHT = 3;
+const MAX_SLOW_WAITING = 6;
 const MAX_WAIT_MS = 10_000;
 
 /**
@@ -155,6 +176,18 @@ const MAX_WAIT_MS = 10_000;
  * anything larger is refused at the wire with the same error envelope.
  */
 export const MAX_ASK_BODY_BYTES = 1024 * 1024;
+
+/** What a failed turn says. Only a model the reader chose has somewhere else to send them. */
+function describeFailure(model: AgentModel, error: unknown): [AgentErrorCode, string] {
+  if (model.id === DEFAULT_AGENT_MODEL) {
+    return ["upstream_unavailable", "the model provider did not answer — try again shortly"];
+  }
+  const busy = error instanceof ProviderError && error.status === 429;
+  return [
+    "choice_unavailable",
+    `${model.name} ${busy ? "is busy" : "did not answer"} — try again shortly, or ${SWITCH_MODEL}`,
+  ];
+}
 
 export function agentRoutes(deps: AgentRouteDeps): Hono {
   const app = new Hono();
@@ -169,6 +202,7 @@ export function agentRoutes(deps: AgentRouteDeps): Hono {
     exports: deps.exports ?? true,
   });
   const gate = new AdmissionGate(MAX_IN_FLIGHT, MAX_WAITING, MAX_WAIT_MS);
+  const slowGate = new AdmissionGate(MAX_SLOW_IN_FLIGHT, MAX_SLOW_WAITING, MAX_WAIT_MS);
 
   app.use("/agent/*", requestId());
   app.use(
@@ -215,9 +249,17 @@ export function agentRoutes(deps: AgentRouteDeps): Hono {
     } catch {
       return c.json(agentError(c, "invalid_request", "body must be JSON"), 400);
     }
-    const parsed = parseAskBody(raw);
+    const parsed = parseAskBody(raw, deps.models);
     if (!parsed.ok) {
       return c.json(agentError(c, "invalid_request", parsed.error), 400);
+    }
+    const { model, effort } = parsed;
+    const wireModel = modelIdFor(provider, model.id);
+    if (wireModel === null) {
+      return c.json(
+        agentError(c, "choice_unavailable", `${model.name} is not offered now — ${SWITCH_MODEL}`),
+        503,
+      );
     }
 
     // Fail closed: an unreadable meter must not allow traffic (budget.ts). 503, never a silent
@@ -251,10 +293,38 @@ export function agentRoutes(deps: AgentRouteDeps): Hono {
       );
     }
 
+    const rest = deps.allowance?.waitSeconds(model.id, now()) ?? 0;
+    if (rest > 0) {
+      c.header("Retry-After", String(rest));
+      return c.json(
+        agentError(
+          c,
+          "choice_unavailable",
+          `${model.name} is resting — its allowance is spent; it is back in about ${describeWait(rest)}, or ${SWITCH_MODEL}`,
+        ),
+        503,
+      );
+    }
+
     // Wait briefly for a slot rather than refusing on the spot; the wait is bounded in both
-    // depth and time, and the refusal that follows still says when to come back.
+    // depth and time, and the refusal that follows still says when to come back. A slow turn waits
+    // for one of its own slots first, so it never holds an ordinary one while it waits.
+    const slow = isSlowEffort(effort);
+    const slowAdmission = slow ? await slowGate.acquire(c.req.raw.signal) : "admitted";
+    if (slowAdmission !== "admitted") {
+      c.header("Retry-After", "30");
+      return c.json(
+        agentError(
+          c,
+          "choice_unavailable",
+          `too many ${effort} questions are running — try again shortly, or choose high effort`,
+        ),
+        503,
+      );
+    }
     const admission = await gate.acquire(c.req.raw.signal);
     if (admission !== "admitted") {
+      if (slow) slowGate.release();
       c.header("Retry-After", admission === "full" ? "5" : "10");
       return c.json(
         agentError(c, "rate_limited", "the agent is at capacity — try again in a few seconds"),
@@ -273,6 +343,7 @@ export function agentRoutes(deps: AgentRouteDeps): Hono {
     ]);
     let tokensIn = 0;
     let tokensOut = 0;
+    let estimated = false;
     let completed = false;
 
     return streamSSE(
@@ -289,18 +360,21 @@ export function agentRoutes(deps: AgentRouteDeps): Hono {
           }
         };
         try {
+          await write("model", { model: model.id, effort });
           const turn = runAgentTurn(
             {
               streamer,
               tools,
               now,
-              // The active host's model, not the prompt module's constant: they disagree whenever the
-              // provider is overridden, and a model id sent to a host that does not serve it 404s.
-              model: provider.model,
+              // The active host's id for the chosen model: one sent to a host that does not serve
+              // it 404s.
+              model: wireModel,
+              plan: effortPlan(model.id, effort),
               ...(deps.onTiming ? { onTiming: deps.onTiming } : {}),
               onUsage: (usage) => {
                 tokensIn += usage.promptTokens;
                 tokensOut += usage.completionTokens;
+                if (usage.estimated) estimated = true;
               },
             },
             parsed.messages,
@@ -311,27 +385,22 @@ export function agentRoutes(deps: AgentRouteDeps): Hono {
             await write(event.event, event.data);
           }
           completed = !signal.aborted;
-        } catch {
+        } catch (error) {
           // The provider's own words never reach the visitor: a transport error carries whatever the
           // upstream wrote. The requestId in the envelope is the caller's only correlation handle.
-          await write(
-            "error",
-            agentError(
-              c,
-              "upstream_unavailable",
-              "the model provider did not answer — try again shortly",
-            ),
-          );
+          await write("error", agentError(c, ...describeFailure(model, error)));
         } finally {
           gate.release();
+          if (slow) slowGate.release();
           // A turn cut off before the provider reported usage (the visitor disconnected, the
           // provider failed) has still been billed for the prompt it sent, and a provider that
           // stops sending a usage block would otherwise make every turn free. Either way the turn
           // is charged at least the per-turn reserve, so the budget cannot be bypassed.
-          const charged = completed && tokensIn + tokensOut > 0;
+          const charged = completed && !estimated && tokensIn + tokensOut > 0;
           const promptCharge = charged
             ? tokensIn
             : Math.max(tokensIn, TURN_RESERVE_TOKENS - tokensOut);
+          deps.allowance?.record(model.id, now(), promptCharge + tokensOut);
           await deps.budget.record(now(), promptCharge, tokensOut).catch(() => {
             console.error("agent budget: meter write failed");
           });

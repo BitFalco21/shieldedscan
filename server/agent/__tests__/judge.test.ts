@@ -33,7 +33,8 @@ describe("the judge request", () => {
     expect(body.model).toBe(JUDGE_MODEL);
     expect(JUDGE_MODEL).not.toMatch(/deepseek/i);
     expect(JUDGE_PROVIDER.id).toBe("near-ai");
-    expect(resolveProvider().id).toBe(JUDGE_PROVIDER.id);
+    // Not the agent's host: moving the agent must not move what grades it.
+    expect(resolveProvider().id).toBe("tinfoil");
     expect(body.temperature).toBe(0);
     expect((body.response_format as { type: string }).type).toBe("json_schema");
     expect((body.response_format as { json_schema: { strict: boolean } }).json_schema.strict).toBe(

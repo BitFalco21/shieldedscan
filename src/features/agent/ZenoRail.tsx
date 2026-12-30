@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { AGENT_IS_ATTESTED } from "@/lib/agent";
 import { ZenoLive } from "./ZenoLive";
 import { ZenoPrivacy } from "./ZenoPrivacy";
 import type { ZenoTurn } from "./zeno-mood";
@@ -60,18 +59,10 @@ export function ZenoRail({ turn, conversing, children }: ZenoRailProps) {
         <p className="mt-3.5 hidden text-[17px] font-bold text-ink-bright lg:block">
           ask the chain.
         </p>
-        {AGENT_IS_ATTESTED ? (
-          <>
-            <ZenoPrivacy variant="card" className="mt-3 hidden lg:block" />
-            {/* On a phone the first screen carries the card; once a conversation has replaced it,
-                the bar keeps the fact in sight. */}
-            {conversing && <ZenoPrivacy variant="pill" className="ml-auto lg:hidden" />}
-          </>
-        ) : (
-          <p className="mt-1.5 hidden text-[12.5px] leading-relaxed text-ink-dim lg:block">
-            Blocks, pools, swaps, prices and ZIPs — looked up live, with sources.
-          </p>
-        )}
+        <ZenoPrivacy variant="card" className="mt-3 hidden lg:block" />
+        {/* On a phone the first screen carries the card; once a conversation has replaced it, the
+            bar keeps the fact in sight. */}
+        {conversing && <ZenoPrivacy variant="pill" className="ml-auto lg:hidden" />}
       </div>
 
       <div className="zeno-rail-about">

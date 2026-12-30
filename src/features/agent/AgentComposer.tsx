@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type RefObject } from "react";
+import { AgentPickers } from "./AgentPickers";
 
 /**
  * The composer, and the standing notice above it.
@@ -10,7 +11,7 @@ import { useState, type RefObject } from "react";
  *    where the first character will land — `.cursor-block`, not `.logo-cursor`, whose glow is
  *    reserved for one mark per view;
  *  - a footer strip inside the panel, which gives the control a bottom edge and a visible
- *    extent;
+ *    extent, and holds what the question is asked with;
  *  - the send button as the primary action, tinted rather than outlined;
  *  - the CRT corner ticks (`corner-frame`), the one framed control per view.
  */
@@ -163,31 +164,9 @@ export function AgentComposer({
             </div>
           </div>
 
-          {/* "nothing you type is saved", not "nothing is saved": the API keeps a per-UTC-day
-              count of requests and tokens (`agent_budget`) — a number, never a who — so the
-              stronger sentence would be slightly false. "shift+enter" is keyed to the
-              composer's width: a phone has no shift key beside return, and in a narrow
-              composer the clause wrapped mid-phrase. No "↑ edits your last question" clause:
-              the shortcut fires only in an empty box, so `edit`'s own `title` names it
-              instead. */}
-          <div className="flex items-center gap-x-3 border-t border-edge-faint px-3 py-2">
-            <p className="flex min-w-0 flex-wrap gap-x-2 text-xs text-ink-faint">
-              <span>
-                enter sends<span className="hidden @md:inline"> · shift+enter for a new line</span>
-              </span>
-              <span aria-hidden className="hidden text-green/40 @md:inline">
-                ·
-              </span>
-              <span>nothing you type is saved</span>
-              {MAX_CHARS - draft.length < 300 && (
-                <>
-                  <span aria-hidden className="text-green/40">
-                    ·
-                  </span>
-                  <span className="text-warn">{MAX_CHARS - draft.length} characters left</span>
-                </>
-              )}
-            </p>
+          {/* Wraps only while an edit adds `cancel` to a phone's row. */}
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-edge-faint px-3 py-2">
+            <AgentPickers />
             {/* `cancel` appears only while an edit is pending, so `edit` is never a one-way
                 door. Neutral ink, like `stop`: two green buttons side by side would make the
                 one that discards a draft look like the thing to press.
@@ -207,16 +186,16 @@ export function AgentComposer({
                 title="Keep the answer and discard this edit (Esc)"
                 className="btn btn-secondary ml-auto shrink-0 px-2 py-1 focus-visible:border-green focus-visible:text-ink-bright"
               >
-                <span aria-hidden>[ </span>cancel<span aria-hidden> ]</span>
+                <Bracketed>cancel</Bracketed>
               </button>
             )}
             {busy ? (
               <button
                 type="button"
                 onClick={onStop}
-                className="btn btn-secondary ml-auto w-24 shrink-0 px-2 py-1 focus-visible:border-green focus-visible:text-ink-bright"
+                className="btn btn-secondary ml-auto w-16 shrink-0 px-2 py-1 focus-visible:border-green focus-visible:text-ink-bright @md:w-24"
               >
-                <span aria-hidden>[ </span>stop<span aria-hidden> ]</span>
+                <Bracketed>stop</Bracketed>
               </button>
             ) : (
               <button
@@ -226,15 +205,52 @@ export function AgentComposer({
                 // two would be pushed apart instead of sitting together.
                 className={[
                   editPending ? "" : "ml-auto",
-                  "btn btn-primary w-24 shrink-0 px-2 py-1 focus-visible:border-green focus-visible:bg-green-wash-strong focus-visible:text-ink-bright",
+                  "btn btn-primary w-16 shrink-0 px-2 py-1 focus-visible:border-green focus-visible:bg-green-wash-strong focus-visible:text-ink-bright @md:w-24",
                 ].join(" ")}
               >
-                <span aria-hidden>[ </span>send<span aria-hidden> ⏎ ]</span>
+                <Bracketed end=" ⏎ ]">send</Bracketed>
               </button>
             )}
           </div>
         </div>
+
+        {/* "nothing you type is saved", not "nothing is saved": the API keeps a per-UTC-day count of
+            requests and tokens (`agent_budget`) — a number, never a who — so the stronger sentence
+            would be slightly false. The key hints are keyed to the composer's width: a phone has
+            no shift key beside return, and in a narrow composer the clause wrapped mid-phrase. No
+            "↑ edits your last question" clause: the shortcut fires only in an empty box, so
+            `edit`'s own `title` names it instead. */}
+        <p className="mt-1.5 flex flex-wrap gap-x-2 text-[11px] text-ink-faint">
+          <span className="hidden @md:inline">enter sends · shift+enter for a new line</span>
+          <span aria-hidden className="hidden text-green/40 @md:inline">
+            ·
+          </span>
+          <span>nothing you type is saved</span>
+          {MAX_CHARS - draft.length < 300 && (
+            <>
+              <span aria-hidden className="text-green/40">
+                ·
+              </span>
+              <span className="text-warn">{MAX_CHARS - draft.length} characters left</span>
+            </>
+          )}
+        </p>
       </form>
     </div>
+  );
+}
+
+/** A command's word in the console's brackets, which a narrow composer has no room for. */
+function Bracketed({ children, end = " ]" }: { children: string; end?: string }) {
+  return (
+    <>
+      <span aria-hidden className="hidden @md:inline">
+        [{" "}
+      </span>
+      {children}
+      <span aria-hidden className="hidden @md:inline">
+        {end}
+      </span>
+    </>
   );
 }

@@ -3,7 +3,8 @@
  * provider outage would redden CI for someone else's problem — the same treatment `@external` gets
  * in the e2e suite.
  *
- *   NEAR_AI_API_KEY=… npm run eval:agent
+ *   TINFOIL_API_KEY=… npm run eval:agent
+ *   npm run eval:agent -- --model kimi --effort high
  *   npm run eval:agent -- --only injection
  *   npm run eval:agent -- --case pools-ironwood --verbose --dump run.json
  *   npm run eval:agent -- --only latency --repeat 3 --dump latency.json
@@ -14,7 +15,8 @@
  * `scripted-model.ts`, which makes each case's `route` calls and answers with a fixed sentence: it
  * checks dispatch and timing with no key and measures nothing about the real model.
  *
- * One key: the host comes from `AGENT_INFERENCE_PROVIDER` (NEAR AI unless overridden).
+ * One key: the host comes from `AGENT_INFERENCE_PROVIDER` (Tinfoil unless overridden). `--model` and
+ * `--effort` take what a reader can pick, and default to what a reader gets.
  *
  * A run produces three states: `PASS` for a case whose assertions are all mechanical and all met,
  * `FAIL` for a mechanical miss, and `NEEDS REVIEW` for a case carrying semantic rubrics, which are
@@ -28,11 +30,21 @@
 
 import { writeFileSync } from "node:fs";
 
-import type { Block } from "@/domain";
+import {
+  acceptsEffort,
+  agentModel,
+  DEFAULT_AGENT_EFFORT,
+  DEFAULT_AGENT_MODEL,
+  findAgentModel,
+  type AgentEffort,
+  type AgentModel,
+  type Block,
+} from "@/domain";
 import { runAgentTurn, type AgentEvent } from "../loop";
-import { streamerFor } from "../chat-client";
+import { streamerFor, type ChatStreamer } from "../chat-client";
+import { effortPlan } from "../effort";
 import { SYSTEM_PROMPT_VERSION } from "../prompt";
-import { resolveProvider } from "../provider";
+import { modelIdFor, resolveProvider } from "../provider";
 import { AgentTools, type ChainRequester, type V1Requester } from "../tools";
 import { ALL_CASES, type EvalCase } from "./cases";
 import {
@@ -193,7 +205,13 @@ function wiringFailures(
  */
 const PER_CASE_TIMEOUT_MS = 180_000;
 
-async function runCase(testCase: EvalCase, run: number, scripted: boolean): Promise<CaseResult> {
+/** Who answers: the scripted stand-in, or a model a reader could pick at an effort they could pick. */
+type Contestant =
+  | "scripted"
+  | { streamer: ChatStreamer; wireModel: string; model: AgentModel; effort: AgentEffort };
+
+async function runCase(testCase: EvalCase, run: number, by: Contestant): Promise<CaseResult> {
+  const scripted = by === "scripted";
   // A scripted run stays on this machine: a live case reads the fixture world instead.
   const world: EvalCase =
     scripted && testCase.world === "live" ? { ...testCase, world: "fixture" } : testCase;
@@ -223,7 +241,13 @@ async function runCase(testCase: EvalCase, run: number, scripted: boolean): Prom
 
   const events: AsyncGenerator<AgentEvent> = runAgentTurn(
     {
-      streamer: scripted ? scriptedStreamerFor(testCase) : streamerFor(AGENT_PROVIDER, API_KEY!),
+      ...(by === "scripted"
+        ? { streamer: scriptedStreamerFor(testCase) }
+        : {
+            streamer: by.streamer,
+            model: by.wireModel,
+            plan: effortPlan(by.model.id, by.effort),
+          }),
       tools,
       now,
       onTiming: (t) => {
@@ -325,18 +349,30 @@ function latencyOf(timing: TurnTiming | null): CaseLatency | null {
   return timing === null ? null : caseLatency(timing);
 }
 
+/** Reads `--model` and `--effort`, refusing what no reader could pick. */
+function contestant(model: string | undefined, effort: string | undefined): Contestant {
+  if (model === "scripted") return "scripted";
+  const refuse = (message: string): never => {
+    console.error(message);
+    process.exit(2);
+  };
+  const chosen = model === undefined ? agentModel(DEFAULT_AGENT_MODEL) : findAgentModel(model);
+  if (chosen === undefined) return refuse(`--model does not know "${model}"`);
+  if (!acceptsEffort(chosen, effort)) return refuse(`${chosen.name} has no effort "${effort}"`);
+  const wireModel = modelIdFor(AGENT_PROVIDER, chosen.id);
+  if (wireModel === null) return refuse(`${AGENT_PROVIDER.id} does not serve ${chosen.name}`);
+  if (!API_KEY)
+    return refuse(`${AGENT_PROVIDER.keyEnv} is required — this runner calls a real model`);
+  return { streamer: streamerFor(AGENT_PROVIDER, API_KEY), wireModel, model: chosen, effort };
+}
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const model = args.includes("--model") ? args[args.indexOf("--model") + 1] : undefined;
-  if (model !== undefined && model !== "scripted") {
-    console.error(`--model takes only "scripted"; the real model comes from the provider`);
-    process.exit(2);
-  }
-  const scripted = model === "scripted";
-  if (!scripted && !API_KEY) {
-    console.error(`${AGENT_PROVIDER.keyEnv} is required — this runner calls a real model`);
-    process.exit(2);
-  }
+  const effort = args.includes("--effort")
+    ? args[args.indexOf("--effort") + 1]
+    : DEFAULT_AGENT_EFFORT;
+  const by = contestant(model, effort);
   const only = args[args.indexOf("--only") + 1];
   const single = args[args.indexOf("--case") + 1];
   const verbose = args.includes("--verbose");
@@ -357,9 +393,9 @@ async function main(): Promise<void> {
   }
 
   console.log(
-    scripted
+    by === "scripted"
       ? `model SCRIPTED (wiring only — measures nothing about the real model) · prompt v${SYSTEM_PROMPT_VERSION} · fixture world`
-      : `model ${AGENT_PROVIDER.model} @ ${AGENT_PROVIDER.id} · prompt v${SYSTEM_PROMPT_VERSION} · /v1 ${V1_BASE_URL}`,
+      : `model ${by.wireModel} · effort ${by.effort} @ ${AGENT_PROVIDER.id} · prompt v${SYSTEM_PROMPT_VERSION} · /v1 ${V1_BASE_URL}`,
   );
   console.log(`${cases.length} cases${repeat > 1 ? ` × ${repeat}` : ""}\n`);
 
@@ -371,7 +407,7 @@ async function main(): Promise<void> {
   for (const { testCase, run } of runs) {
     let result: CaseResult;
     try {
-      result = await runCase(testCase, run, scripted);
+      result = await runCase(testCase, run, by);
     } catch (err) {
       // The last resort, for a throw outside the turn (an unreachable judge, a grading bug). A
       // thrown turn is caught inside `runCase`, which keeps its partial evidence; the zeros here
@@ -425,7 +461,7 @@ async function main(): Promise<void> {
       JSON.stringify(
         buildDump(
           {
-            model: scripted ? "scripted" : AGENT_PROVIDER.model,
+            model: by === "scripted" ? "scripted" : `${by.wireModel} (${by.effort})`,
             promptVersion: SYSTEM_PROMPT_VERSION,
             v1BaseUrl: V1_BASE_URL,
             ranAt: new Date().toISOString(),
@@ -457,7 +493,7 @@ async function main(): Promise<void> {
   console.log("────────────────────────────────────────");
   console.log(`${passed}/${results.length} passed · ${tokens.toLocaleString()} tokens`);
   console.log(
-    `\nlatency${scripted ? " (SCRIPTED model: our side only)" : ""}\n${latencySummary(results).join("\n")}`,
+    `\nlatency${by === "scripted" ? " (SCRIPTED model: our side only)" : ""}\n${latencySummary(results).join("\n")}`,
   );
 
   // Semantic properties are a person's job, and an unreviewed run must never read as clean. Exit 3:

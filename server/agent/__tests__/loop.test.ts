@@ -12,13 +12,14 @@ import type { CompletionParams, StreamEvent } from "../chat-client";
 import { pageContext } from "../page-context";
 import { AgentTools } from "../tools";
 import {
-  MAX_OUTPUT_TOKENS,
+  MAX_ANSWER_CHARS,
   MAX_TOOL_CALLS_PER_TURN,
   MODEL_IDLE_MS,
   STALL_RETRY_MS,
   runAgentTurn,
   type AgentEvent,
 } from "../loop";
+import { MAX_OUTPUT_TOKENS } from "../effort";
 import { MAX_ASK_BODY_BYTES, TURN_TIMEOUT_MS } from "../index";
 import { FIXTURE_NOW_MS, makeChain, makeV1 } from "../testing/fixture-world";
 
@@ -111,13 +112,13 @@ describe("the output cap", () => {
    * the assertion stricter than reality.
    */
   it("cannot emit an answer the input gate would reject on the follow-up", () => {
-    expect(MAX_OUTPUT_TOKENS * 4).toBeLessThan(MAX_ASSISTANT_MESSAGE_CHARS);
+    expect(MAX_ANSWER_CHARS).toBeLessThan(MAX_ASSISTANT_MESSAGE_CHARS);
   });
 
   it("lets the trail show a whole round's preamble uncut", () => {
     // The narration cap must be at least what one round can emit, or the trail elides real working
     // mid-word. Same 4 chars/token pessimism as above.
-    expect(MAX_NARRATION_CHARS).toBeGreaterThanOrEqual(MAX_OUTPUT_TOKENS * 4);
+    expect(MAX_NARRATION_CHARS).toBeGreaterThanOrEqual(MAX_ANSWER_CHARS);
   });
 
   it("cannot emit an answer the wire limit would refuse when the whole history is replayed", () => {
@@ -679,9 +680,9 @@ describe("the zero-output model-call retry", () => {
     let calls = 0;
     async function* streamer(): AsyncGenerator<StreamEvent> {
       calls += 1;
-      yield { type: "reasoning" };
+      yield { type: "reasoning", chars: 40 };
       await new Promise((r) => setTimeout(r, 150));
-      yield { type: "reasoning" };
+      yield { type: "reasoning", chars: 40 };
       yield content("391");
       yield done();
     }
