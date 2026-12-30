@@ -36,7 +36,9 @@ never puts a number where the chain is silent.
 
 The code in this repository sets no cookies, does no client-side tracking and keeps no visitor
 logs. On shieldedscan.xyz, Cloudflare stands in front of the website to keep bots out, and it does
-set cookies and run a check in the browser; the data API has neither.
+set cookies and run a check in the browser; the data API has neither. Both are also on Tor, without
+Cloudflare: the website at `shield2h2hjg7jlwn3qip7rbwbw5kvbkz7j4jndb65etbxmmnbfu26yd.onion`, the API at
+`api.` in front of that name.
 [/privacy](https://shieldedscan.xyz/privacy) says what each party does.
 
 ## Quick start

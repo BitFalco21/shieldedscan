@@ -196,7 +196,16 @@ describe("its limits", () => {
 describe("the address", () => {
   it("is one well-formed version 3 address, the same wherever it is written", () => {
     expect(ONION_HOST).toMatch(/^[a-z2-7]{55}d\.onion$/);
-    const named = new Set(onion.match(/[a-z2-7]{56}\.onion/g));
+    expect(readFileSync("README.md", "utf8")).toContain(ONION_HOST);
+    const named = new Set([onion, main].flatMap((f) => f.match(/[a-z2-7]{56}\.onion/g) ?? []));
     expect(named).toEqual(new Set([ONION_HOST]));
+  });
+
+  it("is offered on the public site's pages, except the one the onion copy lacks", () => {
+    const pub = block(main, "shieldedscan.xyz");
+    expect(matcher(pub, "also_on_tor")).toBe("not path /ai-agent /ai-agent/* /api/* /_next/*");
+    expect(pub).toContain(`\theader @also_on_tor Onion-Location "${ONION_SITE_URL}{uri}"\n`);
+    // The testnet has no onion address to offer.
+    expect(main.match(/Onion-Location "/g)).toHaveLength(1);
   });
 });
