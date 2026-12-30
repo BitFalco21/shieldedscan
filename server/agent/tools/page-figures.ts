@@ -13,7 +13,7 @@ import { asRecord } from "./json";
 import { NOT_SHAPED } from "./node-software";
 
 /**
- * Figures a page prints that `/v1` does not publish, read privately for `chain_status`: the
+ * Figures a page prints, read privately for `chain_status`: the
  * rolling 24-hour fee total (/analytics, /blocks, /txs), the orphan rate and weekly reorg counts
  * beside the reorg log (/reorgs), and the crawl index's maturity beside the node counts
  * (/network). Each rate and total arrives as text with its denominator.

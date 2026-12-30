@@ -14,6 +14,7 @@ import {
   type PoolMigrationRaw,
 } from "../../chain-window";
 import type { FxPort } from "../../fx-rates";
+import { safeZat } from "../../safe-zat";
 import type { AnalyticsPool } from "./dto";
 import { zeroPoolCounts } from "./params";
 
@@ -40,6 +41,12 @@ export interface AnalyticsData {
     interval: ChainWindowGroupBy,
   ): Promise<Map<number, Record<AnalyticsPool, number>>>;
   flows(from: number, to: number, interval: ChainWindowGroupBy): Promise<FlowRow[]>;
+  /** Each transaction's net across the pools, summed by direction, per bucket. */
+  transactionFlows(
+    from: number,
+    to: number,
+    interval: ChainWindowGroupBy,
+  ): Promise<TransactionFlows>;
   migrations(
     from: number,
     to: number,
@@ -65,7 +72,7 @@ export interface AnalyticsData {
 export type DailyView =
   "chain_day_rollup" | "chain_day_pool_tx" | "chain_day_pool_boundary" | "chain_day_pool_migration";
 
-/** How each view spells its day — `chain_day_rollup` keys on unix seconds, the rest on a date. */
+/** How each view spells its day: `chain_day_rollup` keys on unix seconds, the rest on a date. */
 const DAY_OF: Record<DailyView, string> = {
   chain_day_rollup: "max(ts)",
   chain_day_pool_tx: "EXTRACT(EPOCH FROM max(day))::bigint",
@@ -86,6 +93,64 @@ export interface FlowRow {
   hubTxs: number;
   hubZat: number;
 }
+
+export interface TransactionFlowRow {
+  bucketTs: number;
+  /** Days of the bucket that were counted. */
+  days: number;
+  /** Null when the sum is past what a JSON number holds exactly. */
+  shieldedZat: number | null;
+  unshieldedZat: number | null;
+}
+
+export interface TransactionFlows {
+  rows: TransactionFlowRow[];
+  /** The first and newest days counted, whatever the window; null when none is. */
+  firstDay: number | null;
+  lastDay: number | null;
+  /** The last block in the rows' figures; null when no day of the window was counted. */
+  coveredThroughHeight: number | null;
+}
+
+/** The bucket key for a `ts` column, a UTC day's start: the same keys `bucketExpr` gives. */
+const TS_BUCKET: Record<ChainWindowGroupBy, string> = {
+  none: "0::bigint",
+  day: "ts",
+  month:
+    "EXTRACT(EPOCH FROM date_trunc('month', to_timestamp(ts) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::bigint",
+};
+
+/**
+ * Each day's flow by transaction, summed per bucket, with the days and the height it covers: one
+ * statement, so they come from one state of the tables.
+ *
+ * The days counted are `chain_day_network`'s, which has every day with a block. The flow table has
+ * a row only for a day with a transaction beside the coinbase, so a day without one is a zero, but
+ * only where the day's own counts agree there was none: otherwise its flow is still to come.
+ */
+const TRANSACTION_FLOW_SQL = (interval: ChainWindowGroupBy) => `
+  WITH counted AS (
+    SELECT n.ts, r.top_height,
+           COALESCE(f.shielded_zat, 0) AS shielded_zat,
+           COALESCE(f.unshielded_zat, 0) AS unshielded_zat
+      FROM chain_day_network n
+      LEFT JOIN chain_day_shielding_flow f ON f.ts = n.ts
+      LEFT JOIN chain_day_rollup r ON r.ts = n.ts
+     WHERE n.ts >= $1::bigint AND n.ts < $2::bigint
+       AND (f.ts IS NOT NULL OR r.transparent + r.mixed + r.shielded = 0)
+  ),
+  buckets AS (
+    SELECT ${TS_BUCKET[interval]} AS bucket_ts, COUNT(*)::int AS days,
+           SUM(shielded_zat) AS shielded, SUM(unshielded_zat) AS unshielded
+      FROM counted GROUP BY 1
+  )
+  SELECT (SELECT min(ts) FROM chain_day_network) AS first_day,
+         (SELECT max(ts) FROM chain_day_network) AS last_day,
+         (SELECT CASE WHEN count(top_height) = count(*) THEN max(top_height) END
+            FROM counted) AS through,
+         b.*
+    FROM (SELECT 1) AS one LEFT JOIN buckets b ON TRUE
+   ORDER BY b.bucket_ts`;
 
 /**
  * The bucket key for a `date` column. `none` collapses to 0; a day or month keys on its UTC
@@ -186,6 +251,37 @@ export class PostgresAnalyticsData implements AnalyticsData {
       hubTxs: n(r.hub_txs ?? null),
       hubZat: n(r.hub_zat ?? null),
     }));
+  }
+
+  async transactionFlows(
+    from: number,
+    to: number,
+    interval: ChainWindowGroupBy,
+  ): Promise<TransactionFlows> {
+    const { rows } = await this.pool.query<{
+      first_day: string | null;
+      last_day: string | null;
+      through: number | null;
+      bucket_ts: string | null;
+      days: number;
+      shielded: string;
+      unshielded: string;
+    }>(TRANSACTION_FLOW_SQL(interval), [from, to]);
+    const head = rows[0];
+    const day = (ts: string | null | undefined) => (ts == null ? null : Number(ts));
+    return {
+      firstDay: day(head?.first_day),
+      lastDay: day(head?.last_day),
+      coveredThroughHeight: head?.through ?? null,
+      rows: rows
+        .filter((r) => r.bucket_ts !== null)
+        .map((r) => ({
+          bucketTs: Number(r.bucket_ts),
+          days: r.days,
+          shieldedZat: safeZat(r.shielded),
+          unshieldedZat: safeZat(r.unshielded),
+        })),
+    };
   }
 
   migrations(

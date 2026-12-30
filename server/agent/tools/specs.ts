@@ -50,6 +50,7 @@ import {
   enrichOrphanRate,
   enrichReorgWeeks,
 } from "./page-figures";
+import { withoutReadElsewhere } from "./read-elsewhere";
 import type { AggregateSpec, InsightSpec } from "./types";
 
 /**
@@ -93,9 +94,9 @@ export interface ChainStatusFacet {
  * to mislabel — e.g. `market`, CoinGecko's figures, which `/v1` deliberately does not republish
  * (`market-routes.ts` says why). The surface therefore travels per facet.
  *
- * `chainPaths` are private reads that ride along on a public facet, for a figure a page prints and
- * `/v1` does not publish: the orphan rate and weekly counts beside the reorg log, and the crawl
- * record's index maturity beside the node counts.
+ * `chainPaths` are private reads that ride along on a public facet: the crawl record's index
+ * maturity beside the node counts, which `/v1` does not publish, and the orphan rate and weekly
+ * counts beside the reorg log, whose private payloads are shaped into finished text here.
  */
 // Exported so tests derive paths from the real constant rather than restating them: a renamed
 // facet must break them.
@@ -132,8 +133,8 @@ export const CHAIN_STATUS_FACETS = {
   /*
    * What the per-software pages (/network/software/zakura, /zebra, /zcashd) and the NU7 tab print:
    * the last week's blocks by coinbase mark per pool, each client's nodes and releases, Zakura's stop
-   * heights against the tip, upgrade readiness and our own node's peers. Private: `/v1/nodes` withholds
-   * per-release tip lag and the marks. One facet over every read, because the countdown needs the
+   * heights against the tip, upgrade readiness and our own node's peers. Private: `/v1/nodes` leaves out
+   * a small release's lag and the marks. One facet over every read, because the countdown needs the
    * block tip beside Zakura's releases.
    */
   "node-software": { surface: "chain", paths: NODE_SOFTWARE_PATHS },
@@ -600,12 +601,18 @@ export const MAX_CROSSCHAIN_ROWS = 10;
  * the spec belongs to one of them.
  */
 export const FACET_AGGREGATES: Readonly<Record<string, AggregateSpec>> = {
-  "/v1/analytics/records": { note: RECORDS_NOTE },
+  "/v1/analytics/records": {
+    note: RECORDS_NOTE,
+    enrich: (payload) => withoutReadElsewhere("/v1/analytics/records", payload),
+  },
   // /quantum's chain sections, ridden along on the 'post-quantum' facet.
   "/v1/analytics/quantum": { note: QUANTUM_NOTE, enrich: enrichQuantum },
   "/v1/network/mining": { note: MINING_TERMS_NOTE },
   "/v1/network/attestations": { note: ATTESTATIONS_NOTE },
-  "/v1/nodes": { note: NODES_NOTE },
+  "/v1/nodes": {
+    note: NODES_NOTE,
+    enrich: (payload) => withoutReadElsewhere("/v1/nodes", payload),
+  },
   "/v1/nodes/geography": { note: NODES_NOTE, enrich: withoutGeographyCells },
   "/v1/nodes/concentration": { note: NODES_NOTE },
   "/v1/nodes/history": { note: NODE_HISTORY_NOTE, enrich: recentNodeHistory },

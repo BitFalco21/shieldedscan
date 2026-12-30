@@ -189,7 +189,9 @@ describe("the MCP tools are the /api-docs catalogue", () => {
     // node and halving tool notes, and the mempool's waits view by shorter parameter and chain
     // tool notes. Raised again, 46 KB to 47 KB, for NU8's post-quantum coins (Dec 2026): a
     // `post-quantum` view of `supply` and post-quantum addresses on `address`, after tightening the
-    // supply descriptions; the rest would have meant cutting caveats a model needs.
+    // supply descriptions; the rest would have meant cutting caveats a model needs. The orphan
+    // rate, releases' tip lag, counts by kind and flow by transaction (Dec 2026) were paid for by
+    // no longer spelling out a date's format twice or a type the schema already states.
     const bytes = new TextEncoder().encode(
       JSON.stringify({ tools: tools.map((t) => t.tool) }),
     ).length;

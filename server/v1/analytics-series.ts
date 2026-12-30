@@ -5,6 +5,8 @@ import { POOL_NAMES, type PoolName } from "@/domain/pool";
 import type { FeeExtreme, FeeExtremeScope, FeeExtremes, ValueExtremes } from "@/domain";
 import { readCrossingRecords, type CrossingRecord, type CrossingRecords } from "../boundary-daily";
 import { Cached } from "../cached";
+import { loadFees24h } from "../fees-24h";
+import { loadTxCountsThrough, type TxCountsThrough } from "../tx-counts";
 import {
   IRONWOOD_INFLOW_SQL,
   readFeeExtremes,
@@ -19,6 +21,7 @@ import { loadOrchardDrain } from "../orchard-drain";
 import { MAX_DAY_BUCKETS, ParamError, parseOptionalDayEdges, rejectUnknown } from "./params";
 import { errorBody, routeGroupErrors, setCache } from "./http";
 import { createBuiltCache } from "./keyed-cache";
+import { OptionalRead } from "./optional-read";
 import { loadPoolUsage, type PoolUsageRow } from "../pool-usage";
 import { SHAPE_PARAMS, applyShape, parseShape } from "./series-shape";
 
@@ -253,6 +256,29 @@ async function loadIronwood(pool: Pool, activationHeight: number): Promise<Ironw
       minedZat: Number(r.mined),
       feesPaidZat: Number(r.fees),
     },
+  };
+}
+
+const TX_KINDS_BASIS =
+  "every transaction mined from the first block through coveredThroughHeight. Here coinbase is counted, as a kind of its own; every other figure in this answer leaves it out. mixedByDirection splits mixed and adds nothing to total.";
+
+/** The all-time counts on the wire, or null with its reason. */
+function transactionsByKind(t: TxCountsThrough | null, unknowns: Record<string, string>) {
+  if (t === null) {
+    unknowns["data.transactionsByKind"] = "unmeasured";
+    return null;
+  }
+  if (t.directions === null) unknowns["data.transactionsByKind.mixedByDirection"] = "unmeasured";
+  const { transparent, mixed, shielded, coinbase } = t.kinds;
+  return {
+    basis: TX_KINDS_BASIS,
+    coveredThroughHeight: t.height,
+    total: transparent + mixed + shielded + coinbase,
+    transparent,
+    mixed,
+    fullyShielded: shielded,
+    coinbase,
+    mixedByDirection: t.directions,
   };
 }
 
@@ -491,6 +517,16 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
   }>(MEMO_MS, { staleMs: STALE_MS });
   const poolUsage = new Cached<PoolUsageRow[]>(MEMO_MS, { staleMs: STALE_MS });
   const builtUsage = createBuiltCache(now);
+  // Each joined an answer that is whole without it, so neither can fail or hold that answer up.
+  const last24h = new OptionalRead(async () => {
+    const asOf = nowSec();
+    const fees = await loadFees24h(pool, asOf);
+    return fees === null ? null : { ...fees, asOf };
+  });
+  const txCounts = new OptionalRead(() => loadTxCountsThrough(pool), {
+    freshMs: MEMO_MS,
+    staleMs: STALE_MS,
+  });
 
   app.onError(routeGroupErrors("the chain index could not answer just now; retry shortly"));
 
@@ -637,13 +673,15 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
     const shape = parseShape(q);
     const w = parseSeriesWindow(q);
     const TRAILING_DAYS = 90;
-    const [rows, trailing] = await Promise.all([
+    const [rows, trailing, day] = await Promise.all([
       w.interval === "day"
         ? feeDays.get(() => loadFeeKinds(pool, "chain_day_fee_kind"))
         : feeMonths.get(() => loadFeeKinds(pool, "chain_month_fee_kind")),
       feeTrailing.get(() => loadFeeTrailing(pool, TRAILING_DAYS)),
+      last24h.get(),
     ]);
     const unknowns: Record<string, string> = {};
+    if (day === null) unknowns["data.last24h"] = "unmeasured";
     const byPeriod = new Map<number, Partial<Record<FeeKind, FeeKindRow>>>();
     for (const r of rows.filter((r) => inWindow(w)(r.ts))) {
       byPeriod.set(r.ts, { ...(byPeriod.get(r.ts) ?? {}), [r.kind]: r });
@@ -689,7 +727,7 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
         ];
       }),
     );
-    cacheHeader(c);
+    setCache(c, day === null ? "incomplete" : "series");
     return c.json(
       applyShape(
         {
@@ -700,6 +738,16 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
             "fee paid per transaction, coinbase excluded; percentiles are computed over the period's own transactions and must never be averaged across periods",
           data: {
             interval: w.interval,
+            // Every fee in the blocks of the last 24 hours added up, whatever window was asked for.
+            last24h:
+              day === null
+                ? null
+                : {
+                    ...amount(day.zat),
+                    blocksCovered: day.blocksCovered,
+                    blocksTotal: day.blocksTotal,
+                    asOf: day.asOf,
+                  },
             trailing: { days: TRAILING_DAYS, byKind: trailingByKind },
             points,
           },
@@ -767,14 +815,17 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
    */
   app.get("/v1/analytics/records", async (c) => {
     rejectUnknown(c.req.query(), []);
-    const r = await records.get(async () => {
-      const [fees, value, crossings] = await Promise.all([
-        readFeeExtremes(pool),
-        readValueExtremes(pool),
-        readCrossingRecords(pool).catch(() => null),
-      ]);
-      return { fees, value, crossings };
-    });
+    const [r, counts] = await Promise.all([
+      records.get(async () => {
+        const [fees, value, crossings] = await Promise.all([
+          readFeeExtremes(pool),
+          readValueExtremes(pool),
+          readCrossingRecords(pool).catch(() => null),
+        ]);
+        return { fees, value, crossings };
+      }),
+      txCounts.get(),
+    ]);
     const record = (e: FeeExtreme, named: "txid" | "height") => ({
       amount: amount(e.feeZat),
       ties: e.count,
@@ -810,7 +861,7 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
         considered: x.considered,
       };
     };
-    cacheHeader(c);
+    setCache(c, counts === null ? "incomplete" : "series");
     return c.json({
       query: {},
       coverage: { status: "complete", notes: [] },
@@ -846,6 +897,7 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
                     ? null
                     : utcDayFromSeconds(crossings.coveredThrough),
               },
+        transactionsByKind: transactionsByKind(counts, unknowns),
       },
       unknowns,
       asOf: nowSec(),

@@ -267,6 +267,14 @@ export const ANALYTICS_GROUP: ApiGroup = {
           description: "Any of sprout, sapling, orchard, ironwood; default all four.",
           example: "ironwood",
         },
+        {
+          name: "basis",
+          kind: "query",
+          type: "pool | transaction",
+          required: false,
+          description:
+            "Default pool. `transaction` counts each transaction once, by its net across all pools; not with `pool`.",
+        },
         ...RANKING_PARAMS,
       ],
       exampleResponse: `{
@@ -368,6 +376,12 @@ export const ANALYTICS_GROUP: ApiGroup = {
       notes: [
         "These counts are per pool, not per transaction: a transaction unshielding from two pools appears under both. Do not compare them with `/v1/analytics/activity`'s direction counts.",
         "Pool-to-pool movement is not here; use `/v1/analytics/migrations`.",
+        "`basis=transaction` answers another shape: the totals and each bucket are `{daysCounted, shielded, unshielded, netZat, netZec}`. Each transaction's net change across all pools counts once, as one shielding or one unshielding, and both are gross totals of `{amountZat, amountZec}`. It is what the site's shielding-flow chart draws.",
+        "On that basis `data.coveredThroughHeight` is the last block in the figures. `indexed.height` is the newest block indexed, which the daily totals trail by a little. An amount is null (`omitted`) where its zatoshi sum is past 2^53, too large for a JSON number to hold exactly; ask for a shorter window.",
+        "On that basis a fully shielded transaction's fee counts as unshielded, because it leaves the pools, and coinbase is left out. A day whose blocks held only coinbase is a counted zero. A period with no day counted is null with its reason in `unknowns`, and a missing day makes `coverage.status` `floor`.",
+      ],
+      toolNotes: [
+        "Per pool, a transaction using two pools counts under both: do not compare with analytics_activity's directions. Pool-to-pool is analytics_migrations. basis=transaction: gross totals; fully shielded fees count as unshielded.",
       ],
     },
     {
@@ -1699,7 +1713,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
       path: "/v1/analytics/fees",
       title: "What a transaction costs, by privacy kind",
       description:
-        "Median and quartile fees by kind (transparent, mixed, fully shielded) per day or month, and each kind's trailing-90-day distribution with its mean and sample size.",
+        "Median and quartile fees by kind (transparent, mixed, fully shielded) per day or month, and each kind's trailing-90-day distribution with its mean and sample size. Also all fees paid in the last 24 hours (`last24h`).",
       params: [
         {
           name: "from",
@@ -1743,6 +1757,13 @@ export const ANALYTICS_GROUP: ApiGroup = {
   "basis": "fee paid per transaction, coinbase excluded; percentiles are computed over the period's own transactions and must never be averaged across periods",
   "data": {
     "interval": "month",
+    "last24h": {
+      "zat": 263365908,
+      "zec": "2.63365908",
+      "blocksCovered": 3448,
+      "blocksTotal": 3448,
+      "asOf": 1798629305
+    },
     "trailing": {
       "days": 90,
       "byKind": {
@@ -1859,13 +1880,16 @@ export const ANALYTICS_GROUP: ApiGroup = {
     ]
   },
   "unknowns": {},
-  "asOf": 1791043738
+  "asOf": 1798629310
 }`,
       notes: [
         "Percentiles are computed over each period's own transactions and must never be averaged across periods: a monthly median is not the median of daily medians.",
         "A kind with no fee-paying transaction in a period is `null` with reason `nonexistent`. Coinbase transactions pay no fee and are excluded.",
+        "`last24h` adds up every fee in the blocks of the 24 hours before its own `asOf`, whatever window was asked for. Where `blocksCovered` is under `blocksTotal` some blocks have no fee total yet, so the sum is a lower bound. It is null (`unmeasured`) when no block is covered or it could not be read.",
       ],
-      toolNotes: ["Never average percentiles across periods. Coinbase excluded."],
+      toolNotes: [
+        "Never average percentiles across periods. Coinbase excluded. `last24h`: a lower bound while blocksCovered < blocksTotal.",
+      ],
     },
     {
       id: "analytics-fee-convention",
@@ -2214,7 +2238,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
       path: "/v1/analytics/records",
       title: "All-time fee and value records",
       description:
-        "The lowest, lowest non-zero and highest fee ever paid by a transaction and by a whole block, and the range of transparent value moved by a single transaction.",
+        "The lowest, lowest non-zero and highest fee ever paid by a transaction and by a whole block, the range of transparent value moved by a single transaction, the largest single shielding, unshielding and migration, and how many transactions of each kind were ever mined (`transactionsByKind`).",
       params: [],
       exampleResponse: `{
   "query": {},
@@ -2226,7 +2250,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
     "name": "ShieldedScan",
     "url": "https://shieldedscan.xyz/charts/median-fee"
   },
-  "basis": "coinbase excluded throughout. A record is named only when it is unique (ties = 1). transparentValue covers transactions with a public amount only — never the largest transaction on Zcash, whose shielded amounts are encrypted.",
+  "basis": "coinbase excluded throughout. A record is named only when it is unique (ties = 1). transparentValue covers transactions with a public amount only — never the largest transaction on Zcash, whose shielded amounts are encrypted. crossings are the largest single shielding (transparent value into the pools), unshielding (out of them) and pool migration, each measured by the balances the pools themselves publish.",
   "data": {
     "fees": {
       "transaction": {
@@ -2257,7 +2281,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           "txid": "7a34e0c7bd9a381fa915da188da0a039d32d7d7b9bdec386757f5de2ec35c9d1",
           "height": 3065135
         },
-        "considered": 15029728
+        "considered": 15653995
       },
       "block": {
         "lowest": {
@@ -2265,7 +2289,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
             "zat": 0,
             "zec": "0.00000000"
           },
-          "ties": 770393,
+          "ties": 873532,
           "height": null
         },
         "lowestNonZero": {
@@ -2284,7 +2308,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           "ties": 1,
           "height": 3065135
         },
-        "considered": 3506024
+        "considered": 3731052
       }
     },
     "transparentValue": {
@@ -2306,19 +2330,68 @@ export const ANALYTICS_GROUP: ApiGroup = {
         "txid": "d913e08e76ea94896b7ef20e680b806c3e8864adbbc55e900167fefd8389dd10",
         "height": 2889330
       },
-      "considered": 13505114,
-      "coveredThroughHeight": 3505923
+      "considered": 13934592,
+      "coveredThroughHeight": 3730776
+    },
+    "crossings": {
+      "shielding": {
+        "amount": {
+          "zat": 29999999985000,
+          "zec": "299999.99985000"
+        },
+        "ties": 1,
+        "txid": "dee6b35718a1a0aa20e9ebe68ba992ff7e31bb24fed63285120bf6f3c90d9617",
+        "height": 2848699,
+        "considered": 1214476
+      },
+      "unshielding": {
+        "amount": {
+          "zat": 20207620725000,
+          "zec": "202076.20725000"
+        },
+        "ties": 1,
+        "txid": "e179e5b0f9fec1c6a9718b1dbe8cedddf1d8e494db276fe72c047a153365a163",
+        "height": 3190907,
+        "considered": 1497479
+      },
+      "migration": {
+        "amount": {
+          "zat": 6190098320484,
+          "zec": "61900.98320484"
+        },
+        "ties": 1,
+        "txid": "0a99f9e23dbe0b8cc7a6b053e5e494b6e04a65e1b463546e7f052ed5f023e345",
+        "height": 3614285,
+        "considered": 75473
+      },
+      "coveredThroughDay": "2026-12-30"
+    },
+    "transactionsByKind": {
+      "basis": "every transaction mined from the first block through coveredThroughHeight. Here coinbase is counted, as a kind of its own; every other figure in this answer leaves it out. mixedByDirection splits mixed and adds nothing to total.",
+      "coveredThroughHeight": 3729415,
+      "total": 19379474,
+      "transparent": 11200252,
+      "mixed": 2731575,
+      "fullyShielded": 1718231,
+      "coinbase": 3729416,
+      "mixedByDirection": {
+        "shielding": 1213806,
+        "unshielding": 1496817,
+        "indeterminate": 20952
+      }
     }
   },
   "unknowns": {},
-  "asOf": 1791117400
+  "asOf": 1798629509
 }`,
       notes: [
         "A record is named (txid or height) only when it is unique: the lowest fee is 0 with tens of thousands of ties, so naming one would be arbitrary.",
         '`transparentValue` covers transactions with a public amount only — never "the largest transaction on Zcash", whose shielded amounts are encrypted.',
+        "`transactionsByKind` counts every transaction from the first block through `coveredThroughHeight`. It is the one part that counts coinbase, as a kind of its own: `total` is the four kinds added up. `mixedByDirection` splits `mixed` by which way value crossed, `indeterminate` where pools moved both ways.",
+        "It is null (`unmeasured`) while the counts are being rebuilt or do not cover every block; the records above still answer.",
       ],
       toolNotes: [
-        "Named only when unique (ties = 1). transparentValue covers public amounts only, never the largest Zcash transaction.",
+        "Named only when unique (ties = 1). transparentValue covers public amounts only, never the largest Zcash transaction. Only transactionsByKind counts coinbase, on its own.",
       ],
     },
   ],

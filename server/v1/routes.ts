@@ -102,6 +102,7 @@ import {
   toHubQueue,
 } from "./map";
 import type { HubQueueReader } from "../hub-queue";
+import type { ReorgHistoryReader } from "./reorg-history";
 
 /**
  * The public, keyless /v1 surface.
@@ -199,6 +200,8 @@ export interface V1Deps {
   extras?: V1Extras;
   /** Which venues are configured, for coverage objects. */
   enabledProtocols: Record<string, boolean>;
+  /** The orphan rate and weekly counts beside the reorg summary; absent, they are unmeasured. */
+  reorgHistory?: ReorgHistoryReader;
   /** The follower's poll cadence, stated in the reorg scope. */
   reorgPollSeconds?: number;
   /**
@@ -1141,9 +1144,14 @@ export function v1Routes(deps: V1Deps): Hono {
   app.get("/v1/reorgs/summary", async (c) => {
     rejectUnknownParams(c, []);
     if (!deps.pool) return upstreamDown(c, "the reorg log");
-    const summary = await getReorgSummary(deps.pool);
-    setCache(c, "aggregate");
-    return c.json(toReorgSummary(summary, deps.reorgPollSeconds ?? 5));
+    const [summary, orphanRate, weeks] = await Promise.all([
+      getReorgSummary(deps.pool),
+      deps.reorgHistory?.orphanRate() ?? null,
+      deps.reorgHistory?.weeks() ?? null,
+    ]);
+    // Not `aggregate`: a rate over the last 24 hours is wrong an hour later.
+    setCache(c, orphanRate === null || weeks === null ? "incomplete" : "series");
+    return c.json(toReorgSummary(summary, deps.reorgPollSeconds ?? 5, { orphanRate, weeks }));
   });
 
   // --------------------------------------------------------------------------- mempool

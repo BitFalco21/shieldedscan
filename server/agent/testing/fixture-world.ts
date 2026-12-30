@@ -727,6 +727,7 @@ function crossChainAnalytics(store: MemoryStorePort): AnalyticsData {
     window: absent,
     poolTxByBucket: absent,
     flows: absent,
+    transactionFlows: absent,
     migrations: absent,
     crosschain: (filters, groupBy) => store.aggregate(filters, groupBy),
     dailyThrough: async () => null,

@@ -6,6 +6,7 @@ import type { LiveNodeRow, NetmapReader, NetmapSnapshot } from "../netmap/snapsh
 import { v1AddressWindowRoutes } from "../v1/address-windows";
 import { V1_MINING_PATH, v1MiningRoutes } from "../v1/mining";
 import { v1NodesRoutes } from "../v1/network-nodes";
+import { documentedExample, shapeOf } from "./support/documented-shape";
 
 /**
  * The third batch on `/v1`: the node map, mining terms and per-address windows. Each against a
@@ -247,6 +248,117 @@ describe("/v1/nodes*", () => {
     expect(body.data.answering).toBe(3);
     expect(body.data.ipv6.answering).toBe(1);
     expect(body.data.clients.length).toBeGreaterThan(0);
+  });
+
+  describe("releases on /v1/nodes", () => {
+    const TIP = 3_505_000;
+    const summary = async (over: object) =>
+      (
+        await v1NodesRoutes({
+          read: async () => Object.assign(snapshot(), { crawlsTotal: 2 }, over),
+          close: async () => {},
+        }).request("/v1/nodes")
+      ).json();
+    /** One release run by three nodes: level with us, far behind, and one that gave no height. */
+    const zebras = () => {
+      const [node] = snapshot().live;
+      return [TIP, TIP - 5_000, null].map((best_height, i) => ({
+        ...node!,
+        host: `203.0.113.${i + 1}`,
+        best_height,
+      }));
+    };
+    const recentBlocks = [{ height: TIP, receivedAt: NOW - 600 }];
+
+    it("counts each release's nodes behind the tip, apart from those it cannot tell", async () => {
+      const body = await summary({ live: zebras(), recentBlocks });
+      const { data, unknowns } = body;
+      expect(shapeOf(documentedExample("/v1/nodes"))).toEqual(shapeOf(body));
+      expect(data.releases).toEqual({
+        basis: "floor",
+        behindTipBlocks: expect.any(Number),
+        minNodes: 3,
+        groups: [
+          {
+            client: "Zebra",
+            version: "2.5.0",
+            protocolVersion: 170_140,
+            nodes: 3,
+            behindTip: 1,
+            tipUnknown: 1,
+          },
+        ],
+      });
+      expect(data.releases.behindTipBlocks).toBeGreaterThan(0);
+      expect(unknowns).toEqual({});
+    });
+
+    it("states no lag and no threshold when no block is held to measure against", async () => {
+      const { data, unknowns } = await summary({ live: zebras(), recentBlocks: [] });
+      expect(data.releases.groups[0]).toMatchObject({ nodes: 3, behindTip: 0, tipUnknown: 3 });
+      expect(data.releases.behindTipBlocks).toBeNull();
+      expect(unknowns).toEqual({ "data.releases.behindTipBlocks": "unmeasured" });
+    });
+
+    it("gives the reason for a version a node did not declare", async () => {
+      const [node] = snapshot().live;
+      const { data, unknowns } = await summary({
+        live: Array.from({ length: 3 }, (_, i) => ({
+          ...node!,
+          host: `203.0.113.${i + 1}`,
+          user_agent: null,
+          protocol_version: null,
+        })),
+        recentBlocks,
+      });
+      expect(data.releases.groups[0]).toMatchObject({ version: null, protocolVersion: null });
+      expect(unknowns).toEqual({
+        "data.releases.groups.0.version": "nonexistent",
+        "data.releases.groups.0.protocolVersion": "nonexistent",
+      });
+    });
+
+    it("gives no lag for a release under three nodes, which would be one node's", async () => {
+      const { data, unknowns, notes } = await summary({ live: zebras().slice(1), recentBlocks });
+      expect(data.releases.groups).toEqual([
+        {
+          client: "Zebra",
+          version: "2.5.0",
+          protocolVersion: 170_140,
+          nodes: 2,
+          behindTip: null,
+          tipUnknown: null,
+        },
+      ]);
+      expect(unknowns).toEqual({
+        "data.releases.groups.0.behindTip": "omitted",
+        "data.releases.groups.0.tipUnknown": "omitted",
+      });
+      expect(notes.join(" ")).toMatch(/fewer than minNodes nodes.*single node/);
+    });
+
+    it("says a single crawl has no interval", async () => {
+      const { data, unknowns } = await summary({ live: zebras(), crawlsTotal: 1, recentBlocks });
+      expect(data.crawls.intervalSeconds).toBeNull();
+      expect(unknowns).toEqual({ "data.crawls.intervalSeconds": "nonexistent" });
+    });
+
+    it("leaves every other count answering when the releases cannot be worked out", async () => {
+      const broken = Object.defineProperty(snapshot(), "releaseDays", {
+        get: () => {
+          throw new Error("no daily record");
+        },
+      });
+      const res = await v1NodesRoutes({
+        read: async () => broken,
+        close: async () => {},
+      }).request("/v1/nodes");
+      const body = await res.json();
+      expect(res.status).toBe(200);
+      expect(body.data.answering).toBe(3);
+      expect(body.data.releases).toBeNull();
+      expect(body.unknowns["data.releases"]).toBe("unmeasured");
+    });
   });
 
   it("lists nodes with what each figure counts, and is strict about its filters", async () => {

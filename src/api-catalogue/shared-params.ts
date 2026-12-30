@@ -11,7 +11,7 @@ export const RANKING_PARAMS: ApiParam[] = [
     kind: "query",
     type: "field path",
     required: false,
-    description: "Rank the periods by this numeric field.",
+    description: "Rank periods by this numeric field.",
   },
   {
     name: "order",
@@ -25,14 +25,14 @@ export const RANKING_PARAMS: ApiParam[] = [
     kind: "query",
     type: "1\u2013100",
     required: false,
-    description: "Keep the first N ranked periods. Needs sort.",
+    description: "Keep the first N ranked. Needs sort.",
   },
   {
     name: "fields",
     kind: "query",
     type: "comma-separated field paths",
     required: false,
-    description: "Keep only these fields in each period.",
+    description: "Keep only these fields per period.",
   },
 ];
 

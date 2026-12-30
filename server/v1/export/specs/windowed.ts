@@ -96,18 +96,50 @@ const amountCols = (name: string, path: string, what: string) => [
   col(`${name}_zat`, "zat", `value.${path}.amountZat`, `${what}: zatoshi.`),
 ];
 
+const POOL_FLOW_COLUMNS = [
+  PERIOD_START,
+  col("pool", "text", "pool", "sprout | sapling | orchard | ironwood."),
+  ...amountCols("shielded", "shielded", "Value entering the pool from the transparent side"),
+  ...amountCols("unshielded", "unshielded", "Value leaving the pool to the transparent side"),
+  col("net_zat", "zat", "value.netZat", "shielded_zat minus unshielded_zat."),
+  ...amountCols("coinbase", "coinbase", "Shielded coinbase paid into the pool"),
+];
+
+/** Empty in a period with no day counted (before the first, or missing), or past an exact number. */
+const FLOW_ABSENT = ["unmeasured", "nonexistent", "omitted"] as const;
+
+const TRANSACTION_FLOW_COLUMNS = [
+  PERIOD_START,
+  count("days_counted", "daysCounted", "Days of the period these figures cover."),
+  col(
+    "shielded_zat",
+    "zat",
+    "shielded.amountZat",
+    "ZEC that entered the pools: the net of each transaction that shielded, added up, in zatoshi.",
+    FLOW_ABSENT,
+  ),
+  col(
+    "unshielded_zat",
+    "zat",
+    "unshielded.amountZat",
+    "ZEC that left the pools, added up the same way, fees of fully shielded transactions included.",
+    FLOW_ABSENT,
+  ),
+  col("net_zat", "zat", "netZat", "shielded_zat minus unshielded_zat.", FLOW_ABSENT),
+];
+
+/** A row per period and pool, or per period when each transaction is netted across the pools. */
+const byTransaction = (body: unknown) => at(body, "query.basis") === "transaction";
+
 export const SHIELDING_FLOW_SPEC: ExportSpec = {
   dataset: "shielding-flow",
-  rows: (body) => explode(periods(body), "pools", "pool"),
-  columns: [
-    PERIOD_START,
-    col("pool", "text", "pool", "sprout | sapling | orchard | ironwood."),
-    ...amountCols("shielded", "shielded", "Value entering the pool from the transparent side"),
-    ...amountCols("unshielded", "unshielded", "Value leaving the pool to the transparent side"),
-    col("net_zat", "zat", "value.netZat", "shielded_zat minus unshielded_zat."),
-    ...amountCols("coinbase", "coinbase", "Shielded coinbase paid into the pool"),
-  ],
-  provenance: indexed,
+  rows: (body) => (byTransaction(body) ? periods(body) : explode(periods(body), "pools", "pool")),
+  columns: (body) => (byTransaction(body) ? TRANSACTION_FLOW_COLUMNS : POOL_FLOW_COLUMNS),
+  provenance: (body) => {
+    if (!byTransaction(body)) return indexed(body);
+    const height = at(body, "data.coveredThroughHeight");
+    return { height: typeof height === "number" ? height : null };
+  },
 };
 
 /** One row per period, source and destination. */

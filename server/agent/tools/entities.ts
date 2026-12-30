@@ -17,6 +17,7 @@ import {
   SUPPLY_NOTE,
 } from "./notes";
 import { dataBlock, withFormattedZec } from "./payload";
+import { withoutReadElsewhere } from "./read-elsewhere";
 import {
   CHAIN_PATH,
   HALVING_PATH,
@@ -185,7 +186,9 @@ export function entityBlock(
               ? addressJson(body)
               : BLOCK_DETAIL_PATH_RE.test(path)
                 ? reshapeJson(body, (parsed) => withFormattedZec(withMinerMiningPools(parsed)))
-                : reshapeJson(body, withFormattedZec);
+                : reshapeJson(body, (parsed) =>
+                    withFormattedZec(withoutReadElsewhere(path, parsed)),
+                  );
   const note =
     ENTITY_NOTES[path] ??
     PATTERN_NOTES.find((l) => l.prefix.test(path))?.note ??

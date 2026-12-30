@@ -197,10 +197,8 @@ const PRIVATE_READS: Readonly<Record<string, PrivateRead>> = {
     twin: "analytics-fees",
     lacks: "fees by transaction kind in one read, and the record fees valued at that day's close",
   },
-  "/chain/analytics/shielding-flow-days": {
-    unpublished:
-      "each transaction's net movement in or out of the shielded pools, a different quantity from the per-pool boundary legs /v1/analytics/shielding-flow serves",
-  },
+  // With `basis=transaction`; the per-pool default is a different quantity.
+  "/chain/analytics/shielding-flow-days": { twin: "shielding-flow" },
   // The series `make_chart` plots: the private routes `/charts` reads, so the console draws what
   // the page draws. Each has a public twin over any window; what the twin lacks is the one-read form.
   "/chain/analytics/supply-days": {
@@ -216,10 +214,7 @@ const PRIVATE_READS: Readonly<Record<string, PrivateRead>> = {
     lacks:
       "the trailing year per day in one unparameterised read, as the /charts range toggle uses",
   },
-  "/chain/analytics/shielding-flow": {
-    unpublished:
-      "each transaction's net movement in or out of the shielded pools per month, a different quantity from the per-pool boundary legs /v1/analytics/shielding-flow serves",
-  },
+  "/chain/analytics/shielding-flow": { twin: "shielding-flow" },
   "/chain/analytics/fee-totals": {
     twin: "activity",
     lacks:
@@ -269,10 +264,7 @@ const PRIVATE_READS: Readonly<Record<string, PrivateRead>> = {
     twin: "crosschain-aggregate",
     lacks: "every month's ZEC through each venue, both directions, in one read",
   },
-  "/chain/analytics/tx-counts": {
-    unpublished:
-      "all-time counts per transaction kind, coinbase included; /v1/analytics/activity counts a window and leaves coinbase out",
-  },
+  "/chain/analytics/tx-counts": { twin: "analytics-records" },
   "/chain/zips": {
     unpublished:
       "an index of ZIP headers whose canonical machine-readable source is github.com/zcash/zips itself",
@@ -280,21 +272,9 @@ const PRIVATE_READS: Readonly<Record<string, PrivateRead>> = {
   "/chain/market/assets": {
     unpublished: "CoinGecko's market figures for other assets, which are not ours to republish",
   },
-  "/chain/analytics/fees24h": {
-    twin: "activity",
-    lacks:
-      "a rolling 24-hour fee total with its block coverage; /v1/analytics/activity counts whole UTC days",
-  },
-  "/chain/reorgs/orphan-rate": {
-    twin: "reorgs-summary",
-    lacks:
-      "the observed orphan rate per window and per day, before and since NU7; the summary counts rollbacks only",
-  },
-  "/chain/reorgs/weekly": {
-    twin: "reorgs-list",
-    lacks:
-      "reorgs per ISO week with each week's deepest, zero weeks included; the list pages events",
-  },
+  "/chain/analytics/fees24h": { twin: "analytics-fees" },
+  "/chain/reorgs/orphan-rate": { twin: "reorgs-summary" },
+  "/chain/reorgs/weekly": { twin: "reorgs-summary" },
   "/chain/network/block-marks": {
     unpublished:
       "a reading of the coinbase marks by reviewed pool, which this site frames on the per-software pages rather than publishing as a census of node software",
@@ -302,11 +282,12 @@ const PRIVATE_READS: Readonly<Record<string, PrivateRead>> = {
   "/chain/network/software": {
     twin: "nodes-summary",
     lacks:
-      "one client's releases with their tip lag, its weekly release mix and its own hosting and countries",
+      "one client's weekly release mix and its own hosting and countries; the summary has its releases now",
   },
   "/chain/network/releases": {
-    twin: "nodes-history",
-    lacks: "each release's protocol version and tip lag, which NU7 readiness is judged from",
+    twin: "nodes-summary",
+    lacks:
+      "the daily record of each release's protocol version and tip lag, and the lag of a release under three nodes",
   },
   "/chain/network/crawls": {
     twin: "nodes-summary",

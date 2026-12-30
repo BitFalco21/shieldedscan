@@ -1,8 +1,10 @@
 import { Hono, type Context } from "hono";
 import { createWindowAdmission, windowBusyResponse, type WindowAdmission } from "./admission";
 import type { ChainWindowGroupBy, CrossChainGroupBy } from "@/domain";
+import { bucketStarts } from "./buckets";
 import type { DailyView, AnalyticsData } from "./data";
 import type {
+  AnalyticsInterval,
   ActivityData,
   ActivityQuery,
   CrossChainData,
@@ -12,6 +14,8 @@ import type {
   AnalyticsEnvelope,
   ShieldingFlowData,
   ShieldingFlowQuery,
+  TransactionFlowData,
+  TransactionFlowQuery,
 } from "./dto";
 import {
   activityBucket,
@@ -40,6 +44,7 @@ import {
   zecTextToZat,
   type ParsedWindow,
 } from "./params";
+import { TRANSACTION_FLOW_BASIS, buildTransactionFlow } from "./transaction-flow";
 import { SHAPE_PARAMS, applyShape, parseShape } from "../series-shape";
 import { createKeyedCache } from "../keyed-cache";
 import { errorBody, paramErrorResponse, setCache } from "../http";
@@ -68,37 +73,6 @@ const OPEN_TTL_MS = 60 * 1000;
 const CACHE_MAX_ENTRIES = 500;
 /** What the held answers may total, as JSON. */
 const CACHE_MAX_BYTES = 32 * 1024 * 1024;
-
-/**
- * The start (unix seconds) of every UTC day or month the window touches, oldest first; empty for
- * `none`. Months start at the window's own month even when `from` is mid-month, matching how the
- * day matviews' `date_trunc('month', …)` keys them.
- */
-export function bucketStarts(w: ParsedWindow, interval: string): number[] {
-  if (interval === "day") {
-    const out: number[] = [];
-    for (let ts = w.fromTimestamp; ts < w.toTimestamp; ts += DAY_SECONDS) out.push(ts);
-    return out;
-  }
-  if (interval === "month") {
-    const out: number[] = [];
-    const d = new Date(w.fromTimestamp * 1000);
-    let y = d.getUTCFullYear();
-    let m = d.getUTCMonth();
-    for (;;) {
-      const ts = Date.UTC(y, m, 1) / 1000;
-      if (ts >= w.toTimestamp) break;
-      out.push(ts);
-      m += 1;
-      if (m === 12) {
-        m = 0;
-        y += 1;
-      }
-    }
-    return out;
-  }
-  return [];
-}
 
 export interface WindowedAnalyticsDeps {
   data: AnalyticsData;
@@ -161,7 +135,8 @@ export function windowedAnalyticsRoutes(deps: WindowedAnalyticsDeps): Hono {
   /**
    * Keyed on the endpoint and the normalised query, never on the caller: the answer does not depend
    * on who asked. Concurrent askers of one window share its run (one query, one turn at the gate);
-   * closed windows are kept for hours, anything touching today for a minute.
+   * closed windows are kept for hours, anything touching today for a minute. An answer may refuse
+   * the hours itself (`whole`), when a day it covers has not been counted yet.
    */
   const keyed = createKeyedCache({ now, max: CACHE_MAX_ENTRIES, maxBytes: CACHE_MAX_BYTES });
   const cached = <T>(
@@ -169,22 +144,27 @@ export function windowedAnalyticsRoutes(deps: WindowedAnalyticsDeps): Hono {
     toTimestamp: number,
     load: () => Promise<T>,
     turn: WindowAdmission = admit,
+    whole: (body: T) => boolean = () => true,
   ): Promise<T> =>
     keyed(
       key,
-      () => {
+      (body: T) => {
         const todayStart = Math.floor(nowSeconds() / DAY_SECONDS) * DAY_SECONDS;
-        return toTimestamp <= todayStart - DAY_SECONDS ? CLOSED_TTL_MS : OPEN_TTL_MS;
+        return toTimestamp <= todayStart - DAY_SECONDS && whole(body) ? CLOSED_TTL_MS : OPEN_TTL_MS;
       },
       () => turn(load),
     );
 
-  /** The envelope's chain-facing parts, read once per response. */
-  async function frame(w: ParsedWindow, view: DailyView | null, floorNotes: readonly string[]) {
+  /** The envelope's chain-facing parts, read once per response. `view`, or its newest day. */
+  async function frame(
+    w: ParsedWindow,
+    view: DailyView | number | null,
+    floorNotes: readonly string[],
+  ) {
     const [tip, heights, dailyThrough] = await Promise.all([
       data.tip(),
       data.heights(w.fromTimestamp, w.toTimestamp),
-      view === null ? Promise.resolve(null) : data.dailyThrough(view),
+      typeof view === "string" ? data.dailyThrough(view) : view,
     ]);
     return {
       window: {
@@ -338,12 +318,42 @@ export function windowedAnalyticsRoutes(deps: WindowedAnalyticsDeps): Hono {
   };
 
   // ---------------------------------------------------------------------- /shielding-flow
+  const transactionFlow = (c: Context, w: ParsedWindow, interval: AnalyticsInterval) =>
+    cached(
+      cacheKey("shielding-flow", c),
+      w.toTimestamp,
+      async () => {
+        // The day table whatever the interval: a window may start mid-month.
+        const flows = await data.transactionFlows(w.fromTimestamp, w.toTimestamp, interval);
+        const built = buildTransactionFlow(flows, w, interval);
+        return {
+          query: { from: w.from, to: w.to, interval, basis: "transaction" as const },
+          ...(await frame(w, flows.lastDay, built.floorNotes)),
+          source: { name: "ShieldedScan" as const, url: `${SITE}/charts/shielding-flow` },
+          basis: TRANSACTION_FLOW_BASIS,
+          data: built.data,
+          unknowns: built.unknowns,
+        } satisfies AnalyticsEnvelope<TransactionFlowQuery, TransactionFlowData>;
+      },
+      admit,
+      (body) => body.coverage.status === "complete",
+    );
+
   const shieldingFlow = async (c: Context) => {
     const q = c.req.query();
-    rejectUnknown(q, ["from", "to", "interval", "pool", ...SHAPE_PARAMS]);
+    rejectUnknown(q, ["from", "to", "interval", "pool", "basis", ...SHAPE_PARAMS]);
     const shape = parseShape(q);
     const w = parseWindow(q);
     const interval = parseInterval(q.interval, w);
+    if (parseOneOf("basis", q.basis, ["pool", "transaction"] as const) === "transaction") {
+      if (q.pool) {
+        throw new ParamError(
+          "invalid_parameter",
+          "pool cannot be combined with basis=transaction, which nets each transaction across all pools",
+        );
+      }
+      return c.json(applyShape(await transactionFlow(c, w, interval), shape));
+    }
     const pools = parsePools(q.pool);
     const query: ShieldingFlowQuery = { from: w.from, to: w.to, interval, pool: pools };
 
