@@ -51,7 +51,7 @@ export const MEMPOOL_GROUP: ApiGroup = {
         },
       ],
       exampleResponse: `{
-  "basis": "Our own node's mempool, not the network's: other nodes hold other transactions.",
+  "basis": "Our own node's mempool, not the network's: other nodes hold other transactions. seenAt is when our node accepted a transaction, not when it was sent; after a reorg it takes its pending ones in again, with new times.",
   "pendingCount": 3,
   "items": [
     {
@@ -80,11 +80,11 @@ export const MEMPOOL_GROUP: ApiGroup = {
   "asOf": 1798623305
 }`,
       notes: [
-        "One node's mempool. `seenAt` is when OUR node accepted the transaction, not when it was sent. An empty list with `pendingCount` 0 means nothing was pending here; when the node does not answer you get a 503 with `Retry-After`, never an empty list.",
-        "The node is read at most once every 5 seconds, for all callers together; `asOf` is when. Asking more often returns the same list.",
+        "One node's mempool. `seenAt` is when OUR node accepted the transaction, not when it was sent. An empty list with `pendingCount` 0 means nothing was pending here at `asOf`; when the node does not answer you get a 503 with `Retry-After`, never an empty list.",
+        "One read of the node is shared by all callers for 5 seconds; `asOf` is when it was made. Asking more often returns the same list.",
         "`kind` is null for the first seconds, until we have read the transaction's body. A null `seenAt`, size, fee or dependency means the node did not state it. Every null has its reason in `unknowns`; a fee is never 0 for unknown.",
         "`dependsOn` lists the first 10 pending transactions this one spends from; `dependsOnCount` counts them all.",
-        "The list changes between pages. A transaction that stays pending is never repeated or skipped as you follow `nextCursor`. One that arrived since your first page is newer, so read a fresh first page for it; one that was mined or dropped is no longer listed. Transactions without a `seenAt` come last.",
+        "The list changes between pages. A transaction keeps its place while it stays pending, so following `nextCursor` neither repeats nor skips it, except across a reorg: our node then takes its pending transactions in again, `seenAt` and places change, and the list can be short for a few seconds. If fewer rows than `pendingCount` reach you, start from a fresh first page. One that arrived since your first page is newer, so read a fresh first page for it; one that was mined or dropped is no longer listed. Transactions without a `seenAt` come last.",
       ],
       toolNotes: [
         "Nulls are unmeasured, never 0; `kind` fills within seconds. `dependsOnCount` counts all parents.",

@@ -17,8 +17,9 @@ import { ParamError, rejectUnknown } from "./params";
  * `/v1/mempool/transactions`: what our node holds unmined, newest first.
  *
  * The cursor is a place (seenAt, txid), not an offset into a list that changes every few seconds.
- * A transaction keeps its place for as long as it stays, so paging on never repeats or skips one
- * that stayed; newer arrivals sort above every cursor and are on a fresh first page.
+ * A transaction keeps its place while it stays, so paging on neither repeats nor skips it; newer
+ * arrivals sort above every cursor and are on a fresh first page. A reorg is the exception: the node
+ * empties its pool and takes each one in again with a new time, so places move and `BASIS` says so.
  */
 
 export const V1_MEMPOOL_TRANSACTIONS_PATH = "/v1/mempool/transactions";
@@ -27,7 +28,8 @@ const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 100;
 const RETRY_AFTER_SECONDS = 5;
 
-const BASIS = "Our own node's mempool, not the network's: other nodes hold other transactions.";
+const BASIS =
+  "Our own node's mempool, not the network's: other nodes hold other transactions. seenAt is when our node accepted a transaction, not when it was sent; after a reorg it takes its pending ones in again, with new times.";
 
 const TXID = /^[0-9a-f]{64}$/;
 

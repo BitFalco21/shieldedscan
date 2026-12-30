@@ -970,7 +970,7 @@ export interface V1MempoolSummary {
 /** One transaction our node holds unmined, as the node's own mempool entry states it. */
 export interface V1PendingTransaction {
   txid: string;
-  /** When our node accepted it, unix seconds; null when the node gives no time. */
+  /** When our node last accepted it, unix seconds (new after a reorg); null when it gives no time. */
   seenAt: number | null;
   sizeBytes: number | null;
   /** Null when the node gives none it could mean, never 0 for unknown. */
