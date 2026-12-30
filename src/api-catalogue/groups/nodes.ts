@@ -10,7 +10,7 @@ export const NODES_GROUP: ApiGroup = {
       path: "/v1/nodes",
       title: "The network's listening nodes, counted",
       description:
-        "How many Zcash nodes answered our crawler in the last day, how many addresses the network has ever advertised, IPv6 and Tor counts, countries and network operators, and the client, version and protocol-version mix.",
+        "How many Zcash nodes answered our crawler in the last day, how many addresses the network has ever advertised, IPv6 and Tor counts, countries and network operators, and the client, version and protocol-version mix, with how many nodes of each release are behind the tip.",
       params: [],
       exampleResponse: `{
   "coverage": {
@@ -25,90 +25,118 @@ export const NODES_GROUP: ApiGroup = {
   },
   "data": {
     "answeringWindowSeconds": 86400,
-    "active": 241,
-    "answering": 157,
-    "full": 84,
-    "knownAddresses": 5109,
-    "everAnswered": 646,
-    "neverAnswered": 4463,
+    "active": 315,
+    "answering": 268,
+    "full": 47,
+    "knownAddresses": 4757,
+    "everAnswered": 1157,
+    "neverAnswered": 3600,
     "ipv6": {
-      "known": 617,
-      "answering": 22
+      "known": 797,
+      "answering": 31
     },
-    "torKnown": 697,
-    "countries": 28,
-    "networkOperators": 56,
+    "torKnown": 607,
+    "countries": 32,
+    "networkOperators": 82,
     "clients": [
       {
         "client": "Zebra",
         "share": {
-          "pct": 52.23,
-          "numerator": 82,
-          "denominator": 157
+          "pct": 52.99,
+          "numerator": 142,
+          "denominator": 268
         }
       },
       {
         "client": "Zakura",
         "share": {
-          "pct": 45.86,
-          "numerator": 72,
-          "denominator": 157
-        }
-      },
-      {
-        "client": "zcashd",
-        "share": {
-          "pct": 1.91,
-          "numerator": 3,
-          "denominator": 157
+          "pct": 44.4,
+          "numerator": 119,
+          "denominator": 268
         }
       }
     ],
     "versions": [
       {
         "client": "Zebra",
-        "version": "6.4.2",
-        "nodes": 36
+        "version": "8.0.1",
+        "nodes": 64
       },
       {
         "client": "Zakura",
-        "version": "1.6.0",
-        "nodes": 35
+        "version": "1.11.0",
+        "nodes": 51
       },
       {
         "client": "Zebra",
-        "version": "6.3.0",
-        "nodes": 22
+        "version": "8.0.0",
+        "nodes": 45
       }
     ],
     "protocolVersions": [
       {
-        "protocolVersion": 170160,
-        "nodes": 81
+        "protocolVersion": 170210,
+        "nodes": 218
       },
       {
         "protocolVersion": 170190,
-        "nodes": 63
+        "nodes": 35
       }
     ],
+    "releases": {
+      "basis": "floor",
+      "behindTipBlocks": 30,
+      "groups": [
+        {
+          "client": "Zebra",
+          "version": "8.0.1",
+          "protocolVersion": 170210,
+          "nodes": 64,
+          "behindTip": 2,
+          "tipUnknown": 0
+        },
+        {
+          "client": "Zakura",
+          "version": "1.11.0",
+          "protocolVersion": 170210,
+          "nodes": 51,
+          "behindTip": 2,
+          "tipUnknown": 0
+        },
+        {
+          "client": "Zebra",
+          "version": "8.0.0",
+          "protocolVersion": 170210,
+          "nodes": 45,
+          "behindTip": 0,
+          "tipUnknown": 0
+        }
+      ]
+    },
     "crawls": {
-      "count": 2422,
+      "count": 6554,
       "firstStartedAt": 1788697919,
-      "lastFinishedAt": 1791116718,
-      "intervalSeconds": 999
+      "lastFinishedAt": 1798628241,
+      "intervalSeconds": 1515
     }
   },
   "notes": [
     "A node is answering when it completed a handshake with our crawler within answeringWindowSeconds.",
-    "A user agent is the node's own claim about its software and is not verified."
+    "A user agent is the node's own claim about its software and is not verified.",
+    "releases adds up to answering. behindTip counts nodes more than behindTipBlocks blocks behind our own newest block when they last answered; tipUnknown counts those whose lag we cannot tell, never counted as up to date."
   ],
-  "asOf": 1791117392
+  "unknowns": {},
+  "asOf": 1798629485
 }`,
       notes: [
         "A crawler only reaches nodes that accept incoming connections, so every count is a lower bound (`coverage.status` is `floor`).",
         "A user agent is the node's own claim about its software and is not verified.",
+        "`releases` is the answering nodes now by client, version and protocol version; its groups add up to `answering`. `behindTip` counts nodes more than `behindTipBlocks` blocks behind our own newest block when they last answered, and `tipUnknown` those whose lag we cannot tell.",
+        "`version` or `protocolVersion` is null (`nonexistent`) where a node declared none we can read. `behindTipBlocks` is null (`unmeasured`) when we hold no recent block to compare with, and `releases` itself is null when it could not be worked out.",
       ],
-      toolNotes: ["Every count is a lower bound (`floor`); user agents are unverified."],
+      toolNotes: [
+        "Every count is a lower bound (`floor`); user agents are unverified. `tipUnknown`: lag not known.",
+      ],
     },
     {
       id: "nodes-list",

@@ -11,6 +11,7 @@ import { reorgHistoryReader } from "../v1/reorg-history";
 import { v1Routes } from "../v1/routes";
 import { PostgresAnalyticsData } from "../v1/windowed/data";
 import { windowedAnalyticsRoutes } from "../v1/windowed/routes";
+import { documentedExample, shapeOf } from "./support/documented-shape";
 import { at, chainBlock, freshDatabase, type Template } from "./support/rollup-chain";
 
 /**
@@ -89,6 +90,12 @@ describeDb("the additions to /v1 over a real chain", () => {
       );
       const way = Object.fromEntries(ways.map((r) => [r.direction, r.n]));
       const t = (await records()).data.transactionsByKind;
+      expect(documentedExample("/v1/analytics/records").data.transactionsByKind.basis).toBe(
+        t.basis,
+      );
+      expect(shapeOf(documentedExample("/v1/analytics/records").data.transactionsByKind)).toEqual(
+        shapeOf(t),
+      );
       expect(t).toEqual({
         basis: expect.stringMatching(/coinbase is counted/),
         coveredThroughHeight: TOP,
@@ -192,6 +199,9 @@ describeDb("the additions to /v1 over a real chain", () => {
       expect(await getJson(site(), FEES_24H_PATH)).toEqual(want);
       const { last24h } = (await getJson(series(), "/v1/analytics/fees")).data;
       expect(last24h).toMatchObject(want);
+      expect(shapeOf(documentedExample("/v1/analytics/fees").data.last24h)).toEqual(
+        shapeOf(last24h),
+      );
       expect(last24h.zec).toMatch(/^0\.\d{8}$/);
       expect(Math.abs(last24h.asOf - NOW)).toBeLessThan(120);
     });
@@ -245,6 +255,13 @@ describeDb("the additions to /v1 over a real chain", () => {
     });
     expect(body.weeks.at(-1).partial).toBe(true);
     expect(body.weeks.reduce((s: number, w: { reorgs: number }) => s + w.reorgs, 0)).toBe(1);
+
+    const documented = documentedExample("/v1/reorgs/summary");
+    const week = body.weeks.at(-1);
+    expect(shapeOf(documented.weeks)).toEqual(shapeOf([week]));
+    expect(shapeOf(documented.orphanRate.windows)).toEqual(shapeOf(body.orphanRate.windows));
+    expect(shapeOf(documented.orphanRate.days)).toEqual(shapeOf(body.orphanRate.days.slice(-1)));
+    expect(Object.keys(documented)).toEqual(Object.keys(body).filter((k) => k !== "unknowns"));
   });
 
   describe("/v1/analytics/shielding-flow?basis=transaction", () => {

@@ -93,6 +93,9 @@ export function v1NodesRoutes(reader: NetmapReader): Hono {
     const s = summaryOf(snap);
     const unknowns: Record<string, string> = {};
     const releases = releasesNow(releasesOf(snap), unknowns);
+    // No crawl yet, or a single one, which has no interval.
+    for (const field of ["firstStartedAt", "lastFinishedAt", "intervalSeconds"] as const)
+      if (s.crawls[field] === null) unknowns[`data.crawls.${field}`] = "nonexistent";
     setCache(c, "nodes");
     return c.json({
       coverage: COVERAGE,

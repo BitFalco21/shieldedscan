@@ -158,13 +158,23 @@ const NUMBER_PARAMS = new Set(["min", "minZec", "minUsd", "minFiat"]);
 /** A catalogue type that IS its value set (`in | out`) becomes a JSON Schema enum. */
 const CLOSED_SET = /^[a-z0-9-]+( \| [a-z0-9-]+)+$/;
 
+/** Catalogue types that only repeat the property's own JSON type or its description. */
+const PLAIN_TYPES = new Set(["string", "integer", "number", "cursor"]);
+
+/** What a value looks like, for a model; every tool pays for it, so nothing is said twice. */
+function valueHint(p: ApiParam): string {
+  // A date's format is its own example.
+  const example = p.type === "YYYY-MM-DD" ? undefined : p.example;
+  const parts = [PLAIN_TYPES.has(p.type) ? "" : p.type, example ? `e.g. ${example}` : ""];
+  const hint = parts.filter((part) => part !== "").join(", ");
+  return hint === "" ? "" : ` (${hint})`;
+}
+
 function property(p: ApiParam): McpProperty {
   const closed = p.kind === "query" && CLOSED_SET.test(p.type);
   return {
     type: INTEGER_PARAMS.has(p.name) ? "integer" : NUMBER_PARAMS.has(p.name) ? "number" : "string",
-    description: closed
-      ? p.description
-      : `${p.description} (${p.type}${p.example ? `, e.g. ${p.example}` : ""})`,
+    description: closed ? p.description : `${p.description}${valueHint(p)}`,
     ...(closed ? { enum: p.type.split(" | ") } : {}),
   };
 }
@@ -213,7 +223,7 @@ function toTool(
     const names = spec.views.map((v) => v.view!);
     properties.view = {
       type: "string",
-      description: `Which view; default ${names[0]}.`,
+      description: `Default ${names[0]}.`,
       enum: names,
     };
   }

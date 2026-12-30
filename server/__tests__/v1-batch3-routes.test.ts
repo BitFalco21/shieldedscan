@@ -6,6 +6,7 @@ import type { LiveNodeRow, NetmapReader, NetmapSnapshot } from "../netmap/snapsh
 import { v1AddressWindowRoutes } from "../v1/address-windows";
 import { V1_MINING_PATH, v1MiningRoutes } from "../v1/mining";
 import { v1NodesRoutes } from "../v1/network-nodes";
+import { documentedExample, shapeOf } from "./support/documented-shape";
 
 /**
  * The third batch on `/v1`: the node map, mining terms and per-address windows. Each against a
@@ -254,7 +255,7 @@ describe("/v1/nodes*", () => {
     const summary = async (over: object) =>
       (
         await v1NodesRoutes({
-          read: async () => Object.assign(snapshot(), over),
+          read: async () => Object.assign(snapshot(), { crawlsTotal: 2 }, over),
           close: async () => {},
         }).request("/v1/nodes")
       ).json();
@@ -270,7 +271,9 @@ describe("/v1/nodes*", () => {
     const recentBlocks = [{ height: TIP, receivedAt: NOW - 600 }];
 
     it("counts each release's nodes behind the tip, apart from those it cannot tell", async () => {
-      const { data, unknowns } = await summary({ live: zebras(), recentBlocks });
+      const body = await summary({ live: zebras(), recentBlocks });
+      const { data, unknowns } = body;
+      expect(shapeOf(documentedExample("/v1/nodes"))).toEqual(shapeOf(body));
       expect(data.releases).toEqual({
         basis: "floor",
         behindTipBlocks: expect.any(Number),
@@ -307,6 +310,12 @@ describe("/v1/nodes*", () => {
         "data.releases.groups.0.version": "nonexistent",
         "data.releases.groups.0.protocolVersion": "nonexistent",
       });
+    });
+
+    it("says a single crawl has no interval", async () => {
+      const { data, unknowns } = await summary({ crawlsTotal: 1, recentBlocks });
+      expect(data.crawls.intervalSeconds).toBeNull();
+      expect(unknowns).toEqual({ "data.crawls.intervalSeconds": "nonexistent" });
     });
 
     it("leaves every other count answering when the releases cannot be worked out", async () => {
