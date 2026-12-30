@@ -1,4 +1,5 @@
 import type { MempoolKind } from "../mempool-kind";
+import type { EndReason } from "./connection";
 
 /** What `GET /v1/stream` sends. Published shapes: rename nothing without a reason. */
 
@@ -84,7 +85,66 @@ export interface HeartbeatEvent {
   channels: Partial<Record<Channel, ChannelState>>;
   /** With the `blocks` channel: our newest block. */
   tip?: BlockRef;
+  /** To a client that watches addresses: the newest block looked through for them. */
+  addresses?: { through: BlockRef | null };
   asOf: number;
+}
+
+/** What one transaction did to one watched address. The net is received minus sent. */
+export interface AddressMovement {
+  /** As the client wrote it. */
+  address: string;
+  txid: string;
+  coinbase: boolean;
+  receivedZat: number;
+  sentZat: number;
+}
+
+/** One for every block, also when nothing moved: that is the difference from not having looked. */
+export type AddressesEvent = {
+  block: BlockRef & { timestamp: number };
+  /** Inputs of the block whose owner we do not know: a spend from a watched address may be one. */
+  unresolvedInputs: number;
+} & (
+  | { movements: AddressMovement[] }
+  | {
+      /** More than one message holds: none is listed, and `reread` names the addresses that moved. */
+      movements: null;
+      count: number;
+      reread: string[];
+    }
+);
+
+/** Answers `watch`, or comes by itself when we could not go on from where the client was. */
+export interface WatchingEvent {
+  /** The command's own `ref`; absent when no command asked. */
+  ref?: number;
+  addresses: number;
+  /** Every block after this one will be told. What the client holds above it is to be dropped. */
+  after: BlockRef;
+  /** Nothing was skipped since the block the client named, or was last told of. */
+  resumed: boolean;
+}
+
+export type WatchErrorCode =
+  | "invalid_message"
+  | "invalid_address"
+  | "duplicate_address"
+  | "too_many_addresses"
+  | "needs_blocks_channel"
+  | "busy";
+
+/** A command we did not follow: the list stays as it was. */
+export interface WatchErrorEvent {
+  ref?: number;
+  code: WatchErrorCode;
+  message: string;
+}
+
+/** The last message on a WebSocket that we end. */
+export interface ClosingEvent {
+  reason: EndReason;
+  retryMs: number;
 }
 
 export const REREAD: Record<Channel, string> = {

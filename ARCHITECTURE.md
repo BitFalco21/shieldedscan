@@ -22,7 +22,9 @@ Browser ──► Cloudflare ──► Next.js ──► read-only API (Hono) �
 - **The live stream (`GET /v1/stream`) is a process of its own** (`server/stream/`), with a read-only
   database login and no node or token, so open connections never cost the API a request. It
   compares the newest block hashes once a second and never reads the follower's reorg log. What it
-  could not watch it sends as an event: a feed with a silent hole is worse than none.
+  could not watch it sends as an event: a feed with a silent hole is worse than none. Over a
+  WebSocket a client can watch transparent addresses: every address one block touched is read once,
+  whoever watches, and matched in memory, so a watched address is never in a query, a URL or a log.
 - **The website runs beside the API, behind Cloudflare; Netlify builds a standby copy** of the same
   code. Caddy refuses any website connection that did not come through Cloudflare.
 - **The onion address is a third copy**: the same code built with the onion address as its site URL,

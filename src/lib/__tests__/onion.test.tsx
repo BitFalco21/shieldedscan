@@ -95,8 +95,13 @@ describe("the onion copy", () => {
     ];
     expect(commands.length).toBeGreaterThan(20);
     for (const command of commands) {
-      expect(command).toMatch(/^curl --proxy socks5h:\/\/127\.0\.0\.1:9050 /);
-      expect(command).toContain(ONION_API_URL);
+      const socket = command.includes(" ws://");
+      expect(command).toMatch(
+        socket
+          ? /^websocat --socks5 127\.0\.0\.1:9050 /
+          : /^curl --proxy socks5h:\/\/127\.0\.0\.1:9050 /,
+      );
+      expect(command).toContain(socket ? ONION_API_URL.replace("http:", "ws:") : ONION_API_URL);
     }
     const example = (language: string) =>
       API_CODE_EXAMPLES.find((e) => e.language === language)!.code;

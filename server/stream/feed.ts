@@ -96,14 +96,14 @@ export class Feed {
     const { reorg, added, skipped } = blockChanges(before, read);
     if (skipped) {
       const reset: ResetEvent = { reason: "blocks-skipped", blocks: refsOf(this.#chain) };
-      this.#emit("blocks", "reset", reset, now);
+      this.#emit("blocks", "reset", reset, now, this.#chain, 0);
       return;
     }
     // The chain as of each event, so that a client resuming between two is told the right one.
     let chain = before;
     if (reorg) {
       chain = chain.filter((b) => b.height < reorg.fromHeight);
-      this.#emit("blocks", "reorg", reorg, now, chain);
+      this.#emit("blocks", "reorg", reorg, now, chain, reorg.fromHeight);
     }
     for (const block of added) {
       chain = [...chain, block].slice(-HELD_BLOCKS);
@@ -198,8 +198,15 @@ export class Feed {
   }
 
   /** Before the first blocks there is no client yet, and no chain to state beside an event. */
-  #emit(channel: Channel, type: string, data: unknown, now: number, chain = this.#chain): void {
-    if (chain.length > 0) this.#log.append(channel, type, data, chain, now);
+  #emit(
+    channel: Channel,
+    type: string,
+    data: unknown,
+    now: number,
+    chain = this.#chain,
+    undoneFrom: number | null = null,
+  ): void {
+    if (chain.length > 0) this.#log.append(channel, type, data, chain, now, undoneFrom);
   }
 
   #stateOf(channel: Channel, now: number): ChannelState {
@@ -233,11 +240,17 @@ export class Feed {
     };
   }
 
-  heartbeat(channels: readonly Channel[], now: number): HeartbeatEvent {
+  /** `addresses`: only for clients that watch some. */
+  heartbeat(
+    channels: readonly Channel[],
+    now: number,
+    addresses?: HeartbeatEvent["addresses"],
+  ): HeartbeatEvent {
     const tip = this.#chain.at(-1);
     return {
       channels: Object.fromEntries(channels.map((c) => [c, this.#stateOf(c, now)])),
       ...(channels.includes("blocks") && tip ? { tip: refOf(tip) } : {}),
+      ...(addresses === undefined ? {} : { addresses }),
       asOf: now,
     };
   }

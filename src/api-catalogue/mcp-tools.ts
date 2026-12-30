@@ -59,6 +59,8 @@ export const MCP_EXCLUDED_ENDPOINTS: Readonly<Record<string, string>> = {
     "a file for a person to verify with their own tools; the nodes tool's attestations view states every verdict",
   stream:
     "an answer that never ends, and a tool call answers once; the block list and the pending list state the same facts",
+  "stream-websocket":
+    "a connection that stays open, and a tool call answers once; the address tool states the same movements",
 };
 
 export interface McpViewTool {

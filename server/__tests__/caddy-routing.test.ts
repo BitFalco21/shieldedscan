@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { LIFETIME_SEC } from "../stream/clients";
 
 /**
  * Which container answers which path on the API host. The rate-limit tests read the zones; this
@@ -96,8 +97,18 @@ describe("the API host's routing", () => {
     expect(wait).toMatch(/lb_retry_match \{\s*expression false\s*\}/);
     for (const host of ["api.shieldedscan.xyz", "api-testnet.shieldedscan.xyz"]) {
       const body = block(host);
-      const waiting = body.match(/reverse_proxy [^{\n]*\{\n\t\timport wait_for_upstream\n\t\}/g);
+      const waiting = body.match(/reverse_proxy [^{\n]*\{\n\t\timport wait_for_upstream\n[^}]*\}/g);
       expect(waiting).toHaveLength(proxies(body).length);
+    }
+  });
+
+  it("keeps open WebSockets through a reload for as long as the stream lets them live", () => {
+    for (const file of ["server/Caddyfile", "server/Caddyfile.onion"]) {
+      const stream = readFileSync(file, "utf8").match(
+        /^\treverse_proxy @\w*v1_stream [^{\n]*\{\n([^}]*)\}/m,
+      )![1]!;
+      const minutes = Number(stream.match(/^\t\tstream_close_delay (\d+)m$/m)?.[1]);
+      expect(minutes * 60, file).toBeGreaterThan(LIFETIME_SEC[1]);
     }
   });
 

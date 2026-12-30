@@ -2,8 +2,9 @@ import { StreamReader, streamPool } from "./reader";
 import { createStreamService } from "./service";
 
 /**
- * `GET /v1/stream`: blocks, reorgs and new pending transactions as server-sent events, read once a
- * second from the database the follower and the mempool recorder write.
+ * `/v1/stream`: blocks, reorgs and new pending transactions, as server-sent events or over a WebSocket,
+ * where a client can also watch transparent addresses. Read once a second from the database the
+ * follower and the mempool recorder write.
  *
  * A process of its own with a read-only database login and nothing else: no node, no token. A flood of
  * listeners can cost only this process. Settings: `DATABASE_URL` or the `PG*` variables, and `PORT`.

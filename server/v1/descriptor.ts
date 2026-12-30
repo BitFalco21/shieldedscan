@@ -77,6 +77,8 @@ export const V1_STREAM_LIMITS = {
   globalCeiling: { events: 1500, windowSeconds: 60 },
   /** Past the first two a new connection ends the oldest; past the last two it is refused. */
   openAtOnce: { perIp: 10, perIpv6Network: 50, allCallers: 1000, allOverTor: 100 },
+  /** Over a WebSocket, per connection. Past the messages it is closed. */
+  watching: { addresses: 100, postQuantum: 10, messages: 10, windowSeconds: 60 },
 } as const;
 
 /**
@@ -182,6 +184,8 @@ export function v1DescriptorRoutes(extensionEndpoints: readonly string[]): Hono 
       stream: {
         endpoint: "GET /v1/stream",
         type: "text/event-stream",
+        webSocket:
+          "the same address with an Upgrade: websocket request, where a client can also watch transparent addresses",
         note: "blocks, reorgs and new pending transactions as they happen; served beside this API by a process of its own, which a self-hosted copy may not run",
       },
       exports: exportsDescriptor(endpoints),

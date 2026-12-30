@@ -1865,6 +1865,12 @@ describe("the descriptor's rate limits match the Caddyfile", () => {
     expect(row("Stream, all callers, open at once")).toEqual([openAtOnce.allCallers, "—"]);
     const everyone = API_RATE_LIMITS.find((r) => r.scope === "Stream, all callers, open at once")!;
     expect(Number(/at most (\d+) over Tor/.exec(everyone.note)?.[1])).toBe(openAtOnce.allOverTor);
+    const { watching } = body.rateLimit.stream;
+    expect(row("Stream, per WebSocket, watched")).toEqual([watching.addresses, "—"]);
+    const watched = API_RATE_LIMITS.find((r) => r.scope === "Stream, per WebSocket, watched")!;
+    expect(Number(/At most (\d+)/.exec(watched.note)?.[1])).toBe(watching.postQuantum);
+    expect(row("Stream, per WebSocket, sent to us")).toEqual([watching.messages, "1 minute"]);
+    expect(watching.windowSeconds).toBe(60);
   });
 
   /**

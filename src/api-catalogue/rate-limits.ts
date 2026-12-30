@@ -135,6 +135,18 @@ export const API_RATE_LIMITS: ApiRateLimitRow[] = [
     note: "Of these, at most 100 over Tor. When every place is taken the answer is a 503 with a retry hint.",
   },
   {
+    scope: "Stream, per WebSocket, watched",
+    limit: "100 addresses",
+    window: "—",
+    note: "At most 10 of them post-quantum (tu1).",
+  },
+  {
+    scope: "Stream, per WebSocket, sent to us",
+    limit: "10 messages",
+    window: "1 minute",
+    note: "Pings count. One more closes the connection.",
+  },
+  {
     scope: "MCP, per IP, burst",
     limit: "20 requests",
     window: "1 second",

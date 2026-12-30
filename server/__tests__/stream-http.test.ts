@@ -3,9 +3,11 @@ import { request, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Clients } from "../stream/clients";
+import { SseConnection } from "../stream/connection";
 import { channelSet, EventLog, KEEP_EVENTS } from "../stream/event-log";
 import { Feed } from "../stream/feed";
 import { createStreamServer } from "../stream/http";
+import { Movements } from "../stream/movements";
 import { V1_STREAM_LIMITS } from "../v1/descriptor";
 import { chain, pendingRow, watchSpan } from "./support/stream-chain";
 
@@ -21,9 +23,10 @@ afterEach(() => {
 async function serve({ ready = true } = {}) {
   let now = T;
   let stopping = false;
+  let addressesBehind = 0;
   const log = new EventLog("run");
   const feed = new Feed(log, T);
-  const clients = new Clients(log);
+  const clients = new Clients(log, new Movements());
   if (ready) {
     feed.onBlocks({ blocks: chain(100, "aaa"), nodeTip: null }, T);
     feed.onPending({ span: watchSpan(), rows: [] }, T);
@@ -34,6 +37,7 @@ async function serve({ ready = true } = {}) {
     clients,
     now: () => now,
     stopping: () => stopping,
+    addressesBehind: () => addressesBehind,
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
@@ -95,6 +99,7 @@ async function serve({ ready = true } = {}) {
     transaction,
     at: (t: number) => (now = t),
     stop: () => (stopping = true),
+    fallBehind: (seconds: number) => (addressesBehind = seconds),
   };
 }
 
@@ -285,7 +290,8 @@ describe("the places", () => {
     const connect = () => {
       const res = { on: vi.fn(), once: vi.fn(), write: vi.fn(), end: vi.fn(), destroy: vi.fn() };
       const blocks = channelSet(["blocks"]);
-      clients.add(res as unknown as ServerResponse, "203.0.113.7", blocks, 0, true, T);
+      const connection = new SseConnection(res as unknown as ServerResponse);
+      clients.add(connection, "203.0.113.7", blocks, 0, true, T);
       return res;
     };
     const vanished = Array.from({ length: perIp + 3 }, connect);
@@ -431,7 +437,16 @@ describe("the health check", () => {
     await s.open("/v1/stream", { "X-Forwarded-For": "203.0.113.7" });
     const healthy = await s.ask("/health");
     expect(healthy.statusCode).toBe(200);
-    expect(await body(healthy)).toEqual({ ok: true, connections: 1, eventsKept: 0 });
+    expect(await body(healthy)).toEqual({
+      ok: true,
+      connections: 1,
+      eventsKept: 0,
+      addressesBehindSec: 0,
+    });
+    s.fallBehind(121);
+    expect((await s.ask("/health")).statusCode).toBe(503);
+    s.fallBehind(0);
+    expect((await s.ask("/health")).statusCode).toBe(200);
     s.at(T + 31);
     s.block("aaa");
     expect((await s.ask("/health")).statusCode).toBe(503);

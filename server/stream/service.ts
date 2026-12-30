@@ -2,6 +2,7 @@ import type { Server } from "node:http";
 import { Clients } from "./clients";
 import { EventLog } from "./event-log";
 import { Feed } from "./feed";
+import { Movements } from "./movements";
 import { createStreamServer } from "./http";
 import type { StreamReader } from "./reader";
 
@@ -19,16 +20,19 @@ export interface StreamService {
 }
 
 export interface StreamServiceDeps {
-  reader: Pick<StreamReader, "blocks" | "pending">;
+  reader: Pick<StreamReader, "blocks" | "pending" | "movements">;
   report: (message: string) => void;
 }
 
-/** The whole service around one database reader: two read loops, one timer, one HTTP server. */
+/** The whole service around one database reader: three read loops, one timer, one HTTP server. */
 export function createStreamService({ reader, report }: StreamServiceDeps): StreamService {
   const now = () => Math.floor(Date.now() / 1000);
   const log = new EventLog();
   const feed = new Feed(log, now());
-  const clients = new Clients(log);
+  const movements = new Movements();
+  const clients = new Clients(log, movements);
+  /** Since when a block we hold has waited for its movements. */
+  let addressesBehindSince: number | null = null;
   const reportedAt = new Map<string, number>();
   const timers: NodeJS.Timeout[] = [];
   let stopping = false;
@@ -54,7 +58,32 @@ export function createStreamService({ reader, report }: StreamServiceDeps): Stre
     }
   }
 
-  const server = createStreamServer({ log, feed, clients, now, stopping: () => stopping });
+  /** Oldest first, one block a statement. A failure ends the round; the next second tries again. */
+  async function readMovements(): Promise<void> {
+    while (!stopping) {
+      const chain = log.chainAt(log.last);
+      const block = movements.nextMissing(chain);
+      if (block === null) {
+        addressesBehindSince = null;
+        return;
+      }
+      addressesBehindSince ??= now();
+      const read = await reader.movements(block);
+      // It has just left the chain, which the blocks read is about to say.
+      if (read === null) return;
+      movements.put(block.hash, read, log.chainAt(log.last));
+      clients.sendAll();
+    }
+  }
+
+  const server = createStreamServer({
+    log,
+    feed,
+    clients,
+    now,
+    stopping: () => stopping,
+    addressesBehind: () => (addressesBehindSince === null ? 0 : now() - addressesBehindSince),
+  });
 
   return {
     server,
@@ -64,6 +93,7 @@ export function createStreamService({ reader, report }: StreamServiceDeps): Stre
         const read = await reader.pending(feed.pendingWindowStart(now()));
         feed.onPending(read, now());
       });
+      void loop("addresses", readMovements);
       timers.push(
         setInterval(() => {
           feed.tick(now());
@@ -71,7 +101,14 @@ export function createStreamService({ reader, report }: StreamServiceDeps): Stre
           clients.endExpired(now());
         }, 1_000),
         setInterval(
-          () => clients.heartbeat((set) => feed.heartbeat(set.channels, now())),
+          () =>
+            clients.heartbeat((set, watching) =>
+              feed.heartbeat(
+                set.channels,
+                now(),
+                watching ? { through: movements.through(log.chainAt(log.last)) } : undefined,
+              ),
+            ),
           HEARTBEAT_EVERY_MS,
         ),
       );

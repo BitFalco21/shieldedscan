@@ -9,6 +9,9 @@ import { createPool } from "../pg-pool";
 import { PostgresChainStore } from "../postgres-chain-store";
 import { StreamReader, streamPool } from "../stream/reader";
 import { createStreamService, type StreamService } from "../stream/service";
+import { WebSocket } from "ws";
+import { base58checkEncode } from "@/domain/encoding/base58check";
+import type { AddressesEvent } from "../stream/events";
 import { chainBlock, freshDatabase } from "./support/rollup-chain";
 
 /**
@@ -23,6 +26,13 @@ const describeDb = DATABASE_URL ? describe : describe.skip;
 const TEST_DB = "explorer_stream_test";
 const BASE = 3_500_000;
 const now = () => Math.floor(Date.now() / 1000);
+
+type Spent = [txid: string, vout: number];
+interface Shape {
+  mined: string | null;
+  paid: [address: string, valueZat: number][];
+  spent: Spent[];
+}
 
 describeDb("the live stream over Postgres", () => {
   let pool: Pool;
@@ -151,6 +161,96 @@ describeDb("the live stream over Postgres", () => {
       txCount: rows[0].tx_count,
     });
   }, 30_000);
+
+  it("tells a watcher what each block did to its addresses, and what a replacement did instead", async () => {
+    const address = (n: number) =>
+      base58checkEncode(Uint8Array.from([0x1c, 0xb8, ...new Array<number>(20).fill(n)]));
+    const [mine, brandNew] = [address(1), address(2)];
+    const { port } = service.server.address() as AddressInfo;
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/v1/stream?channels=blocks`);
+    const told: AddressesEvent[] = [];
+    let watching = false;
+    socket.on("open", () => socket.send(JSON.stringify({ watch: [mine, brandNew] })));
+    socket.on("message", (text) => {
+      const { event, data } = JSON.parse(String(text)) as { event: string; data: AddressesEvent };
+      if (event === "watching") watching = true;
+      if (event === "addresses") told.push(data);
+    });
+    const block = async (height: number, fork: string, parent: string, shape: Shape) => {
+      const parsed = chainBlock({ height, time: 1_798_000_000 + height, template: "mixed", fork });
+      parsed.block.prevHash = parent;
+      const [coinbase, spend] = parsed.transactions;
+      parsed.transactions = [coinbase!, spend!];
+      parsed.block.txids = parsed.transactions.map((t) => t.txid);
+      const output = spend!.outputs[0]!;
+      coinbase!.outputs = [{ ...coinbase!.outputs[0]!, address: shape.mined, valueZat: 700 }];
+      spend!.outputs = shape.paid.map(([to, valueZat], ordinal) => ({
+        ...output,
+        ordinal,
+        address: to,
+        valueZat,
+      }));
+      spend!.inputRefs = shape.spent.map(([prevTxid, prevVout], ordinal) => ({
+        ...spend!.inputRefs[0]!,
+        ordinal,
+        prevTxid,
+        prevVout,
+      }));
+      await chain.ingestBlock(parsed);
+      return { hash: parsed.block.hash, coinbase: coinbase!.txid, spend: spend!.txid };
+    };
+    try {
+      await until(() => expect(watching).toBe(true));
+      const tip = await pool.query<{ height: number; hash: string }>(
+        "SELECT height, hash FROM block ORDER BY height DESC LIMIT 1",
+      );
+      const { height, hash } = tip.rows[0]!;
+      const unknown: Spent = ["f".repeat(64), 0];
+      const first = await block(height + 1, "c", hash, { mined: mine, paid: [], spent: [unknown] });
+      await until(() => expect(told).toHaveLength(1));
+      expect(told[0]).toMatchObject({
+        block: { height: height + 1, hash: first.hash },
+        movements: [
+          { address: mine, txid: first.coinbase, coinbase: true, receivedZat: 700, sentZat: 0 },
+        ],
+        unresolvedInputs: 1,
+      });
+      // A spend with change, then the same height again with a payment to an address never seen.
+      const change = { mined: null, paid: [[mine, 100]], spent: [[first.coinbase, 0]] } as Shape;
+      const second = await block(height + 2, "d", first.hash, change);
+      await until(() => expect(told).toHaveLength(2));
+      expect(told[1]).toMatchObject({
+        movements: [{ address: mine, txid: second.spend, receivedZat: 100, sentZat: 700 }],
+        unresolvedInputs: 0,
+      });
+      await chain.rollbackAbove(height + 1);
+      const paid = { mined: null, paid: [[brandNew, 600]], spent: [[first.coinbase, 0]] } as Shape;
+      const third = await block(height + 2, "e", first.hash, paid);
+      await until(() => expect(told).toHaveLength(3));
+      expect(told[2]).toMatchObject({ block: { hash: third.hash } });
+      expect("movements" in told[2]! && told[2].movements).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ address: mine, receivedZat: 0, sentZat: 700 }),
+          expect.objectContaining({ address: brandNew, receivedZat: 600, sentZat: 0 }),
+        ]),
+      );
+      await chain.rollbackAbove(height);
+      const undone = { type: "reorg", data: expect.objectContaining({ fromHeight: height + 1 }) };
+      await until(() => expect(events().at(-1)).toEqual(undone));
+    } finally {
+      socket.terminate();
+    }
+  }, 30_000);
+
+  it("refuses a block whose transactions are not all there", async () => {
+    const reader = new StreamReader(readOnly);
+    const { blocks } = await reader.blocks();
+    const newest = blocks.reduce((a, b) => (b.height > a.height ? b : a));
+    await expect(reader.movements({ ...newest, txCount: newest.txCount + 1 })).rejects.toThrow(
+      /transactions, the index/,
+    );
+    expect(await reader.movements({ ...newest, hash: "gone" })).toBeNull();
+  });
 
   it("announces a transaction the recorder lists, once, with an unknown kind said to be so", async () => {
     const mark = events().length;

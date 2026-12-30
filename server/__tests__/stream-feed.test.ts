@@ -8,6 +8,7 @@ import {
   READ_GAP_SEC,
   type BlocksRead,
 } from "../stream/feed";
+import { SSE } from "../stream/format";
 import { MAX_ANNOUNCED_PER_READ, type PendingRow } from "../stream/pending";
 import { chain, pendingRow, watchSpan } from "./support/stream-chain";
 
@@ -25,7 +26,7 @@ function world(start: { recorder?: boolean } = {}) {
     feed.onPending({ span, rows }, now);
   };
   const events = (): [string, Record<string, unknown>][] => {
-    const text = log.after(from, channelSet(CHANNELS), 1e9)!.bytes?.toString() ?? "";
+    const text = log.after(from, channelSet(CHANNELS), 1e9, SSE)!.frames.join("");
     from = log.last;
     return [...text.matchAll(/^event: (.+)\ndata: (.+)$/gm)].map((m) => [m[1]!, JSON.parse(m[2]!)]);
   };
