@@ -40,6 +40,12 @@ export interface AnalyticsData {
     interval: ChainWindowGroupBy,
   ): Promise<Map<number, Record<AnalyticsPool, number>>>;
   flows(from: number, to: number, interval: ChainWindowGroupBy): Promise<FlowRow[]>;
+  /** Each transaction's net across the pools, summed by direction, per bucket. */
+  transactionFlows(
+    from: number,
+    to: number,
+    interval: ChainWindowGroupBy,
+  ): Promise<TransactionFlows>;
   migrations(
     from: number,
     to: number,
@@ -63,11 +69,16 @@ export interface AnalyticsData {
 
 /** The day matviews an endpoint reads, closed so no caller can name an arbitrary relation. */
 export type DailyView =
-  "chain_day_rollup" | "chain_day_pool_tx" | "chain_day_pool_boundary" | "chain_day_pool_migration";
+  | "chain_day_rollup"
+  | "chain_day_shielding_flow"
+  | "chain_day_pool_tx"
+  | "chain_day_pool_boundary"
+  | "chain_day_pool_migration";
 
-/** How each view spells its day — `chain_day_rollup` keys on unix seconds, the rest on a date. */
+/** How each view spells its day: the first two key on unix seconds, the rest on a date. */
 const DAY_OF: Record<DailyView, string> = {
   chain_day_rollup: "max(ts)",
+  chain_day_shielding_flow: "max(ts)",
   chain_day_pool_tx: "EXTRACT(EPOCH FROM max(day))::bigint",
   chain_day_pool_boundary: "EXTRACT(EPOCH FROM max(day))::bigint",
   chain_day_pool_migration: "EXTRACT(EPOCH FROM max(day))::bigint",
@@ -86,6 +97,28 @@ export interface FlowRow {
   hubTxs: number;
   hubZat: number;
 }
+
+export interface TransactionFlowRow {
+  bucketTs: number;
+  /** Days of the bucket the table holds. */
+  days: number;
+  shieldedZat: number;
+  unshieldedZat: number;
+}
+
+export interface TransactionFlows {
+  rows: TransactionFlowRow[];
+  /** The first day the table holds, whatever the window; null when it holds none. */
+  firstDay: number | null;
+}
+
+/** The bucket key for a `ts` column, a UTC day's start: the same keys `bucketExpr` gives. */
+const TS_BUCKET: Record<ChainWindowGroupBy, string> = {
+  none: "0::bigint",
+  day: "ts",
+  month:
+    "EXTRACT(EPOCH FROM date_trunc('month', to_timestamp(ts) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::bigint",
+};
 
 /**
  * The bucket key for a `date` column. `none` collapses to 0; a day or month keys on its UTC
@@ -186,6 +219,35 @@ export class PostgresAnalyticsData implements AnalyticsData {
       hubTxs: n(r.hub_txs ?? null),
       hubZat: n(r.hub_zat ?? null),
     }));
+  }
+
+  async transactionFlows(
+    from: number,
+    to: number,
+    interval: ChainWindowGroupBy,
+  ): Promise<TransactionFlows> {
+    const [flows, first] = await Promise.all([
+      this.pool.query<{ bucket_ts: string; days: number; shielded: string; unshielded: string }>(
+        `SELECT ${TS_BUCKET[interval]} AS bucket_ts, COUNT(*)::int AS days,
+                SUM(shielded_zat)::bigint AS shielded, SUM(unshielded_zat)::bigint AS unshielded
+           FROM chain_day_shielding_flow
+          WHERE ts >= $1::bigint AND ts < $2::bigint
+          GROUP BY 1
+          ORDER BY 1`,
+        [from, to],
+      ),
+      this.pool.query<{ ts: string | null }>("SELECT min(ts) AS ts FROM chain_day_shielding_flow"),
+    ]);
+    const ts = first.rows[0]?.ts ?? null;
+    return {
+      firstDay: ts === null ? null : Number(ts),
+      rows: flows.rows.map((r) => ({
+        bucketTs: Number(r.bucket_ts),
+        days: r.days,
+        shieldedZat: Number(r.shielded),
+        unshieldedZat: Number(r.unshielded),
+      })),
+    };
   }
 
   migrations(

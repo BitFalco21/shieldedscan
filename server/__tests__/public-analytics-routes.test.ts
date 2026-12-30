@@ -80,6 +80,7 @@ function stubData() {
     window: async () => (hit("window"), windowAgg()),
     poolTxByBucket: async () => new Map(),
     flows: async () => (hit("flows"), []),
+    transactionFlows: async () => (hit("transactionFlows"), { firstDay: null, rows: [] }),
     migrations: async () => (hit("migrations"), []),
     crosschain: async () => (hit("crosschain"), cross()),
     dailyThrough: async () => OCT_1 + 86_400,

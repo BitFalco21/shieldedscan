@@ -1,3 +1,4 @@
+import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import type {
   ChainWindowAggregate,
@@ -7,10 +8,12 @@ import type {
   CrossChainNarrowing,
 } from "@/domain";
 import { aggregateCrossChain, matchesCrossChainFilters } from "@/domain";
-import type { DailyView, FlowRow, AnalyticsData } from "../v1/windowed/data";
+import type { DailyView, FlowRow, AnalyticsData, TransactionFlows } from "../v1/windowed/data";
+import { exportLayer } from "../v1/export/layer";
 import { coverage, money } from "../v1/windowed/map";
 import { ANALYTICS_POOLS, zecTextToZat, zeroPoolCounts } from "../v1/windowed/params";
-import { bucketStarts, windowedAnalyticsRoutes } from "../v1/windowed/routes";
+import { bucketStarts } from "../v1/windowed/buckets";
+import { windowedAnalyticsRoutes } from "../v1/windowed/routes";
 
 /**
  * The windowed analytics' contract at the HTTP boundary: strict parameters, the envelope and
@@ -92,6 +95,7 @@ function stub(over: Partial<AnalyticsData> = {}) {
     window: async (...a) => (record("window", a), windowAgg()),
     poolTxByBucket: async () => new Map(),
     flows: async (...a) => (record("flows", a), []),
+    transactionFlows: async (...a) => (record("transactionFlows", a), { firstDay: null, rows: [] }),
     migrations: async (...a) => (record("migrations", a), []),
     crosschain: async (f: CrossChainNarrowing, g: CrossChainGroupBy) => (
       record("crosschain", [f, g]),
@@ -103,7 +107,7 @@ function stub(over: Partial<AnalyticsData> = {}) {
   };
   const app = windowedAnalyticsRoutes({ data, now: () => NOW_MS });
   const get = (path: string) => app.request(path);
-  return { app, get, calls };
+  return { app, get, calls, data };
 }
 
 const SEPT = "from=2026-09-01&to=2026-10-01";
@@ -596,5 +600,131 @@ describe("pure helpers", () => {
     });
     expect(c.status).toBe("partial");
     expect(c.notes[0]).toMatch(/run through 2026-09-30/);
+  });
+});
+
+describe("shielding flow by transaction", () => {
+  const PATH = "/v1/analytics/shielding-flow";
+  const day = (n: number) => SEP_1 + n * 86_400;
+  const flows = (over: Partial<TransactionFlows> = {}): TransactionFlows => ({
+    firstDay: day(0),
+    rows: [
+      { bucketTs: day(0), days: 1, shieldedZat: 500_000_000, unshieldedZat: 300_000_000 },
+      { bucketTs: day(1), days: 1, shieldedZat: 0, unshieldedZat: 10_000 },
+    ],
+    ...over,
+  });
+
+  it("answers exactly as before when no basis is asked for", async () => {
+    const { get, calls } = stub();
+    const plain = await (await get(`${PATH}?${SEPT}`)).text();
+    const named = await (await get(`${PATH}?${SEPT}&basis=pool`)).text();
+    expect(named).toBe(plain);
+    expect(plain).not.toContain("basis");
+    expect(Object.keys(JSON.parse(plain).data.totals)).toEqual(["pools", "unattributed"]);
+    expect(calls.transactionFlows).toBeUndefined();
+  });
+
+  it("gives gross totals of each direction, their net, and what one transaction counts as", async () => {
+    const { get, calls } = stub({ transactionFlows: async () => flows() });
+    const body = await (
+      await get(`${PATH}?from=2026-09-01&to=2026-09-03&interval=day&basis=transaction`)
+    ).json();
+    expect(body.query).toEqual({
+      from: "2026-09-01",
+      to: "2026-09-03",
+      interval: "day",
+      basis: "transaction",
+    });
+    expect(body.data.totals).toEqual({
+      daysCounted: 2,
+      shielded: { amountZat: 500_000_000, amountZec: "5.00000000" },
+      unshielded: { amountZat: 300_010_000, amountZec: "3.00010000" },
+      netZat: 199_990_000,
+      netZec: "1.99990000",
+    });
+    expect(body.data.buckets[1]).toMatchObject({
+      periodStart: "2026-09-02",
+      shielded: { amountZat: 0 },
+      netZat: -10_000,
+    });
+    expect(body.basis).toMatch(/fee.*counts as unshielded/);
+    expect(body.coverage).toEqual({ status: "complete", notes: [] });
+    // Coverage is judged by the table this basis reads, not the per-pool one.
+    expect(calls.dailyThrough).toEqual([["chain_day_shielding_flow"]]);
+  });
+
+  it("refuses a pool with this basis, and a basis it does not know", async () => {
+    const { get } = stub();
+    const pool = await get(`${PATH}?${SEPT}&basis=transaction&pool=orchard`);
+    expect(pool.status).toBe(400);
+    expect((await pool.json()).error.message).toMatch(/pool.*basis=transaction/);
+    const typo = await get(`${PATH}?${SEPT}&basis=tx`);
+    expect(typo.status).toBe(400);
+    expect((await typo.json()).error.message).toMatch(/basis must be one of pool, transaction/);
+  });
+
+  it("does not keep an answer with a day missing for the hours a whole one is kept", async () => {
+    let clock = NOW_MS;
+    let reads = 0;
+    let held = flows({ rows: [flows().rows[0]!] });
+    const { data } = stub({ transactionFlows: async () => ((reads += 1), held) });
+    const app = windowedAnalyticsRoutes({ data, now: () => clock });
+    const path = `${PATH}?from=2026-09-01&to=2026-09-03&basis=transaction`;
+    const first = await (await app.request(path)).json();
+    expect(first.coverage.status).toBe("floor");
+    held = flows();
+    clock += 61_000;
+    expect((await (await app.request(path)).json()).coverage.status).toBe("complete");
+    clock += 3_600_000;
+    await app.request(path);
+    expect(reads).toBe(2);
+  });
+
+  it("is null over days nobody counted, never zero", async () => {
+    const { get } = stub({ transactionFlows: async () => ({ firstDay: day(0), rows: [] }) });
+    const body = await (await get(`${PATH}?${SEPT}&basis=transaction`)).json();
+    expect(body.data.totals).toEqual({
+      daysCounted: 0,
+      shielded: null,
+      unshielded: null,
+      netZat: null,
+      netZec: null,
+    });
+    expect(body.unknowns).toEqual({
+      "data.totals.shielded": "unmeasured",
+      "data.totals.unshielded": "unmeasured",
+      "data.totals.netZat": "unmeasured",
+      "data.totals.netZec": "unmeasured",
+    });
+  });
+
+  describe("as a file", () => {
+    const csv = async (query: string, transactionFlows: AnalyticsData["transactionFlows"]) => {
+      const { data } = stub({ transactionFlows });
+      const app = new Hono();
+      app.use("*", exportLayer());
+      app.route("/", windowedAnalyticsRoutes({ data, now: () => NOW_MS }));
+      const res = await app.request(`${PATH}?${query}&basis=transaction&format=csv`);
+      expect(res.status).toBe(200);
+      return (await res.text()).trimEnd().split("\r\n");
+    };
+    const HEADER = "period_start,days_counted,shielded_zat,unshielded_zat,net_zat";
+
+    it("has a row per period, and an uncounted one is empty", async () => {
+      expect(await csv("from=2026-09-01&to=2026-09-04&interval=day", async () => flows())).toEqual([
+        HEADER,
+        "2026-09-01,1,500000000,300000000,200000000",
+        "2026-09-02,1,0,10000,-10000",
+        "2026-09-03,0,,,",
+      ]);
+    });
+
+    it("has the totals as its one row without an interval", async () => {
+      expect(await csv("from=2026-09-01&to=2026-09-03", async () => flows())).toEqual([
+        HEADER,
+        "2026-09-01,2,500000000,300010000,199990000",
+      ]);
+    });
   });
 });

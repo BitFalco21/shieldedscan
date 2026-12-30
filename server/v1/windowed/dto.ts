@@ -34,6 +34,8 @@ export interface AnalyticsEnvelope<Q, D> {
   indexed: { height: number; timestamp: number; time: string };
   coverage: { status: AnalyticsCoverageStatus; notes: string[] };
   source: { name: "ShieldedScan"; url: string };
+  /** What one unit of the answer counts, where the endpoint offers more than one. */
+  basis?: string;
   asOf: number;
   data: D;
   unknowns: Record<string, "shielded" | "unmeasured" | "nonexistent" | "indeterminate">;
@@ -118,6 +120,31 @@ export interface ShieldingFlowData {
   interval: AnalyticsInterval;
   totals: ShieldingFlowBucket;
   buckets: ShieldingFlowBucket[];
+}
+
+/** The same endpoint with `basis=transaction`. The default basis never echoes the parameter. */
+export interface TransactionFlowQuery {
+  from: string;
+  to: string;
+  interval: AnalyticsInterval;
+  basis: "transaction";
+}
+
+/** A null amount was not counted; `unknowns` says why. */
+export interface TransactionFlowBucket {
+  periodStart?: string;
+  /** Days of the period whose transactions are in these totals. */
+  daysCounted: number;
+  shielded: AnalyticsAmount | null;
+  unshielded: AnalyticsAmount | null;
+  netZat: number | null;
+  netZec: string | null;
+}
+
+export interface TransactionFlowData {
+  interval: AnalyticsInterval;
+  totals: TransactionFlowBucket;
+  buckets: TransactionFlowBucket[];
 }
 
 // ---------------------------------------------------------------------------- /migrations

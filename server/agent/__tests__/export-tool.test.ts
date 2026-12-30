@@ -95,6 +95,7 @@ function paramsApp(): Hono {
     window: absent,
     poolTxByBucket: absent,
     flows: absent,
+    transactionFlows: absent,
     migrations: absent,
     crosschain: absent,
     dailyThrough: absent,
