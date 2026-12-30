@@ -93,7 +93,7 @@ export const THIRD_PARTY_TEXT_NOTICE = `Note on the data above: ${THIRD_PARTY_TE
 
 const INSTRUCTIONS = [
   "Read-only Zcash chain data from shieldedscan.xyz, an explorer running its own archive node and chain index.",
-  "Zcash has four shielded pools: Sprout (2016, closed to new value since Canopy), Sapling (2018), Orchard (2022, closed to new value since NU6.3) and Ironwood (active since NU6.3 at block 3,428,143 on 2026-07-28, using the Orchard protocol). If your training predates that, you will not know Ironwood: call the `reference` tool — the glossary, upgrades, pools, economics, roadmap — before answering a protocol question from memory.",
+  "Zcash has four shielded pools: Sprout (2016, closed to new value since Canopy), Sapling (2018, closed to new value since NU8), Orchard (2022, closed to new value since NU6.3) and Ironwood (active since NU6.3 at block 3,428,143 on 2026-07-28, using the Orchard protocol). If your training predates that, you will not know Ironwood: call the `reference` tool — the glossary, upgrades, pools, economics, roadmap — before answering a protocol question from memory.",
   "Shielded amounts are encrypted on-chain by design: a null value comes with its reason in an `unknowns` map (shielded, unmeasured, nonexistent, indeterminate) — never read a null as zero and never estimate a shielded amount.",
   "Amounts are integer zatoshi (`…Zat`, 1 ZEC = 100,000,000 zat), often beside an exact ZEC decimal string. Percentages carry their numerator and denominator.",
   "Lists page forward with `cursor`: pass back the `nextCursor` you were given. Some tools read one thing several ways through a `view` argument. Documentation: https://shieldedscan.xyz/api-docs.",

@@ -8,7 +8,12 @@ import type {
 import { AnonymitySetLinks } from "./AnonymitySetLinks";
 import { IronwoodPanel } from "./IronwoodPanel";
 import { SupplyBreakdownPanel } from "./SupplyBreakdownPanel";
-import { shieldedShareOfCirculatingPct, totalShieldedZat, nu7ActiveAt } from "@/domain";
+import {
+  nu7ActiveAt,
+  nu8ActiveAt,
+  shieldedShareOfCirculatingPct,
+  totalShieldedZat,
+} from "@/domain";
 import { coinTicker, network } from "@/lib/network";
 import { Panel } from "@/components/Panel";
 import { ChartFigure } from "@/features/charts/ChartFigure";
@@ -84,6 +89,7 @@ export function ShieldedPage({ chain, pools, series, supply, ironwood }: Shielde
             pool={p}
             sharePct={(p.balanceZat / totalZat) * 100}
             sproutFrozen={nu7ActiveAt(network, chain.height)}
+            saplingClosed={nu8ActiveAt(network, chain.height)}
           />
         ))}
       </div>

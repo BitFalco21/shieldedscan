@@ -2,6 +2,7 @@ import Link from "@/components/Link";
 import { GitHubMark } from "@/components/GitHubMark";
 import { NetlifyCredit } from "@/components/NetlifyCredit";
 import { NetworkSwitchLink } from "@/components/NetworkSwitchLink";
+import { TorLogo } from "@/components/TorLogo";
 import { ZakuraMark } from "@/components/ZakuraMark";
 import { GITHUB_REPO_URL, X_PROJECT_URL, ZAKURA_URL } from "@/lib/links";
 import { isTestnet, siblingNetworkName } from "@/lib/network";
@@ -16,9 +17,6 @@ const FOOTER_PAGES: ReadonlyArray<readonly [href: string, label: string]> = [
   ["/brand", "brand"],
   ...(isTestnet ? [] : ([["/donate", "donate"]] as const)),
   ["/privacy", "privacy"],
-  /* To the page that gives the onion address, never to the address: an ordinary browser cannot open
-     it. Not on the onion copy, whose reader is already there, nor on testnet, which has none. */
-  ...(isTestnet || isOnion ? [] : ([["/privacy#tor", "tor"]] as const)),
   ["/terms", "terms"],
 ];
 
@@ -56,6 +54,19 @@ export function SiteFooter() {
               {label}
             </Link>
           ))}
+          {/* To the page that gives the onion address, never to the address: an ordinary browser
+              cannot open it. Not on the onion copy, whose reader is already there, nor on testnet,
+              which has none. */}
+          {isTestnet || isOnion ? null : (
+            <Link
+              href="/privacy#tor"
+              title="This site over Tor"
+              className="inline-flex items-center gap-1.5 text-ink-dim hover:text-green"
+            >
+              <span aria-hidden>&gt;</span>
+              <TorLogo height={18} alt="tor" />
+            </Link>
+          )}
           {/* The network toggle: terminal grammar, because the sibling deployment is this same
               site pointed at the other chain. It preserves the current path where the sibling
               has the route. */}

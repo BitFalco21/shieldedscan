@@ -45,7 +45,7 @@ const ORDER: ValuePoolName[] = [
 
 const DESCRIPTION: Record<ValuePoolName, string> = {
   transparent: "public — visible like Bitcoin",
-  orchard: "shielded · NU5, current standard",
+  orchard: "shielded · NU5, exits only since NU6.3",
   sapling: "shielded · 2018",
   ironwood: "shielded · NU6.3, turnstile-guarded",
   lockbox: "NU6 deferred subsidy — unspendable so far",
