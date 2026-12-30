@@ -16,9 +16,9 @@ export function SaplingPauseNotice({ height }: SaplingPauseNoticeProps) {
   if (network !== "mainnet" || height >= SAPLING_PAUSE.height) return null;
   return (
     <p className="mt-4 max-w-3xl text-xs leading-relaxed text-ink-dim">
-      <Badge tone="warn">proposed</Badge> A temporary pause of Sapling on {SAPLING_PAUSE.day}, or
-      sooner if attacks improve. The ten organisations behind it ask holders to move their ZEC out
-      first.{" "}
+      <Badge tone="warn">proposed</Badge> Sapling withdrawals would stop from {SAPLING_PAUSE.day},
+      or sooner, until a later upgrade. Ten Zcash organisations ask holders to move their ZEC out
+      before then, and now if the wallet has no seed phrase.{" "}
       <Link
         href={`/quantum#${SAPLING_PAUSE.stepId}`}
         className="whitespace-nowrap text-green hover:underline"
