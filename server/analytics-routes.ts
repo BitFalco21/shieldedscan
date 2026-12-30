@@ -44,6 +44,8 @@ import { createPool } from "./pg-pool";
 import { DAY_SECONDS } from "@/domain/time";
 import "./pg-types";
 import { Cached } from "./cached";
+import { loadFees24h } from "./fees-24h";
+import { loadTxCounts } from "./tx-counts";
 import { loadOrchardDrain } from "./orchard-drain";
 
 /**
@@ -1072,40 +1074,8 @@ export function analyticsRoutes(
     c.json(await months.get(() => loadMonthlySeries(pool))),
   );
 
-  /**
-   * Fees paid over the trailing day, with the coverage behind the figure.
-   *
-   * Coverage travels with the total: a block's fee total is NULL when any of its transactions has
-   * an unresolved input, so a sum over the measurable blocks alone needs its denominator.
-   * `blocksCovered < blocksTotal` tells the UI to say so.
-   *
-   * `SUM` skips NULLs and `COUNT(total_fee_zat)` counts exactly the rows it summed, so the two
-   * always describe the same set. `COALESCE` on the sum turns "no measurable block" into 0 paired
-   * with `blocksCovered = 0`, which the domain reads as unmeasured rather than free.
-   */
   app.get(FEES_24H_PATH, async (c) =>
-    c.json(
-      await fees24h.get(async () => {
-        const { rows } = await pool.query<{
-          zat: string | number;
-          covered: string | number;
-          total: string | number;
-        }>(
-          `SELECT COALESCE(SUM(total_fee_zat), 0) AS zat,
-                  COUNT(total_fee_zat)            AS covered,
-                  COUNT(*)                        AS total
-             FROM block
-            WHERE timestamp > EXTRACT(EPOCH FROM now())::bigint - 86400`,
-        );
-        const row = rows[0];
-        if (row === undefined) return null;
-        const blocksTotal = Number(row.total);
-        const blocksCovered = Number(row.covered);
-        // No block in the window, or not one measurable: unmeasured, not zero fees.
-        if (blocksTotal === 0 || blocksCovered === 0) return null;
-        return { zat: Number(row.zat), blocksCovered, blocksTotal };
-      }),
-    ),
+    c.json(await fees24h.get(() => loadFees24h(pool, Math.floor(Date.now() / 1000)))),
   );
 
   /**
@@ -1287,40 +1257,8 @@ export function analyticsRoutes(
     return c.json(currency === "usd" ? await feeDistribution.get(load) : await load());
   });
 
-  /** Per-kind transaction totals off the matview, plus their sum, for the totals lines. */
-  app.get(TX_COUNTS_PATH, async (c) =>
-    c.json(
-      await txCounts.get(async () => {
-        /*
-         * Two views, queried separately and folded here. `chain_tx_mixed_direction_count` counts
-         * the two sub-filters of `mixed` and is deliberately not a second GROUP BY column on its
-         * sibling (see its definition in `schema-chain.sql`).
-         *
-         * The direction rows are added alongside `mixed`, never instead of it, and are left out of
-         * `all`: a shielding transaction is one `mixed` transaction, already counted.
-         */
-        const [kinds, directions] = await Promise.all([
-          // Ordered: the rows become the response's keys in row order, and a table's row order
-          // is not its key order.
-          pool.query<{ kind: string; txs: number }>(
-            "SELECT kind, txs FROM chain_tx_kind_count ORDER BY kind",
-          ),
-          pool.query<{ direction: string; txs: number }>(
-            "SELECT direction, txs FROM chain_tx_mixed_direction_count ORDER BY direction",
-          ),
-        ]);
-        let all = 0;
-        const out: Record<string, number> = {};
-        for (const r of kinds.rows) {
-          out[r.kind] = Number(r.txs);
-          all += Number(r.txs);
-        }
-        for (const r of directions.rows) out[r.direction] = Number(r.txs);
-        out.all = all;
-        return out;
-      }),
-    ),
-  );
+  /** Per-kind transaction totals, plus their sum, for the totals lines. */
+  app.get(TX_COUNTS_PATH, async (c) => c.json(await txCounts.get(() => loadTxCounts(pool))));
 
   /**
    * The daily siblings of `/months`, `/shielding-flow` and `/fee-kinds`, for the chart range

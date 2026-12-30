@@ -200,6 +200,18 @@ describe("/v1/analytics/fees", () => {
     });
     expect(body.data.trailing.byKind.transparent).toBeNull();
   });
+
+  it("still answers when the last day's fees cannot be read, and says so", async () => {
+    // The fake pool refuses that one read and serves the rest.
+    const { app: a } = app();
+    const res = await a.request("/v1/analytics/fees");
+    const { status, body } = await json(res);
+    expect(status).toBe(200);
+    expect(body.data.last24h).toBeNull();
+    expect(body.unknowns["data.last24h"]).toBe("unmeasured");
+    expect(body.data.points.length).toBeGreaterThan(0);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=15, s-maxage=15");
+  });
 });
 
 describe("/v1/analytics/ironwood", () => {
@@ -246,7 +258,58 @@ describe("mounted under /v1", () => {
   });
 });
 
+const recordRoutes = (complete: boolean) =>
+  v1SeriesRoutes({
+    pool: {
+      query: async (sql: string) => {
+        if (sql.includes("FROM boundary_daily")) {
+          return {
+            rows: [
+              {
+                last_ts: String(d("2026-10-04")),
+                complete: String(complete),
+                shielding_n: "5",
+                shielding_max: "900",
+                shielding_ties: "3",
+                shielding_txid: "s1",
+                unshielding_n: "2",
+                unshielding_max: "2000",
+                unshielding_ties: "1",
+                unshielding_txid: "u2",
+                migration_n: "3",
+                migration_max: "2990",
+                migration_ties: "1",
+                migration_txid: "m3",
+              },
+            ],
+          };
+        }
+        if (sql.includes("FROM tx WHERE txid = ANY")) {
+          return {
+            rows: [
+              { txid: "u2", block_height: 10 },
+              { txid: "m3", block_height: 11 },
+            ],
+          };
+        }
+        throw new Error("relation does not exist");
+      },
+    } as unknown as Pool,
+    ironwoodActivationHeight: 3_428_143,
+    now: () => NOW_MS,
+  });
+
 describe("/v1/analytics/records", () => {
+  it("still names its records when the counts by kind cannot be read", async () => {
+    const res = await recordRoutes(true).request("/v1/analytics/records");
+    const { status, body } = await json(res);
+    expect(status).toBe(200);
+    expect(body.data.crossings.shielding.considered).toBe(5);
+    expect(body.data.transactionsByKind).toBeNull();
+    expect(body.unknowns["data.transactionsByKind"]).toBe("unmeasured");
+    expect(res.headers.get("cache-control")).toBe("public, max-age=15, s-maxage=15");
+  });
+
   it("withholds a record it cannot read as null with a reason, never a zero", async () => {
     // The fake pool knows no records relation, so both reads fail the way an unpopulated matview
     // does — and the route must say so rather than answer an empty record.
@@ -263,49 +326,8 @@ describe("/v1/analytics/records", () => {
 });
 
 describe("/v1/analytics/records crossings", () => {
-  const routes = (complete: boolean) =>
-    v1SeriesRoutes({
-      pool: {
-        query: async (sql: string) => {
-          if (sql.includes("FROM boundary_daily")) {
-            return {
-              rows: [
-                {
-                  last_ts: String(d("2026-10-04")),
-                  complete: String(complete),
-                  shielding_n: "5",
-                  shielding_max: "900",
-                  shielding_ties: "3",
-                  shielding_txid: "s1",
-                  unshielding_n: "2",
-                  unshielding_max: "2000",
-                  unshielding_ties: "1",
-                  unshielding_txid: "u2",
-                  migration_n: "3",
-                  migration_max: "2990",
-                  migration_ties: "1",
-                  migration_txid: "m3",
-                },
-              ],
-            };
-          }
-          if (sql.includes("FROM tx WHERE txid = ANY")) {
-            return {
-              rows: [
-                { txid: "u2", block_height: 10 },
-                { txid: "m3", block_height: 11 },
-              ],
-            };
-          }
-          throw new Error("relation does not exist");
-        },
-      } as unknown as Pool,
-      ironwoodActivationHeight: 3_428_143,
-      now: () => NOW_MS,
-    });
-
   it("names a record only when it is unique, with its block", async () => {
-    const { body } = await json(await routes(true).request("/v1/analytics/records"));
+    const { body } = await json(await recordRoutes(true).request("/v1/analytics/records"));
     expect(body.data.crossings.shielding).toEqual({
       amount: { zat: 900, zec: "0.00000900" },
       ties: 3,
@@ -320,7 +342,7 @@ describe("/v1/analytics/records crossings", () => {
   });
 
   it("withholds them until the daily table covers the whole chain", async () => {
-    const { body } = await json(await routes(false).request("/v1/analytics/records"));
+    const { body } = await json(await recordRoutes(false).request("/v1/analytics/records"));
     expect(body.data.crossings).toBeNull();
     expect(body.unknowns["data.crossings"]).toBe("unmeasured");
   });
