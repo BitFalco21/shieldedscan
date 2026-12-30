@@ -33,6 +33,26 @@ async function expectView(page: Page, heading: string, active: "All pools" | "Sh
   );
 }
 
+test.describe("the proposed Sapling pause", () => {
+  for (const path of ["/shielded", "/shielded?view=shielded"]) {
+    test(`${path} says what holders are asked, and links a step that exists`, async ({ page }) => {
+      await page.goto(path);
+      const link = page.getByRole("link", { name: "what is proposed" });
+      await expect(link).toBeVisible();
+      await link.click();
+      await expect(page).toHaveURL(/\/quantum#sapling-pause$/);
+      await expect(page.locator("#sapling-pause")).toBeInViewport();
+    });
+
+    test(`${path} drops the line at the proposed block`, async ({ page }) => {
+      await page.setExtraHTTPHeaders({ "x-e2e-supply-height": "3775000" });
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByRole("link", { name: "what is proposed" })).toHaveCount(0);
+    });
+  }
+});
+
 test.describe("with scripting off", () => {
   test.use({ javaScriptEnabled: false });
 

@@ -145,6 +145,16 @@ const TACHYON_BOOK: QuantumSource = {
   prose: "the Tachyon book's deep-dive chapter",
 };
 
+/**
+ * The proposed Sapling pause, as `/shielded` announces it: the block and day in the step below. If
+ * the proposal is dropped or moved, edit both together.
+ */
+export const SAPLING_PAUSE = {
+  stepId: "sapling-pause",
+  height: 3_775_000,
+  day: "12 January 2027",
+} as const;
+
 export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
   {
     id: "ironwood-recoverable-notes",
@@ -234,11 +244,11 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     verifiedOn: CHECKED,
   },
   {
-    id: "sapling-pause",
+    id: SAPLING_PAUSE.stepId,
     status: "proposed",
     stage: "zip",
     title: "Pause of the Sapling pool",
-    what: "A soft fork that would stop every Sapling transaction until a later upgrade lets holders recover their notes. Called precautionary: attacks on Sapling’s curves are getting cheaper, and none is known to be under way. On 22 Dec 2026 its authors asked holders to move out before 12 January, to Ironwood or a post-quantum transparent address, and to move now if a key was exported from zcashd or has no seed phrase: recovery may not cover it. Moving out shows the amount.",
+    what: "A soft fork that would stop every Sapling transaction until a later upgrade lets holders recover their notes. Called precautionary: attacks on Sapling’s curves are getting cheaper, and none is known to be under way. On 22 Dec 2026 its authors, ten Zcash organisations, asked holders to move out before 12 January, to Ironwood or a post-quantum transparent address, and to move now if a key was exported from zcashd or has no seed phrase: recovery may not cover it. Moving out shows the amount.",
     covers: "The Sapling pool, against forged withdrawals",
     not: "Orchard, Ironwood and transparent funds are not affected",
     when: "Its authors target 12 January 2027, block 3,775,000 in a draft ZIP · not scheduled · could come sooner if attacks improve · advisory polls, 23 Dec 2026 to 5 Jan 2027",

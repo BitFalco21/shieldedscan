@@ -20,6 +20,7 @@ import { VeilPanel } from "@/components/VeilPanel";
 import { formatCount, formatZecCompact } from "@/lib/format";
 import { PoolCard } from "./PoolCard";
 import { PageHeader } from "@/components/PageHeader";
+import { SaplingPauseNotice } from "./SaplingPauseNotice";
 import { ShieldedViewTabs } from "./ShieldedViewTabs";
 
 export interface ShieldedPageProps {
@@ -51,6 +52,7 @@ export function ShieldedPage({ chain, pools, series, supply, ironwood }: Shielde
         lede="ZEC held behind zero-knowledge encryption. Pool totals are public — everything inside them is not."
       >
         <ShieldedViewTabs active="shielded" />
+        <SaplingPauseNotice height={supply.height} />
       </PageHeader>
 
       <StatGrid columns={3}>

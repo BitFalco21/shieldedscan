@@ -5,6 +5,7 @@ import {
   QUANTUM_ROADMAP,
   QUANTUM_SOURCE_HOSTS,
   QUANTUM_STAGES,
+  SAPLING_PAUSE,
   NU8,
   quantumStepAt,
 } from "@/domain";
@@ -128,6 +129,14 @@ describe("the quantum roadmap", () => {
       expect(step.when, step.id).toMatch(/^Its authors target .* · not scheduled/);
       expect(step.mainnetHeight, step.id).toBeUndefined();
     }
+  });
+
+  it("gives the shielded page the block and day the Sapling step states", () => {
+    const step = QUANTUM_ROADMAP.find((s) => s.id === SAPLING_PAUSE.stepId)!;
+    expect(step.status).toBe("proposed");
+    expect(step.when).toContain(
+      `${SAPLING_PAUSE.day}, block ${SAPLING_PAUSE.height.toLocaleString("en-US")}`,
+    );
   });
 
   it("says what Hinoki leaves unprotected, on its step and where note encryption is listed", () => {
