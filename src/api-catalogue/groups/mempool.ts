@@ -30,7 +30,7 @@ export const MEMPOOL_GROUP: ApiGroup = {
       id: "mempool-transactions",
       method: "GET",
       path: "/v1/mempool/transactions",
-      title: "Pending transactions",
+      title: "Mempool transactions",
       description:
         "What our node holds unmined, newest first: arrival, size, fee, kind, and the pending transactions each spends from.",
       params: [
