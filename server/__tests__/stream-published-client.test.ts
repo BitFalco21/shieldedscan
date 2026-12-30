@@ -19,9 +19,11 @@ const MINE = "t1SqwRAAdSig6dE4EBPLonAait219VmkUjP";
 const ALSO = "t3Vz22vK5z2LcKEdg16Yv4FFneEL1zg9ojd";
 const PAGE = 90;
 
+type Answer = "whole" | "refused" | "cut off";
+
 class Browser {
   /** Requests under way; each is answered from the index as it is at that moment. */
-  readonly requests: { url: string; answer: (ok: boolean) => void }[] = [];
+  readonly requests: { url: string; answer: (how: Answer) => void }[] = [];
   readonly state: () => PublishedState;
   readonly errors: unknown[] = [];
   readonly asked: unknown[] = [];
@@ -47,7 +49,12 @@ class Browser {
         new Promise((resolve) =>
           this.requests.push({
             url,
-            answer: (ok) => resolve({ ok, json: () => Promise.resolve(this.#page(url)) }),
+            answer: (how) => {
+              const page = this.#page(url);
+              const json = () =>
+                how === "cut off" ? Promise.reject(new Error(how)) : Promise.resolve(page);
+              resolve({ ok: how !== "refused", json });
+            },
           }),
         ),
       setTimeout: (run) => this.#timers.push(run),
@@ -130,8 +137,8 @@ class Browser {
   }
 
   /** Answers one request, if there is one, and lets the client act on it. */
-  async answer(which = 0, ok = true): Promise<void> {
-    this.requests.splice(which % Math.max(1, this.requests.length), 1)[0]?.answer(ok);
+  async answer(which = 0, how: Answer = "whole"): Promise<void> {
+    this.requests.splice(which % Math.max(1, this.requests.length), 1)[0]?.answer(how);
     await new Promise((resolve) => setImmediate(resolve));
   }
 }
@@ -210,9 +217,9 @@ async function history(seed: number) {
     if (action <= 2) for (let i = pick(3); i >= 0; i -= 1) extend();
     else if (action <= 4) removed.push(...index.chain.splice(-1 - pick(3)));
     else if (action === 5) {
-      // Blocks that were undone come back as they were, on the parent they had. Undone and back within
-      // the second between two reads of ours is a reorg we cannot announce, which `hello` says; a list
-      // paged in that second is the one thing it could spoil, so it is left out here.
+      // Blocks that were undone come back as they were, on the parent they had. Undone and back between
+      // two reads of ours, a second apart unless our database fails, is a reorg we cannot announce, which
+      // `hello` says; a list paged just then is the one thing it could spoil, so it is left out here.
       if (readSince) server.readBlocks();
       readSince = false;
       for (let back = true; back;) {
@@ -230,7 +237,7 @@ async function history(seed: number) {
       if (browser.connected) browser.disconnect();
       server = new Server(index, `run${(run += 1)}`);
     } else if (action >= 12) {
-      await browser.answer(pick(4), pick(6) > 0);
+      await browser.answer(pick(4), (["refused", "cut off"] as const)[pick(8)] ?? "whole");
       readSince = true;
     }
     if (pick(2)) {

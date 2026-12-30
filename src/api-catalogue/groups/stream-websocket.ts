@@ -144,7 +144,8 @@ async function readAgain(addresses, upTo) {
 async function get(path) {
   for (;;) {
     const res = await fetch(API + path, { cache: "no-store" }).catch(() => null);
-    if (res?.ok) return res.json();
+    const body = res?.ok && (await res.json().catch(() => null)); // null: cut off halfway
+    if (body) return body;
     await new Promise((resolve) => setTimeout(resolve, 5_000));
   }
 }
@@ -176,7 +177,7 @@ export function streamWebSocket(params: ApiParam[]): ApiEndpoint {
       "**`watching`** answers it: you will be told of every block above `after`. **Drop what you hold above that block**, for it is told again. `resumed` false means that blocks may lie between where you were and `after`: read all your addresses again. It can also come without a `ref`, when we could not go on. An address that is new to your list is told from `after` on: read it once for what came before.",
       "**`addresses`** comes once for every block, after its `block` event, with an empty list when nothing happened: that is how you know that we looked. `receivedZat` includes change; the net is received minus sent. `unresolvedInputs` counts inputs whose owner we do not know, normally 0. Above 200 movements the list is null and `reread` names the addresses to read again, up to this block.",
       "**Reorgs:** when `reorg` comes, drop what you hold from its `fromHeight` on; the blocks that take their place are told like any other. Wait for confirmations before you act on a payment.",
-      '**Reading again** goes up to a block: `after`, or the one whose list was null. Page `/v1/addresses/{address}/transactions` with `cache: "no-store"`, and replace what you hold of those addresses up to that block, never what you were told above it. Skip rows above it, and rows of a block that is not in your chain. A `reorg` or a `watching` that goes further back meanwhile lowers it; if the connection ends meanwhile, start over after the next `watching`. Amounts are in `/v1/transactions/{txid}`.',
+      '**Reading again** goes up to a block: `after`, or the one whose list was null. Page `/v1/addresses/{address}/transactions` with `cache: "no-store"`, and replace what you hold of those addresses up to that block, never what you were told above it. Skip rows above it and, at the heights your chain covers, rows of a block that is not in it. A `reorg` or a `watching` that goes further back meanwhile lowers it; if the connection ends meanwhile, start over after the next `watching`. Amounts are in `/v1/transactions/{txid}`.',
       "**Only mined transactions are told.** A payment that is still pending is not. While we cannot read what a block did, `addresses` waits; in the heartbeat, `addresses.through` is the newest block we looked through and `tip` the newest there is.",
       "**`error`** means that a command was not followed and the old list stays. After `busy`, send it again in a few seconds. **`closing`** comes before we end a connection, with how long to wait. Come back after any other close too, and after a minute of silence.",
       "**Privacy:** we learn which addresses a connection watches. The list is kept in memory for that connection alone and is never logged. Use our onion address if we should not learn who watches.",
