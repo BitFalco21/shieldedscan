@@ -20,7 +20,7 @@ describe("the Sapling pause line", () => {
   it("words the pause as a proposal, says whose request it is, and links the details", () => {
     const { container } = render(<SaplingPauseNotice height={SAPLING_PAUSE.height - 1} />);
     expect(container.textContent).toBe(
-      "proposed Sapling would be paused on 12 January 2027. Its authors ask holders to move their ZEC out before then. what is proposed",
+      "proposed A temporary pause of Sapling on 12 January 2027, or sooner if attacks improve. The ten organisations behind it ask holders to move their ZEC out first. what is proposed",
     );
     expect(screen.getByRole("link").getAttribute("href")).toBe("/quantum#sapling-pause");
   });
