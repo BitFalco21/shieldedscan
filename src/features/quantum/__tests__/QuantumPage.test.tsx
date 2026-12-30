@@ -159,7 +159,7 @@ describe("QuantumPage", () => {
     render(
       <QuantumPage chain={null} supply={quantumSupply(postNu7, "mainnet")} shareSeries={series} />,
     );
-    expect(text()).toContain("only live and scheduled rows have a mainnet height");
+    expect(text()).toContain("only live and scheduled rows have a set mainnet height");
     const steps = document.querySelectorAll("li[data-step]");
     expect(steps).toHaveLength(QUANTUM_ROADMAP.length);
     steps.forEach((li, i) => {
@@ -258,7 +258,7 @@ describe("the fixture's daily closes", () => {
   /** No step is scheduled today; the next one must still read as scheduled until its height. */
   it("renders a scheduled step as scheduled, then live at its height", () => {
     const step = {
-      ...QUANTUM_ROADMAP[1]!,
+      ...QUANTUM_ROADMAP.find((s) => s.status === "research")!,
       status: "scheduled" as const,
       stage: "testnet" as const,
       mainnetHeight: 4_000_000,

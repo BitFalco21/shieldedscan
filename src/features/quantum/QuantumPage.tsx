@@ -98,7 +98,7 @@ export function QuantumPage({ supply, shareSeries, chain }: QuantumPageProps) {
         title="The plan, step by step"
         action={
           <span className="text-right text-xs text-ink-faint">
-            only live and scheduled rows have a mainnet height
+            only live and scheduled rows have a set mainnet height
           </span>
         }
       >

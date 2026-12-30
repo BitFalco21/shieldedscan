@@ -41,7 +41,11 @@ const CITED_DISCUSSIONS: ReadonlySet<string> = new Set([
   "/zcash/zips/issues/1302",
   "/zcash/zips/pull/1499",
   "/zcash/zips/pull/1508",
+  "/zcash/zips/pull/1629",
+  "/zcash/zips/pull/1634",
   "/zcash/orchard/pull/605",
+  "/zcash/orchard/pull/621",
+  "/zcash/orchard/pull/622",
 ]);
 
 /** Whether an absolute URL is one an answer may link: https, and an exact host or repository. */
