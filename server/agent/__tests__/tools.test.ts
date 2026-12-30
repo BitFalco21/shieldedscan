@@ -10,6 +10,7 @@ import { networkRoutes } from "../../network-routes";
 import { crosschainRoutes } from "../../crosschain-routes";
 import { MemoryStorePort } from "../../crosschain-store";
 import { isPublicPath } from "../../public-paths";
+import { MEMPOOL_PENDING_NOTE } from "../tools/notes";
 import { defillamaRoutes, WRAPPED_ZEC_POOLS_PATH } from "../../defillama-routes";
 import {
   AgentTools,
@@ -434,7 +435,26 @@ describe("AgentTools.dispatch", () => {
       "explorer_analytics",
       JSON.stringify({ series: "mempool" }),
     );
-    expect(result.endpoints).toEqual(["GET /v1/mempool/summary"]);
+    expect(result.endpoints).toEqual([
+      "GET /v1/mempool/summary",
+      "GET /v1/mempool/transactions?limit=10",
+    ]);
+  });
+
+  it("explorer_analytics 'mempool' lists the newest pending transactions, ready to quote", async () => {
+    const { content } = await tools().dispatch(
+      "explorer_analytics",
+      JSON.stringify({ series: "mempool" }),
+    );
+    expect(content).toContain(MEMPOOL_PENDING_NOTE);
+    expect(content).not.toContain("<unavailable");
+    expect(content).toMatch(/"seenAtUtc"/);
+    expect(content).toMatch(/"feeZec"/);
+    // Ten of the twelve, and the twelve said.
+    expect(content.match(/"seenAt"/g)).toHaveLength(10);
+    expect(content.match(/"pendingCount": 12/g)).toHaveLength(2);
+    // The newest is not classified yet, and says so.
+    expect(content).toMatch(/"kind": null,\s+"unknowns": \{\s+"kind": "unmeasured"/);
   });
 
   it("an unknown tool name is an error message for the model, not a throw", async () => {
@@ -520,6 +540,7 @@ describe("sourceLinkFor — derived citations, never model-claimed", () => {
     expect(sourceLinkFor("GET /v1/crosschain/flows")?.href).toBe("/cross-chain/flows");
     expect(sourceLinkFor("GET /v1/supply")?.href).toBe("/shielded");
     expect(sourceLinkFor("GET /v1/mempool/summary")?.href).toBe("/mempool");
+    expect(sourceLinkFor("GET /v1/mempool/transactions?limit=10")?.href).toBe("/mempool");
   });
 
   it("cites the PAGE for every insights topic, never the private endpoint", () => {

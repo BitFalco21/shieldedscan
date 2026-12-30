@@ -6,6 +6,7 @@ import { NETWORK_PEERS_PATH, NETWORK_PEER_SOFTWARE_PATH } from "../../network-pe
 import { ORPHAN_RATE_PATH, REORG_WEEKS_PATH } from "../../reorg-routes";
 import { WRAPPED_ZEC_POOLS_PATH } from "../../defillama-routes";
 import { MARKET_ASSETS_PATH } from "../../market-routes";
+import { V1_MEMPOOL_TRANSACTIONS_PATH } from "../../v1/mempool-transactions";
 import { ZIP_INDEX_PATH } from "../../zips-routes";
 import {
   enrichCrosschainVolume,
@@ -34,6 +35,7 @@ import {
   CROSSCHAIN_FLOWS_NOTE,
   FEES_24H_NOTE,
   MARKET_NOTE,
+  MEMPOOL_PENDING_NOTE,
   MINING_TERMS_NOTE,
   ATTESTATIONS_NOTE,
   NODES_NOTE,
@@ -373,8 +375,22 @@ export const ANALYTICS_SERIES = {
     path: "/v1/crosschain/flows",
     aggregate: { note: CROSSCHAIN_FLOWS_NOTE },
   },
-  mempool: { path: "/v1/mempool/summary" },
-} as const satisfies Record<string, { path: string; aggregate?: AggregateSpec }>;
+  // The summary, then the newest few one by one: "what is pending" asks for both.
+  mempool: {
+    path: "/v1/mempool/summary",
+    alsoRead: {
+      path: `${V1_MEMPOOL_TRANSACTIONS_PATH}?limit=10`,
+      aggregate: { note: MEMPOOL_PENDING_NOTE, emptyIsAnAnswer: true },
+    },
+  },
+} as const satisfies Record<
+  string,
+  {
+    path: string;
+    aggregate?: AggregateSpec;
+    alsoRead?: { path: string; aggregate: AggregateSpec };
+  }
+>;
 
 /**
  * `wrapped_zec_pools` — a separate tool from `explorer_insights`, deliberately.

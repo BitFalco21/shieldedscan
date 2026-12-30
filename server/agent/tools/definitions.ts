@@ -167,7 +167,7 @@ export function toolDefinitions() {
       "explorer_analytics",
       // Names dollars because the swap-time USD figures are in the payload; a description that does not
       // say so cannot route the question that needs them.
-      "Aggregate series this explorer publishes. 'monthly' is per-month transaction counts and shielded share; 'crosschain-flows' is ZEC crossing to/from other chains via public swap venues, per counterpart chain and direction, WITH the venues' own swap-time USD value of those crossings — so use it for what a chain's crossings were worth in dollars as well as in ZEC (a floor, never a total); 'mempool' is the current mempool summary — how many transactions are pending, their total size, and the median fee and fee rate among them where those were measured; how long transactions WAIT is chain_activity 'mempool-waits'.",
+      "Aggregate series this explorer publishes. 'monthly' is per-month transaction counts and shielded share; 'crosschain-flows' is ZEC crossing to/from other chains via public swap venues, per counterpart chain and direction, WITH the venues' own swap-time USD value — so use it for what a chain's crossings were worth in dollars (a floor, never a total); 'mempool' is our node's mempool now — how many transactions are pending, their total size, the median fee and fee rate where measured, and the TEN NEWEST PENDING ones with arrival time, size, fee, kind and what each depends on; how long transactions WAIT is chain_activity 'mempool-waits'.",
       { series: { type: "string", enum: Object.keys(ANALYTICS_SERIES) } },
       ["series"],
     ),

@@ -59,6 +59,13 @@ import { V1_TRANSPARENT_PATH, v1TransparentRoutes } from "../../v1/transparent-s
 import { V1_FEE_CONVENTION_PATH, v1FeeConventionRoutes } from "../../v1/fee-convention";
 import { V1_MEMPOOL_WAITS_PATH, v1MempoolWaitsRoutes } from "../../v1/mempool-waits";
 import { utcDayFromSeconds } from "@/domain/time";
+import type { MempoolKind } from "../../mempool-kind";
+import { createMempoolReader } from "../../mempool-listing";
+import type { RpcMempoolEntry } from "../../node-rpc";
+import {
+  V1_MEMPOOL_TRANSACTIONS_PATH,
+  v1MempoolTransactionsRoutes,
+} from "../../v1/mempool-transactions";
 import { getMempoolWaits } from "@/fixtures/mempool-waits";
 import type { FeeConventionTables } from "../../fee-convention";
 import {
@@ -174,6 +181,30 @@ export const MEMPOOL: MempoolStats = {
   medianFeeRateZatPerByte: null,
   composition: null,
 };
+
+const pendingId = (n: number) => n.toString(16).padStart(2, "0").repeat(32);
+
+/** The twelve `MEMPOOL` counts, 4 s apart: the second spends the first, and the last has no fee. */
+const PENDING_LISTING: Record<string, RpcMempoolEntry> = Object.fromEntries(
+  Array.from({ length: MEMPOOL.pendingCount }, (_, i) => [
+    pendingId(i + 1),
+    {
+      size: 2_000 + i * 100,
+      time: Math.floor(FIXTURE_NOW_MS / 1000) - 2 - 4 * i,
+      height: 3_429_000,
+      depends: i === 0 ? [pendingId(2)] : [],
+      ...(i === 11 ? {} : { fee: 0.0001 + i * 0.00005 }),
+    },
+  ]),
+);
+
+/** The newest has no kind yet: the recorder has not read its body. */
+const PENDING_KINDS = new Map<string, MempoolKind>(
+  Array.from({ length: MEMPOOL.pendingCount - 1 }, (_, i) => [
+    pendingId(i + 2),
+    (["transparent", "mixed", "shielded"] as const)[i % 3]!,
+  ]),
+);
 
 /**
  * A transparent address with a history, so `lookup_address` has something to drill into. The
@@ -619,6 +650,17 @@ export function makeV1(
           }),
         }),
         endpoints: [V1_FEE_CONVENTION_PATH],
+      },
+      // The pending transactions one by one, beside the summary in its 'mempool' series.
+      {
+        routes: v1MempoolTransactionsRoutes(
+          createMempoolReader({
+            listing: async () => PENDING_LISTING,
+            kinds: async () => PENDING_KINDS,
+            now: () => FIXTURE_NOW_MS,
+          }),
+        ),
+        endpoints: [V1_MEMPOOL_TRANSACTIONS_PATH],
       },
       // How long transactions waited, its 'mempool-waits' mode: the seven days to the fixture clock.
       {

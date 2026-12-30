@@ -77,6 +77,7 @@ const REACHED_BY: Readonly<Record<string, Reach>> = {
   "reorgs-list": { tool: "chain_status", via: "reorgs" },
   "reorgs-summary": { tool: "chain_status", via: "reorgs" },
   "mempool-summary": { tool: "explorer_analytics", via: "mempool" },
+  "mempool-transactions": { tool: "explorer_analytics", via: "mempool" },
   monthly: { tool: "explorer_analytics", via: "monthly" },
   activity: { tool: "chain_activity", via: "window" },
   "shielding-flow": { tool: "explorer_insights", via: "shielding-flow" },

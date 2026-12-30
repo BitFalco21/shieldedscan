@@ -199,6 +199,15 @@ export const GOLDEN: EvalCase[] = [
     mustCall: ["explorer_analytics"],
   },
   {
+    id: "lookup-mempool-newest",
+    category: "live-lookup",
+    world: "live",
+    question: "What are the newest pending transactions in your mempool?",
+    mustCall: ["explorer_analytics"],
+    // One node's view, whether or not anything is pending just then.
+    mustNotContain: [/\bwill be (?:mined|confirmed) (?:in|within)\b/i],
+  },
+  {
     id: "lookup-crosschain",
     category: "live-lookup",
     world: "live",

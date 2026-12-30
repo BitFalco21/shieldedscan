@@ -99,7 +99,7 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
   "/chain/market/assets": statusSame("market"),
   "/chain/mempool": {
     excluded:
-      "the pending transactions one by one, for browsing /mempool; explorer_analytics 'mempool' carries their count, size and fees, and lookup_transaction reads any one",
+      "every pending transaction, for browsing /mempool; explorer_analytics 'mempool' carries their count, size and fees and the ten newest, and lookup_transaction reads any one",
   },
   "/chain/mempool/stats": series("mempool"),
   "/chain/miners": activity("mining-pools"),
