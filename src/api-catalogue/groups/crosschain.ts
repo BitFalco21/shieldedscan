@@ -174,7 +174,7 @@ export const CROSSCHAIN_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: true,
-          description: "First UTC day, inclusive.",
+          description: "First UTC day.",
           example: "2026-09-01",
         },
         {

@@ -71,6 +71,10 @@ const REACHED_BY: Readonly<Record<string, Reach>> = {
     unreached:
       "a transfer id is the venue's own key, which no reader asks by; lookup_transaction covers its Zcash leg",
   },
+  "zcash-name": {
+    unreached:
+      "a name is a payment instruction from a third-party registry, not a chain figure; an answer that garbled the address would send money astray",
+  },
   "crosschain-aggregate": { tool: "crosschain", via: "aggregate" },
   flows: { tool: "explorer_analytics", via: "crosschain-flows" },
   destinations: { tool: "crosschain", via: "destinations" },
@@ -142,7 +146,7 @@ describe("every published endpoint is reachable by Zeno, or says why not", () =>
 
   it("keeps deliberate exclusions rare and explained", () => {
     const unreached = Object.values(REACHED_BY).filter((r) => "unreached" in r);
-    expect(unreached.length).toBeLessThanOrEqual(2);
+    expect(unreached.length).toBeLessThanOrEqual(3);
     for (const r of unreached)
       expect(("unreached" in r ? r.unreached : "").length).toBeGreaterThan(40);
   });

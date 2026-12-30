@@ -24,7 +24,7 @@ const GROUP_PATTERNS: ReadonlyArray<readonly [Group, RegExp]> = (
 );
 
 /**
- * The per-endpoint limits Caddy applies to the costliest `/v1` reads, applied again to MCP tool
+ * The per-endpoint limits Caddy applies to some `/v1` reads, applied again to MCP tool
  * calls, which reach those endpoints in-process and so never pass Caddy's zones.
  *
  * Counts live in memory in fixed windows and are never persisted: the same terms as Caddy's own

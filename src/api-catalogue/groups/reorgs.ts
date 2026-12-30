@@ -10,7 +10,7 @@ export const REORGS_GROUP: ApiGroup = {
       path: "/v1/reorgs",
       title: "Observed reorganisations",
       description:
-        "Chain reorganisations this explorer's node detected and rolled back, with both hashes captured at the rollback: the orphaned hash survives nowhere else. Observed only; there is no way to report one.",
+        "Chain reorganisations this explorer's node detected and rolled back, with both hashes captured at the rollback: the orphaned hash survives nowhere else. Observed only.",
       params: [
         {
           name: "limit",

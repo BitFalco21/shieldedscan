@@ -234,6 +234,15 @@ export function findApiEndpoint(query: string): ApiEndpoint | null {
 const paramLine = (p: ApiEndpoint["params"][number]): string =>
   `    - ${p.name} (${p.kind}, ${p.type}${p.required ? ", required" : ", optional"}): ${p.description}`;
 
+/**
+ * Endpoints whose example is withheld from the model. A name's example holds a real payment address,
+ * and beside a question about another name the model could give it as the answer.
+ */
+const WITHHELD_EXAMPLES: Readonly<Record<string, string>> = {
+  "zcash-name":
+    "  example response: on /api-docs. You do not look names up: never state an address for a name.",
+};
+
 /** One endpoint as the model reads it — the same facts `/api-docs` renders, from the same source. */
 function renderApiEndpoint(endpoint: ApiEndpoint): string {
   const parts = [
@@ -246,7 +255,7 @@ function renderApiEndpoint(endpoint: ApiEndpoint): string {
     // answer and the reference page hand a reader the same command. The docs e2e checks it with
     // `bash -n`.
     `  example request: ${curlCommand(endpoint)}`,
-    `  example response:\n${endpoint.exampleResponse}`,
+    WITHHELD_EXAMPLES[endpoint.id] ?? `  example response:\n${endpoint.exampleResponse}`,
   ];
   if (endpoint.notes && endpoint.notes.length > 0) {
     parts.push(`  notes:\n${endpoint.notes.map((n) => `    - ${n}`).join("\n")}`);

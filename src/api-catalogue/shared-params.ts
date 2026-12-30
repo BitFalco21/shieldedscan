@@ -11,7 +11,7 @@ export const RANKING_PARAMS: ApiParam[] = [
     kind: "query",
     type: "field path",
     required: false,
-    description: "Rank periods by this numeric field.",
+    description: "Rank periods by this numeric field path.",
   },
   {
     name: "order",
@@ -32,7 +32,7 @@ export const RANKING_PARAMS: ApiParam[] = [
     kind: "query",
     type: "comma-separated field paths",
     required: false,
-    description: "Keep only these fields per period.",
+    description: "Keep only these field paths per period, comma-separated.",
   },
 ];
 
@@ -57,22 +57,21 @@ export const TRANSFER_FILTER_PARAMS: ApiParam[] = [
     kind: "query",
     type: "ticker",
     required: false,
-    description:
-      "One counterpart chain, e.g. BTC, matched at whichever end is not Zcash. Combine with `direction` for one side.",
+    description: "One counterpart chain, e.g. BTC, matched at whichever end is not Zcash.",
   },
   {
     name: "from",
     kind: "query",
     type: "YYYY-MM-DD",
     required: false,
-    description: "First UTC day, inclusive.",
+    description: "First UTC day.",
   },
   {
     name: "to",
     kind: "query",
     type: "YYYY-MM-DD",
     required: false,
-    description: "UTC day the window ends before (exclusive).",
+    description: "UTC day the window ends before.",
   },
   {
     name: "min",
@@ -87,7 +86,6 @@ export const TRANSFER_FILTER_PARAMS: ApiParam[] = [
     kind: "query",
     type: "number",
     required: false,
-    description:
-      "Only transfers moving at least this many ZEC (a decimal). Every row carries its exact ZEC amount, so none is excluded.",
+    description: "Only transfers moving at least this many ZEC (a decimal).",
   },
 ];

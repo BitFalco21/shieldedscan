@@ -6,9 +6,15 @@ import {
   type ZnsLastAction,
   type ZnsLookup,
   type ZnsNameEvent,
-  type ZnsRegistration,
 } from "@/domain";
 import { readJsonCapped } from "./body-limit";
+import {
+  type PublishedName,
+  registrationInForce,
+  withheldReason,
+  type ZnsNameSource,
+  type ZnsNameTable,
+} from "./zns-names";
 
 /**
  * The Zcash Name System registry (zcashnames.com), read as a snapshot.
@@ -23,8 +29,8 @@ import { readJsonCapped } from "./body-limit";
  *   itself with the viewing key pinned here (a key taken from the server it vouches for proves
  *   nothing about that server); the address is a mainnet unified address; and the transaction the
  *   row rests on is in our index at the height it claims, which also drops a claim a reorg removed.
- * - A name past its `expires_at` is answered as unregistered. The resolver keeps serving it, but an
- *   expired registration is no longer a payment instruction.
+ * - A name past its `expires_at` is answered without an address. The resolver keeps serving it, but
+ *   an expired registration is no longer a payment instruction.
  * - Freshness is a content check across the registry's backend pool, which has been observed
  *   rotating between current and stale backends. A poll reads status, the registry and the event
  *   log each READS_PER_ATTEMPT times in a row, so each kind of read spans the pool, and accepts the
@@ -46,8 +52,6 @@ export const ZNS_MAINNET_VIEWING_KEY =
   "uview1209ld9y4fr2sel9q87kfjg7xm2sy53e3qf7dvcw3w8jwhhjpldl8z0vk0a6hveg4jk7xcn0rc9mr8yg77djfpc0uxrm5pqzt8q7ul4w0nvs3x5q9vmk9nm2crywtqaealek4mp47ur7ywu7g4g4xcdlwv6gnqzvu5panv5je2ps6rxmx4856unlt5wde8fpz8uhrqchmwhn2j252h3cyx5phad877xezerm6ex8l5kcfjw02ll7m0nspfufamh3ae9ea48395elptspnv6vvc70j2gcjrdze9syt8kpr2kc67flvg8687thdkpha7lpt9r4p9wjty90q2v2yjanqsr2zrecrqs7lfx9cpkmshf7jyh2vvwfqnyzwtpuy7p72hm2mjhperdafvm9u5rwa6s6urcy0uw30f687e3jnmas45qfqtwyz39kf6kxklfrdn7t4hkz56jegmlr8s8hwmt9wa8vz8zlmm76lrmzyj82nzpeqfu572njq";
 
 const POLL_MS = 2 * 60_000;
-/** Past this the last good snapshot is withheld: a registry we cannot read is not a current one. */
-const MAX_SNAPSHOT_AGE_SECONDS = 10 * 60;
 const REQUEST_TIMEOUT_MS = 15_000;
 /** The resolver's own `limit` ceiling. */
 const PAGE_SIZE = 500;
@@ -91,19 +95,9 @@ export interface ZnsRawEvent {
   address: string;
 }
 
-/** A published registration and when it lapses, which is judged when a lookup is answered. */
-interface PublishedName {
-  registration: ZnsRegistration;
-  expiresAt: number | null;
-}
-
-export interface ZnsSnapshot {
-  asOf: number;
-  indexerHeight: number;
-  tipHeight: number;
+export interface ZnsSnapshot extends ZnsNameTable {
   /** Rows the registry served that failed a check and are not published. */
   excludedCount: number;
-  byName: ReadonlyMap<string, PublishedName>;
   /** Each name's history, newest first; events whose transaction is not on our chain are left out. */
   historyByName: ReadonlyMap<string, readonly ZnsNameEvent[]>;
 }
@@ -137,20 +131,26 @@ export function parseZnsStatus(body: unknown): ZnsStatus | null {
   return { syncedHeight: r.synced_height, viewingKey: r.viewing_key };
 }
 
+interface RegistryPage {
+  rows: ZnsRawRegistration[];
+  /** The `name` of each row dropped as malformed, as far as it could be read; null when not at all. */
+  malformed: (string | null)[];
+  served: number;
+}
+
 /**
  * One `list_names` page. Malformed rows are dropped (and counted by the caller, which compares the
- * page length) rather than failing the page, so one bad row cannot hide every other name. A
- * malformed envelope is null: that is a broken response.
+ * page length) rather than failing the page, so one bad row cannot hide every other name. Their
+ * names are kept: a name the registry lists is not an unregistered one. A malformed envelope is
+ * null: that is a broken response.
  */
-export function parseZnsRegistrations(
-  body: unknown,
-): { rows: ZnsRawRegistration[]; served: number; total: number } | null {
+export function parseZnsRegistrations(body: unknown): (RegistryPage & { total: number }) | null {
   const result = resultOf(body) as { items?: unknown; total?: unknown } | undefined;
   if (!result || !Array.isArray(result.items) || !isCount(result.total)) return null;
   const rows: ZnsRawRegistration[] = [];
-  for (const raw of result.items) {
-    if (typeof raw !== "object" || raw === null) continue;
-    const r = raw as Record<string, unknown>;
+  const malformed: (string | null)[] = [];
+  for (const raw of result.items as unknown[]) {
+    const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
     const lastAction = ACTIONS[String(r.last_action)];
     const expiresAt = parseExpiry(r.expires_at);
     if (
@@ -164,6 +164,7 @@ export function parseZnsRegistrations(
       lastAction === "RELEASE" ||
       expiresAt === undefined
     ) {
+      malformed.push(typeof r.name === "string" ? r.name.slice(0, MAX_FIELD_CHARS) : null);
       continue;
     }
     rows.push({
@@ -175,7 +176,7 @@ export function parseZnsRegistrations(
       expiresAt,
     });
   }
-  return { rows, served: result.items.length, total: result.total };
+  return { rows, malformed, served: result.items.length, total: result.total };
 }
 
 /** One event-log page, malformed entries dropped and counted like registry rows. */
@@ -225,7 +226,7 @@ export interface ZnsTrackerDeps {
 const canonicalAddress = (address: string): string =>
   address === address.toUpperCase() ? address.toLowerCase() : address;
 
-export class ZnsTracker {
+export class ZnsTracker implements ZnsNameSource {
   #snapshot: ZnsSnapshot | null = null;
   #refreshing = false;
   #timer: NodeJS.Timeout | null = null;
@@ -254,14 +255,11 @@ export class ZnsTracker {
     const s = this.#snapshot;
     if (s === null) return null;
     const nowSeconds = Math.floor(this.deps.now() / 1000);
-    const withheld =
-      nowSeconds - s.asOf > MAX_SNAPSHOT_AGE_SECONDS ||
-      s.tipHeight - s.indexerHeight > ZNS_MAX_LAG_BLOCKS;
-    const hit = withheld ? undefined : s.byName.get(name);
-    const live = hit !== undefined && (hit.expiresAt === null || hit.expiresAt > nowSeconds);
+    const withheld = withheldReason(s, nowSeconds) !== null;
+    const registration = registrationInForce(s, name, nowSeconds);
     return {
       query: name,
-      registrations: live ? [hit.registration] : [],
+      registrations: registration === null ? [] : [registration],
       history: withheld ? [] : [...(s.historyByName.get(name) ?? [])],
       withheld,
       indexerHeight: s.indexerHeight,
@@ -292,8 +290,9 @@ export class ZnsTracker {
   }
 
   /** The whole registry, or a throw: a walk that does not end at the reported total is partial. */
-  async #registry(): Promise<{ rows: ZnsRawRegistration[]; served: number }> {
+  async #registry(): Promise<RegistryPage> {
     const rows: ZnsRawRegistration[] = [];
+    const malformed: (string | null)[] = [];
     let served = 0;
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const parsed = parseZnsRegistrations(
@@ -301,10 +300,11 @@ export class ZnsTracker {
       );
       if (parsed === null) throw new Error("unrecognised registry page shape");
       rows.push(...parsed.rows);
+      malformed.push(...parsed.malformed);
       served += parsed.served;
       if (parsed.served < PAGE_SIZE || served >= parsed.total) {
         if (served !== parsed.total) throw new Error("registry walk does not match its total");
-        return { rows, served };
+        return { rows, malformed, served };
       }
     }
     throw new Error(`registry exceeded ${MAX_PAGES} pages — refusing a partial snapshot`);
@@ -337,6 +337,8 @@ export class ZnsTracker {
    * Throws on an identity mismatch or a malformed response.
    */
   async #attempt(tip: number): Promise<ZnsSnapshot | null> {
+    // Before the reads, which a slow registry can stretch over minutes: no copy looks newer than it is.
+    const asOf = Math.floor(this.deps.now() / 1000);
     const statuses = await this.#repeat(() => this.#status());
     const registries = await this.#repeat(() => this.#registry());
     const eventLogs = await this.#repeat(() => this.#events());
@@ -363,9 +365,12 @@ export class ZnsTracker {
       ...new Set([...registry.rows.map((r) => r.txid), ...events.map((e) => e.txid)]),
     ]);
     const nameCounts = new Map<string, number>();
-    for (const r of registry.rows) nameCounts.set(r.name, (nameCounts.get(r.name) ?? 0) + 1);
+    for (const name of [...registry.rows.map((r) => r.name), ...registry.malformed]) {
+      if (name !== null) nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+    }
 
     const byName = new Map<string, PublishedName>();
+    let tipHeight = tip;
     for (const r of registry.rows) {
       const block = onChain.get(r.txid);
       if (
@@ -376,6 +381,8 @@ export class ZnsTracker {
       ) {
         continue;
       }
+      // Our index grew while we read: it holds at least this block now.
+      tipHeight = Math.max(tipHeight, r.height);
       byName.set(r.name, {
         registration: {
           name: r.name,
@@ -414,12 +421,31 @@ export class ZnsTracker {
       historyByName.set(e.name, list);
     }
 
+    // Listed under any spelling that reads as the name, and not published.
+    const listed = [...nameCounts.keys()].map(parseZnsName).filter((n) => n !== null);
+    const unverifiedNames = new Set(listed.filter((n) => !byName.has(n)));
+    const releasedNames = new Set<string>();
+    // A name the log knows and the list does not: released only if the log ends, on our chain, in a
+    // release. Any other end contradicts the list, and which of the two is behind we cannot tell.
+    const seen = new Set<string>();
+    for (const e of events) {
+      const name = parseZnsName(e.name);
+      if (name === null || seen.has(name)) continue;
+      seen.add(name);
+      if (byName.has(name) || unverifiedNames.has(name)) continue;
+      const released = e.action === "RELEASE" && onChain.get(e.txid)?.height === e.height;
+      (released ? releasedNames : unverifiedNames).add(name);
+    }
+
     return {
-      asOf: Math.floor(this.deps.now() / 1000),
+      asOf,
       indexerHeight,
-      tipHeight: tip,
+      tipHeight,
       excludedCount: registry.served - byName.size,
       byName,
+      releasedNames,
+      unverifiedNames,
+      unnamedRows: registry.malformed.filter((name) => name === null).length,
       historyByName,
     };
   }

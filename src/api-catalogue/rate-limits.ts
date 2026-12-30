@@ -93,6 +93,24 @@ export const API_RATE_LIMITS: ApiRateLimitRow[] = [
     note: "One export runs at a time; past that the answer is a 503 with a retry hint.",
   },
   {
+    scope: "Name lookups, per IP, burst",
+    limit: "5 requests",
+    window: "1 second",
+    note: "On top of the general limits, for /v1/names/{name}. There is no list of names and no search, here or anywhere on this API.",
+  },
+  {
+    scope: "Name lookups, per IP, sustained",
+    limit: "60 requests",
+    window: "1 minute",
+    note: "Look a name up when somebody is about to use it; an answer kept from earlier can point at an address the name has left.",
+  },
+  {
+    scope: "Name lookups, all callers",
+    limit: "600 requests",
+    window: "1 minute",
+    note: "Shared by everyone for that endpoint.",
+  },
+  {
     scope: "MCP, per IP, burst",
     limit: "20 requests",
     window: "1 second",
@@ -126,7 +144,7 @@ export const API_RATE_LIMITS: ApiRateLimitRow[] = [
     scope: "Over Tor, all callers",
     limit: "900 requests",
     window: "1 minute",
-    note: "At the onion address every limit per IP above applies per Tor circuit instead, and the ceilings shared by everyone on Tor are smaller, for each minute: 60 windowed analytics, 120 block-list pages, 20 address windows, 6 address exports and 450 MCP requests.",
+    note: "At the onion address every limit per IP above applies per Tor circuit instead, and the ceilings shared by everyone on Tor are smaller, for each minute: 60 windowed analytics, 120 block-list pages, 20 address windows, 6 address exports, 120 name lookups and 450 MCP requests.",
   },
   {
     scope: "Per day",

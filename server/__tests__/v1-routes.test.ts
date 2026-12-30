@@ -1819,6 +1819,15 @@ describe("the descriptor's rate limits match the Caddyfile", () => {
     expect(ex.test(ae.appliesTo[0].replace("{address}", "t1abc"))).toBe(true);
     expect(ex.test("/v1/addresses/t1abc/transactions")).toBe(false);
     expect(rx.test("/v1/addresses/t1abc/export")).toBe(false);
+    const nl = rl.nameLookups;
+    expect(nl.perIpBurst.events).toBe(zone("v1_names_burst").events);
+    expect(zone("v1_names_burst").window).toBe("1s");
+    expect(nl.perIpSustained.events).toBe(zone("v1_names_ip").events);
+    expect(zone("v1_names_ip").window).toBe("1m");
+    expect(nl.globalCeiling.events).toBe(zone("v1_names_global").events);
+    expect(zone("v1_names_global").window).toBe("1m");
+    const namesMatcher = caddyfile.match(/@v1_names path ([^\n]+)/)?.[1];
+    expect(nl.appliesTo).toEqual([namesMatcher!.replace("*", "{name}")]);
     expect(rl.perDay).toBeNull();
   });
 
@@ -1906,6 +1915,20 @@ describe("the descriptor's rate limits match the Caddyfile", () => {
     ] as const) {
       expect(events(scope), `${scope} events`).toBe(ae[key]!.events);
       expect(seconds(scope), `${scope} window`).toBe(ae[key]!.windowSeconds);
+    }
+    const nl = (
+      body.rateLimit as unknown as Record<
+        string,
+        Record<string, { events: number; windowSeconds: number }>
+      >
+    ).nameLookups!;
+    for (const [scope, key] of [
+      ["name lookups, per ip, burst", "perIpBurst"],
+      ["name lookups, per ip, sustained", "perIpSustained"],
+      ["name lookups, all callers", "globalCeiling"],
+    ] as const) {
+      expect(events(scope), `${scope} events`).toBe(nl[key]!.events);
+      expect(seconds(scope), `${scope} window`).toBe(nl[key]!.windowSeconds);
     }
     // `perDay: null` is a privacy decision (no per-caller accounting), so the docs table must keep
     // saying "none".

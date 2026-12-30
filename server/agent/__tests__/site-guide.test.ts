@@ -11,6 +11,7 @@ import {
   SITE_PAGES,
   apiEndpoints,
   findApiEndpoint,
+  renderApiEndpointSection,
   renderPages,
   renderPrivacy,
   renderLabels,
@@ -152,6 +153,26 @@ describe("the API endpoint catalogue", () => {
       label: "API reference",
       href: "/api-docs",
     });
+  });
+});
+
+describe("the name lookup endpoint", () => {
+  // The catalogue's example is a real registration. Beside a question about another name, its
+  // address is one Zeno could hand over as the answer.
+  it.each(["/v1/names/zenith", "/v1/names/{name}", "zcash-name"])(
+    "never puts an address in front of the model for %s",
+    async (endpoint) => {
+      const { content } = await ask({ section: "api-endpoint", endpoint });
+      expect(content).toContain("GET /v1/names/{name}");
+      expect(content).not.toMatch(/\bu1[a-z0-9]{8,}/);
+      expect(content).toMatch(/you do not look names up/i);
+    },
+  );
+
+  it("keeps the example for every other endpoint", () => {
+    for (const e of apiEndpoints().filter((x) => x.id !== "zcash-name")) {
+      expect(renderApiEndpointSection(e.path), e.id).toContain(e.exampleResponse);
+    }
   });
 });
 

@@ -31,6 +31,10 @@ const ZNS_INPUT_SUFFIXES = [ZNS_SUFFIX, ".zcash"] as const;
  */
 export const ZNS_MAX_LAG_BLOCKS = 100;
 
+/** What a name does and does not say, wherever one is shown with its address. */
+export const ZNS_CAVEAT =
+  "A Zcash name is chosen by whoever registers it. It shows where they pointed it, not who holds this address.";
+
 /** Every action the registry records. A release ends a registration; the other two bind one. */
 export type ZnsEventAction = "CLAIM" | "UPDATE" | "RELEASE";
 

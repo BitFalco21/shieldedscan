@@ -1,29 +1,23 @@
 // server/__tests__/zns.test.ts
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   parseZnsEvents,
   parseZnsRegistrations,
   parseZnsStatus,
   ZNS_MAINNET_VIEWING_KEY,
-  ZnsTracker,
 } from "../zns";
 import { znsRoutes } from "../zns-routes";
-
-/** Real captures of the mainnet resolver (81 names, every one a claim). */
-const capture = (name: string): unknown =>
-  JSON.parse(readFileSync(join(__dirname, "..", "__fixtures__", "zns", name), "utf8"));
-type Row = Record<string, unknown>;
-const STATUS = capture("mainnet-status.json") as { result: Row };
-const REGISTRY = capture("mainnet-registry.json") as { result: { items: Row[]; total: number } };
-const EVENTS = capture("mainnet-events.json") as { result: { events: Row[]; total: number } };
-const SYNCED = STATUS.result.synced_height as number;
-const NOW_MS = 1_790_000_000_000;
-
-const item = (name: string): Row => REGISTRY.result.items.find((r) => r.name === name)!;
-const registryOf = (items: Row[]) => ({ result: { items, total: items.length } });
-const eventLogOf = (events: Row[]) => ({ result: { events, total: events.length } });
+import {
+  EVENTS,
+  eventLogOf,
+  item,
+  NOW_MS,
+  REGISTRY,
+  registryOf,
+  STATUS,
+  SYNCED,
+  tracker,
+} from "./support/zns-registry";
 
 describe("parsing the live shapes", () => {
   it("reads the status the resolver sends, and its viewing key is the pin", () => {
@@ -72,78 +66,6 @@ describe("parsing the live shapes", () => {
     expect(parsed.events[1]!.action).toBe("CLAIM");
   });
 });
-
-interface StubOptions {
-  /** synced_height per status call, in order; the last repeats. */
-  heights?: number[];
-  viewingKey?: string;
-  /** Registry bodies per list_names call, in order; the last repeats. */
-  registries?: unknown[];
-  /** Event-log bodies per events call, in order; the last repeats. */
-  eventLogs?: unknown[];
-}
-
-const nth = <T>(list: T[], i: number): T => list[Math.min(i, list.length - 1)]!;
-
-function stubFetch(opts: StubOptions = {}): { fetch: typeof fetch; calls: string[] } {
-  const calls: string[] = [];
-  const counts = { status: 0, list_names: 0, events: 0 };
-  const fetchStub = (async (_url: string, init?: RequestInit) => {
-    const { method } = JSON.parse(String(init?.body)) as { method: keyof typeof counts };
-    calls.push(method);
-    const i = counts[method]++;
-    if (method === "status") {
-      return Response.json({
-        result: {
-          ...STATUS.result,
-          synced_height: nth(opts.heights ?? [SYNCED], i),
-          viewing_key: opts.viewingKey ?? ZNS_MAINNET_VIEWING_KEY,
-        },
-      });
-    }
-    if (method === "events") return Response.json(nth(opts.eventLogs ?? [EVENTS], i));
-    return Response.json(nth(opts.registries ?? [REGISTRY], i));
-  }) as typeof fetch;
-  return { fetch: fetchStub, calls };
-}
-
-function tracker(
-  opts: StubOptions & {
-    now?: () => number;
-    missing?: string[];
-    tip?: number;
-    /** Extra txids on our chain, beyond those the captures cite. */
-    onChain?: Row[];
-    /** While this returns true, every request fails as a network error. */
-    down?: () => boolean;
-  } = {},
-): { t: ZnsTracker; calls: string[]; log: string[] } {
-  const { fetch: stub, calls } = stubFetch(opts);
-  const f = ((url: string, init?: RequestInit) =>
-    opts.down?.()
-      ? Promise.reject(new TypeError("fetch failed"))
-      : stub(url, init)) as typeof fetch;
-  // Our chain's view of every txid the registry cites: its height and a timestamp.
-  const heights = new Map(
-    [...REGISTRY.result.items, ...EVENTS.result.events, ...(opts.onChain ?? [])].map((r) => [
-      r.txid as string,
-      { height: r.height as number, timestamp: 1_700_000_000 + (r.height as number) },
-    ]),
-  );
-  for (const txid of opts.missing ?? []) heights.delete(txid);
-  const log: string[] = [];
-  const t = new ZnsTracker({
-    url: "https://zns.test",
-    pinnedViewingKey: ZNS_MAINNET_VIEWING_KEY,
-    txBlocks: async () => heights,
-    tipHeight: async () => opts.tip ?? SYNCED + 3,
-    fetch: f,
-    now: opts.now ?? (() => NOW_MS),
-    log: (m) => log.push(m),
-    sleep: async () => {},
-  });
-  return { t, calls, log };
-}
 
 const ONE_ATTEMPT = [
   ...Array(4).fill("status"),
@@ -328,6 +250,19 @@ describe("ZnsTracker", () => {
     expect(late.withheld).toBe(true);
     expect(late.registrations).toEqual([]);
     expect(late.history).toEqual([]);
+  });
+
+  it("dates a snapshot from before its reads, so a slow registry does not look fresher", async () => {
+    let clock = NOW_MS;
+    const { t } = tracker({
+      now: () => clock,
+      down: () => {
+        clock += 20_000;
+        return false;
+      },
+    });
+    await t.refresh();
+    expect(t.current()!.asOf).toBe(NOW_MS / 1000);
   });
 
   it("keeps the last good snapshot when a later poll fails", async () => {

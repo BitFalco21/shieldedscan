@@ -25,6 +25,7 @@ describe("ExpensiveToolLimiter", () => {
     );
     expect(ExpensiveToolLimiter.groupOf("/v1/analytics/activity")).toBe("windowedAnalytics");
     expect(ExpensiveToolLimiter.groupOf("/v1/blocks")).toBe("blockList");
+    expect(ExpensiveToolLimiter.groupOf("/v1/names/shieldedscan")).toBe("nameLookups");
     expect(ExpensiveToolLimiter.groupOf("/v1/blocks/3428150")).toBeNull();
     expect(ExpensiveToolLimiter.groupOf("/v1/transactions")).toBeNull();
   });

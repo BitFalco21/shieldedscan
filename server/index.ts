@@ -28,6 +28,8 @@ import { INTENTS_MIN_INTERVAL_MS } from "./venues";
 import { ZipIndexTracker } from "./zips";
 import { ZIP_INDEX_PATH, zipsRoutes } from "./zips-routes";
 import { ZNS_MAINNET_URL, ZNS_MAINNET_VIEWING_KEY, ZnsTracker } from "./zns";
+import type { ZnsNameSource } from "./zns-names";
+import { RemoteZnsNames, znsNamesRoutes } from "./zns-names-link";
 import { znsRoutes } from "./zns-routes";
 import { mountAgent } from "./app/agent";
 import {
@@ -256,8 +258,9 @@ if (IS_PRIMARY && EXTERNAL_SOURCES) {
  * name is published only once its transaction is found there; without Postgres it does not start.
  * The pin is configuration, so a key rotation is an env change, but it defaults to the known key: a
  * missing variable must never mean "trust whatever the server says". Primary only: the tracker
- * polls the registry.
+ * polls the registry. A replica that serves `/v1/names` copies the primary's whole table instead.
  */
+let znsNames: ZnsNameSource | undefined;
 if (IS_PRIMARY && !IS_TESTNET && EXTERNAL_SOURCES && chainIndex) {
   const zns = new ZnsTracker({
     url: (process.env.ZNS_URL ?? ZNS_MAINNET_URL).replace(/\/$/, ""),
@@ -270,7 +273,14 @@ if (IS_PRIMARY && !IS_TESTNET && EXTERNAL_SOURCES && chainIndex) {
   });
   zns.start();
   app.route("/", znsRoutes(zns));
+  app.route("/", znsNamesRoutes(zns));
+  znsNames = zns;
   log("zns name routes mounted");
+} else if (primaryLink && !IS_TESTNET && EXTERNAL_SOURCES && PUBLIC_API_ENABLED) {
+  const remote = new RemoteZnsNames({ ...primaryLink, log });
+  remote.start();
+  znsNames = remote;
+  log("zns name table read from the primary");
 }
 
 if (!EXTERNAL_SOURCES) {
@@ -377,6 +387,7 @@ const v1App = createV1App({
   netmapReader,
   hubQueue: publicHubQueue,
   attestations,
+  znsNames,
   log,
 });
 

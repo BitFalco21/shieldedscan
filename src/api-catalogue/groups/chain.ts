@@ -31,7 +31,7 @@ export const CHAIN_GROUP: ApiGroup = {
       path: "/v1/blocks",
       title: "Blocks, newest first",
       description:
-        "Keyset over height, or from a point in time with `at`. Rows come from the chain index and state each block's fees; a page the index cannot state exactly yet is read from the node instead, where `totalFeeZat` is null with reason `omitted` (the block detail has it). The miner is named on the coinbase's own evidence: `shielded` means a ZIP-213 coinbase whose payee is not public.",
+        "Pages by height, or from a point in time with `at`. Each block states its fees; on a page our index cannot state yet, `totalFeeZat` is null with reason `omitted` (the block detail has it). The miner is named on the coinbase's own evidence: `shielded` means a ZIP-213 coinbase whose payee is not public.",
       params: [
         {
           name: "at",
@@ -39,7 +39,7 @@ export const CHAIN_GROUP: ApiGroup = {
           type: "YYYY-MM-DD | YYYY-MM-DDTHH:MM:SSZ | unix seconds",
           required: false,
           description:
-            "Start the page at the newest block stamped at or before this instant, then walk back. A bare day means the end of that UTC day. The answer echoes `at: {time, height}`; `height` is null before genesis. Not combinable with a cursor.",
+            "Start at the newest block stamped at or before this instant. A bare day means the end of that UTC day. The answer echoes `at: {time, height}`; `height` is null before genesis. Not combinable with a cursor.",
           example: "2026-09-15",
         },
         {
@@ -221,7 +221,7 @@ export const CHAIN_GROUP: ApiGroup = {
       path: "/v1/transactions",
       title: "Transactions, filtered by kind, pool and day",
       description:
-        "The whole chain's transactions, newest first, filterable by kind, by the shielded pool a transaction used, and by a window of UTC days; a page of a rare kind or pool is still a full page. `filters` echoes what was applied. No value field: a fully shielded row has no public amount. A null feeZat carries its reason: `nonexistent` on a coinbase, `indeterminate` where an input cannot be resolved.",
+        "The whole chain's transactions, newest first, by kind, shielded pool used and window of UTC days; a page of a rare kind is still full. `filters` echoes what was applied. No value field: a fully shielded row has no public amount. A null feeZat carries its reason: `nonexistent` on a coinbase, `indeterminate` where an input cannot be resolved.",
       params: [
         {
           name: "kind",
@@ -544,7 +544,7 @@ export const CHAIN_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: true,
-          description: "First UTC day, inclusive.",
+          description: "First UTC day.",
           example: "2026-09-01",
         },
         {
@@ -552,7 +552,7 @@ export const CHAIN_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: true,
-          description: "UTC day the window ends before (exclusive).",
+          description: "UTC day the window ends before.",
           example: "2026-10-01",
         },
       ],

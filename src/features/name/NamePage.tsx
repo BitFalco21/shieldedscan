@@ -7,6 +7,7 @@ import { InfoTip } from "@/components/InfoTip";
 import { PageHeader } from "@/components/PageHeader";
 import { Panel } from "@/components/Panel";
 import {
+  ZNS_CAVEAT,
   znsActionVerb,
   type ZnsLookup,
   type ZnsEventAction,
@@ -109,15 +110,7 @@ function AddressPanel({ registration: r }: { registration: ZnsRegistration }) {
   return (
     // The section label is the Panel title, as on every panel; the `?` is its hint, beside the
     // heading rather than inside it, so the heading's name is "RESOLVES TO" alone.
-    <Panel
-      title="RESOLVES TO"
-      hint={
-        <InfoTip
-          label="Resolves to"
-          text="A Zcash name is chosen by whoever registers it. It shows where they pointed it, not who holds this address."
-        />
-      }
-    >
+    <Panel title="RESOLVES TO" hint={<InfoTip label="Resolves to" text={ZNS_CAVEAT} />}>
       {/* ~48 characters a line, so the address can be checked by eye before paying. The two
           actions are icons at its end: copy, and an arrow to the address page, which carries
           `?name=` so the chip there re-checks the name. */}

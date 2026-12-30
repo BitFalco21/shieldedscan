@@ -177,6 +177,14 @@ describe("the MCP tools are the /api-docs catalogue", () => {
     });
   });
 
+  it("tells an assistant when a name's address may be paid", () => {
+    const text = byName("zcash_name").tool.description;
+    expect(text).toMatch(/only with status `registered`/);
+    expect(text).toMatch(/never call it unregistered/);
+    expect(text).toMatch(/could not look, not that the name is free/);
+    expect(text).toMatch(/not who holds the address/);
+  });
+
   it("costs an assistant at most 47 KB of tool definitions", () => {
     // The tool list is paid for in every conversation that connects (~44.7 KB for 35 tools since
     // analytics_miners became the five-view `miners` tool, paid for by shorter tool notes on
@@ -193,7 +201,9 @@ describe("the MCP tools are the /api-docs catalogue", () => {
     // rate, releases' tip lag, counts by kind and flow by transaction (Dec 2026) were paid for by
     // no longer spelling out a date's format twice or a type the schema already states.
     // The pending-transactions view (Dec 2026) was paid for the same way: no example where the type or
-    // the description already gives one, and shorter words for paging and default windows.
+    // the description already gives one, and shorter words for paging and default windows. The name
+    // lookup (Dec 2026) was paid for by shorter parameter and tool notes elsewhere, and by leaving two
+    // sentences to the notes on /api-docs.
     const bytes = new TextEncoder().encode(
       JSON.stringify({ tools: tools.map((t) => t.tool) }),
     ).length;
