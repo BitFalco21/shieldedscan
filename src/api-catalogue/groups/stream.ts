@@ -86,7 +86,7 @@ function connect() {
   on("transaction", (tx) => pending.add(tx.txid));
   on("gap", (gap) => {
     console.warn(gap.channel, gap.reason, gap.to === null ? "began" : "is over");
-    if (gap.channel === "mempool" && gap.to !== null) readPending(Date.now() / 1000);
+    if (gap.channel === "mempool" && gap.to !== null) readPending(gap.to);
   });
   on("heartbeat", () => {});
 }
