@@ -12,3 +12,12 @@ describe("the endpoint whose answer never ends", () => {
     expect(section("stream").getByText("LISTENING · JAVASCRIPT")).toBeTruthy();
   });
 });
+
+describe("the catalogue's prose", () => {
+  it("shows no mark-up as text, code inside bold included", () => {
+    const { container } = render(<ApiDocsPage />);
+    const prose = [...container.querySelectorAll("p, li, td")].map((el) => el.textContent ?? "");
+    expect(prose.length).toBeGreaterThan(100);
+    expect(prose.filter((text) => /\*\*|`/.test(text))).toEqual([]);
+  });
+});
