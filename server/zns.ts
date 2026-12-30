@@ -11,7 +11,7 @@ import { readJsonCapped } from "./body-limit";
 import {
   type PublishedName,
   registrationInForce,
-  withheldReason,
+  resolveZnsName,
   type ZnsNameSource,
   type ZnsNameTable,
 } from "./zns-names";
@@ -94,6 +94,9 @@ export interface ZnsRawEvent {
   /** The address the action bound the name to or, for a release, the binding it ended. */
   address: string;
 }
+
+/** A log entry; a null action is one we could not read, which says only that something happened. */
+type ZnsLogEntry = ZnsRawEvent | { name: string; action: null };
 
 export interface ZnsSnapshot extends ZnsNameTable {
   /** Rows the registry served that failed a check and are not published. */
@@ -179,13 +182,16 @@ export function parseZnsRegistrations(body: unknown): (RegistryPage & { total: n
   return { rows, malformed, served: result.items.length, total: result.total };
 }
 
-/** One event-log page, malformed entries dropped and counted like registry rows. */
+/**
+ * One event-log page. An entry we cannot read keeps its name and its place with a null action: were it
+ * dropped, the entry before it would pass for the newest thing that happened to the name.
+ */
 export function parseZnsEvents(
   body: unknown,
-): { events: ZnsRawEvent[]; served: number; total: number } | null {
+): { events: ZnsLogEntry[]; served: number; total: number } | null {
   const result = resultOf(body) as { events?: unknown; total?: unknown } | undefined;
   if (!result || !Array.isArray(result.events) || !isCount(result.total)) return null;
-  const events: ZnsRawEvent[] = [];
+  const events: ZnsLogEntry[] = [];
   for (const raw of result.events) {
     if (typeof raw !== "object" || raw === null) continue;
     const e = raw as Record<string, unknown>;
@@ -199,6 +205,9 @@ export function parseZnsEvents(
       e.name.length > MAX_FIELD_CHARS ||
       e.address.length > MAX_FIELD_CHARS
     ) {
+      if (typeof e.name === "string") {
+        events.push({ name: e.name.slice(0, MAX_FIELD_CHARS), action: null });
+      }
       continue;
     }
     events.push({ name: e.name, action, txid: e.txid, height: e.height, address: e.address });
@@ -255,7 +264,9 @@ export class ZnsTracker implements ZnsNameSource {
     const s = this.#snapshot;
     if (s === null) return null;
     const nowSeconds = Math.floor(this.deps.now() / 1000);
-    const withheld = withheldReason(s, nowSeconds) !== null;
+    // A name our checks excluded is withheld too: "nobody registered it" would be false.
+    const resolution = resolveZnsName(s, name, nowSeconds);
+    const withheld = resolution === null || resolution.status === "unverified";
     const registration = registrationInForce(s, name, nowSeconds);
     return {
       query: name,
@@ -310,8 +321,8 @@ export class ZnsTracker implements ZnsNameSource {
     throw new Error(`registry exceeded ${MAX_PAGES} pages — refusing a partial snapshot`);
   }
 
-  async #events(): Promise<ZnsRawEvent[]> {
-    const events: ZnsRawEvent[] = [];
+  async #events(): Promise<ZnsLogEntry[]> {
+    const events: ZnsLogEntry[] = [];
     let served = 0;
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const parsed = parseZnsEvents(
@@ -351,10 +362,11 @@ export class ZnsTracker implements ZnsNameSource {
       return null;
     }
     const registry = registries[0]!;
-    const events = eventLogs[0]!;
+    const log = eventLogs[0]!;
+    const events = log.filter((e) => e.action !== null);
     if (
       !registries.every((r) => JSON.stringify(r) === JSON.stringify(registry)) ||
-      !eventLogs.every((e) => JSON.stringify(e) === JSON.stringify(events))
+      !eventLogs.every((e) => JSON.stringify(e) === JSON.stringify(log))
     ) {
       this.deps.log("[zns] backends disagree on the registry's contents — not accepted");
       return null;
@@ -366,14 +378,30 @@ export class ZnsTracker implements ZnsNameSource {
     ]);
     const nameCounts = new Map<string, number>();
     for (const name of [...registry.rows.map((r) => r.name), ...registry.malformed]) {
-      if (name !== null) nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+      if (name === null) continue;
+      // Two spellings of one name are two rows for it, and which is in force cannot be told.
+      const key = parseZnsName(name) ?? name;
+      nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
+    }
+
+    // The log arrives newest first in the resolver's canonical order (height, then position in
+    // the block), which our data cannot reproduce, so it is kept as sent.
+    const newest = new Map<string, ZnsLogEntry>();
+    for (const e of log) {
+      const name = parseZnsName(e.name);
+      if (name !== null && !newest.has(name)) newest.set(name, e);
     }
 
     const byName = new Map<string, PublishedName>();
     let tipHeight = tip;
     for (const r of registry.rows) {
       const block = onChain.get(r.txid);
+      const last = newest.get(r.name);
+      // The list is read before the log. A last entry that is not this binding means the name has
+      // moved or been released since, and the address listed may no longer be its holder's.
+      const isLatest = last?.action === r.lastAction && last.txid === r.txid;
       if (
+        !isLatest ||
         parseZnsName(r.name) !== r.name ||
         nameCounts.get(r.name) !== 1 ||
         !isMainnetAddress(r.address) ||
@@ -396,8 +424,6 @@ export class ZnsTracker implements ZnsNameSource {
       });
     }
 
-    // The log arrives newest first in the resolver's canonical order (height, then position in
-    // the block), which our data cannot reproduce, so it is kept as sent.
     const historyByName = new Map<string, ZnsNameEvent[]>();
     for (const e of events) {
       const block = onChain.get(e.txid);
@@ -427,11 +453,7 @@ export class ZnsTracker implements ZnsNameSource {
     const releasedNames = new Set<string>();
     // A name the log knows and the list does not: released only if the log ends, on our chain, in a
     // release. Any other end contradicts the list, and which of the two is behind we cannot tell.
-    const seen = new Set<string>();
-    for (const e of events) {
-      const name = parseZnsName(e.name);
-      if (name === null || seen.has(name)) continue;
-      seen.add(name);
+    for (const [name, e] of newest) {
       if (byName.has(name) || unverifiedNames.has(name)) continue;
       const released = e.action === "RELEASE" && onChain.get(e.txid)?.height === e.height;
       (released ? releasedNames : unverifiedNames).add(name);
@@ -445,7 +467,9 @@ export class ZnsTracker implements ZnsNameSource {
       byName,
       releasedNames,
       unverifiedNames,
-      unnamedRows: registry.malformed.filter((name) => name === null).length,
+      unnamedRows: [...registry.malformed, ...registry.rows.map((r) => r.name)].filter(
+        (name) => name === null || name.trim() === "",
+      ).length,
       historyByName,
     };
   }

@@ -59,6 +59,14 @@ const ROWS: Row[] = [
   row("halfread", { expires_at: "soon" }),
 ];
 
+/** The log entry behind a row: the list and the log agree unless a test says otherwise. */
+const entry = (r: Row, over: Row = {}): Row => ({ ...r, action: r.last_action, ...over });
+const LOGGED = new Set(EVENTS.result.events.map((e) => e.name));
+const LOG: Row[] = [
+  ...ROWS.filter((r) => !LOGGED.has(r.name)).map((r) => entry(r)),
+  ...EVENTS.result.events,
+];
+
 async function world(
   over: { rows?: Row[]; events?: Row[]; tip?: number; heights?: number[] } = {},
 ) {
@@ -68,7 +76,7 @@ async function world(
     tip: over.tip ?? TIP,
     ...(over.heights ? { heights: over.heights } : {}),
     registries: [registryOf(over.rows ?? ROWS)],
-    eventLogs: [eventLogOf(over.events ?? [RELEASE, ...EVENTS.result.events])],
+    eventLogs: [eventLogOf(over.events ?? [RELEASE, ...LOG])],
     onChain: [RELEASE, KITTY],
   });
   await t.refresh();
@@ -193,24 +201,50 @@ describe("a name our own checks excluded", () => {
 
   it("includes one whose release is not on our chain", async () => {
     const release = { ...RELEASE, txid: OFF_CHAIN };
-    const { body } = await (
-      await world({ events: [release, ...EVENTS.result.events] })
-    ).get("shmoko");
+    const { body } = await (await world({ events: [release, ...LOG] })).get("shmoko");
     expect(body.status).toBe("unverified");
   });
 
   it("includes one the event log binds and the list does not hold", async () => {
-    const { body } = await (await world({ events: EVENTS.result.events })).get("shmoko");
+    const { body } = await (await world({ events: LOG })).get("shmoko");
     expect(body.status).toBe("unverified");
   });
 
-  it("gives no answer about an unlisted name while a row names nobody", async () => {
-    const { get } = await world({ rows: [...ROWS, { ...item("adrian"), name: 7 }] });
-    const { status, body } = await get("nobody");
-    expect(status).toBe(503);
-    expect(body.error.code).toBe("upstream_unavailable");
-    expect((await get("adrian")).body.status).toBe("registered");
+  it("includes one listed under two spellings, whichever the log ends in", async () => {
+    const other = row("Adrian", { address: item("0xsahand").address });
+    const { body } = await (await world({ rows: [...ROWS, other] })).get("adrian");
+    expect(body).toMatchObject({ status: "unverified", address: null });
   });
+
+  const MOVED = entry(item("adrian"), {
+    action: "update",
+    txid: "f".repeat(64),
+    height: SYNCED,
+    address: item("0xsahand").address,
+  });
+  it.each([
+    ["moved", [MOVED, ...LOG]],
+    ["been released", [{ ...MOVED, action: "release" }, ...LOG]],
+    ["had something done to it that we cannot read", [{ ...MOVED, action: "renew" }, ...LOG]],
+    ["no entry at all", LOG.filter((e) => e.name !== "adrian")],
+  ])("includes one still listed whose log says it has %s", async (_, events) => {
+    const { get, t } = await world({ events });
+    expect((await get("adrian")).body).toMatchObject({ status: "unverified", address: null });
+    expect((await get("0xsahand")).body.status).toBe("registered");
+    // The name page holds no address for it either, and does not call it unregistered.
+    expect(t.lookupName("adrian")).toMatchObject({ registrations: [], withheld: true });
+  });
+
+  it.each([7, "", " "])(
+    "gives no answer about an unlisted name while a row is named %j",
+    async (blank) => {
+      const { get } = await world({ rows: [...ROWS, { ...item("adrian"), name: blank }] });
+      const { status, body } = await get("nobody");
+      expect(status).toBe(503);
+      expect(body.error.code).toBe("upstream_unavailable");
+      expect((await get("adrian")).body.status).toBe("registered");
+    },
+  );
 });
 
 describe("when we could not look", () => {
