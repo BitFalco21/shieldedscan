@@ -33,7 +33,7 @@ const entries = (): readonly ReferenceEntry[] =>
  * `guard.test.ts` owns the sanitiser's behaviour.
  */
 const LINKABLE =
-  /^(?:\/|https:\/\/(?:z\.cash|zips\.z\.cash|tachyon\.z\.cash|electriccoin\.co|github\.com\/zcash))/;
+  /^(?:\/|https:\/\/(?:z\.cash|zips\.z\.cash|tachyon\.z\.cash|electriccoin\.co|github\.com\/zcash|zakura\.com\/announcements\/hinoki\/$))/;
 
 describe("the committed reference corpus", () => {
   it("carries its ten topics, none of them empty", () => {

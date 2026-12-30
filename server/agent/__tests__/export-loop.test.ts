@@ -152,8 +152,8 @@ const toolNames = (t: AgentTools) => t.defs().map((d) => d.function.name);
  * or definition change re-pins these with its version bump.
  */
 const V75 = {
-  prompt: "cf709312d5cdb5f4b8e2ede1bf30e6a6678ac1554bcd543cba986929f14a7402",
-  promptWithoutCharts: "bcfbb8d8f84fb652412145fa976defcc2714a73821b7899fb1b6031eba6a199f",
+  prompt: "c05363bc4e966e0abb7f533547ea36fc914947350c3a0646994e9d3aa9443589",
+  promptWithoutCharts: "ff47c6fd723324ba5cc5546aa35499c390e628b4ce340c8ff41d5841244bde5d",
   defs: "4f37bcf8ac23756ffc13d366e909d2c544c12d3f3019fc3299d6f27b8959c20c",
   defsWithoutCharts: "592e380fc1f70c838f4bd44f6603763414818f62a63d11082044136a341332dd",
 };

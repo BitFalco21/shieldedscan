@@ -42,8 +42,8 @@ export interface QuantumStep {
   when: string;
   who: string;
   /**
-   * A limit on the step's claim that the page states elsewhere (the hero) and Zeno states with the
-   * step. Absent when there is none.
+   * A limit on the step's claim, or what its authors ask of holders: small print under the step,
+   * and stated with it by Zeno. Absent when there is none.
    */
   caveat?: string;
   /** The first is the primary source; every one was opened on `verifiedOn`. */
@@ -130,7 +130,7 @@ const SAPLING_POST: QuantumSource = {
   prose: "the Sapling pause proposal on the Zcash Community Forum",
 };
 const FROST_POST: QuantumSource = {
-  label: "Zcash Foundation, 29 Dec 2026 · FROST",
+  label: "Zcash Foundation, 23 Dec 2026 · FROST",
   href: "https://forum.zcashcommunity.com/t/frost-on-zcash-stop-new-deployments-and-move-funds-out-of-frost-multisigs-updated/60479",
   prose: "the Zcash Foundation's FROST notice on the Zcash Community Forum",
 };
@@ -146,7 +146,7 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     status: "live",
     stage: "mainnet",
     title: "Recoverable note format (Ironwood)",
-    what: "Every new Ironwood note carries what a future recovery protocol would need to check it. Recovery itself is not built.",
+    what: "Every new Ironwood note carries what a future recovery protocol would need to check it. Recovery itself is not deployed.",
     covers: "Ironwood notes",
     not: "Sprout, Sapling, Orchard, transparent",
     when: "NU6.3 · block 3,428,143 · 28 Jul 2026",
@@ -172,7 +172,7 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     what: "Would let holders spend their notes after the old cryptography is switched off, by proving they know the wallet’s secret key. Not deployed.",
     covers: "Ironwood notes · draft circuits also cover Orchard and Sapling",
     not: "Sprout has only a first-draft design · funds in FROST multisigs",
-    when: "Its authors target NU9, in January 2027 · not scheduled",
+    when: "Its authors target NU9, in January 2027, or a later upgrade · not scheduled",
     who: "Outlined in ZIP 2005 · circuits are in open pull requests",
     sources: [
       { label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" },
@@ -201,10 +201,10 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     status: "proposed",
     stage: "proposed",
     title: "Post-quantum proofs for the shielded pools (Hinoki)",
-    what: "Hash-based proofs, about 68 kB per payment, to replace the elliptic-curve proofs. Ironwood would keep its balance and notes. A prototype: two audits began on 28 Dec 2026 and formal verification is in progress.",
+    what: "Hash-based proofs, about 68 kB per payment, to replace the elliptic-curve proofs. Ironwood would keep its balance and notes, but today’s spends would stop, and existing notes would need a one-time key switch in an updated wallet. A prototype: two audits began on 28 Dec 2026 and formal verification is in progress.",
     covers: "Proofs for Ironwood, Orchard and Sapling · spends signed with a Bonsai variant",
     not: "Note encryption, which would still use elliptic curves",
-    when: "Its authors target NU9, mid-January 2027 · not scheduled: the NU9 draft sets no height, no ZIP submitted for Hinoki",
+    when: "Its authors target NU9, mid-January 2027 · not scheduled: the NU9 draft sets no height, the Post-Quantum Zcash book says no proof system has been selected yet, no ZIP submitted for Hinoki",
     who: "Project Tachyon, Valar Group, Shielded Labs, ZODL",
     sources: [
       HINOKI_POST,
@@ -232,11 +232,13 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     status: "proposed",
     stage: "zip",
     title: "Pause of the Sapling pool",
-    what: "A soft fork that would stop every Sapling transaction until its notes can be recovered another way. Called precautionary: attacks on Sapling’s curves are getting cheaper, and none is known to be under way.",
+    what: "A soft fork that would stop every Sapling transaction until a later upgrade lets holders recover their notes. Called precautionary: attacks on Sapling’s curves are getting cheaper, and none is known to be under way.",
     covers: "The Sapling pool, against forged withdrawals",
     not: "Orchard, Ironwood and transparent funds are not affected",
-    when: "Its authors target 12 January 2027, block 3,775,000 in a draft ZIP · not scheduled · advisory polls run to 5 Jan",
+    when: "Its authors target 12 January 2027, block 3,775,000 in a draft ZIP · not scheduled · could come sooner if attacks improve · advisory polls, 23 Dec 2026 to 5 Jan 2027",
     who: "Ten Zcash organisations, on the forum",
+    caveat:
+      "On 22 Dec 2026 its authors asked holders to move out before 12 January, to Ironwood or a post-quantum transparent address. Recovery may not cover keys exported from zcashd or held without a seed phrase. Moving out shows the amount.",
     sources: [
       SAPLING_POST,
       {
@@ -257,6 +259,8 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
     not: "Funds left at today's addresses",
     when: "NU8 · block 3,685,000 · 17 Dec 2026 · ZIPs 273, 274, 280 and 333 are Final",
     who: "Valar Group",
+    caveat:
+      "On audits, the sources differ: the Post-Quantum Zcash book says OtterSec and Zellic audited it, while its authors’ site says the construction has had no independent cryptographic review. We found no published report.",
     sources: [
       {
         label: "ZIP 274 · Bonsai",
@@ -285,6 +289,11 @@ export const QUANTUM_ROADMAP: readonly QuantumStep[] = [
         prose: "Zakura v1.10.0's release notes",
       },
       NU8_PROPOSAL,
+      {
+        label: "Post-Quantum Zcash book · Bonsai",
+        href: "https://zcash.github.io/pqzcash/zoodles/spend-authorization/bonsai.html",
+        prose: "the Post-Quantum Zcash book's chapter on Bonsai",
+      },
     ],
     // Activation read off our own node's block 3,685,000.
     verifiedOn: CHECKED,
@@ -373,13 +382,13 @@ export const QUANTUM_EXPOSURES: readonly QuantumExposure[] = [
     id: "exposed-spends-proofs",
     title: "Spends, proofs and commitments",
     text: "RedDSA signatures, Halo 2 and Groth16 proofs, and Sapling, Orchard and Ironwood note commitments rest on elliptic curves. A quantum attacker could forge spends or create coins, Ironwood included. Proposed for NU9: hash-based proofs (Hinoki).",
-    sources: [{ label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" }],
+    sources: [{ label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" }, HINOKI_POST],
     verifiedOn: CHECKED,
   },
   {
     id: "exposed-note-encryption",
     title: "Note encryption",
-    text: "A quantum attacker who learns one of your shielded addresses could recover its viewing key and read every payment that account has received or will receive, from the public chain. Ironwood included. Only an account whose addresses no attacker learns stays private. Hinoki would not change this. Proposed for new notes only: ML-KEM in Tachyon, and a draft ZIP for hybrid encryption in Ironwood and Sapling.",
+    text: "A quantum attacker who learns one of your shielded addresses could recover its viewing key and read every payment that account has received or will receive, from the public chain. Ironwood included. Only an account whose addresses no attacker learns stays private. Hinoki would not change this. Proposed for new notes only: ML-KEM in Tachyon (on hold), and a draft ZIP for hybrid encryption in Ironwood and Sapling.",
     sources: [
       { label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" },
       TACHYON_BOOK,
@@ -413,6 +422,7 @@ export const QUANTUM_EXPOSURES: readonly QuantumExposure[] = [
     sources: [
       { label: "ZIP 2005", href: "https://zips.z.cash/zip-2005" },
       ZIP_280,
+      SAPLING_POST,
       {
         label: "Post-Quantum Zcash book · older pools (first drafts)",
         href: "https://zcash.github.io/pqzcash/interim-pq-protocol/shielded.html",
@@ -424,7 +434,7 @@ export const QUANTUM_EXPOSURES: readonly QuantumExposure[] = [
   {
     id: "exposed-frost",
     title: "Shielded multisig (FROST)",
-    text: "The planned recovery does not cover ZEC held under FROST keys. On 29 Dec 2026 the Zcash Foundation asked holders to move it now, to a regular Ironwood account or a post-quantum transparent multisig.",
+    text: "The planned recovery does not cover ZEC held under FROST keys. On 23 Dec 2026 (updated 29 Dec) the Zcash Foundation asked holders to move it now, to a regular Ironwood account or a post-quantum transparent multisig, which is public.",
     sources: [FROST_POST],
     verifiedOn: CHECKED,
   },

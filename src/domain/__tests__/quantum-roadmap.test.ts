@@ -139,6 +139,6 @@ describe("the quantum roadmap", () => {
   it("never calls Zcash quantum-secure or a recovery protocol built", () => {
     const text = JSON.stringify([QUANTUM_ROADMAP, QUANTUM_EXPOSURES]);
     expect(text).not.toMatch(/is quantum-secure|quantum-proof|recovery protocol is live/i);
-    expect(QUANTUM_ROADMAP[0]!.what).toMatch(/Recovery itself is not built/);
+    expect(QUANTUM_ROADMAP[0]!.what).toMatch(/Recovery itself is not deployed/);
   });
 });
