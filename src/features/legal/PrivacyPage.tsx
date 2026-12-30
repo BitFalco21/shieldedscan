@@ -99,6 +99,18 @@ export function PrivacyPage() {
                 <CopyButton value={ONION_SITE_URL} label="onion address" withLabel />
               </p>
               <ClaimList claims={PRIVACY_TOR} />
+              <p className="text-xs text-ink-faint">
+                Tor is a trademark of{" "}
+                <a
+                  href="https://www.torproject.org/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-green hover:underline"
+                >
+                  The Tor Project
+                </a>
+                , which does not sponsor or endorse this site.
+              </p>
             </div>
           </Panel>
         </div>
