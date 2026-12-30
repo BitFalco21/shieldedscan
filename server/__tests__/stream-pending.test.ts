@@ -7,6 +7,7 @@ import {
   PendingTracker,
   transactionEvent,
 } from "../stream/pending";
+import { StreamReader } from "../stream/reader";
 import { SpanWatch } from "../stream/watch-span";
 import { pendingRow, watchSpan } from "./support/stream-chain";
 
@@ -169,5 +170,18 @@ describe("whether the recorder's watch is unbroken", () => {
   it("is broken by a closed span, and unknown with no span at all", () => {
     expect(watching().judge(watchSpan({ closedAt: T }), T + 1).live).toBe(false);
     expect(new SpanWatch().judge(null, T)).toEqual({ live: false, gap: { from: T, to: null } });
+  });
+});
+
+describe("a read of the pending rows", () => {
+  const reading = (count: number) => {
+    const rows = Array.from({ length: count }, (_, i) => pendingRow(i));
+    const pool = { query: async () => ({ rows: [{ span: watchSpan(), rows }] }) };
+    return new StreamReader(pool as unknown as ConstructorParameters<typeof StreamReader>[0]);
+  };
+
+  it("fails when it holds more rows than a mempool can, rather than leave some out", async () => {
+    await expect(reading(20_001).pending(T)).rejects.toThrow("too many pending rows");
+    expect((await reading(20_000).pending(T)).rows).toHaveLength(20_000);
   });
 });
