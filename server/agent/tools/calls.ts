@@ -123,7 +123,7 @@ export function callsFor(
         const spec: ChainStatusFacet =
           CHAIN_STATUS_FACETS[facet as keyof typeof CHAIN_STATUS_FACETS];
         for (const path of spec.paths) push(spec.surface, path);
-        // A page's figure `/v1` does not publish, read privately beside the facet it belongs to.
+        // A page's figure read privately, beside the facet it belongs to.
         for (const path of spec.chainPaths ?? []) push("chain", path);
       }
       // `/v1/supply` publishes the pool balances and no price, and a balance's valuation must be computed
