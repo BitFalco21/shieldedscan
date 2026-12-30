@@ -427,6 +427,13 @@ export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
     source: "private ZEC donations for streamers",
   },
   {
+    id: "veilx",
+    name: "VeilX",
+    category: "payments",
+    url: "https://veilxapp.xyz/",
+    source: "tips, payment requests and invoices on X, claimed in ZEC",
+  },
+  {
     id: "zec-market",
     name: "ZEC Market",
     category: "payments",
