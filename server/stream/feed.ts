@@ -23,11 +23,13 @@ export const READ_GAP_SEC = 10;
  * channel says so. The index stores 99% of blocks within 39 s of our node having them.
  */
 export const BEHIND_GAP_SEC = 60;
+/** Behind for this long, the channel is no longer vouched for. Above the usual lag, or it would flap. */
+export const BEHIND_DOUBT_SEC = 10;
 
 export interface BlocksRead {
   blocks: ChainBlock[];
   /** The newest tip the mempool recorder saw our node on. */
-  nodeTip: { height: number; seenAt: number } | null;
+  nodeTip: { height: number; hash: string; seenAt: number } | null;
 }
 
 export interface PendingRead {
@@ -44,7 +46,11 @@ export class Feed {
   readonly #tracker = new PendingTracker();
   readonly #watch = new SpanWatch();
   #chain: readonly ChainBlock[] = [];
+  /** When the newest block we hold became the newest. */
+  #tipSince = 0;
   #behindSince: number | null = null;
+  /** Reads in a row that left transactions for the next one. */
+  #lateReads = 0;
   readonly #readAt: Record<Channel, number | null> = { blocks: null, mempool: null };
   readonly #gaps: Record<Channel, Map<GapReason, number>> = {
     blocks: new Map(),
@@ -78,6 +84,7 @@ export class Feed {
     this.#noticeSilence("blocks", now);
     const before = this.#chain;
     this.#chain = read.slice(-HELD_BLOCKS);
+    if (this.#chain.at(-1)!.hash !== before.at(-1)?.hash) this.#tipSince = now;
     if (this.#readAt.blocks === null) this.#log.startFrom(this.#chain);
     else this.#announceBlocks(before, read, now);
     this.#judgeIndex(nodeTip, now);
@@ -106,18 +113,26 @@ export class Feed {
     }
   }
 
-  /** Whether our node has blocks our index still lacks. */
+  /** Whether our node is on a block our index lacks: a newer one, or another at the same height. */
   #judgeIndex(nodeTip: BlocksRead["nodeTip"], now: number): void {
-    const height = this.#chain.at(-1)!.height;
-    if (nodeTip === null || nodeTip.height <= height) {
+    if (nodeTip === null || !this.#lacks(nodeTip)) {
       this.#behindSince = null;
       this.#closeGap("blocks", "index-behind", now, now);
       return;
     }
-    this.#behindSince ??= Math.min(now, nodeTip.seenAt);
+    this.#behindSince = Math.min(this.#behindSince ?? nodeTip.seenAt, now);
     if (now - this.#behindSince >= BEHIND_GAP_SEC) {
       this.#openGap("blocks", "index-behind", this.#behindSince, now);
     }
+  }
+
+  /**
+   * The recorder reads our node's tip every few seconds, so one below ours that we do not hold is
+   * normally the block a reorg has just undone. Seen after we took our newest, it is where our node is.
+   */
+  #lacks({ height, hash, seenAt }: NonNullable<BlocksRead["nodeTip"]>): boolean {
+    if (this.#chain.some((b) => b.hash === hash)) return false;
+    return height >= this.#chain.at(-1)!.height || seenAt > this.#tipSince;
   }
 
   onPending({ span, rows }: PendingRead, now: number): void {
@@ -127,6 +142,7 @@ export class Feed {
     for (const row of this.#tracker.accept(rows, now)) {
       this.#emit("mempool", "transaction", transactionEvent(row), now);
     }
+    this.#lateReads = this.#tracker.backlog === 0 ? 0 : this.#lateReads + 1;
     if (gap && gap.to !== null) this.#closeGap("mempool", "not-watching", gap.to, now);
     this.#readAt.mempool = now;
     this.#closeGap("mempool", "read-failed", now, now);
@@ -188,9 +204,16 @@ export class Feed {
     const watched = heardAt !== null && now - heardAt <= WATCH_STALE_SEC;
     return {
       readAt,
-      vouched: gaps.length === 0 && watched && now - readAt <= READ_GAP_SEC,
+      vouched:
+        gaps.length === 0 && watched && now - readAt <= READ_GAP_SEC && !this.#late(channel, now),
       gaps,
     };
+  }
+
+  /** What we know of but have not announced yet, for longer than usual. */
+  #late(channel: Channel, now: number): boolean {
+    if (channel === "mempool") return this.#lateReads > 1;
+    return this.#behindSince !== null && now - this.#behindSince >= BEHIND_DOUBT_SEC;
   }
 
   /** The greeting of a client that continues from `position`. */

@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { channelSet, EventLog } from "../stream/event-log";
 import { CHANNELS } from "../stream/events";
-import { BEHIND_GAP_SEC, Feed, READ_GAP_SEC, type BlocksRead } from "../stream/feed";
-import type { PendingRow } from "../stream/pending";
+import {
+  BEHIND_DOUBT_SEC,
+  BEHIND_GAP_SEC,
+  Feed,
+  READ_GAP_SEC,
+  type BlocksRead,
+} from "../stream/feed";
+import { MAX_ANNOUNCED_PER_READ, type PendingRow } from "../stream/pending";
 import { chain, pendingRow, watchSpan } from "./support/stream-chain";
 
 const T = 1_798_000_000;
@@ -72,7 +78,7 @@ describe("the blocks channel", () => {
 
   it("says when our node has blocks the index lacks, and only then", () => {
     const w = world();
-    const tip = { height: 103, seenAt: T + 5 };
+    const tip = { height: 103, hash: "103-a", seenAt: T + 5 };
     for (let t = T + 5; t < T + 5 + BEHIND_GAP_SEC; t += 1) {
       w.pending(t);
       w.blocks("aaa", t, tip);
@@ -90,6 +96,38 @@ describe("the blocks channel", () => {
       ["block", { height: 103 }],
       ["gap", { reason: "index-behind", from: T + 5, to: late + 1 }],
     ]);
+  });
+
+  /** Whether the blocks channel is vouched for on each second while our node is on `tip`. */
+  const vouchedOn = (forks: string, tip: BlocksRead["nodeTip"], seconds: number[]) => {
+    const w = world();
+    return seconds.map((s) => {
+      w.pending(T + s);
+      w.blocks(forks, T + s, tip);
+      return w.feed.heartbeat(["blocks"], T + s).channels.blocks!.vouched;
+    });
+  };
+
+  it("stops vouching once the index has been behind for longer than usual, before any gap", () => {
+    const tip = { height: 103, hash: "103-a", seenAt: T + 1 };
+    const seconds = [1, BEHIND_DOUBT_SEC, BEHIND_DOUBT_SEC + 1];
+    expect(vouchedOn("aaa", tip, seconds)).toEqual([true, true, false]);
+  });
+
+  it("stops vouching for a block our node has replaced by another at the same height", () => {
+    const tip = { height: 102, hash: "102-b", seenAt: T + 1 };
+    expect(vouchedOn("aaa", tip, [1, 11])).toEqual([true, false]);
+    // Seen after we took our newest block, a lower one is where our node is now.
+    const lower = { height: 101, hash: "101-b", seenAt: T + 1 };
+    expect(vouchedOn("aaa", lower, [1, 11])).toEqual([true, false]);
+  });
+
+  it("goes on vouching when it is the node's tip that was read earlier than our chain", () => {
+    const held = { height: 101, hash: "101-a", seenAt: T + 1 };
+    expect(vouchedOn("aaa", held, [1, 40])).toEqual([true, true]);
+    // A reorg we already followed, whose undone block is still the last tip the recorder saw.
+    const undone = { height: 102, hash: "102-a", seenAt: T };
+    expect(vouchedOn("aabb", undone, [1, 40])).toEqual([true, true]);
   });
 
   it("does not let a stopped index look like a quiet chain when the recorder is silent too", () => {
@@ -165,6 +203,16 @@ describe("the mempool channel", () => {
       ["transaction", { txid: pendingRow(1).txid, kind: "mixed" }],
       ["gap", { reason: "not-watching", from: T, to: T + 20, reread: "/v1/mempool/transactions" }],
     ]);
+  });
+
+  it("is not vouched for while a flood keeps transactions waiting past one read", () => {
+    const w = world();
+    const flood = Array.from({ length: MAX_ANNOUNCED_PER_READ * 2 + 1 }, (_, i) => pendingRow(i));
+    const vouched = [1, 2, 3].map((s) => {
+      w.pending(T + s, flood);
+      return w.feed.heartbeat(["mempool"], T + s).channels.mempool!.vouched;
+    });
+    expect(vouched).toEqual([true, false, true]);
   });
 
   it("sends one event for a gap that began and ended between two reads", () => {

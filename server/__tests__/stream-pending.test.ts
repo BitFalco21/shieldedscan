@@ -75,6 +75,7 @@ describe("which pending transactions are announced", () => {
     const tracker = primed();
     const flood = Array.from({ length: MAX_ANNOUNCED_PER_READ * 2 + 7 }, (_, i) => pendingRow(i));
     const sent = [tracker.accept(flood, T + 1)];
+    expect(tracker.backlog).toBe(MAX_ANNOUNCED_PER_READ + 7);
     // The rows have left the window by the time the last are sent.
     for (let i = 2; i < 5; i += 1) sent.push(tracker.accept([], T + i * 100));
     expect(sent.map((s) => s.length)).toEqual([
@@ -83,6 +84,7 @@ describe("which pending transactions are announced", () => {
       7,
       0,
     ]);
+    expect(tracker.backlog).toBe(0);
     expect(new Set(sent.flat().map((r) => r.txid)).size).toBe(flood.length);
   });
 });

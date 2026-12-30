@@ -52,6 +52,12 @@ export class PendingTracker {
   readonly #waiting = new Map<string, { row: PendingRow; since: number }>();
   #windowStart = 0;
   #primed = false;
+  #backlog = 0;
+
+  /** Transactions the last read left for the next one, because it had announced its fill. */
+  get backlog(): number {
+    return this.#backlog;
+  }
 
   /** Where the next read starts. It never moves back, or a clock step would repeat old rows. */
   windowStart(now: number): number {
@@ -74,9 +80,13 @@ export class PendingTracker {
       if (polledAt < this.#windowStart) this.#seen.delete(txid);
     }
     const ready: PendingRow[] = [];
+    this.#backlog = 0;
     for (const [txid, { row, since }] of this.#waiting) {
-      if (ready.length === MAX_ANNOUNCED_PER_READ) break;
       if (row.kind === null && now - since < KIND_WAIT_SEC) continue;
+      if (ready.length === MAX_ANNOUNCED_PER_READ) {
+        this.#backlog += 1;
+        continue;
+      }
       ready.push(row);
       this.#waiting.delete(txid);
     }

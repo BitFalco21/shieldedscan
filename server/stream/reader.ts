@@ -15,7 +15,7 @@ const BLOCKS_SQL = `
     (SELECT json_agg(b) FROM (
        SELECT height, hash, prev_hash AS "prevHash", timestamp, tx_count AS "txCount"
          FROM block ORDER BY height DESC LIMIT ${HELD_BLOCKS}) b) AS blocks,
-    (SELECT json_build_object('height', height, 'seenAt', seen_at)
+    (SELECT json_build_object('height', height, 'hash', hash, 'seenAt', seen_at)
        FROM mempool_tip_seen ORDER BY seen_at DESC LIMIT 1) AS node_tip`;
 
 /**
