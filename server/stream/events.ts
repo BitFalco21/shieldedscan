@@ -1,0 +1,101 @@
+import type { MempoolKind } from "../mempool-kind";
+
+/** What `GET /v1/stream` sends. Published shapes: rename nothing without a reason. */
+
+export const CHANNELS = ["blocks", "mempool"] as const;
+export type Channel = (typeof CHANNELS)[number];
+
+/** A block as the index holds it: enough to announce it and to tell one chain from another. */
+export interface ChainBlock {
+  height: number;
+  hash: string;
+  prevHash: string;
+  timestamp: number;
+  txCount: number;
+}
+
+export interface BlockRef {
+  height: number;
+  hash: string;
+}
+
+export interface TransactionEvent {
+  txid: string;
+  seenAt: number | null;
+  sizeBytes: number | null;
+  feeZat: number | null;
+  feeRateZatPerByte: number | null;
+  kind: MempoolKind | null;
+  unknowns?: Record<string, "unmeasured">;
+}
+
+export interface ReorgEvent {
+  /** The lowest height that left the chain. */
+  fromHeight: number;
+  /** Newest first. */
+  removed: BlockRef[];
+}
+
+/**
+ * `not-watching`: nobody was recording the mempool, or our clock was set back; for blocks, nothing
+ * tells us whether our index keeps up. `read-failed`: no answer from our database, or blocks that do
+ * not link. `index-behind`: our node has blocks
+ * our index lacks.
+ */
+export type GapReason = "not-watching" | "read-failed" | "index-behind";
+
+export interface GapEvent {
+  channel: Channel;
+  reason: GapReason;
+  from: number;
+  /** Null while it lasts. */
+  to: number | null;
+  /** What to read again once it is over. */
+  reread: string;
+}
+
+/** Why the events before this one cannot be continued from. */
+export type ResetReason = "id-not-kept" | "other-channels" | "blocks-skipped";
+
+export interface ResetEvent {
+  reason: ResetReason;
+  /** After `blocks-skipped`: the newest blocks we hold, newest first. */
+  blocks?: BlockRef[];
+}
+
+export interface ChannelState {
+  /** Our last good read, unix seconds. */
+  readAt: number;
+  /** False while anything keeps us from saying that the channel is complete. */
+  vouched: boolean;
+  /** The gaps open now. */
+  gaps: { reason: GapReason; from: number }[];
+}
+
+export interface HelloEvent {
+  channels: Partial<Record<Channel, ChannelState & { limits: string }>>;
+  resumed: boolean;
+  /** With the `blocks` channel: our chain at this event's place, newest first. */
+  blocks?: BlockRef[];
+  asOf: number;
+}
+
+export interface HeartbeatEvent {
+  channels: Partial<Record<Channel, ChannelState>>;
+  /** With the `blocks` channel: our newest block. */
+  tip?: BlockRef;
+  asOf: number;
+}
+
+export const REREAD: Record<Channel, string> = {
+  blocks: "/v1/blocks",
+  mempool: "/v1/mempool/transactions",
+};
+
+/** What each channel cannot promise, said in every `hello`. */
+export const CHANNEL_LIMITS: Record<Channel, string> = {
+  blocks:
+    "A block can still be undone by a reorg: wait for confirmations. A reorg undone between two of our reads, a second apart, is not announced. If our node were cut off from the network, this would look like a quiet chain.",
+  mempool:
+    "Our own node's mempool. About 1% of mined transactions (402 of 39,786 counted on 2026-12-30) were never listed by our node first and are never announced. One that leaves and returns is not announced again, leaving is not announced, and an event can come after the block that holds the transaction.",
+};

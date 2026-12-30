@@ -310,6 +310,24 @@ http://api.shield2h2hjg7jlwn3qip7rbwbw5kvbkz7j4jndb65etbxmmnbfu26yd.onion {
 		}
 	}
 
+	@tor_v1_stream path /v1/stream /v1/stream/
+	rate_limit @tor_v1_stream {
+		import no_key_metrics
+		zone tor_v1_stream_circuit {
+			key {remote_host}
+			events 30
+			window 1m
+		}
+	}
+	rate_limit @tor_v1_stream {
+		import no_key_metrics
+		zone tor_v1_stream_global {
+			key tor_v1_stream
+			events 150
+			window 1m
+		}
+	}
+
 	@tor_mcp path /mcp /mcp/*
 	rate_limit @tor_mcp {
 		import no_key_metrics
@@ -340,6 +358,10 @@ http://api.shield2h2hjg7jlwn3qip7rbwbw5kvbkz7j4jndb65etbxmmnbfu26yd.onion {
 		respond `{"error":{"code":"rate_limited","message":"too many requests — over Tor, budgets are per circuit plus a ceiling shared by everyone on Tor; see Retry-After"},"requestId":"{http.request.uuid}","asOf":{time.now.unix}}` 429
 	}
 
+	# Before `@tor_v1`, which matches the same path.
+	reverse_proxy @tor_v1_stream explorer-stream:8080 {
+		import wait_for_upstream
+	}
 	reverse_proxy @tor_v1 explorer-api-public:8080 {
 		import wait_for_upstream
 	}

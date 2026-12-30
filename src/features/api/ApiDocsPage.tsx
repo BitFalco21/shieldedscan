@@ -30,14 +30,30 @@ import { PageHeader } from "@/components/PageHeader";
  */
 
 /**
- * Inline `code` and **bold** in catalogue prose, without a markdown dependency. The same
- * strings reach MCP tool descriptions, where an assistant reads the markdown as intended.
+ * Inline `code` and **bold** in catalogue prose, code inside bold included, without a markdown
+ * dependency. The same strings reach MCP tool descriptions, where an assistant reads the markdown
+ * as intended. An unpaired `**` stays literal.
  */
 function Prose({ text }: { text: string }) {
-  const parts = text.split("`");
   return (
     <>
-      {parts.map((part, i) =>
+      {text.split(/\*\*(.+?)\*\*/).map((run, i) =>
+        i % 2 === 1 ? (
+          <strong key={i} className="font-bold text-ink">
+            <InlineCode text={run} />
+          </strong>
+        ) : (
+          <InlineCode key={i} text={run} />
+        ),
+      )}
+    </>
+  );
+}
+
+function InlineCode({ text }: { text: string }) {
+  return (
+    <>
+      {text.split("`").map((part, i) =>
         i % 2 === 1 ? (
           <code
             key={i}
@@ -46,25 +62,7 @@ function Prose({ text }: { text: string }) {
             {part}
           </code>
         ) : (
-          <Emphasis key={i} text={part} />
-        ),
-      )}
-    </>
-  );
-}
-
-/** `**bold**` spans within one non-code run. An unpaired `**` stays literal. */
-function Emphasis({ text }: { text: string }) {
-  const runs = text.split(/\*\*(.+?)\*\*/);
-  return (
-    <>
-      {runs.map((run, i) =>
-        i % 2 === 1 ? (
-          <strong key={i} className="font-bold text-ink">
-            {run}
-          </strong>
-        ) : (
-          <span key={i}>{run}</span>
+          <span key={i}>{part}</span>
         ),
       )}
     </>
@@ -210,13 +208,31 @@ function EndpointSection({ endpoint }: { endpoint: ApiEndpoint }) {
         </div>
         <div className="min-w-0 space-y-2">
           <CurlLine endpoint={endpoint} />
-          <TryIt method={endpoint.method} path={endpoint.path} params={endpoint.params} />
+          {endpoint.stream ? null : (
+            <TryIt method={endpoint.method} path={endpoint.path} params={endpoint.params} />
+          )}
           <CodeBlock
-            label="EXAMPLE RESPONSE · 200"
+            label={endpoint.stream ? "FIRST EVENT · ITS DATA" : "EXAMPLE RESPONSE · 200"}
             code={endpoint.exampleResponse}
             copyLabel={`example response for ${endpoint.path}`}
             className="min-w-0"
           />
+          {endpoint.stream ? (
+            <>
+              <CodeBlock
+                label="THE EVENTS AFTER IT"
+                code={endpoint.stream.example}
+                copyLabel={`example events of ${endpoint.path}`}
+                className="min-w-0"
+              />
+              <CodeBlock
+                label="LISTENING · JAVASCRIPT"
+                code={endpoint.stream.client}
+                copyLabel={`JavaScript for ${endpoint.path}`}
+                className="min-w-0"
+              />
+            </>
+          ) : null}
         </div>
       </div>
     </section>

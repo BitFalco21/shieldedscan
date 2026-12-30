@@ -271,6 +271,28 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 		}
 	}
 
+	# The live stream: one answer that stays open. Also inside @v1. These bound how often it is opened;
+	# how many stay open is counted by its own process (`server/stream/clients.ts`). The ceiling is
+	# above the connections that process holds: after a restart they all come back at once, and a
+	# browser refused with anything but a 200 does not try again.
+	@v1_stream path /v1/stream /v1/stream/
+	rate_limit @v1_stream {
+		import no_key_metrics
+		zone v1_stream_ip {
+			key {remote_host}
+			events 30
+			window 1m
+		}
+	}
+	rate_limit @v1_stream {
+		import no_key_metrics
+		zone v1_stream_global {
+			key v1_stream
+			events 1500
+			window 1m
+		}
+	}
+
 	# ------------------------------------------------------------------ /mcp
 	#
 	# The public MCP server: every tool is one /v1 read dispatched in-process, so a call here does
@@ -440,6 +462,12 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# "/agent" means. Directives of one type keep file order, so this matches first and the rest
 	# falls through to the mainline API below.
 	reverse_proxy @agent explorer-api-agent:8080 {
+		import wait_for_upstream
+	}
+
+	# The live stream runs in a container of its own, so its open connections cost the API nothing.
+	# Before `@v1`, which matches the same path.
+	reverse_proxy @v1_stream explorer-stream:8080 {
 		import wait_for_upstream
 	}
 

@@ -19,6 +19,10 @@ Browser ──► Cloudflare ──► Next.js ──► read-only API (Hono) �
   instead of chain walks.
 - **The API is the only public surface.** Postgres and node RPC are never published. The website
   reads the API with a bearer token held server-side; the token never reaches the browser.
+- **The live stream (`GET /v1/stream`) is a process of its own** (`server/stream/`), with a read-only
+  database login and no node or token, so open connections never cost the API a request. It
+  compares the newest block hashes once a second and never reads the follower's reorg log. What it
+  could not watch it sends as an event: a feed with a silent hole is worse than none.
 - **The website runs beside the API, behind Cloudflare; Netlify builds a standby copy** of the same
   code. Caddy refuses any website connection that did not come through Cloudflare.
 - **The onion address is a third copy**: the same code built with the onion address as its site URL,
@@ -38,7 +42,7 @@ src/
   components/   Presentational primitives. Props are domain types or scalars.
   features/     Page compositions, one folder per area. Pure presentation.
   app/          Next.js routes. Thin: call the data port, render a feature page.
-server/         API service, follower, backfills, crawler, agent, /v1 and MCP.
+server/         API service, follower, backfills, crawler, agent, live stream, /v1 and MCP.
 e2e/            Playwright invariant suites.
 scripts/        Data refresh and validation scripts.
 brand/          Reproducible generators for the site's brand assets.

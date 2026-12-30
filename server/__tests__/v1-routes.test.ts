@@ -1832,6 +1832,41 @@ describe("the descriptor's rate limits match the Caddyfile", () => {
     expect(rl.perDay).toBeNull();
   });
 
+  it("states the stream's limits as the box and its process enforce them", async () => {
+    const caddyfile = readFileSync(join(__dirname, "..", "Caddyfile"), "utf8");
+    const body = await (await appWith().request("/v1")).json();
+    const { appliesTo, perIpSustained, globalCeiling, openAtOnce } = body.rateLimit.stream;
+    for (const [name, limit] of [
+      ["v1_stream_ip", perIpSustained],
+      ["v1_stream_global", globalCeiling],
+    ]) {
+      const zone = new RegExp(`zone ${name} \\{\\s+key \\S+\\s+events (\\d+)\\s+window 1m`);
+      expect(Number(zone.exec(caddyfile)?.[1]), name).toBe(limit.events);
+      expect(limit.windowSeconds, name).toBe(60);
+    }
+    // Everyone cut off by a restart must be let back in within the minute, over Tor too.
+    expect(globalCeiling.events).toBeGreaterThan(openAtOnce.allCallers);
+    expect(body.rateLimit.overTor.globalCeilings.stream).toBeGreaterThan(openAtOnce.allOverTor);
+    expect(caddyfile.match(/@v1_stream path ([^\n]+)/)?.[1]?.split(" ")[0]).toBe(appliesTo[0]);
+    // Another process answers it, so it is not among the endpoints this one says it serves.
+    expect(body.stream.endpoint).toBe("GET /v1/stream");
+    expect(body.endpoints).not.toContain("GET /v1/stream");
+
+    const { API_RATE_LIMITS } = await import("@/api-catalogue");
+    const row = (scope: string) => {
+      const { limit, window } = API_RATE_LIMITS.find((r) => r.scope === scope)!;
+      return [Number(limit.replace(/[^0-9]/g, "")), window];
+    };
+    expect(row("Stream, per IP, opened")).toEqual([perIpSustained.events, "1 minute"]);
+    expect(row("Stream, all callers, opened")).toEqual([globalCeiling.events, "1 minute"]);
+    expect(row("Stream, per IP, open at once")).toEqual([openAtOnce.perIp, "—"]);
+    const each = API_RATE_LIMITS.find((r) => r.scope === "Stream, per IP, open at once")!;
+    expect(Number(/\/48 holds at most (\d+)/.exec(each.note)?.[1])).toBe(openAtOnce.perIpv6Network);
+    expect(row("Stream, all callers, open at once")).toEqual([openAtOnce.allCallers, "—"]);
+    const everyone = API_RATE_LIMITS.find((r) => r.scope === "Stream, all callers, open at once")!;
+    expect(Number(/at most (\d+) over Tor/.exec(everyone.note)?.[1])).toBe(openAtOnce.allOverTor);
+  });
+
   /**
    * The third copy of these numbers: the rate limits live in `server/Caddyfile` (where they are
    * enforced), in this descriptor (pinned to the Caddyfile above), and in `API_RATE_LIMITS`, the

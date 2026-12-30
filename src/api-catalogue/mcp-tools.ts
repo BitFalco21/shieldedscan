@@ -57,6 +57,8 @@ export const MCP_EXCLUDED_ENDPOINTS: Readonly<Record<string, string>> = {
     "a file for a person to save; the address tool's transactions view pages the same history",
   "attestation-document":
     "a file for a person to verify with their own tools; the nodes tool's attestations view states every verdict",
+  stream:
+    "an answer that never ends, and a tool call answers once; the block list and the pending list state the same facts",
 };
 
 export interface McpViewTool {

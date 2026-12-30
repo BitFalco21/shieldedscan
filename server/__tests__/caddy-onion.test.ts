@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ONION_API_URL, ONION_HOST, ONION_SITE_URL } from "@/lib/onion";
 import { API_RATE_LIMITS } from "@/api-catalogue";
 import { isTorCircuit } from "../mcp-limits";
-import { V1_EXPENSIVE_LIMITS, V1_TOR_CEILINGS } from "../v1/descriptor";
+import { V1_EXPENSIVE_LIMITS, V1_STREAM_LIMITS, V1_TOR_CEILINGS } from "../v1/descriptor";
 
 /** What the onion address serves, to whom, and how much of it. */
 
@@ -73,6 +73,7 @@ describe("what it serves", () => {
   it("serves the site from its own copy, and of the API only what needs no token", () => {
     expect(upstreams(site)).toEqual([[undefined, "explorer-web-onion:3000"]]);
     expect(upstreams(api)).toEqual([
+      ["@tor_v1_stream", "explorer-stream:8080"],
       ["@tor_v1", "explorer-api-public:8080"],
       ["@tor_mcp", "explorer-api-public:8080"],
     ]);
@@ -146,6 +147,7 @@ describe("its limits", () => {
       ["tor_v1_address_export_burst", "v1_address_export_burst"],
       ["tor_v1_names_circuit", "v1_names_ip"],
       ["tor_v1_names_burst", "v1_names_burst"],
+      ["tor_v1_stream_circuit", "v1_stream_ip"],
       ["tor_mcp_circuit", "mcp_ip"],
       ["tor_mcp_burst", "mcp_burst"],
     ] as const)
@@ -156,6 +158,7 @@ describe("its limits", () => {
       ["tor_v1_address", "v1_address"],
       ["tor_v1_address_export", "v1_address_export"],
       ["tor_v1_names", "v1_names"],
+      ["tor_v1_stream", "v1_stream"],
     ] as const)
       expect(matcher(api, tor), tor).toBe(matcher(main, open));
   });
@@ -169,6 +172,7 @@ describe("its limits", () => {
       addressExport: zone(onion, "tor_v1_address_export_global"),
       nameLookups: zone(onion, "tor_v1_names_global"),
       mcp: zone(onion, "tor_mcp_global"),
+      stream: zone(onion, "tor_v1_stream_global"),
     };
     for (const [group, { events, window }] of Object.entries(ceilings)) {
       expect(events, group).toBe(V1_TOR_CEILINGS[group as keyof typeof V1_TOR_CEILINGS]);
@@ -180,8 +184,15 @@ describe("its limits", () => {
       );
     const row = API_RATE_LIMITS.find((r) => r.scope === "Over Tor, all callers")!;
     expect(row.limit).toBe(`${V1_TOR_CEILINGS.general} requests`);
-    const { windowedAnalytics, blockList, addressWindows, addressExport, nameLookups, mcp } =
-      V1_TOR_CEILINGS;
+    const {
+      windowedAnalytics,
+      blockList,
+      addressWindows,
+      addressExport,
+      nameLookups,
+      mcp,
+      stream,
+    } = V1_TOR_CEILINGS;
     expect(row.note.match(/\d+/g)!.map(Number)).toEqual([
       windowedAnalytics,
       blockList,
@@ -189,7 +200,9 @@ describe("its limits", () => {
       addressExport,
       nameLookups,
       mcp,
+      stream,
     ]);
+    expect(V1_TOR_CEILINGS.stream).toBeLessThan(V1_STREAM_LIMITS.globalCeiling.events / 2);
   });
 
   it("recognise a Tor circuit's address and nothing else", () => {

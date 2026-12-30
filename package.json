@@ -36,7 +36,8 @@
     "rollups:fill": "node scripts/bundle.mjs server/fill-rollups-main.ts dist/fill-rollups.mjs && node --env-file-if-exists=.env.local dist/fill-rollups.mjs",
     "rollups:check": "node scripts/bundle.mjs server/check-rollups-main.ts dist/check-rollups.mjs && node --env-file-if-exists=.env.local dist/check-rollups.mjs",
     "rollups:swap": "node scripts/bundle.mjs server/swap-rollups-main.ts dist/swap-rollups.mjs && node --env-file-if-exists=.env.local dist/swap-rollups.mjs",
-    "build:status-collector": "node scripts/bundle.mjs server/status-collector/main.ts dist/status-collector.mjs"
+    "build:status-collector": "node scripts/bundle.mjs server/status-collector/main.ts dist/status-collector.mjs",
+    "build:stream": "node scripts/bundle.mjs server/stream/main.ts dist/stream.mjs"
   },
   "engines": {
     "node": ">=20.19.0"

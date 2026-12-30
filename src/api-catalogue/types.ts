@@ -35,6 +35,12 @@ export interface ApiEndpoint {
    * but never shorter than what a model needs to read the answer correctly.
    */
   toolNotes?: string[];
+  /**
+   * Set where the answer never ends. `exampleResponse` is then the data of the first event, `example`
+   * is what follows on the wire, and `client` is a program that listens. Such an endpoint has no
+   * "try it", which waits for a whole answer.
+   */
+  stream?: { example: string; client: string };
 }
 
 export interface ApiGroup {
