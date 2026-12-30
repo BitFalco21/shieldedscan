@@ -284,6 +284,7 @@ export const CHAIN_ACTIVITY_MODES = [
   "old-coins-spent",
   "fee-convention",
   "mempool-waits",
+  "fees",
 ] as const;
 
 export type ChainActivityMode = (typeof CHAIN_ACTIVITY_MODES)[number];
@@ -295,6 +296,9 @@ export const WINDOW_GROUP_BY = ["none", "day", "month"] as const;
 export const RANK_ORDERS = ["highest", "lowest"] as const;
 
 export const CHAIN_WINDOW_PATH = "/chain/analytics/window";
+
+/** Fee medians and quartiles by privacy kind, per day or month. */
+export const V1_FEES_PATH = "/v1/analytics/fees";
 
 export const RECENT_BLOCKS_PATH = "/v1/blocks";
 

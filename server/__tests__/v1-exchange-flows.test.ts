@@ -175,6 +175,76 @@ describe("buildExchangeFlows", () => {
     expect(r.coverage.notes.join(" ")).toContain("Not counted yet: OKX");
   });
 
+  it("never states a zero for an exchange before its first labelled address moved", () => {
+    // Kraken's first movement is moved to D + 2: D and D + 1 are days we could not see it.
+    const base = agg();
+    const later = agg({
+      days: base.days.map((r) => (r.exchange === "kraken" ? { ...r, day: D + 2 } : r)),
+      parts: base.parts.map((r) => (r.exchange === "kraken" ? { ...r, day: D + 2 } : r)),
+    });
+    const before = buildExchangeFlows(
+      indexFlows(later),
+      win({ from: day(0), to: day(2), interval: "day" }),
+      { exchange: null },
+    );
+    expect(before.data.totals.exchanges.kraken).toBeNull();
+    expect(before.unknowns["data.totals.exchanges.kraken"]).toBe("unmeasured");
+    expect(before.data.points.map((p) => p.exchanges.kraken)).toEqual([null, null]);
+    expect(before.coverage.status).toBe("partial");
+    expect(before.coverage.notes.join(" ")).toContain(`Kraken ${day(2)}`);
+    // The exchanges we do see still add up.
+    expect(before.data.totals.exchanges.binance!.in.value.zat).toBe(1_050);
+    expect(before.data.totals.allExchanges).not.toBeNull();
+
+    // A window reaching its first day states it, from that day on.
+    const across = buildExchangeFlows(
+      indexFlows(later),
+      win({ from: day(0), to: day(3), interval: "day" }),
+      { exchange: "kraken" },
+    );
+    expect(across.exchanges).toEqual([{ id: "kraken", name: "Kraken", firstActive: day(2) }]);
+    expect(across.data.totals.exchanges.kraken!.in.value.zat).toBe(400);
+    expect(across.data.points.map((p) => p.exchanges.kraken?.in.zat ?? null)).toEqual([
+      null,
+      null,
+      400,
+    ]);
+  });
+
+  it("states no figure, and says why, for a window where no day is counted", () => {
+    const early = buildExchangeFlows(
+      indexFlows(agg()),
+      win({ from: day(-400), to: day(-390), interval: "day" }),
+      { exchange: null },
+    );
+    expect(early.data.counted).toBeNull();
+    expect(early.data.totals.allExchanges).toBeNull();
+    expect(early.data.totals.exchanges.binance).toBeNull();
+    expect(early.unknowns["data.totals.allExchanges"]).toBe("unmeasured");
+    expect(early.coverage.notes.join(" ")).toMatch(/Not visible before the first use.*Binance/);
+
+    // Past the last day counted: the blocks are not deep enough yet, so nothing moved is not known.
+    const late = buildExchangeFlows(
+      indexFlows(agg()),
+      win({ from: day(300), to: day(301), interval: "day" }),
+      { exchange: null },
+    );
+    expect(late.data.counted).toBeNull();
+    expect(late.data.totals.allExchanges).toBeNull();
+    expect(late.data.totals.exchanges.binance).toBeNull();
+    expect(late.coverage.notes.join(" ")).toMatch(/Counted through/);
+  });
+
+  it("states a quiet day after an exchange's first use as zero", () => {
+    const r = buildExchangeFlows(
+      indexFlows(agg()),
+      win({ from: day(1), to: day(2), interval: "day" }),
+      { exchange: "kraken" },
+    );
+    expect(r.data.totals.exchanges.kraken!.in).toMatchObject({ txs: 0, value: { zat: 0 } });
+    expect(r.coverage.notes.join(" ")).not.toContain("Not visible before");
+  });
+
   it("does not cut every exchange back to one still walking a new address", () => {
     const caps = agg().caps;
     caps.set("gate", 350 - LABEL_FLOW_LAG_BLOCKS - 1);
@@ -318,6 +388,19 @@ describe("the routes", () => {
       day: day(0),
       parts: [{ kind: "exchange", exchange: "kraken", value: { zat: 400 } }],
     });
+    // The ranking does not need the daily sums, so it outlives their failure and says what it lacks.
+    const alone = app(async () => {
+      throw new Error("statement timeout");
+    });
+    const partial = await alone.request(`${V1_EXCHANGE_MOVEMENTS_PATH}?limit=5`);
+    expect(partial.status).toBe(200);
+    const said = await partial.json();
+    expect(said.items).toHaveLength(1);
+    expect(said.coverage.status).toBe("partial");
+    expect(said.coverage.notes.join(" ")).toMatch(/could not be read/);
+    // Kept for seconds, never for the hour a whole answer is.
+    expect(partial.headers.get("Cache-Control")).toContain("s-maxage=15");
+    expect(res.headers.get("Cache-Control")).toContain("s-maxage=3600");
     expect((await a.request(`${V1_EXCHANGE_MOVEMENTS_PATH}?limit=26`)).status).toBe(400);
     expect((await a.request(`${V1_EXCHANGE_MOVEMENTS_PATH}?direction=internal`)).status).toBe(400);
   });

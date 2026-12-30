@@ -20,6 +20,7 @@ import {
   softwareBands,
   softwareHistory,
   EXCHANGES,
+  exchangeReserveTotal,
   issuanceOutlook,
   poolsToMajority,
   netIssuedZat,
@@ -518,6 +519,8 @@ export function chartTable(
             value: (p: ExchangeReserveDay) => p.zat[e],
           })),
           { name: "close_height", value: (p) => p.closeHeight },
+          // Of the exchanges seen by the day, so it is stated where some columns are not.
+          { name: "total_zat", value: (p) => exchangeReserveTotal(p) },
         ],
       );
     }

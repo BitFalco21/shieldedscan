@@ -88,6 +88,7 @@ const CALLS: { tool: ToolName; args: Record<string, unknown> }[] = [
   // `heightOrHash`, not `id`: a wrong argument name returns an invalid-arguments message with no
   // payload, which `payloadsOf`'s caller reports as unreadable.
   { tool: "lookup_block", args: { heightOrHash: "3428150", withTransactions: true } },
+  { tool: "lookup_block", args: { time: "2026-07-04T12:00:00Z" } },
   { tool: "lookup_address", args: { address: "t1KrG29yWzoi7Bs2pvsgXozZYPvGG4D3sGi" } },
   { tool: "lookup_address", args: { address: PQ_ADDRESS } },
   // The period drill-down, whose payload carries quantities the lifetime summary does not: a
@@ -159,6 +160,7 @@ const CALLS: { tool: ToolName; args: Record<string, unknown> }[] = [
     tool: "chain_activity",
     args: { mode: "fee-convention", from: "2026-07-01", to: "2026-08-01" },
   },
+  { tool: "chain_activity", args: { mode: "fees", from: "2026-07-01", to: "2026-08-01" } },
   { tool: "chain_activity", args: { mode: "mempool-waits" } },
   { tool: "chain_activity", args: { mode: "mempool-waits", lastDays: 3, groupBy: "day" } },
   {

@@ -12,9 +12,11 @@ import {
   type LabelFlowRow,
 } from "../label-flows";
 import { parseSeriesWindow, type SeriesWindow } from "./analytics-series";
+import { firstUseNote } from "./exchange-reserves";
 import { amount } from "./format";
 import { errorBody, routeGroupErrors, setCache } from "./http";
 import { createKeyedCache } from "./keyed-cache";
+import { OptionalRead } from "./optional-read";
 import { ParamError, rejectUnknown } from "./params";
 
 /**
@@ -153,6 +155,8 @@ export interface IndexedFlows {
   agg: LabelFlowAggregates;
   byDay: Map<number, { days: LabelFlowAggregates["days"]; parts: LabelFlowAggregates["parts"] }>;
   firstDay: number;
+  /** Per exchange, the first day any labelled address of it moved: earlier, we cannot see it. */
+  firstActive: Map<string, number>;
 }
 
 export function indexFlows(agg: LabelFlowAggregates): IndexedFlows {
@@ -163,13 +167,21 @@ export function indexFlows(agg: LabelFlowAggregates): IndexedFlows {
     return e;
   };
   let firstDay = Infinity;
+  const firstActive = new Map<string, number>();
   for (const r of agg.days) {
     at(r.day).days.push(r);
     firstDay = Math.min(firstDay, r.day);
+    firstActive.set(r.exchange, Math.min(firstActive.get(r.exchange) ?? Infinity, r.day));
   }
   for (const r of agg.parts) at(r.day).parts.push(r);
-  return { agg, byDay, firstDay };
+  return { agg, byDay, firstDay, firstActive };
 }
+
+/** When an exchange's first labelled address moved, unix seconds, once all of them are counted. */
+const firstUse = (indexed: IndexedFlows, e: ExchangeId): number | "nonexistent" => {
+  const d = indexed.firstActive.get(e);
+  return d === undefined ? "nonexistent" : d * DAY;
+};
 
 export interface ExchangeFlowsQuery {
   exchange: ExchangeId | null;
@@ -210,6 +222,15 @@ export function buildExchangeFlows(indexed: IndexedFlows, w: SeriesWindow, q: Ex
         ? "No day is counted yet."
         : `Counted through ${utcDayFromSeconds(through * DAY)}: a day counts once every block in it is at least 100 blocks deep.`,
     );
+  }
+  // Before its first labelled address moved, an exchange may have been busy at addresses this
+  // explorer does not know: that is unmeasured, and a zero would state that nothing moved.
+  const seenBy = (e: ExchangeId, end: number) => (indexed.firstActive.get(e) ?? Infinity) <= end;
+  // Asked from before the first label moved, the window opens where the flows do.
+  const anyDay = lastDay >= firstDay && Number.isFinite(firstDay);
+  const late = measured.filter((e) => !seenBy(e, anyDay ? firstDay : windowLast));
+  if (late.length > 0) {
+    notes.push(firstUseNote(late.map((e) => [e, firstUse(indexed, e)])));
   }
   const inWindow = (day: number) => day >= firstDay && day <= lastDay;
   const periodOf = (day: number) => (w.interval === "month" ? monthStart(day) : day);
@@ -274,19 +295,23 @@ export function buildExchangeFlows(indexed: IndexedFlows, w: SeriesWindow, q: Ex
     m: Map<string, ExchangeSums>,
     key: string,
     withParts: boolean,
+    /** The block's last day: an exchange not seen by then has no figure in it. */
+    end: number,
     out: (e: ExchangeSums) => T,
   ) => {
     const exchanges: Record<string, T | null> = {};
     for (const e of shown) {
-      if (measured.includes(e)) exchanges[e] = out(m.get(e) ?? newSums());
+      if (anyDay && measured.includes(e) && seenBy(e, end))
+        exchanges[e] = out(m.get(e) ?? newSums());
       else {
         exchanges[e] = null;
         unknowns[`${key}.exchanges.${e}`] = "unmeasured";
       }
     }
     if (q.exchange !== null) return { exchanges };
+    // Summed over the exchanges seen by then; over none, or over no day, it is not a zero.
     const all =
-      unmeasured.length === 0
+      anyDay && unmeasured.length === 0 && shown.some((e) => seenBy(e, end))
         ? allOut(
             shown.map((e) => m.get(e) ?? newSums()),
             withParts,
@@ -305,20 +330,38 @@ export function buildExchangeFlows(indexed: IndexedFlows, w: SeriesWindow, q: Ex
         // A period the window cuts: the days it counts.
         ...(p < firstDay ? { from: utcDayFromSeconds(firstDay * DAY) } : {}),
         ...(end > lastDay ? { through: utcDayFromSeconds(lastDay * DAY) } : {}),
-        ...block(periods.get(p)!, `data.points.${i}`, false, exchangePointOut),
+        ...block(
+          periods.get(p)!,
+          `data.points.${i}`,
+          false,
+          Math.min(end, lastDay),
+          exchangePointOut,
+        ),
       };
     });
 
   return {
     coverage: { status: notes.length === 0 ? ("complete" as const) : ("partial" as const), notes },
-    exchanges: shown.map((e) => ({ id: e, name: EXCHANGE_NAMES[e] })),
+    exchanges: shown.map((e) => {
+      // An address still being walked may have moved earlier than the days stored so far.
+      const first = measured.includes(e) ? indexed.firstActive.get(e) : undefined;
+      if (first === undefined) {
+        unknowns[`exchanges.${e}.firstActive`] = measured.includes(e)
+          ? "nonexistent"
+          : "unmeasured";
+      }
+      return {
+        id: e,
+        name: EXCHANGE_NAMES[e],
+        firstActive: first === undefined ? null : utcDayFromSeconds(first * DAY),
+      };
+    }),
     data: {
       interval: w.interval,
-      counted:
-        lastDay >= firstDay && Number.isFinite(firstDay)
-          ? { from: utcDayFromSeconds(firstDay * DAY), to: utcDayFromSeconds(lastDay * DAY) }
-          : null,
-      totals: block(total, "data.totals", true, exchangeOut),
+      counted: anyDay
+        ? { from: utcDayFromSeconds(firstDay * DAY), to: utcDayFromSeconds(lastDay * DAY) }
+        : null,
+      totals: block(total, "data.totals", true, lastDay, exchangeOut),
       points,
     },
     unknowns,
@@ -398,6 +441,15 @@ export function v1ExchangeFlowsRoutes(deps: V1ExchangeFlowsDeps): Hono {
   const memo = new Cached<IndexedFlows>(MEMO_MS, { staleMs: STALE_MS });
   /** Each answer for a minute: building one walks its window's days, and the same is asked often. */
   const answers = createKeyedCache({ now, max: 200 });
+  /** A null load is never memoised: it throws, so the next request asks again. */
+  const readFlows = () =>
+    memo.get(async () => {
+      const a = await load();
+      if (a === null) throw new FlowsUnavailableError();
+      return indexFlows(a);
+    });
+  // The ranking stands without the daily sums, which only say since when each exchange is seen.
+  const firstUses = new OptionalRead(readFlows);
   const unavailable = "the exchange flows are being recomputed; retry shortly";
 
   app.onError((err, c) => {
@@ -417,12 +469,7 @@ export function v1ExchangeFlowsRoutes(deps: V1ExchangeFlowsDeps): Hono {
     const query = parseExchangeFlowsQuery(q);
     const echo = { from: w.from, to: w.to, interval: w.interval, exchange: query.exchange };
     const body = await answers(JSON.stringify(echo), 60_000, async () => {
-      // A null load is never memoised: it throws, so the next request asks again.
-      const indexed = await memo.get(async () => {
-        const a = await load();
-        if (a === null) throw new FlowsUnavailableError();
-        return indexFlows(a);
-      });
+      const indexed = await readFlows();
       const built = buildExchangeFlows(indexed, w, query);
       return {
         query: echo,
@@ -454,7 +501,7 @@ export function v1ExchangeFlowsRoutes(deps: V1ExchangeFlowsDeps): Hono {
       direction: m.direction,
       limit: m.limit,
     };
-    const body = await answers(`movements:${JSON.stringify(echo)}`, 60_000, async () => {
+    const ranked = await answers(`movements:${JSON.stringify(echo)}`, 60_000, async () => {
       const got = await largest(deps.movementsPool ?? deps.pool, addresses, {
         ...m,
         fromTs: w.fromTs,
@@ -470,17 +517,28 @@ export function v1ExchangeFlowsRoutes(deps: V1ExchangeFlowsDeps): Hono {
           : [
               `Not counted yet: ${missing.map((e) => EXCHANGE_NAMES[e as ExchangeId]).join(", ")}. Labelled addresses of theirs are still being walked or reclassified.`,
             ];
-      return {
-        query: echo,
-        coverage: { status: notes.length === 0 ? "complete" : "partial", notes },
-        source,
-        basis: EXCHANGE_FLOWS_BASIS,
-        items: got.rows.map(movementOut),
-        asOf: nowSec(),
-      };
+      return { counted, shown, notes, items: got.rows.map(movementOut), asOf: nowSec() };
     });
-    setCache(c, "aggregate");
-    return c.json(body);
+    const notes = [...ranked.notes];
+    const indexed = await firstUses.get();
+    if (indexed === null) {
+      notes.push("When each exchange's first labelled address was used could not be read.");
+    } else {
+      const from = Math.max(Math.floor(w.fromTs / DAY), indexed.firstDay);
+      const late = (ranked.shown as readonly ExchangeId[]).filter(
+        (e) => ranked.counted.has(e) && (indexed.firstActive.get(e) ?? Infinity) > from,
+      );
+      if (late.length > 0) notes.push(firstUseNote(late.map((e) => [e, firstUse(indexed, e)])));
+    }
+    setCache(c, indexed === null ? "incomplete" : "aggregate");
+    return c.json({
+      query: echo,
+      coverage: { status: notes.length === 0 ? "complete" : "partial", notes },
+      source,
+      basis: EXCHANGE_FLOWS_BASIS,
+      items: ranked.items,
+      asOf: ranked.asOf,
+    });
   });
 
   return app;

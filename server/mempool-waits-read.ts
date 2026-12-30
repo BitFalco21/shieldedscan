@@ -6,12 +6,14 @@ import {
   MEMPOOL_WAIT_KINDS,
   MEMPOOL_WAIT_MIN_SAMPLE,
   MEMPOOL_WAIT_P99_MIN_SAMPLE,
+  MEMPOOL_WAIT_THRESHOLDS,
   type MempoolArrivals,
   type MempoolFeeTier,
   type MempoolUncoveredReason,
   type MempoolWaitCoverage,
   type MempoolWaitGroup,
   type MempoolWaitKind,
+  type MempoolWaitTail,
   type MempoolWaits,
 } from "@/domain";
 import { DAY_SECONDS, utcDayFromSeconds } from "@/domain/time";
@@ -57,6 +59,7 @@ export interface MempoolWaitPoint {
 
 export interface MempoolWaitWindow {
   waits: MempoolWaits;
+  tail: MempoolWaitTail;
   points: MempoolWaitPoint[];
 }
 
@@ -114,6 +117,13 @@ function groupOf(r: GroupRow | undefined): MempoolWaitGroup {
   };
 }
 
+const TAIL_SQL = `
+  SELECT max(wait_s)::int AS longest,
+         ${MEMPOOL_WAIT_THRESHOLDS.map(
+           (s) => `coalesce(sum(txs) FILTER (WHERE wait_s > ${s}), 0)::int AS over_${s}`,
+         ).join(", ")}
+    FROM mempool_wait_daily WHERE day >= $1::date AND day < $2::date AND txs > 0`;
+
 const COVERAGE_SQL = `
   SELECT count(*)::int AS days, count(*) FILTER (WHERE final)::int AS final_days,
          ${[
@@ -166,7 +176,7 @@ export async function loadMempoolWaits(
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     const out = await readWindow(client, w.interval, days);
     await client.query("COMMIT");
-    const { groups, cov, arrivals } = out;
+    const { groups, cov, arrivals, tail } = out;
     const today = Math.floor(nowSec / DAY_SECONDS) * DAY_SECONDS;
     const lo =
       recordingSince === null
@@ -207,6 +217,7 @@ export async function loadMempoolWaits(
           return { seen, leftUnmined, stillHeld };
         }),
       },
+      tail,
       points: groups
         .filter((g) => g.period !== null)
         .map((g) => ({ periodStart: Number(g.period), overall: groupOf(g) })),
@@ -228,5 +239,11 @@ async function readWindow(client: PoolClient, interval: WaitInterval, days: stri
        FROM mempool_arrival_daily WHERE day >= $1::date AND day < $2::date GROUP BY fee_tier`,
     days,
   );
-  return { groups: groups.rows, cov: cov.rows[0]!, arrivals: arrivals.rows };
+  const slow = await client.query<Record<string, number | null>>(TAIL_SQL, days);
+  const t = slow.rows[0]!;
+  const tail: MempoolWaitTail = {
+    over: MEMPOOL_WAIT_THRESHOLDS.map((s) => t[`over_${s}`] ?? 0),
+    longestSeconds: t.longest ?? null,
+  };
+  return { groups: groups.rows, cov: cov.rows[0]!, arrivals: arrivals.rows, tail };
 }

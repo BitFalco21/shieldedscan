@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { ChainMonthPoint } from "@/domain";
+import type { ChainMonthPoint, ExchangeId } from "@/domain";
 import { ChartFigure } from "../ChartFigure";
 import { chartData } from "../chart-data";
 import { COIN_AGE_BANDS, type CoinAgeBandKey } from "@/domain/coin-age";
@@ -422,7 +422,7 @@ describe("anonymity-set total", () => {
 });
 
 describe("exchange-reserves total", () => {
-  const day = (timestamp: number, kraken: number | null) => ({
+  const day = (timestamp: number, kraken: number | null, unseen: ExchangeId[] = []) => ({
     timestamp,
     closeHeight: 3_000_000,
     zat: {
@@ -435,6 +435,7 @@ describe("exchange-reserves total", () => {
       bitget: 0,
       gate: 0,
     },
+    unseen,
   });
 
   it("adds the four exchanges at a point", () => {
@@ -447,6 +448,20 @@ describe("exchange-reserves total", () => {
       />,
     );
     expect(readoutAtIndex("last")).toMatch(/Total\s*1,000/);
+  });
+
+  it("totals the others before an exchange's first labelled address was used", () => {
+    render(
+      <ChartFigure
+        slug="exchange-reserves"
+        data={chartData({
+          exchangeReserves: [day(1_785_000_000, null, ["kraken"]), day(1_785_086_400, 400e8)],
+        })}
+      />,
+    );
+    const readout = readoutAtIndex("first");
+    expect(readout).toMatch(/Total\s*600/);
+    expect(readout).toMatch(/Kraken\s*—/);
   });
 
   it("reads unmeasured where one exchange is not computed through the day", () => {

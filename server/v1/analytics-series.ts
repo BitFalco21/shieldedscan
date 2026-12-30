@@ -101,7 +101,11 @@ function monthOf(ts: number): number {
  * covers less than its label says. The coverage block says so rather than letting a reader
  * take the last point as a full day.
  */
-function seriesCoverage(w: SeriesWindow, newestDay: number | null, nowSec: number) {
+function seriesCoverage(
+  w: SeriesWindow,
+  newestDay: number | null,
+  nowSec: number,
+): { status: "complete" | "partial"; notes: string[] } {
   const notes: string[] = [];
   const todayStart = Math.floor(nowSec / DAY_SECONDS) * DAY_SECONDS;
   if (w.toTs > todayStart) {
@@ -112,7 +116,7 @@ function seriesCoverage(w: SeriesWindow, newestDay: number | null, nowSec: numbe
       `This series is refreshed hourly and currently holds days through ${utcDayFromSeconds(newestDay)}.`,
     );
   }
-  return { status: notes.length === 0 ? ("complete" as const) : ("partial" as const), notes };
+  return { status: notes.length === 0 ? "complete" : "partial", notes };
 }
 
 // ---------------------------------------------------------------------------- loaders
@@ -727,12 +731,22 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
         ];
       }),
     );
+    // A month's row is stamped with its first day, which says nothing of how far the days reach.
+    const newestDay = w.interval === "month" ? null : (rows.at(-1)?.ts ?? null);
+    const coverage = seriesCoverage(w, newestDay, nowSec());
+    const cuts = (ts: number) => ts > 0 && Number.isFinite(ts) && monthOf(ts) !== ts;
+    if (w.interval === "month" && (cuts(w.fromTs) || cuts(w.toTs))) {
+      coverage.status = "partial";
+      coverage.notes.push(
+        "Percentiles cannot be cut: a month is listed when its first day is in the window, and covers the whole month.",
+      );
+    }
     setCache(c, day === null ? "incomplete" : "series");
     return c.json(
       applyShape(
         {
           query: { from: w.from, to: w.to, interval: w.interval },
-          coverage: seriesCoverage(w, rows.at(-1)?.ts ?? null, nowSec()),
+          coverage,
           source: { name: "ShieldedScan", url: `${SITE}/charts/median-fee` },
           basis:
             "fee paid per transaction, coinbase excluded; percentiles are computed over the period's own transactions and must never be averaged across periods",

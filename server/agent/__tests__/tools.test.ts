@@ -83,6 +83,67 @@ describe("AgentTools.dispatch", () => {
     expect(result.content).toContain('"height": 3428150');
   });
 
+  it("lookup_block names the newest block at a past moment, and refuses one still to come", async () => {
+    const past = await tools().dispatch(
+      "lookup_block",
+      JSON.stringify({ time: "2026-07-04T12:00:00Z" }),
+    );
+    expect(past.endpoints).toEqual(["GET /v1/blocks?at=2026-07-04T12%3A00%3A00Z&limit=1"]);
+    // The route would answer a future moment with today's tip, which is not what was asked.
+    for (const args of [
+      { time: "2027-01-01T00:00:00Z" },
+      { time: "noon on Friday" },
+      { time: "2026-07-04", heightOrHash: "3428150" },
+      { time: "2026-07-04", withTransactions: true },
+      {},
+    ]) {
+      const refused = await tools().dispatch("lookup_block", JSON.stringify(args));
+      expect(refused.endpoints, JSON.stringify(args)).toEqual([]);
+    }
+  });
+
+  it("chain_activity 'fees' groups by month unless asked, and bounds a daily window", async () => {
+    const ask = (args: Record<string, unknown>) =>
+      tools().dispatch("chain_activity", JSON.stringify({ mode: "fees", ...args }));
+    const window = { from: "2026-07-01", to: "2026-08-01" };
+    expect((await ask(window)).endpoints).toEqual([
+      "GET /v1/analytics/fees?from=2026-07-01&to=2026-08-01&interval=month",
+    ]);
+    expect((await ask({ ...window, groupBy: "day" })).endpoints).toEqual([
+      "GET /v1/analytics/fees?from=2026-07-01&to=2026-08-01&interval=day",
+    ]);
+    // Part of a month has no monthly percentile: days instead, never a neighbour's month or nothing.
+    expect((await ask({ from: "2026-07-01", to: "2026-07-02" })).endpoints).toEqual([
+      "GET /v1/analytics/fees?from=2026-07-01&to=2026-07-02&interval=day",
+    ]);
+    const refused = async (args: Record<string, unknown>) => {
+      const r = await ask(args);
+      expect(r.endpoints, JSON.stringify(args)).toEqual([]);
+      return r.content;
+    };
+    expect(await refused({ from: "2026-05-15", to: "2026-07-10", groupBy: "month" })).toMatch(
+      /cover the whole month: pass from 2026-05-01 to 2026-07-01,/,
+    );
+    expect(await refused({ groupBy: "day" })).toMatch(/window of at most/);
+    expect(await refused({ from: "2026-01-01", to: "2026-07-01", groupBy: "day" })).toMatch(
+      /by month: pass groupBy 'month' with from 2026-01-01 to 2026-07-01\./,
+    );
+    expect(await refused({ ...window, kind: "shielding" })).toMatch(/kind for 'fees'/);
+  });
+
+  it("chain_activity 'fees' hands over the periods alone, and a window without any is no answer", async () => {
+    const ask = (args: Record<string, unknown>) =>
+      tools().dispatch("chain_activity", JSON.stringify({ mode: "fees", ...args }));
+    const { content } = await ask({ from: "2026-07-01", to: "2026-08-01", kind: "mixed" });
+    expect(content).toContain('"medianZat": 15000');
+    expect(content).toContain('"medianZec": "0.00015"');
+    // What was paid lately is not what was paid then.
+    expect(content).not.toMatch(/"trailing"|"last24h"|fullyShielded"/);
+    const none = await ask({ from: "2026-05-01", to: "2026-06-01" });
+    expect(none.content).toMatch(/NO FEE FIGURES ARE STORED/);
+    expect(none.content).not.toContain('"points"');
+  });
+
   it("wraps every result in a <data> envelope whose notice precedes the payload", async () => {
     const result = await tools().dispatch(
       "lookup_block",

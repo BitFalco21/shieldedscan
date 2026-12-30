@@ -378,6 +378,30 @@ describe("supply issuance", async () => {
     expect(t.rows[firstProjected]![0]).toBe(data.halving!.height);
   });
 
+  it("totals the exchanges seen, and counts only those", () => {
+    const zat = {
+      binance: 100e8,
+      coinbase: 200e8,
+      gemini: 300e8,
+      kraken: 400e8,
+      okx: 0,
+      kucoin: 0,
+      bitget: null,
+      gate: 0,
+    };
+    const day = { timestamp: 1_785_024_000, closeHeight: 3_000_000, zat };
+    const headline = (unseen: "bitget"[]) =>
+      chartPreview(
+        "exchange-reserves",
+        chartData({ exchangeReserves: [{ ...day, unseen }] }),
+        1_785_100_000,
+      ).headline;
+    expect(headline(["bitget"])?.value).toContain("1,000");
+    expect(headline(["bitget"])?.caption).toContain("on 7 exchanges");
+    // Not computed is not unseen: no total can be stated.
+    expect(headline([])).toBeNull();
+  });
+
   it("headlines the live issued supply at its block, and draws against the cap", () => {
     const preview = chartPreview("supply-issuance", data, data.asOf);
     expect(preview.headline?.caption).toBe(

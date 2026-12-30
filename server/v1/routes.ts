@@ -78,6 +78,7 @@ import {
   parsePoolParam,
   parseTxListPool,
 } from "./params";
+import { readBlockPoolBalances } from "./block-pools";
 import { v1ReferenceRoutes } from "./reference";
 import { v1DescriptorRoutes } from "./descriptor";
 import { v1PriceRoutes } from "./prices";
@@ -641,9 +642,15 @@ export function v1Routes(deps: V1Deps): Hono {
     if (!block) return c.json(errorBody(c, "not_found", "no such block"), 404);
     // A block young enough to be replaced by a reorg is kept for seconds, not minutes.
     const young = Date.now() / 1000 - block.timestamp < REORG_WINDOW_SEC;
-    setCache(c, young ? "listHead" : "aggregate");
+    const pools = await readBlockPoolBalances(deps.chainIndex, block, deps.network ?? "mainnet");
+    // Balances the index could not state yet are kept briefly, never for as long as the block.
+    setCache(c, young || pools.balances === null ? "listHead" : "aggregate");
+    const stated = toBlock(block, "stated");
+    const unknowns = { ...stated.unknowns, ...pools.unknowns };
     return c.json({
-      ...toBlock(block, "stated"),
+      ...stated,
+      poolBalances: pools.balances,
+      ...(Object.keys(unknowns).length ? { unknowns } : {}),
       asOf: Math.floor(Date.now() / 1000),
     });
   });

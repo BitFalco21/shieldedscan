@@ -59,7 +59,7 @@ interface Body {
   exchanges: unknown;
   data: {
     points: Point[];
-    change: { from: unknown; exchanges: Record<string, Amount> };
+    change: { from: unknown; exchanges: Record<string, Amount>; total: Amount };
   };
   addresses?: unknown;
   unknowns: Record<string, string>;
@@ -83,14 +83,14 @@ describe("/v1/labels/exchanges", () => {
       addresses: false,
     });
     expect(body.exchanges).toEqual([
-      { id: "binance", name: "Binance", addresses: 2 },
-      { id: "coinbase", name: "Coinbase", addresses: 0 },
-      { id: "gemini", name: "Gemini", addresses: 0 },
-      { id: "kraken", name: "Kraken", addresses: 1 },
-      { id: "okx", name: "OKX", addresses: 0 },
-      { id: "kucoin", name: "KuCoin", addresses: 0 },
-      { id: "bitget", name: "Bitget", addresses: 0 },
-      { id: "gate", name: "Gate", addresses: 0 },
+      { id: "binance", name: "Binance", addresses: 2, firstActive: "2026-09-28" },
+      { id: "coinbase", name: "Coinbase", addresses: 0, firstActive: null },
+      { id: "gemini", name: "Gemini", addresses: 0, firstActive: null },
+      { id: "kraken", name: "Kraken", addresses: 1, firstActive: "2026-09-28" },
+      { id: "okx", name: "OKX", addresses: 0, firstActive: null },
+      { id: "kucoin", name: "KuCoin", addresses: 0, firstActive: null },
+      { id: "bitget", name: "Bitget", addresses: 0, firstActive: null },
+      { id: "gate", name: "Gate", addresses: 0, firstActive: null },
     ]);
     const oct = body.data.points[0]!;
     expect(oct.closing).toEqual({ day: "2026-10-03", height: 105 });
@@ -160,5 +160,70 @@ describe("/v1/labels/exchanges", () => {
     expect((await get("?addresses=yes")).status).toBe(400);
     expect((await get("?pool=orchard")).status).toBe(400);
     expect((await get("?interval=day")).status).toBe(400);
+  });
+
+  it("states no balance for an exchange before its first labelled address was used", async () => {
+    const late = load();
+    // Kraken's only labelled address is first used on 2026-10-02.
+    late.rows = late.rows.filter((r) => r.address !== "tK" || r.day >= D("2026-10-02"));
+    late.computedThrough.set("tK", D("2026-10-03"));
+    const res = await v1ExchangeReservesRoutes({
+      pool: {} as Pool,
+      members: MEMBERS,
+      now: () => (D("2026-10-03") + 3_600) * 1000,
+      load: async () => late,
+    }).request(`${V1_EXCHANGE_RESERVES_PATH}?from=2026-10-01&to=2026-10-03&interval=day`);
+    const body = (await res.json()) as Body;
+    expect(body.data.points.map((p) => p.exchanges.kraken?.zat ?? null)).toEqual([null, 7]);
+    expect(body.unknowns["data.points.0.exchanges.kraken"]).toBe("unmeasured");
+    // A balance that appears with the first label is not an inflow.
+    expect(body.data.change.exchanges.kraken).toBeNull();
+    // Nor is it one in the total: Binance alone is there at both ends.
+    expect(body.data.change.total).toEqual(body.data.change.exchanges.binance);
+    // The total stays the exchanges visible that day, and the note says so.
+    expect(body.data.points[0]!.total?.zat).toBe(1_030 + 500);
+    expect(body.coverage.status).toBe("partial");
+    expect(JSON.stringify(body.coverage)).toContain("Kraken 2026-10-02");
+    // Asked about alone before that day, there is no total to give: never zero.
+    const alone = await v1ExchangeReservesRoutes({
+      pool: {} as Pool,
+      members: MEMBERS,
+      now: () => (D("2026-10-03") + 3_600) * 1000,
+      load: async () => late,
+    }).request(
+      `${V1_EXCHANGE_RESERVES_PATH}?from=2026-10-01&to=2026-10-02&interval=day&exchange=kraken`,
+    );
+    expect(((await alone.json()) as Body).data.points[0]!.total).toBeNull();
+  });
+
+  it("states no total while a new label's address is still being walked, and never calls it unused", async () => {
+    const fresh = load();
+    fresh.rows = fresh.rows.filter((x) => x.address !== "tK");
+    fresh.computedThrough.set("tK", null);
+    const res = await v1ExchangeReservesRoutes({
+      pool: {} as Pool,
+      members: MEMBERS,
+      now: () => (D("2026-10-03") + 3_600) * 1000,
+      load: async () => fresh,
+    }).request(`${V1_EXCHANGE_RESERVES_PATH}?from=2026-10-01&to=2026-10-03&interval=day`);
+    const body = (await res.json()) as Body;
+    expect(body.data.points.map((p) => p.total)).toEqual([null, null]);
+    expect(body.data.change.total).toBeNull();
+    expect(body.unknowns["exchanges.kraken.firstActive"]).toBe("unmeasured");
+    expect(JSON.stringify(body.coverage)).not.toContain("Kraken (none yet)");
+  });
+
+  it("says why a window that ends before the first label holds no point", async () => {
+    const { body } = await get("?from=2019-01-01&to=2019-02-01");
+    expect(body.data.points).toEqual([]);
+    expect(body.coverage.status).toBe("partial");
+    expect(JSON.stringify(body.coverage)).toContain("Binance 2026-09-28");
+  });
+
+  it("says a window in the future is not counted yet", async () => {
+    const { body } = await get("?from=2027-03-01&to=2027-04-01");
+    expect(body.data.points).toEqual([]);
+    expect(body.coverage.status).toBe("partial");
+    expect(JSON.stringify(body.coverage)).toMatch(/Counted through 2026-1/);
   });
 });

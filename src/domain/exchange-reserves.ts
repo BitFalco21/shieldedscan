@@ -159,32 +159,57 @@ export interface ExchangeReserveDay {
   timestamp: number;
   /** The day's highest block, which every balance is read at. */
   closeHeight: number;
-  /** Null for an exchange whose addresses are not all computed through the day: not none. */
+  /**
+   * Null where the balance is not known, never where it is none: an address of the exchange is not
+   * computed through the day, or (`unseen`) none had been used yet.
+   */
   zat: Record<ExchangeId, number | null>;
+  /**
+   * The exchanges no labelled address of which had been used by the day. They may have held ZEC at
+   * addresses this explorer does not know, so a total says nothing of them.
+   */
+  unseen: readonly ExchangeId[];
 }
 
 /**
- * The day's sum over `exchanges` (all four by default), or null when any of them is not computed
- * through the day: a sum missing an exchange is not a total. The one definition the API, the
- * chart's readout and every other surface use.
+ * The day's sum over those of `exchanges` (all by default) seen by then, or null when one of them
+ * is not computed through the day (a sum missing an exchange is not a total) or none was seen (a
+ * sum of nothing is not zero). The one definition the API, the chart's readout and every other
+ * surface use.
  */
 export function exchangeReserveTotal(
-  day: Pick<ExchangeReserveDay, "zat">,
+  day: Pick<ExchangeReserveDay, "zat" | "unseen">,
   exchanges: readonly ExchangeId[] = EXCHANGES,
 ): number | null {
+  const seen = exchanges.filter((e) => !day.unseen.includes(e));
   let sum = 0;
-  for (const e of exchanges) {
+  for (const e of seen) {
     const v = day.zat[e];
     if (v === null) return null;
     sum += v;
   }
-  return sum;
+  return seen.length === 0 ? null : sum;
+}
+
+/**
+ * The first day a labelled address of the exchange was used, unix seconds. `unmeasured` while an
+ * address still being computed may turn out to have been used earlier; `nonexistent` when none has
+ * ever been used.
+ */
+export function exchangeFirstActive(
+  days: readonly ExchangeReserveDay[],
+  exchange: ExchangeId,
+): number | "unmeasured" | "nonexistent" {
+  const known = days.find((d) => !d.unseen.includes(exchange));
+  if (known === undefined) return days.length === 0 ? "unmeasured" : "nonexistent";
+  return known.zat[exchange] === null ? "unmeasured" : known.timestamp;
 }
 
 /**
  * The exchanges' totals per day, from per-address rows. An exchange is stated for a day only when
  * every one of its addresses is computed through it (`computedThrough`, a day, or null when not
- * started); an address with no row yet that day was not used yet and holds 0.
+ * started); an address with no row yet that day was not used yet and holds 0. Before the first use
+ * of any of them the exchange is `unseen`: its balance is unknown, not 0.
  */
 export function exchangeReserveDays(
   rows: readonly AddressDayBalance[],
@@ -198,6 +223,8 @@ export function exchangeReserveDays(
     else byDay.set(r.day, [r]);
   }
   const last = new Map<string, number>();
+  const exchangeOf = new Map(members.map((m) => [m.address, m.exchange]));
+  const used = new Set<ExchangeId>();
   const out: ExchangeReserveDay[] = [];
   for (const day of [...byDay.keys()].sort((a, b) => a - b)) {
     const today = byDay.get(day)!;
@@ -215,7 +242,19 @@ export function exchangeReserveDays(
       const prev = zat[m.exchange];
       if (prev !== null) zat[m.exchange] = prev + (last.get(m.address) ?? 0);
     }
-    out.push({ timestamp: day, closeHeight: Math.max(...today.map((r) => r.closeHeight)), zat });
+    for (const r of today) {
+      const e = exchangeOf.get(r.address);
+      if (e !== undefined) used.add(e);
+    }
+    // Unseen only when every address is known to be unused by now, not when one is still walked.
+    const unseen = EXCHANGES.filter((e) => zat[e] !== null && !used.has(e));
+    for (const e of unseen) zat[e] = null;
+    out.push({
+      timestamp: day,
+      closeHeight: Math.max(...today.map((r) => r.closeHeight)),
+      zat,
+      unseen,
+    });
   }
   return out;
 }

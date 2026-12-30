@@ -11,6 +11,16 @@ import { v1Routes, type V1ChainPort } from "../v1/routes";
  */
 
 const HASH = "ab".repeat(32);
+/** What each pool held after block 100, long before any shielded pool but Sprout. */
+const HELD = {
+  transparent: 5_000,
+  sprout: 70,
+  sapling: null,
+  orchard: null,
+  ironwood: null,
+  lockbox: null,
+  fdldf: null,
+};
 const EMPTY = { items: [], nextCursor: null, prevCursor: null };
 
 function harness(stored: { height: number; hash: string } | null, over: object = {}) {
@@ -19,7 +29,8 @@ function harness(stored: { height: number; hash: string } | null, over: object =
   );
   const listBlockTransactions = vi.fn(async () => EMPTY);
   const index = {
-    blockAt: async (h: number) => (stored?.height === h ? { pools: stored } : undefined),
+    blockAt: async (h: number) =>
+      stored?.height === h ? { pools: { ...stored, pools: HELD } } : undefined,
     blockHeightByHash: async (h: string) => (stored?.hash === h ? stored.height : null),
     txBlocks: async () => new Map(),
     listBlockTransactions,

@@ -37,6 +37,9 @@ export const MEMPOOL_WAIT_P99_MIN_SAMPLE = 1_000;
 /** The window the default answer and the /mempool line cover. */
 export const MEMPOOL_WAIT_DEFAULT_DAYS = 7;
 
+/** The waits a group counts transactions past, in seconds: 1, 5, 10, 30 and 60 minutes. */
+export const MEMPOOL_WAIT_THRESHOLDS = [60, 300, 600, 1_800, 3_600] as const;
+
 /** Waits of one group's measured transactions. Null percentiles: too few to state. */
 export interface MempoolWaitGroup {
   transactions: number;
@@ -47,6 +50,13 @@ export interface MempoolWaitGroup {
   /** Of `transactions`: mined in the next block after arriving, and within the next two. */
   nextBlock: number;
   withinTwoBlocks: number;
+}
+
+/** The slow end of a window: how many measured waits passed each threshold, and the longest. */
+export interface MempoolWaitTail {
+  /** One count per `MEMPOOL_WAIT_THRESHOLDS`, each strictly longer than its threshold. */
+  over: number[];
+  longestSeconds: number | null;
 }
 
 /** What became of the transactions first seen in the window, mined or not. */

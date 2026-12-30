@@ -315,7 +315,8 @@ describe("tier B endpoints", () => {
     // The detail carries the real figure.
     const detail = (await (await app.request("/v1/blocks/100")).json()) as Record<string, unknown>;
     expect(detail.totalFeeZat).toBe(12345);
-    expect(detail.unknowns).toBeUndefined();
+    // No index here, so the pools' balances are the one thing this read could not state.
+    expect(detail.unknowns).toEqual({ poolBalances: "unmeasured" });
 
     // With the index, the list states the fee the follower derived, read off the block row.
     const index = {
@@ -364,7 +365,7 @@ describe("tier B endpoints", () => {
     // Derived here so the model never subtracts: 156,250,000 − 25,000,000.
     expect(detail.minerRewardZat).toBe(131_250_000);
     expect(detail.fundingStreams).toEqual([{ address: "t3stream", valueZat: 25_000_000 }]);
-    expect(detail.unknowns).toBeUndefined();
+    expect(detail.unknowns).toEqual({ poolBalances: "unmeasured" });
 
     /*
      * A ZIP-213 shielded coinbase hides its payee, not its amount: both figures are stated, the
@@ -382,7 +383,7 @@ describe("tier B endpoints", () => {
     ).json()) as Record<string, unknown>;
     expect(stated.blockRewardZat).toBe(156_250_000);
     expect(stated.minerRewardZat).toBe(131_250_000);
-    expect(stated.unknowns).toBeUndefined();
+    expect(stated.unknowns).toEqual({ poolBalances: "unmeasured" });
     const unread = (await (
       await appWith({
         getBlock: async () => ({ ...shielded, blockRewardZat: null }) as never,

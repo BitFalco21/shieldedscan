@@ -4,6 +4,7 @@ import {
   MEMPOOL_FEE_TIERS,
   MEMPOOL_WAIT_KINDS,
   MEMPOOL_WAIT_MIN_SAMPLE,
+  MEMPOOL_WAIT_THRESHOLDS,
   type MempoolArrivals,
   type MempoolFeeTier,
   type MempoolWaitGroup,
@@ -143,7 +144,7 @@ function coverageNotes(w: MempoolWaits, fromTs: number, toTs: number, todayStart
 
 /** The payload for a loaded window, pure. */
 export function buildMempoolWaits(
-  { waits, points }: MempoolWaitWindow,
+  { waits, tail, points }: MempoolWaitWindow,
   ctx: {
     query: { from: string | null; to: string | null; interval: "day" | "month" };
     fromTs: number;
@@ -162,6 +163,7 @@ export function buildMempoolWaits(
     unknowns["coverage.transactions"] = "unmeasured";
   }
   if (waits.recordingSince === null) unknowns["data.recordingSince"] = "nonexistent";
+  if (nothing) unknowns["data.totals.overall.waitedOver"] = "unmeasured";
   const keyed = <K extends string, T>(
     keys: readonly K[],
     name: Record<K, string>,
@@ -193,6 +195,15 @@ export function buildMempoolWaits(
       totals: {
         overall: {
           ...groupWire(waits.overall, "data.totals.overall", unknowns, nothing, recorded),
+          // Counts, so exact at any sample size: only an unmeasured window has none to give.
+          waitedOver: nothing
+            ? null
+            : {
+                ...Object.fromEntries(
+                  MEMPOOL_WAIT_THRESHOLDS.map((s, i) => [`seconds${s}`, tail.over[i]!]),
+                ),
+                longestSeconds: tail.longestSeconds,
+              },
           arrivals: arrivalsWire(
             waits.arrivals,
             "data.totals.overall.arrivals",

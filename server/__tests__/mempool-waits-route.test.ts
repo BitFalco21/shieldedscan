@@ -42,6 +42,7 @@ function make(opts: Opts = {}) {
         recordingSince: RECORDING,
         ...opts.waits,
       },
+      tail: { over: [9, 3, 1, 0, 0], longestSeconds: 745 },
       points: [{ periodStart: w.fromTs, overall: opts.overallPoint ?? base.overall }],
     };
   });
@@ -77,6 +78,14 @@ describe("/v1/mempool/waits", () => {
     expect(body.query).toEqual({ from: null, to: null, interval: "month" });
     expect(body.data.window).toEqual({ from: "2026-12-12", to: "2026-12-19", toExclusive: true });
     expect(body.data.totals.overall.waitSeconds).toEqual({ p10: 9, median: 33, p90: 80, p99: 144 });
+    expect(body.data.totals.overall.waitedOver).toEqual({
+      seconds60: 9,
+      seconds300: 3,
+      seconds600: 1,
+      seconds1800: 0,
+      seconds3600: 0,
+      longestSeconds: 745,
+    });
     expect(body.data.totals.overall.minedInNextBlock).toEqual({
       pct: 65.1,
       numerator: 21_140,
@@ -169,12 +178,17 @@ describe("/v1/mempool/waits", () => {
     });
     const { body } = await get("?from=2025-01-01&to=2025-02-01");
     expect(body.coverage.blocks).toBeNull();
-    expect(body.data.totals.overall).toMatchObject({ transactions: null, arrivals: null });
+    expect(body.data.totals.overall).toMatchObject({
+      transactions: null,
+      waitedOver: null,
+      arrivals: null,
+    });
     expect(body.unknowns).toMatchObject({
       "coverage.blocks": "unmeasured",
       "data.totals.overall.transactions": "unmeasured",
       "data.totals.overall.waitSeconds.median": "unmeasured",
       "data.totals.overall.arrivals": "unmeasured",
+      "data.totals.overall.waitedOver": "unmeasured",
     });
     expect(body.coverage.notes.join(" ")).toMatch(/Recording began at 2026-12-09T13:17:00Z/);
     expect(JSON.stringify(body.data.totals)).not.toMatch(/:0\b/);
@@ -243,7 +257,11 @@ describe("/v1/mempool/waits", () => {
         frame: async () => ({ recordingSince: d("2026-12-09"), newestFinalDay: d("2026-12-18") }),
         load: async () => {
           await held;
-          return { waits: getMempoolWaits(NOW), points: [] };
+          return {
+            waits: getMempoolWaits(NOW),
+            tail: { over: [0, 0, 0, 0, 0], longestSeconds: null },
+            points: [],
+          };
         },
       });
       const ask = (i: number) =>

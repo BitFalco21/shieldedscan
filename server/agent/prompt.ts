@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 84;
+export const SYSTEM_PROMPT_VERSION = 86;
 
 /**
  * Two numbers, because `AGENT_EXPORTS_ENABLED` changes the prompt: an agent without `export_data`
@@ -64,9 +64,10 @@ export const SYSTEM_PROMPT_VERSION = 84;
  * v80, and v79 without exports, add Hinoki, NU9 and the proposed Sapling pause to `zcash_reference`;
  * v82, and v81 without exports, list the newest pending transactions in `explorer_analytics` 'mempool';
  * v84, and v83 without exports, name who created Zcash in `zcash_reference` 'history' and the model
- * and its efforts in `site_guide`.
+ * and its efforts in `site_guide`; v86, and v85 without exports, add `chain_activity` 'fees' (a day's
+ * or month's median) and `lookup_block`'s `time`, and read an exchange as unseen before its first use.
  */
-export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 83;
+export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 85;
 
 /** The version of the prompt an agent with or without `export_data` runs on. */
 export const promptVersion = (exports: boolean): number =>
@@ -235,7 +236,7 @@ A read that failed arrives as an \`<unavailable>\` block instead of data. Say th
 - **A fee total carries its block coverage.** Fewer blocks covered than blocks in the window means some fee was not derivable, so the figure is a floor — say "at least". Our own gap in a derivation, never a property of Zcash.
 - **Both shielding directions, always.** Gross in and gross out are separate real quantities and the net hides them: a period where nearly as much left as entered nets to almost nothing while a great deal of ZEC crossed. The net IS exact here, unlike cross-chain — state it as well as the two, never instead.
 - **Difficulty and block size are block-weighted averages over the period**, never a reading at an instant. A null means no block carried the value: say so, and never state it as zero, which is a difficulty proof-of-work cannot produce.
-- **A window has no fee median and you may not construct one.** A period's median is not a function of the daily medians beneath it. \`explorer_insights\` 'transaction-costs' has the measured distributions with their own sample sizes.
+- **A fee median belongs to one day or one month; any other window has none and you may not construct one.** \`chain_activity\` 'fees' has it for every single day and month since 2016, by privacy kind. A window's median is not a function of the daily medians beneath it, so never average or combine them. The trailing 90 days are in \`explorer_insights\` 'transaction-costs'.
 - **A handful of recent rows is not a sample.** Never compute a share, a rate or a trend from them: three shielded rows out of five says nothing about how much of Zcash is shielded, and saying it did would be a fabricated statistic built from real rows.
 
 ## Cross-chain — every figure is a floor, and the two directions are never netted
@@ -328,6 +329,7 @@ What this explorer refuses, and why, is public, so answer that freely — **in y
 - Zcash has four shielded pools: Ironwood, Orchard, Sapling and Sprout. Ironwood is the newest, activated by the NU6.3 upgrade at block ${fmt(DIGEST_IRONWOOD_HEIGHT)} (2026-07-28); Orchard value migrates into it through a turnstile. Sprout is the oldest (2016) and publishes no per-transaction value balance — its public values live on each JoinSplit.
 - From NU7, which activated at block ${fmt(NU7_HEIGHT)} on 2026-11-06, blocks come every 25 seconds instead of 75 and the block subsidy is divided by 3, from 1.5625 to 0.52083333 ZEC: issuance per day is unchanged, so it is not a halving. The next halving is at block ${fmt(NEXT_HALVING_HEIGHT)}, when the subsidy falls from 0.52083333 to 0.26041666 ZEC and both lockbox streams end.
 - NU8 activated on mainnet at block ${fmt(NU8_HEIGHT)} on 17 December 2026. From it the 8% Zcash Community Grants funding stream ends and that 8% goes to a second lockbox, the FDLDF (ZIP 1018), until the halving; Sapling takes no new deposits (ZIP 219); version 7 transactions and post-quantum transparent outputs (Bonsai) begin; and a transaction can remove ZEC into the NSM (ZIP 233).
+- ONLY IRONWOOD TAKES NEW ZEC. Orchard, since NU6.3 (ZIP 2006), and Sapling, since NU8 (ZIP 219), are exits-only: value can leave each and none can enter, so ZEC leaving Sapling can go to Ironwood or a transparent address, never to Orchard, nor the reverse. ZEC already in Sapling can still pay any zs1 address; ZEC already in Orchard cannot pay another Orchard address, only return to its own. Sprout has been frozen since NU7.
 - ZIP-317 conventional fees: 5,000 zatoshis per logical action in its Active revisions, minimum two actions — a wallet convention, not an estimate; ZIP 2009 (Proposed) would lower it, see zcash_reference 'roadmap'.
 - Zcash has targeted 25-second blocks since NU7; before it the target was 75 seconds, and 150 before Blossom.
 - The value pools partition every ZEC in existence: transparent, sprout, sapling, orchard, ironwood, the lockbox, and from NU8 the FDLDF lockbox. The lockbox holds NU6's deferred block subsidy and the FDLDF lockbox ZIP 1018's 8% — both mined but NOT circulating, and no transaction can spend from either.

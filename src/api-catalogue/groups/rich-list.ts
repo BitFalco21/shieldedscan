@@ -125,7 +125,7 @@ export const RICH_LIST_GROUP: ApiGroup = {
         'A `category: "mining-pool"` label names a pool\'s payout address after the pool, from this explorer\'s review of the pool\'s own data (`basis: "pool-published"`) or its own coinbase marker (`basis: "coinbase-tag"`). It names the pool, never the miners it pays.',
         "`balanceZat` is current and transparent only; `rank` is as of `rankHeight`, the height the rich list's balances cover, never the tip. A null rank carries its reason: `nonexistent` means the address holds nothing, `unmeasured` that the list could not be read.",
       ],
-      toolNotes: ["Third-party names, not verified here; one label, one address."],
+      toolNotes: ["Third-party names, not verified here."],
     },
     {
       id: "exchange-reserves",
@@ -179,7 +179,7 @@ export const RICH_LIST_GROUP: ApiGroup = {
                 "notes": ["The last point is today's unfinished UTC day, read at the newest block."] },
   "source": { "name": "ShieldedScan", "url": "https://shieldedscan.xyz/charts/exchange-reserves" },
   "basis": "transparent ZEC on each exchange's labelled addresses at the period's highest block; …",
-  "exchanges": [{ "id": "binance", "name": "Binance", "addresses": 5 }],
+  "exchanges": [{ "id": "binance", "name": "Binance", "addresses": 5, "firstActive": "2018-11-19" }],
   "data": {
     "interval": "month",
     "points": [
@@ -203,7 +203,7 @@ export const RICH_LIST_GROUP: ApiGroup = {
       notes: [
         "Grouping addresses by exchange is this explorer's own, from the labels at `/v1/labels`: each exchange's total sums the labelled addresses `exchanges[].addresses` counts, never its unlabelled wallets, so it is not the exchange's holdings. Bridges, funds and theft-flagged addresses are not counted.",
         "A balance is a level: never add points together. `data.change` is the window's last close minus the close of the day before the window (or of its first day when nothing precedes it).",
-        "An exchange reads `null` where one of its addresses is not computed yet, with `unmeasured` in `unknowns`. `addresses=true` adds each address's balance at the last close and its change; the daily per-address series is the open dataset's `address_balance_daily`.",
+        "An exchange reads `null` before `firstActive`, the first day a labelled address of its was used, and where one of its addresses is not computed yet, with `unmeasured` in `unknowns`. `total` sums the exchanges seen by that day, and `data.change.total` those seen at both ends. `addresses=true` adds each address's balance at the last close and its change; the daily per-address series is the open dataset's `address_balance_daily`.",
       ],
       toolNotes: ["Labelled addresses only: not an exchange's holdings. Never sum points."],
     },
@@ -264,7 +264,8 @@ export const RICH_LIST_GROUP: ApiGroup = {
   "exchanges": [
     {
       "id": "binance",
-      "name": "Binance"
+      "name": "Binance",
+      "firstActive": "2018-11-19"
     }
   ],
   "data": {
@@ -321,10 +322,10 @@ export const RICH_LIST_GROUP: ApiGroup = {
         "A flow is what one transaction paid an exchange's labelled addresses minus what it spent from them, so change returned to the exchange cancels out. Its shielded wallets and unlabelled deposit addresses are not seen: a deposit to an unlabelled deposit address shows when it is swept into a labelled wallet.",
         "`parts` say where value came from (`in`) or went (`out`): `transparent` (unlabelled addresses), `shielded` (a shielded pool), `mined`, `exchange` (another exchange, named), `bridge`, `other-labelled`, and on an outflow the exchange paid alone, `fee`. Where parties on both sides make the split unknowable it is `mixed`, so every other kind is a floor.",
         "`internal` is moves between one exchange's own wallets, with the fees they paid: `in − out − internal.fee` is the change in its `/v1/labels/exchanges` reserves. `txs` counts transactions, not customers: one sweep of many deposits is one.",
-        "A move between two exchanges counts as one's `out` and the other's `in`; `allExchanges` leaves it out and states it as `betweenExchanges`. Only whole days are counted, each once every block in it is 100 blocks deep; `data.counted` names them.",
+        "A move between two exchanges counts as one's `out` and the other's `in`; `allExchanges` leaves it out and states it as `betweenExchanges`. Only whole days are counted, each once every block in it is 100 blocks deep; `data.counted` names them. Before `firstActive` an exchange reads `null`: it may have used addresses we do not know, so `allExchanges` is of those seen by then.",
       ],
       toolNotes: [
-        "Labelled addresses only; deposits show when swept. Kinds besides `mixed` are floors.",
+        "Labelled addresses only; deposits show when swept. Kinds but `mixed` are floors. Null before `firstActive`.",
       ],
     },
     {

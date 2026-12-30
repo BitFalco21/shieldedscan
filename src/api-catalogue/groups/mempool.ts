@@ -196,6 +196,14 @@ export const MEMPOOL_GROUP: ApiGroup = {
           "numerator": 28750,
           "denominator": 32649
         },
+        "waitedOver": {
+          "seconds60": 6497,
+          "seconds300": 0,
+          "seconds600": 0,
+          "seconds1800": 0,
+          "seconds3600": 0,
+          "longestSeconds": 261
+        },
         "arrivals": {
           "seen": 35083,
           "leftUnmined": 4,
@@ -411,6 +419,7 @@ export const MEMPOOL_GROUP: ApiGroup = {
         "`unseen` transactions were mined before we listed them or never reached our node, so the true waits are slightly shorter than stated.",
         "Fee tiers are zatoshis per max(2, ZIP 317 logical actions). The actions of version 7 transactions are not measured yet; they are in `unknown`.",
         "A percentile or share needs 100 transactions, the 99th percentile 1,000; below that it is null with the reason `indeterminate`.",
+        "`waitedOver` counts the measured, mined transactions that waited strictly longer than 60, 300, 600, 1,800 and 3,600 seconds, and states the longest wait. They are counts, so they stand at any sample size.",
       ],
       toolNotes: [
         "One node's view of mined txs, since 2026-12-09: not a prediction or fee advice. Quote `arrivals` for unmined ones; `coverage` says what is left out. v7 txs: fee tier `unknown`.",
