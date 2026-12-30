@@ -11,6 +11,7 @@
 
 import { API_BASE_URL, CURL } from "./base-url";
 import { CHAIN_GROUP } from "./groups/chain";
+import { STREAM_GROUP } from "./groups/stream";
 import { RICH_LIST_GROUP } from "./groups/rich-list";
 import { META_GROUP } from "./groups/meta";
 import { REFERENCE_GROUP } from "./groups/reference";
@@ -37,6 +38,7 @@ export { API_RATE_LIMITS } from "./rate-limits";
 /** Every documented endpoint, by group, in the order the reference and the MCP server list them. */
 export const API_GROUPS: ApiGroup[] = withFormatParam([
   CHAIN_GROUP,
+  STREAM_GROUP,
   RICH_LIST_GROUP,
   META_GROUP,
   REFERENCE_GROUP,
@@ -74,9 +76,11 @@ export function curlCommand(endpoint: ApiEndpoint): string {
     .filter((p) => p.kind === "query" && p.required && p.example !== undefined)
     .map((p) => `${p.name}=${encodeURIComponent(p.example!)}`)
     .join("&");
+  // Without `-N` curl holds an endless answer back until its buffer fills.
+  const curl = endpoint.stream ? `${CURL} -N` : CURL;
   return query === ""
-    ? `${CURL} ${API_BASE_URL}${path}`
-    : `${CURL} '${API_BASE_URL}${path}?${query}'`;
+    ? `${curl} ${API_BASE_URL}${path}`
+    : `${curl} '${API_BASE_URL}${path}?${query}'`;
 }
 
 /**

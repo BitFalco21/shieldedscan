@@ -38,6 +38,8 @@ describe("the API host's routing", () => {
   it("sends the public surface to its replica, the agent to its own, and the rest to the primary", () => {
     expect(proxies(api)).toEqual([
       { matcher: "@agent", upstream: "explorer-api-agent:8080" },
+      // Before `@v1`, which matches its path too.
+      { matcher: "@v1_stream", upstream: "explorer-stream:8080" },
       { matcher: "@v1", upstream: "explorer-api-public:8080" },
       { matcher: "@mcp", upstream: "explorer-api-public:8080" },
       // Last, so it takes only what nothing above matched: the site's private reads.
@@ -48,6 +50,7 @@ describe("the API host's routing", () => {
   it("routes on the same matchers the rate limits key on, each the whole of its surface", () => {
     expect(api).toMatch(/^\t@v1 path \/v1 \/v1\/\*$/m);
     expect(api).toMatch(/^\t@mcp path \/mcp \/mcp\/\*$/m);
+    expect(api).toMatch(/^\t@v1_stream path \/v1\/stream \/v1\/stream\/$/m);
     expect(api).not.toMatch(/@partner/);
   });
 

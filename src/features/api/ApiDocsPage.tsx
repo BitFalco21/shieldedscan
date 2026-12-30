@@ -210,13 +210,31 @@ function EndpointSection({ endpoint }: { endpoint: ApiEndpoint }) {
         </div>
         <div className="min-w-0 space-y-2">
           <CurlLine endpoint={endpoint} />
-          <TryIt method={endpoint.method} path={endpoint.path} params={endpoint.params} />
+          {endpoint.stream ? null : (
+            <TryIt method={endpoint.method} path={endpoint.path} params={endpoint.params} />
+          )}
           <CodeBlock
-            label="EXAMPLE RESPONSE · 200"
+            label={endpoint.stream ? "FIRST EVENT · ITS DATA" : "EXAMPLE RESPONSE · 200"}
             code={endpoint.exampleResponse}
             copyLabel={`example response for ${endpoint.path}`}
             className="min-w-0"
           />
+          {endpoint.stream ? (
+            <>
+              <CodeBlock
+                label="THE EVENTS AFTER IT"
+                code={endpoint.stream.example}
+                copyLabel={`example events of ${endpoint.path}`}
+                className="min-w-0"
+              />
+              <CodeBlock
+                label="LISTENING · JAVASCRIPT"
+                code={endpoint.stream.client}
+                copyLabel={`JavaScript for ${endpoint.path}`}
+                className="min-w-0"
+              />
+            </>
+          ) : null}
         </div>
       </div>
     </section>

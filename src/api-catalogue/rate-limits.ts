@@ -111,6 +111,30 @@ export const API_RATE_LIMITS: ApiRateLimitRow[] = [
     note: "Shared by everyone for that endpoint.",
   },
   {
+    scope: "Stream, per IP, opened",
+    limit: "30 connections",
+    window: "1 minute",
+    note: "On top of the general limits, for opening /v1/stream. Wait between attempts, as the stream's own `retry` asks.",
+  },
+  {
+    scope: "Stream, all callers, opened",
+    limit: "1,500 connections",
+    window: "1 minute",
+    note: "Above the number held open, so everyone can come back after a restart.",
+  },
+  {
+    scope: "Stream, per IP, open at once",
+    limit: "5 connections",
+    window: "—",
+    note: "One connection carries every channel. An IPv6 network (/64) counts as one address. Past it you get a 429.",
+  },
+  {
+    scope: "Stream, all callers, open at once",
+    limit: "1,000 connections",
+    window: "—",
+    note: "Of these, at most 100 over Tor. When every place is taken the answer is a 503 with a retry hint.",
+  },
+  {
     scope: "MCP, per IP, burst",
     limit: "20 requests",
     window: "1 second",
@@ -144,7 +168,7 @@ export const API_RATE_LIMITS: ApiRateLimitRow[] = [
     scope: "Over Tor, all callers",
     limit: "900 requests",
     window: "1 minute",
-    note: "At the onion address every limit per IP above applies per Tor circuit instead, and the ceilings shared by everyone on Tor are smaller, for each minute: 60 windowed analytics, 120 block-list pages, 20 address windows, 6 address exports, 120 name lookups and 450 MCP requests.",
+    note: "At the onion address every limit per IP above applies per Tor circuit instead, and the ceilings shared by everyone on Tor are smaller, for each minute: 60 windowed analytics, 120 block-list pages, 20 address windows, 6 address exports, 120 name lookups, 450 MCP requests and 150 streams opened.",
   },
   {
     scope: "Per day",

@@ -24,6 +24,8 @@ const REACHED_BY: Readonly<Record<string, Reach>> = {
   blocks: { tool: "chain_activity", via: "recent-blocks" },
   "block-detail": { tool: "lookup_block" },
   "block-transactions": { tool: "lookup_block" },
+  // It announces what this facet lists; an answer that never ends cannot be read by a tool call.
+  stream: { tool: "chain_activity", via: "recent-blocks" },
   transactions: { tool: "chain_activity", via: "recent-transactions" },
   "transaction-detail": { tool: "lookup_transaction" },
   address: { tool: "lookup_address" },

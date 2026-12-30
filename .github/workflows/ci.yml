@@ -76,6 +76,8 @@ jobs:
         run: docker build -q -f server/Dockerfile.crawler -t ci-crawler .
       - name: Open data
         run: docker build -q -f server/Dockerfile.opendata -t ci-opendata .
+      - name: Live stream
+        run: docker build -q -f server/Dockerfile.stream -t ci-stream .
       - name: Tor service
         run: |
           docker build -q -f server/Dockerfile.tor -t ci-tor .
