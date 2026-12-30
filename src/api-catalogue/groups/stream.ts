@@ -121,7 +121,7 @@ export const STREAM_GROUP: ApiGroup = {
         {
           name: "channels",
           kind: "query",
-          type: "blocks,mempool",
+          type: "comma-separated channels",
           required: false,
           description: "`blocks`, `mempool`, or both with a comma. Default: both.",
         },
