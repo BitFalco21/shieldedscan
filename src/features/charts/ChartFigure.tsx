@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ChartRange, CrossChainProtocol } from "@/domain";
-import { EXCHANGES, EXCHANGE_NAMES, exchangeReserveTotal, type ExchangeId } from "@/domain";
+import { EXCHANGES, EXCHANGE_NAMES } from "@/domain";
 import {
   feeTotalIsComplete,
   CURRENT_UPGRADE,
@@ -739,11 +739,9 @@ function Figure({
           // An exchange not computed through the day leaves the total unmeasured, never short.
           total={{
             name: "Total",
-            values: t.rows.map((r) => {
-              const zat = Object.fromEntries(EXCHANGES.map((e, i) => [e, r[i] ?? null]));
-              const total = exchangeReserveTotal({ zat: zat as Record<ExchangeId, number | null> });
-              return total === null ? "—" : formatZecCompact(total);
-            }),
+            values: column(t, EXCHANGES.length + 1).map((total) =>
+              total === null ? "—" : formatZecCompact(total),
+            ),
           }}
           ariaLabel="Transparent ZEC on each exchange's labelled addresses, per day"
         />

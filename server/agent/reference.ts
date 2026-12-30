@@ -542,6 +542,14 @@ export const REFERENCE_TOPICS = {
         verifiedOn: "2026-12-30",
       },
       {
+        /* One entry for both rules: read apart, each suggests the other pool as a destination. */
+        id: "exits-only-pools",
+        fact: "Two pools are exits-only: value can leave them and cannot enter. ORCHARD since NU6.3 (ZIP 2006): no transaction can add to its balance, ZEC already in it can be spent into Ironwood or to a transparent address, and an output inside Orchard may only return to the address that spent it, so one Orchard holder cannot pay another within the pool. SAPLING since NU8 (ZIP 219): no transaction can add to its balance, but ZEC already in Sapling can still pay any Sapling (zs1) address, including someone else's. So a zs1 address can still be paid, only from Sapling funds. ZEC leaving Sapling cannot go into Orchard, nor Orchard's into Sapling: Ironwood is the only shielded pool that takes new value. Existing funds can still be spent, and neither ZIP sets a date when that ends.",
+        source: `${ZIPS}, ZIP 2006 "Restricting Transfers into the Orchard Pool" and ZIP 219 "Disabling Addition of New Value to the Sapling Chain Value Pool", both Final`,
+        href: "https://zips.z.cash/zip-0219",
+        verifiedOn: "2026-12-30",
+      },
+      {
         /*
          * Settled: NU7's scope is what ZIP 259 (Final) deployed. The index's old "NU7 ZIPs" section,
          * which listed them as "planned for deployment", is gone now that NU7 is settled. ZIPs dropped

@@ -9,6 +9,7 @@ import {
   closingBalances,
   exchangeAddressCounts,
   exchangeMembers,
+  exchangeFirstActive,
   exchangeReserveDays,
   exchangeReserveSummary,
   exchangeReserveTotal,
@@ -159,28 +160,30 @@ describe("exchangeReserveDays", () => {
         closeHeight: 100,
         zat: {
           binance: 10,
-          coinbase: 0,
-          gemini: 0,
+          coinbase: null,
+          gemini: null,
           kraken: 3,
-          okx: 0,
-          kucoin: 0,
-          bitget: 0,
-          gate: 0,
+          okx: null,
+          kucoin: null,
+          bitget: null,
+          gate: null,
         },
+        unseen: ["coinbase", "gemini", "okx", "kucoin", "bitget", "gate"],
       },
       {
         timestamp: 2 * DAY,
         closeHeight: 200,
         zat: {
           binance: 17,
-          coinbase: 0,
-          gemini: 0,
+          coinbase: null,
+          gemini: null,
           kraken: 3,
-          okx: 0,
-          kucoin: 0,
-          bitget: 0,
-          gate: 0,
+          okx: null,
+          kucoin: null,
+          bitget: null,
+          gate: null,
         },
+        unseen: ["coinbase", "gemini", "okx", "kucoin", "bitget", "gate"],
       },
     ]);
   });
@@ -197,6 +200,41 @@ describe("exchangeReserveDays", () => {
     );
     expect(days.map((d) => d.zat.binance)).toEqual([10, null]);
     expect(days.map((d) => d.zat.kraken)).toEqual([null, null]);
+    // Still being walked is not "never used": it may turn out to have been there all along.
+    expect(days[0]!.unseen).not.toContain("kraken");
+    expect(exchangeFirstActive(days, "kraken")).toBe("unmeasured");
+    expect(exchangeFirstActive(days, "binance")).toBe(DAY);
+    expect(exchangeFirstActive(days, "gemini")).toBe("nonexistent");
+  });
+
+  it("knows no balance before an exchange's first use, and totals the others", () => {
+    const through = new Map(["tA", "tB", "tC"].map((a) => [a, 3 * DAY]));
+    const days = exchangeReserveDays(
+      [row("tA", 1, 10), row("tA", 2, 12), row("tC", 2, 0), row("tA", 3, 12), row("tC", 3, 4)],
+      members,
+      through,
+    );
+    // Used and emptied on day 2: a real 0, unlike day 1.
+    expect(days.map((d) => d.zat.kraken)).toEqual([null, 0, 4]);
+    expect(days.map((d) => d.unseen.includes("kraken"))).toEqual([true, false, false]);
+    expect(days.map((d) => exchangeReserveTotal(d))).toEqual([10, 12, 16]);
+    expect(exchangeReserveTotal(days[0]!, ["kraken"])).toBeNull();
+    expect(exchangeFirstActive(days, "kraken")).toBe(2 * DAY);
+  });
+
+  it("calls an exchange unmeasured, not unseen, past the day one of its addresses is walked to", () => {
+    const days = exchangeReserveDays(
+      [row("tC", 1, 3), row("tC", 2, 3), row("tA", 3, 9), row("tC", 3, 3)],
+      members,
+      new Map([
+        ["tA", 3 * DAY],
+        ["tB", DAY],
+        ["tC", 3 * DAY],
+      ]),
+    );
+    expect(days.map((d) => d.unseen.includes("binance"))).toEqual([true, false, false]);
+    expect(days.map((d) => exchangeReserveTotal(d))).toEqual([3, null, null]);
+    expect(exchangeFirstActive(days, "binance")).toBe("unmeasured");
   });
 });
 
@@ -205,6 +243,7 @@ describe("exchangeReserveSummary", () => {
     timestamp: n * DAY,
     closeHeight: n * 100,
     zat: { binance, coinbase: 0, gemini: 0, kraken, okx: 0, kucoin: 0, bitget: 0, gate: 0 },
+    unseen: [],
   });
 
   it("states the newest day and the change from thirty days before it", () => {
@@ -248,6 +287,7 @@ describe("exchangeReserveTotal", () => {
       bitget: 0,
       gate: 0,
     },
+    unseen: [],
   };
 
   it("sums the exchanges asked for", () => {
@@ -256,7 +296,7 @@ describe("exchangeReserveTotal", () => {
 
   it("is null when any exchange in the sum is not computed through the day", () => {
     expect(exchangeReserveTotal(day)).toBeNull();
-    expect(exchangeReserveTotal({ zat: { ...day.zat, kraken: 4 } })).toBe(10);
+    expect(exchangeReserveTotal({ ...day, zat: { ...day.zat, kraken: 4 } })).toBe(10);
   });
 });
 

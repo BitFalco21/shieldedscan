@@ -321,6 +321,21 @@ export interface V1ChainInfo {
   asOf: number;
 }
 
+/**
+ * What each pool held once a block was applied, `shieldedZat` being the shielded pools together. A
+ * null is `nonexistent` before the pool's upgrade and `unmeasured` where the node did not state it.
+ */
+export interface V1BlockPoolBalances {
+  transparentZat: number | null;
+  sproutZat: number | null;
+  saplingZat: number | null;
+  orchardZat: number | null;
+  ironwoodZat: number | null;
+  lockboxZat: number | null;
+  fdldfZat: number | null;
+  shieldedZat: number | null;
+}
+
 /** One block, list and detail alike; only the list nulls `totalFeeZat` (`omitted`). */
 export interface V1Block {
   height: number;

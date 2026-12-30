@@ -189,6 +189,16 @@ describe("/v1/analytics/fees", () => {
     expect(body.unknowns["data.points.0.byKind.mixed"]).toBe("nonexistent");
   });
 
+  it("says a month is whole when the window cuts it, and never dates a month by its first day", async () => {
+    const { app: a } = app();
+    const cut = await json(await a.request("/v1/analytics/fees?from=2026-08-15&to=2026-09-10"));
+    expect(cut.body.data.points).toHaveLength(1);
+    expect(cut.body.coverage.status).toBe("partial");
+    expect(cut.body.coverage.notes.join(" ")).toMatch(/covers the whole month/);
+    const whole = await json(await a.request("/v1/analytics/fees?from=2026-09-01&to=2026-10-01"));
+    expect(whole.body.coverage.notes.join(" ")).not.toMatch(/holds days through|whole month/);
+  });
+
   it("carries the trailing window as one distribution per kind, with its sample size", async () => {
     const { app: a } = app();
     const { body } = await json(await a.request("/v1/analytics/fees"));

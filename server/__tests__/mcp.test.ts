@@ -203,7 +203,8 @@ describe("the MCP tools are the /api-docs catalogue", () => {
     // The pending-transactions view (Dec 2026) was paid for the same way: no example where the type or
     // the description already gives one, and shorter words for paging and default windows. The name
     // lookup (Dec 2026) was paid for by shorter parameter and tool notes elsewhere, and by leaving two
-    // sentences to the notes on /api-docs.
+    // sentences to the notes on /api-docs. A block's pool balances and an exchange's first use (Dec
+    // 2026) were paid for by a shorter block description and label note.
     const bytes = new TextEncoder().encode(
       JSON.stringify({ tools: tools.map((t) => t.tool) }),
     ).length;

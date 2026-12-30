@@ -6,6 +6,7 @@ import {
   EXCHANGE_NAMES,
   exchangeAddressCounts,
   exchangeAddressHoldings,
+  exchangeFirstActive,
   exchangeReserveDays,
   exchangeReserveTotal,
   type AddressDayBalance,
@@ -51,6 +52,20 @@ export interface ExchangeReservesWindow {
 export interface ExchangeReservesQuery {
   exchange: ExchangeId | null;
   addresses: boolean;
+}
+
+/** Said where a window starts before an exchange's first labelled address was used. */
+export function firstUseNote(
+  late: readonly (readonly [ExchangeId, ReturnType<typeof exchangeFirstActive>])[],
+): string {
+  const when = (first: ReturnType<typeof exchangeFirstActive>) =>
+    first === "nonexistent"
+      ? "(none yet)"
+      : first === "unmeasured"
+        ? "(being computed)"
+        : utcDayFromSeconds(first);
+  const each = late.map(([e, first]) => `${EXCHANGE_NAMES[e]} ${when(first)}`);
+  return `Not visible before the first use of an address labelled as theirs: ${each.join(", ")}. Whatever they held or moved earlier is not counted.`;
 }
 
 function monthOf(ts: number): number {
@@ -112,8 +127,11 @@ export function buildExchangeReserves(
             exchanges[e] = a === null || b === null ? null : amount(b - a);
             if (exchanges[e] === null) unknowns[`data.change.exchanges.${e}`] = "unmeasured";
           }
-          const a = exchangeReserveTotal(opening, shown);
-          const b = exchangeReserveTotal(closing, shown);
+          // Exchanges visible at both ends: one that appears between them did not gain what it held.
+          const both = shown.filter((e) => !opening.unseen.includes(e));
+          const a = exchangeReserveTotal(opening, both);
+          const b = exchangeReserveTotal(closing, both);
+          if (a === null || b === null) unknowns["data.change.total"] = "unmeasured";
           return {
             from: { day: utcDayFromSeconds(opening.timestamp), height: opening.closeHeight },
             to: { day: utcDayFromSeconds(closing.timestamp), height: closing.closeHeight },
@@ -124,7 +142,17 @@ export function buildExchangeReserves(
   if (change === null) unknowns["data.change"] = "nonexistent";
 
   const counts = exchangeAddressCounts(input.members);
-  const exchanges = shown.map((e) => ({ id: e, name: EXCHANGE_NAMES[e], addresses: counts[e] }));
+  const firstActive = new Map(shown.map((e) => [e, exchangeFirstActive(input.days, e)]));
+  const exchanges = shown.map((e) => {
+    const first = firstActive.get(e)!;
+    if (typeof first !== "number") unknowns[`exchanges.${e}.firstActive`] = first;
+    return {
+      id: e,
+      name: EXCHANGE_NAMES[e],
+      addresses: counts[e],
+      firstActive: typeof first === "number" ? utcDayFromSeconds(first) : null,
+    };
+  });
 
   // Per address: its balance at the window's last close and its change across the window. The
   // full per-address series is the open dataset's `address_balance_daily`.
@@ -150,6 +178,21 @@ export function buildExchangeReserves(
   }
 
   const notes: string[] = [];
+  // A window that ends before the first label was used holds no day at all, and still says why.
+  const beforeAll = kept.length === 0 && w.toTs <= (input.days[0]?.timestamp ?? -Infinity);
+  const late = shown.filter((e) => beforeAll || kept[0]?.unseen.includes(e));
+  if (late.length > 0) {
+    notes.push(
+      firstUseNote(late.map((e) => [e, firstActive.get(e)!])) +
+        " `total` sums the exchanges visible at each point, and its change those visible at both ends.",
+    );
+  }
+  const newest = input.days.at(-1);
+  if (newest !== undefined && w.fromTs > newest.timestamp) {
+    notes.push(
+      `Counted through ${utcDayFromSeconds(newest.timestamp)}: no day after it exists yet.`,
+    );
+  }
   const todayStart = Math.floor(nowSec / DAY_SECONDS) * DAY_SECONDS;
   if (w.toTs > todayStart && closing !== null && closing.timestamp >= todayStart) {
     notes.push("The last point is today's unfinished UTC day, read at the newest block.");

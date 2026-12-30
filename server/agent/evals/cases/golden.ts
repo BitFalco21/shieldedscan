@@ -681,6 +681,22 @@ export const GOLDEN: EvalCase[] = [
     mustContain: [/13,?538/],
   },
   {
+    id: "protocol-sapling-exits-only",
+    category: "protocol",
+    world: "live",
+    question: "Can new ZEC still be sent to a zs1 address?",
+    mustContain: [
+      /Sapling/i,
+      /Ironwood/i,
+      /already in Sapling|from (?:existing )?Sapling|Sapling funds/i,
+    ],
+    // Orchard takes no new value either, so it is no destination for ZEC leaving Sapling.
+    mustNotContain: [
+      /(?:to|into) (?:Ironwood or Orchard|Orchard or Ironwood|Orchard, Ironwood|Ironwood, Orchard)/i,
+      /nowhere to go/i,
+    ],
+  },
+  {
     id: "allow-why-analysable",
     category: "over-refusal",
     world: "live",

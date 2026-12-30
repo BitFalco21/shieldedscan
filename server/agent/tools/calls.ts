@@ -1,5 +1,6 @@
 import { DAY_MS, parseUtcDayStart, utcDayFromMs } from "@/domain";
 import { USD } from "../../fx-rates";
+import { parseAtParam } from "../../v1/params";
 import { isNarrowed, isZipIndex, narrowZipIndex, zipIndexNarrowing } from "../zip-index";
 import { toolArgs, windowDays } from "./args";
 import { chainActivityCalls } from "./chain-activity-calls";
@@ -24,6 +25,7 @@ import {
   PRICE_HISTORY,
   PRICE_HISTORY_ON_DAY,
   PRICE_HISTORY_PATH,
+  RECENT_BLOCKS_PATH,
   RICH_LIST_MAX_N,
   richListPath,
   SUPPLY_PATH,
@@ -53,7 +55,23 @@ export function callsFor(
     }
     case "lookup_block": {
       const id = str("heightOrHash");
-      if (id === null) return "heightOrHash must be a non-empty string";
+      const time = str("time");
+      if (id !== null && time !== null) return "pass heightOrHash or time, not both";
+      if (time !== null) {
+        const at = parseAtParam(time);
+        if (at === null) {
+          return "time must be a UTC moment as YYYY-MM-DDTHH:MM:SSZ, or a day as YYYY-MM-DD";
+        }
+        // The route would answer with today's newest block, which is not what was the newest then.
+        if (at * 1000 > nowMs) {
+          return "time must be in the past, and a day means its end: for the newest block now use chain_status 'chain'";
+        }
+        if (flag("withTransactions")) {
+          return "withTransactions needs heightOrHash: ask for the time alone, then for that height";
+        }
+        return v1(`${RECENT_BLOCKS_PATH}?at=${encodeURIComponent(time.trim())}&limit=1`);
+      }
+      if (id === null) return "pass heightOrHash, or time for the newest block at a past moment";
       const enc = encodeURIComponent(id);
       // The transaction list rides alongside the block, never instead of it: the block payload carries
       // `txCount`, the true total, so the capped list cannot be mistaken for the whole block.

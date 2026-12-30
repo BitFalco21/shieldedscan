@@ -719,17 +719,19 @@ export function createChainApiSource(config: ChainApiConfig) {
       if (
         !Array.isArray(body) ||
         !body.every(
-          (p: ExchangeReserveDay) =>
+          (p: Partial<ExchangeReserveDay> & Pick<ExchangeReserveDay, "zat">) =>
             typeof p.timestamp === "number" &&
             typeof p.closeHeight === "number" &&
             typeof p.zat === "object" &&
             p.zat !== null &&
-            EXCHANGES.every((e) => p.zat[e] === null || typeof p.zat[e] === "number"),
+            EXCHANGES.every((e) => p.zat[e] === null || typeof p.zat[e] === "number") &&
+            (p.unseen === undefined || Array.isArray(p.unseen)),
         )
       ) {
         throw new Error("chain API returned an unrecognised exchange reserves shape");
       }
-      return body as ExchangeReserveDay[];
+      // An API from before `unseen` stated those days as 0, and they are still drawn so.
+      return (body as ExchangeReserveDay[]).map((p) => ({ ...p, unseen: p.unseen ?? [] }));
     },
 
     async getReorgWeeks(): Promise<ReorgWeekSeries> {

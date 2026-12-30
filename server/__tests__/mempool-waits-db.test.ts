@@ -315,7 +315,7 @@ describeDb("mempool wait days", () => {
     }
     await computeMempoolWaitDay(pool, DAY, NOON + 2 * DAY_SECONDS);
     await computeMempoolWaitDay(pool, DAY + DAY_SECONDS, NOON + 2 * DAY_SECONDS);
-    const { waits, points } = await load(DAY, DAY + 2 * DAY_SECONDS);
+    const { waits, points, tail } = await load(DAY, DAY + 2 * DAY_SECONDS);
 
     const direct = async (where: string) =>
       (
@@ -355,6 +355,20 @@ describeDb("mempool wait days", () => {
       p90Seconds: null,
       p99Seconds: null,
     });
+    // The slow end is counted from the same transactions, whatever the sample's size.
+    const slow = async (seconds: number) =>
+      (
+        await pool.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM tx x JOIN block b ON b.height = x.block_height
+             JOIN mempool_tip_seen s ON s.hash = b.hash JOIN mempool_tx m ON m.txid = x.txid
+            WHERE s.seen_at - m.first_seen > $1`,
+          [seconds],
+        )
+      ).rows[0]!.n;
+    expect(tail.over).toEqual(await Promise.all([60, 300, 600, 1_800, 3_600].map(slow)));
+    expect(tail.over[0]).toBeGreaterThan(tail.over[1]!);
+    expect(await slow(tail.longestSeconds!)).toBe(0);
+    expect(await slow(tail.longestSeconds! - 1)).toBeGreaterThan(0);
     // A month is computed over its transactions too.
     const month = await loadMempoolWaits(
       pool,

@@ -80,7 +80,7 @@ export interface SubjectPart {
  */
 export const SUBJECT_PARTS: Record<ToolName, readonly SubjectPart[]> = {
   lookup_transaction: [{ key: "txid" }],
-  lookup_block: [{ key: "heightOrHash" }],
+  lookup_block: [{ key: "heightOrHash" }, { key: "time", prefix: "at" }],
   lookup_address: [{ key: "address" }],
   chain_status: [{ key: "include" }],
   explorer_analytics: [{ key: "series" }],

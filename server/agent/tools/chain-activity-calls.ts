@@ -25,6 +25,7 @@ import { V1_COIN_AGE_SPENT_PATH } from "../../v1/coin-age-spent";
 import { V1_EXCHANGE_FLOWS_PATH, V1_EXCHANGE_MOVEMENTS_PATH } from "../../v1/exchange-flows";
 import { V1_EXCHANGE_RESERVES_PATH } from "../../v1/exchange-reserves";
 import { type ToolArgs, windowDays } from "./args";
+import { FEES_KINDS, compactFees, feesWithoutPeriods, type FeesKind } from "./fees-shape";
 import {
   compactBlockArrival,
   compactCoinAge,
@@ -54,6 +55,7 @@ import {
   EXCHANGE_FLOWS_NOTE,
   EXCHANGE_RESERVES_NOTE,
   FEE_CONVENTION_NOTE,
+  FEES_NOTE,
   MEMPOOL_WAITS_NOTE,
   MINERS_NOTE,
   MINING_POOLS_NOTE,
@@ -66,6 +68,7 @@ import {
 import {
   CHAIN_ACTIVITY_MODES,
   CHAIN_WINDOW_PATH,
+  V1_FEES_PATH,
   type ChainActivityMode,
   DEFAULT_MINER_ROWS,
   DEFAULT_POOL_BLOCK_ROWS,
@@ -97,6 +100,17 @@ import {
   verifyTransparentEcho,
   verifyWindowEcho,
 } from "./verify";
+
+const FEES_KIND_NAMES = Object.keys(FEES_KINDS) as FeesKind[];
+/** Days of fees that fit one answer with all three kinds; past it, one kind at a time. */
+const FEES_DAYS_ALL_KINDS = 92;
+
+/** The whole months nearest a window, ready to pass, or null when it holds none. */
+function wholeMonthsOf(days: { from: string | null; to: string | null }): string | null {
+  if (days.from === null || days.to === null) return null;
+  const [from, to] = [`${days.from.slice(0, 7)}-01`, `${days.to.slice(0, 7)}-01`];
+  return from === to ? null : `from ${from} to ${to}`;
+}
 
 /** The first day of the month a year before `nowMs`: twelve month-ends and the newest block. */
 export function coinAgeDefaultFrom(nowMs: number): string {
@@ -466,6 +480,52 @@ export function chainActivityCalls(
             emptyIsAnAnswer: true,
             verify: (payload) => verifySeriesEcho(payload, days, interval, null),
             enrich: (payload) => compactMempoolWaits(payload, groupBy !== "none"),
+          },
+        },
+      ];
+    }
+    case "fees": {
+      // The public `/v1/analytics/fees`. A percentile belongs to its own whole period, so there is
+      // no ungrouped answer, and a month is given only when the window holds all of it.
+      const days = windowDays(args, nowMs);
+      if (typeof days === "string") return days;
+      const asked = str("groupBy") ?? "none";
+      if (!isOneOf(WINDOW_GROUP_BY, asked)) return `groupBy must be ${orList(WINDOW_GROUP_BY)}`;
+      const kind = str("kind") ?? "all";
+      if (kind !== "all" && !isOneOf(FEES_KIND_NAMES, kind)) {
+        return `kind for 'fees' must be ${orList(FEES_KIND_NAMES)} (shielded is fully shielded)`;
+      }
+      const wholeMonths = [days.from, days.to].every((d) => d === null || d.endsWith("-01"));
+      const interval = asked === "day" || (asked === "none" && !wholeMonths) ? "day" : "month";
+      const months = wholeMonthsOf(days);
+      if (interval === "month" && !wholeMonths) {
+        return `a month's fee percentiles cover the whole month: pass ${months ?? "from and to on the 1st of a month"}, or groupBy 'day'`;
+      }
+      if (interval === "day") {
+        const span =
+          days.from === null || days.to === null
+            ? Infinity
+            : (Date.parse(days.to) - Date.parse(days.from)) / 86_400_000;
+        if (span > MAX_DAY_BUCKETS) {
+          return `per-day fees need a window of at most ${MAX_DAY_BUCKETS} days: pass from and to, or lastDays; for longer, whole months with groupBy 'month'`;
+        }
+        if (span > FEES_DAYS_ALL_KINDS && kind === "all") {
+          return `more than ${FEES_DAYS_ALL_KINDS} days of fees are read by month: pass groupBy 'month' with ${months ?? "from and to on the 1st of a month"}. Per day only if days were asked for, one kind at a time.`;
+        }
+      }
+      const query = new URLSearchParams();
+      if (days.from !== null) query.set("from", days.from);
+      if (days.to !== null) query.set("to", days.to);
+      query.set("interval", interval);
+      return [
+        {
+          path: `${V1_FEES_PATH}?${query.toString()}`,
+          surface: "v1",
+          aggregate: {
+            note: FEES_NOTE,
+            enrich: (payload) => compactFees(payload, kind === "all" ? null : kind),
+            verify: (payload) =>
+              verifySeriesEcho(payload, days, interval, null) ?? feesWithoutPeriods(payload),
           },
         },
       ];

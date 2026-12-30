@@ -496,16 +496,17 @@ function headline(slug: ChartSlug, data: ChartData, nowSec: number): ChartPrevie
       };
     }
     case "exchange-reserves": {
-      // The newest day with every exchange stated: their sum, and the day it is read at.
+      // The newest day with a total, the day it is read at, and how many exchanges it sums: one whose
+      // labelled addresses are not used yet is left out of it.
       const t = chartTable(slug, data, "30d");
       if (!t) return null;
       for (let i = t.rows.length - 1; i >= 0; i -= 1) {
-        const row = t.rows[i]!.slice(0, EXCHANGES.length);
-        if (row.some((v) => v === null || v === undefined)) continue;
-        const sum = row.reduce<number>((s, v) => s + (v ?? 0), 0);
+        const total = t.rows[i]![EXCHANGES.length + 1];
+        if (total === null || total === undefined) continue;
+        const seen = t.rows[i]!.slice(0, EXCHANGES.length).filter((v) => v !== null).length;
         return {
-          value: formatZecWhole(sum),
-          caption: `on ${EXCHANGES.length} exchanges' labelled addresses, ${utcDayFromSeconds(t.timestamps[i]!)}`,
+          value: formatZecWhole(total),
+          caption: `on ${seen} exchanges' labelled addresses, ${utcDayFromSeconds(t.timestamps[i]!)}`,
         };
       }
       return null;

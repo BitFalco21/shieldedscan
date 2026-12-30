@@ -39,7 +39,7 @@ export const CHAIN_GROUP: ApiGroup = {
           type: "YYYY-MM-DD | YYYY-MM-DDTHH:MM:SSZ | unix seconds",
           required: false,
           description:
-            "Start at the newest block stamped at or before this instant. A bare day means the end of that UTC day. The answer echoes `at: {time, height}`; `height` is null before genesis. Not combinable with a cursor.",
+            "Start at the newest block stamped at or before this instant. A bare day means the end of that UTC day. Echoed as `at: {time, height}`; `height` is null before genesis. Not combinable with a cursor.",
           example: "2026-09-15",
         },
         {
@@ -121,7 +121,7 @@ export const CHAIN_GROUP: ApiGroup = {
       path: "/v1/blocks/{heightOrHash}",
       title: "One block",
       description:
-        "The only block view carrying a real `totalFeeZat`; where an input genuinely cannot be resolved it is null with reason `indeterminate`, never 0.",
+        "`totalFeeZat` is null with reason `indeterminate` where an input cannot be resolved, never 0. `poolBalances`: what each value pool held after this block.",
       params: [
         {
           name: "heightOrHash",
@@ -144,6 +144,12 @@ export const CHAIN_GROUP: ApiGroup = {
     "pools": { "ironwood": 6, "orchard": 6, "sapling": 0, "sprout": 0 }
   },
   "totalFeeZat": 180000,
+  "poolBalances": {
+    "transparentZat": 1251727949809515, "sproutZat": 2263726786698, "saplingZat": 59217891137121,
+    "orchardZat": 366117014554560, "ironwoodZat": 2321766586, "lockboxZat": 5282831250000,
+    "fdldfZat": null, "shieldedZat": 427600954244965
+  },
+  "unknowns": { "poolBalances.fdldfZat": "nonexistent" },
   "asOf": 1785925130
 }`,
     },

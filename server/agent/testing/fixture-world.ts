@@ -1,3 +1,4 @@
+import { v1SeriesRoutes } from "../../v1/analytics-series";
 import { Hono } from "hono";
 import type { Pool } from "pg";
 import type {
@@ -82,6 +83,7 @@ import { getQuantumChainAnalytics } from "@/fixtures/quantum-chain";
 import { getCoinAge, getWokenSeries } from "@/fixtures/coin-age";
 import { V1_COIN_AGE_SPENT_PATH, v1CoinAgeSpentRoutes } from "../../v1/coin-age-spent";
 import { INSIGHT_TOPICS, type ChainRequester } from "../tools";
+import { V1_FEES_PATH } from "../tools/specs";
 import PUBLISHED from "./__fixtures__/v1-published-series.json";
 import { CHART_SOURCE_PAYLOADS } from "./chart-fixtures";
 
@@ -518,6 +520,7 @@ function chainIndexStub(tx?: Transaction): ChainIndexStore {
     // An empty index: the block list is served by the chain port, as wherever the index has not
     // stored a page.
     tipHeight: async () => null,
+    heightAtOrBefore: async () => BLOCK.height,
     getTransaction: async (txid: string) =>
       tx !== undefined && txid === tx.txid ? tx : txid === TXID ? TX : undefined,
     // Post-quantum coins (NU8), each read naming the tip it was taken at, as the real store's do.
@@ -544,6 +547,40 @@ function chainIndexStub(tx?: Transaction): ChainIndexStore {
           },
     listTransactionsByPqLock: async () => ({ items: [], nextCursor: null, prevCursor: null }),
   } as unknown as ChainIndexStore;
+}
+
+/** The fees route alone: the group's other series have no rows here, so they stay unmounted. */
+function feesRoute(): Hono {
+  const series = v1SeriesRoutes({
+    pool: feeKindPool(),
+    ironwoodActivationHeight: 3_428_143,
+    now: () => FIXTURE_NOW_MS,
+  });
+  return new Hono().get(V1_FEES_PATH, (c) => series.fetch(c.req.raw));
+}
+
+/** July 2026's fee percentiles, as a month and as its first day; no other series is stored here. */
+function feeKindPool(): Pool {
+  const ts = Date.parse("2026-07-01T00:00:00Z") / 1000;
+  const kinds = [
+    { kind: "transparent", median_zat: 10_000, p25_zat: 10_000, p75_zat: 20_000, txs: 91_204 },
+    { kind: "mixed", median_zat: 15_000, p25_zat: 10_000, p75_zat: 20_000, txs: 44_310 },
+    { kind: "shielded", median_zat: 10_000, p25_zat: 10_000, p75_zat: 15_000, txs: 60_118 },
+  ];
+  return {
+    query: async (sql: string) => {
+      if (/FROM chain_(month|day)_fee_kind/.test(sql)) {
+        return { rows: kinds.map((k) => ({ ts, ...k })) };
+      }
+      if (sql.includes("percentile_cont")) {
+        return { rows: kinds.map((k) => ({ ...k, mean_zat: 23_069 })) };
+      }
+      if (sql.includes("SUM(total_fee_zat)")) {
+        return { rows: [{ zat: "43210000", covered: "1152", total: "1152" }] };
+      }
+      throw new Error(`the fixture stores no such series: ${sql.slice(0, 80)}`);
+    },
+  } as unknown as Pool;
 }
 
 /**
@@ -651,6 +688,11 @@ export function makeV1(
         }),
         endpoints: [V1_FEE_CONVENTION_PATH],
       },
+      // The fee percentiles its 'fees' mode reads, by day and by month.
+      {
+        routes: feesRoute(),
+        endpoints: [V1_FEES_PATH],
+      },
       // The pending transactions one by one, beside the summary in its 'mempool' series.
       {
         routes: v1MempoolTransactionsRoutes(
@@ -677,6 +719,7 @@ export function makeV1(
               from: utcDayFromSeconds(w.fromTs),
               to: utcDayFromSeconds(w.toTs),
             },
+            tail: { over: [1_200, 14, 2, 0, 0], longestSeconds: 911 },
             points: [{ periodStart: w.fromTs, overall: MEMPOOL_WAITS.overall }],
           }),
         }),

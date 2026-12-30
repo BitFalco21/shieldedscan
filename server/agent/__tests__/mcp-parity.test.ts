@@ -94,7 +94,7 @@ const REACHED_BY: Readonly<Record<string, Reach>> = {
   // Block-weighted difficulty and block size per period are 'window' measures.
   "analytics-network": { tool: "chain_activity", via: "window" },
   "analytics-miners": { tool: "chain_activity", via: "miners" },
-  "analytics-fees": { tool: "explorer_insights", via: "transaction-costs" },
+  "analytics-fees": { tool: "chain_activity", via: "fees" },
   "analytics-fee-convention": { tool: "chain_activity", via: "fee-convention" },
   "mempool-waits": { tool: "chain_activity", via: "mempool-waits" },
   "analytics-ironwood": { tool: "explorer_insights", via: "ironwood-inflow" },
@@ -324,6 +324,8 @@ const SAMPLE_ARGS: Readonly<Record<string, unknown>> = {
 /** Tools whose schema requires one of two parameters, which the schema cannot say. */
 const BASE_ARGS: Partial<Record<ToolName, Record<string, unknown>>> = {
   zec_price_history: { days: 30 },
+  // Named by either of two arguments, so neither is required by the schema.
+  lookup_block: { heightOrHash: "3484794" },
 };
 
 interface ToolSchema {

@@ -458,7 +458,7 @@ describe("versioning", () => {
     // Bump the version on any change to the prompt or the tool definitions (a definition sits in
     // the fixed prefix on every turn). The corpus records this number, so a change that leaves it
     // alone makes past runs unattributable to the prompt that produced them.
-    expect(SYSTEM_PROMPT_VERSION).toBe(84);
+    expect(SYSTEM_PROMPT_VERSION).toBe(86);
   });
 });
 
@@ -548,9 +548,11 @@ describe("the chain-window rules", () => {
   });
 
   it("forbids a median over a window, and says where medians live", () => {
-    expect(SYSTEM_PROMPT).toMatch(/A window has no fee median and you may not construct one/i);
+    expect(SYSTEM_PROMPT).toMatch(/any other window has none and you may not construct one/i);
     expect(SYSTEM_PROMPT).toMatch(/not a function of the daily medians beneath it/i);
     expect(SYSTEM_PROMPT).toContain("transaction-costs");
+    // A day's own median is published: a refusal here was a false one.
+    expect(SYSTEM_PROMPT).toMatch(/'fees' has it for every single day and month/i);
   });
 
   it("forbids a share computed from a handful of recent rows", () => {
