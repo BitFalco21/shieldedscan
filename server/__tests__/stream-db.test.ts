@@ -219,17 +219,70 @@ describeDb("the live stream over Postgres", () => {
     );
   }, 30_000);
 
-  it("finds the node's newest tip through an index, however many it has seen", async () => {
+  it("stops vouching for a chain whose newest block our node has replaced", async () => {
+    const mark = events().length;
+    node.tip = { height: BASE + 7, hash: "another-block" };
+    const vouched = () =>
+      since(mark)
+        .filter((e) => e.type === "heartbeat")
+        .map((e) => (e.data.channels as Record<string, { vouched: boolean }>).blocks!.vouched);
+    const poll = setInterval(() => void recorder.pass(), 1_000);
+    try {
+      await until(() => expect(vouched()).toContain(false), 45_000);
+    } finally {
+      clearInterval(poll);
+    }
+    // Well before the minute after which it is announced as a gap.
+    expect(since(mark).filter((e) => e.type === "gap" && e.data.channel === "blocks")).toEqual([]);
+  }, 60_000);
+
+  it.each([
+    [
+      "mempool_tip_seen_at",
+      "SELECT height, seen_at FROM mempool_tip_seen ORDER BY seen_at DESC LIMIT 1",
+    ],
+    ["mempool_tx_polled", "SELECT txid FROM mempool_tx WHERE first_polled_at >= 1798000000"],
+  ])("finds the newest rows through %s, however many came before", async (index, sql) => {
     const client = await pool.connect();
     try {
       await client.query("SET enable_seqscan = off");
-      const { rows } = await client.query<{ "QUERY PLAN": string }>(
-        "EXPLAIN SELECT height, seen_at FROM mempool_tip_seen ORDER BY seen_at DESC LIMIT 1",
-      );
-      expect(rows.map((r) => r["QUERY PLAN"]).join("\n")).toContain("mempool_tip_seen_at");
+      const { rows } = await client.query<{ "QUERY PLAN": string }>(`EXPLAIN ${sql}`);
+      const plan = rows.map((r) => r["QUERY PLAN"]).join("\n");
+      expect(plan).toMatch(new RegExp(`${index}\\b`));
     } finally {
       await client.query("RESET enable_seqscan");
       client.release();
     }
   });
+
+  it("leaves the recorder's later writes to a row off every index", async () => {
+    const store = new PostgresMempoolStore(pool);
+    // Few enough that every version of them fits on one page, which such an update needs.
+    const txids = Array.from({ length: 5 }, (_, i) => i.toString(16).padStart(64, "e"));
+    const row = { firstSeen: now(), entryHeight: BASE, firstPolledAt: now(), spanId: 1 };
+    const rest = { censoredReason: null, sizeBytes: 300, feeZat: 1_000 };
+    const updates = async () => {
+      const client = await pool.connect();
+      try {
+        await client.query("SELECT pg_stat_force_next_flush()");
+        const { rows } = await client.query<{ all: number; hot: number }>(
+          `SELECT n_tup_upd::int AS all, n_tup_hot_upd::int AS hot
+             FROM pg_stat_user_tables WHERE relname = 'mempool_tx'`,
+        );
+        return rows[0]!;
+      } finally {
+        client.release();
+      }
+    };
+    await pool.query("VACUUM FULL mempool_tx");
+    await store.upsert(txids.map((txid) => ({ txid, ...row, ...rest })));
+    const before = await updates();
+    await store.setActions(txids.map((txid) => ({ txid, actions: 2 })));
+    await store.setKinds(txids.map((txid) => ({ txid, kind: "mixed" as const })));
+    await vi.waitFor(async () => {
+      const after = await updates();
+      expect(after.all - before.all).toBe(10);
+      expect(after.hot - before.hot).toBe(10);
+    }, 5_000);
+  }, 20_000);
 });

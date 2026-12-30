@@ -792,6 +792,9 @@ ALTER TABLE mempool_tx ADD COLUMN IF NOT EXISTS kind TEXT;
 -- The rows still held: what a new span reconciles against its first listing.
 CREATE INDEX IF NOT EXISTS mempool_tx_held ON mempool_tx (txid) WHERE gone_at IS NULL;
 CREATE INDEX IF NOT EXISTS mempool_tx_polled_brin ON mempool_tx USING brin (first_polled_at);
+-- The newest rows, read every second by the live stream (`server/stream/`). The index above covers
+-- them only after a vacuum: until then a read of the last minutes scans everything newer than it.
+CREATE INDEX IF NOT EXISTS mempool_tx_polled ON mempool_tx (first_polled_at);
 
 -- Continuous runs of successful polls. No successful poll for 10 s ends a span at its last poll;
 -- nothing inside a gap is a measurement. `closed_at` is NULL while open.
