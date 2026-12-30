@@ -1,0 +1,340 @@
+# The website and the public API at their onion address.
+#
+# A Caddy of its own, the same image as `server/Caddyfile`'s, between the Tor container
+# (`server/torrc`, `server/Dockerfile.tor`) and the services. A flood over Tor meets this
+# container's memory cap and never the public one's, and nothing here holds a certificate or
+# publishes a port. The address is public and permanent; its key lives only on the server.
+#
+# Nobody's IP address arrives here. Tor puts the number of each visitor's circuit in a PROXY header
+# (`HiddenServiceExportCircuitID`), read below as the visitor's address: `fc00:dead:beef:4dad::`
+# plus that number. It says nothing about who opened the circuit and ends with it.
+{
+	order rate_limit before reverse_proxy
+	auto_https off
+
+	servers {
+		protocols h1
+		listener_wrappers {
+			proxy_protocol {
+				timeout 5s
+				# The Tor container's network. A header from anywhere else is ignored, and `only_tor`
+				# then drops the request.
+				allow 172.31.250.0/24
+				fallback_policy ignore
+			}
+		}
+		timeouts {
+			read_header 10s
+			read_body 30s
+			# Short: an idle connection costs its sender nothing and holds a place here.
+			idle 30s
+		}
+		max_header_size 64KB
+	}
+
+	# Request totals by site and status, never who asked.
+	metrics {
+		per_host
+	}
+
+	# The same five loggers as in `server/Caddyfile`: each can write a visitor's address, here a
+	# circuit's.
+	log default {
+		exclude http.handlers.rate_limit http.handlers.reverse_proxy http.log.access http.log.error http.stdlib
+	}
+}
+
+# While an API container is being replaced its address refuses connections for a few seconds: the
+# request waits for the new one instead of failing. Only a connection that was never made is tried
+# again. One that broke afterwards may have been acted on, so it is never sent twice, a GET included.
+(wait_for_upstream) {
+	lb_try_duration 5s
+	lb_try_interval 250ms
+	lb_retry_match {
+		expression false
+	}
+}
+
+# Refuses a target that the proxy and the API would read differently, so that the zones and routes
+# below always judge the path the API serves. Caddy matches on the decoded, cleaned path and
+# forwards the raw target, which the API resolves by URL rules. The two agree unless the path holds
+# an encoded slash or backslash or a dot segment, or the target does not start with `/`. No route
+# needs any of these, so the answer is a 404, which the website reads as "does not exist".
+# `respond` runs before `rate_limit` and `reverse_proxy`.
+(one_reading_of_the_path) {
+	@ambiguous_path vars_regexp {http.request.uri} `(?i)^(?:[^/]|[^?]*(?:%2f|%5c|\\|/(?:\.|%2e)(?:\.|%2e)?(?:[/?]|$)))`
+	header @ambiguous_path {
+		Content-Type "application/json"
+		Access-Control-Allow-Origin "*"
+	}
+	respond @ambiguous_path `{"error":{"code":"not_found","message":"no path here contains a dot segment or an encoded slash"},"requestId":"{http.request.uuid}","asOf":{time.now.unix}}` 404
+}
+
+# See `server/Caddyfile`: the limiter's metrics would keep one entry per circuit until a restart.
+(no_key_metrics) {
+	disable_metrics
+}
+
+# Circuits are free to open, so every limit per circuit has a ceiling over all of Tor behind it, in a
+# `rate_limit` of its own (see `server/Caddyfile` for why).
+(only_tor) {
+	log {
+		output discard
+	}
+	@not_tor not remote_ip fc00:dead:beef:4dad::/96
+	route {
+		abort @not_tor
+	}
+	import one_reading_of_the_path
+	encode zstd gzip
+}
+
+# A build of its own (`NEXT_PUBLIC_SITE_URL` is the onion address), in a container of its own, so a
+# flood here takes no CPU from the main site. No CDN stands in front: every page is a render.
+http://shield2h2hjg7jlwn3qip7rbwbw5kvbkz7j4jndb65etbxmmnbfu26yd.onion {
+	import only_tor
+
+	# The files `src/proxy.ts` leaves out of its own count, by exact name: a pattern such as `*.png`
+	# would also match a page whose address ends that way.
+	@tor_static path /_next/static/* /fonts/* /flags/* /ecosystem/logos/* /hero-city/* /brand/* /favicon.ico /icon.png /icon-192.png /icon-512.png /apple-icon.png /og.png /donate-qr.svg /robots.txt /sitemap.xml
+	rate_limit @tor_static {
+		import no_key_metrics
+		zone tor_static_circuit {
+			key {remote_host}
+			events 1200
+			window 1m
+		}
+	}
+	rate_limit @tor_static {
+		import no_key_metrics
+		zone tor_static_global {
+			key tor_static
+			events 12000
+			window 1m
+		}
+	}
+
+	# What an open page asks for by itself every few seconds, counted apart so it never uses up a
+	# reader's pages. No CDN answers for it here: each one is work for the server.
+	@tor_polls path /api/live /api/stats /api/supply /api/pulse/*
+	rate_limit @tor_polls {
+		import no_key_metrics
+		zone tor_polls_circuit {
+			key {remote_host}
+			events 60
+			window 1m
+		}
+	}
+	rate_limit @tor_polls {
+		import no_key_metrics
+		zone tor_polls_global {
+			key tor_polls
+			events 900
+			window 1m
+		}
+	}
+
+	@tor_pages {
+		not path /_next/static/* /fonts/* /flags/* /ecosystem/logos/* /hero-city/* /brand/* /favicon.ico /icon.png /icon-192.png /icon-512.png /apple-icon.png /og.png /donate-qr.svg /robots.txt /sitemap.xml
+		not path /api/live /api/stats /api/supply /api/pulse/*
+	}
+	rate_limit @tor_pages {
+		import no_key_metrics
+		zone tor_pages_circuit {
+			key {remote_host}
+			events 120
+			window 1m
+		}
+	}
+	rate_limit @tor_pages {
+		import no_key_metrics
+		zone tor_pages_global {
+			key tor_pages
+			events 600
+			window 1m
+		}
+	}
+
+	handle_errors 429 {
+		header Content-Type "text/plain; charset=utf-8"
+		header Cache-Control "no-store"
+		respond "Too many requests over Tor right now. Wait a minute and reload." 429
+	}
+
+	header -Cloudflare-CDN-Cache-Control
+	reverse_proxy explorer-web-onion:3000 {
+		import wait_for_upstream
+	}
+}
+
+# Only what is public without a token. The private reads and the AI agent are not here, and the
+# limits per circuit are the public host's per address.
+http://api.shield2h2hjg7jlwn3qip7rbwbw5kvbkz7j4jndb65etbxmmnbfu26yd.onion {
+	import only_tor
+
+	@tor_v1 path /v1 /v1/*
+	rate_limit @tor_v1 {
+		import no_key_metrics
+		zone tor_v1_circuit {
+			key {remote_host}
+			events 300
+			window 1m
+		}
+		zone tor_v1_burst {
+			key {remote_host}
+			events 20
+			window 1s
+		}
+	}
+	rate_limit @tor_v1 {
+		import no_key_metrics
+		zone tor_v1_global {
+			key tor_v1
+			events 900
+			window 1m
+		}
+	}
+
+	@tor_v1_analytics path /v1/analytics/activity /v1/analytics/shielding-flow /v1/analytics/migrations /v1/analytics/miners /v1/crosschain/aggregate /v1/mempool/waits
+	rate_limit @tor_v1_analytics {
+		import no_key_metrics
+		zone tor_v1_analytics_circuit {
+			key {remote_host}
+			events 30
+			window 1m
+		}
+		zone tor_v1_analytics_burst {
+			key {remote_host}
+			events 3
+			window 1s
+		}
+	}
+	rate_limit @tor_v1_analytics {
+		import no_key_metrics
+		zone tor_v1_analytics_global {
+			key tor_v1_analytics
+			events 60
+			window 1m
+		}
+	}
+
+	@tor_v1_blocks path /v1/blocks
+	rate_limit @tor_v1_blocks {
+		import no_key_metrics
+		zone tor_v1_blocks_circuit {
+			key {remote_host}
+			events 60
+			window 1m
+		}
+		zone tor_v1_blocks_burst {
+			key {remote_host}
+			events 5
+			window 1s
+		}
+	}
+	rate_limit @tor_v1_blocks {
+		import no_key_metrics
+		zone tor_v1_blocks_global {
+			key tor_v1_blocks
+			events 120
+			window 1m
+		}
+	}
+
+	@tor_v1_address path_regexp ^/v1/addresses/[^/]+/(activity|extremes)$
+	rate_limit @tor_v1_address {
+		import no_key_metrics
+		zone tor_v1_address_circuit {
+			key {remote_host}
+			events 10
+			window 1m
+		}
+		zone tor_v1_address_burst {
+			key {remote_host}
+			events 2
+			window 1s
+		}
+	}
+	rate_limit @tor_v1_address {
+		import no_key_metrics
+		zone tor_v1_address_global {
+			key tor_v1_address
+			events 20
+			window 1m
+		}
+	}
+
+	@tor_v1_address_export path_regexp ^/v1/addresses/[^/]+/export$
+	rate_limit @tor_v1_address_export {
+		import no_key_metrics
+		zone tor_v1_address_export_circuit {
+			key {remote_host}
+			events 5
+			window 1m
+		}
+		zone tor_v1_address_export_burst {
+			key {remote_host}
+			events 1
+			window 1s
+		}
+	}
+	rate_limit @tor_v1_address_export {
+		import no_key_metrics
+		zone tor_v1_address_export_global {
+			key tor_v1_address_export
+			events 6
+			window 1m
+		}
+	}
+
+	@tor_mcp path /mcp /mcp/*
+	rate_limit @tor_mcp {
+		import no_key_metrics
+		zone tor_mcp_circuit {
+			key {remote_host}
+			events 300
+			window 1m
+		}
+		zone tor_mcp_burst {
+			key {remote_host}
+			events 20
+			window 1s
+		}
+	}
+	rate_limit @tor_mcp {
+		import no_key_metrics
+		zone tor_mcp_global {
+			key tor_mcp
+			events 450
+			window 1m
+		}
+	}
+
+	handle_errors 429 {
+		header Content-Type "application/json"
+		header Access-Control-Allow-Origin "*"
+		header Access-Control-Expose-Headers "Retry-After"
+		respond `{"error":{"code":"rate_limited","message":"too many requests — over Tor, budgets are per circuit plus a ceiling shared by everyone on Tor; see Retry-After"},"requestId":"{http.request.uuid}","asOf":{time.now.unix}}` 429
+	}
+
+	reverse_proxy @tor_v1 explorer-api-public:8080 {
+		import wait_for_upstream
+	}
+	reverse_proxy @tor_mcp explorer-api-public:8080 {
+		import wait_for_upstream
+	}
+
+	@tor_elsewhere not path /v1 /v1/* /mcp /mcp/*
+	header @tor_elsewhere {
+		Content-Type "application/json"
+		Access-Control-Allow-Origin "*"
+	}
+	respond @tor_elsewhere `{"error":{"code":"not_found","message":"this address serves /v1 and /mcp"},"requestId":"{http.request.uuid}","asOf":{time.now.unix}}` 404
+}
+
+http://:80 {
+	log {
+		output discard
+	}
+	abort
+}

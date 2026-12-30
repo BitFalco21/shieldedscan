@@ -1,3 +1,4 @@
+import { API_BASE_URL, CURL } from "../base-url";
 import type { ApiGroup } from "../types";
 
 export const CHAIN_GROUP: ApiGroup = {
@@ -493,7 +494,7 @@ export const CHAIN_GROUP: ApiGroup = {
       ],
       exampleResponse: `{
   "dataset": "address-transactions-history",
-  "request": "https://api.shieldedscan.xyz/v1/addresses/t1a7HnBdsBSv…/export?format=json",
+  "request": "${API_BASE_URL}/v1/addresses/t1a7HnBdsBSv…/export?format=json",
   "dataHeight": 3447900,
   "transactions": 812,
   "columns": [
@@ -517,7 +518,7 @@ export const CHAIN_GROUP: ApiGroup = {
 }`,
       notes: [
         "CSV columns: `block_height,block_time_utc,txid,tx_kind,received_zat,sent_zat,net_zat,tx_fee_zat`. An empty cell is NULL, never 0.",
-        "`curl -fo history.csv https://api.shieldedscan.xyz/v1/addresses/t1a7HnBdsBSvkGZQXD5vPYqoWRvnpG555Jy/export` — `-f` makes a refusal fail instead of saving the error as the file.",
+        `\`${CURL} -fo history.csv ${API_BASE_URL}/v1/addresses/t1a7HnBdsBSvkGZQXD5vPYqoWRvnpG555Jy/export\` — \`-f\` makes a refusal fail instead of saving the error as the file.`,
         "A transfer that breaks off (a failure, or the 60-second limit) ends without its last chunk, so curl reports it incomplete: a short file never looks whole.",
       ],
     },

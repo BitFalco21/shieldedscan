@@ -1,5 +1,5 @@
 import { MINING_POOLS } from "@/domain/mining-pools";
-import { API_BASE_URL, API_GROUPS, type ApiEndpoint } from "./index";
+import { API_GROUPS, type ApiEndpoint } from "./index";
 
 /**
  * The MCP server's tool vocabulary, in one place the server (`server/mcp.ts`) and the `/mcp`
@@ -12,7 +12,7 @@ import { API_BASE_URL, API_GROUPS, type ApiEndpoint } from "./index";
  * a model chooses among fewer names more reliably.
  */
 
-export const MCP_URL = `${API_BASE_URL}/mcp`;
+export { MCP_URL } from "./base-url";
 
 /** Groups whose ids already read as a self-contained name; the rest are prefixed by group. */
 const UNPREFIXED_GROUPS = new Set(["chain", "meta", "supply", "privacy"]);

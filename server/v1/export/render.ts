@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "@/api-catalogue/base-url";
+import { ONION_API_URL } from "@/lib/onion";
 import { csvRecord } from "./csv";
 import { cellText, type Table } from "./table";
 
@@ -19,10 +20,15 @@ export function tableCsv(table: Table): string {
   ].join("");
 }
 
-/** What the caller asked, as the public URL: the exact call that produced the file. */
+/**
+ * What the caller asked, as the public URL: the exact call that produced the file. A caller at the
+ * onion address gets that address back, or following a link to the next page would leave Tor. Any
+ * other host the request names is ignored.
+ */
 export function publicUrl(requestUrl: string): string {
   const u = new URL(requestUrl);
-  return `${API_BASE_URL}${u.pathname}${u.search}`;
+  const base = u.origin === ONION_API_URL ? ONION_API_URL : API_BASE_URL;
+  return `${base}${u.pathname}${u.search}`;
 }
 
 /**

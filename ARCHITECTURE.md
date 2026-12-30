@@ -21,6 +21,9 @@ Browser ──► Cloudflare ──► Next.js ──► read-only API (Hono) �
   reads the API with a bearer token held server-side; the token never reaches the browser.
 - **The website runs beside the API, behind Cloudflare; Netlify builds a standby copy** of the same
   code. Caddy refuses any website connection that did not come through Cloudflare.
+- **The onion address is a third copy**: the same code built with the onion address as its site URL,
+  behind a Caddy of its own (`server/Caddyfile.onion`) and without Cloudflare. It has no visitor
+  addresses, so every limit there counts Tor circuits, with a ceiling over all of them.
 - **Testnet is a second deployment, never a parameter.** Separate site, API, database and node, so
   testnet data cannot render under mainnet chrome.
 
@@ -125,7 +128,8 @@ brand/          Reproducible generators for the site's brand assets.
 - Browser polls of `/api/*` send `cache: "no-store"`: the shared copy is the CDN's, and a browser
   copy would freeze a live figure.
 - Every page the server renders is limited per visitor (`src/lib/crawl-guard.ts`), with a separate
-  and lower count for lookups and share images. IPv6 visitors are counted per /64.
+  and lower count for lookups and share images. IPv6 visitors are counted per /64. The onion copy
+  leaves the counting to its Caddy.
 - A cached route has no `loading.tsx`, and no layout holds a Suspense boundary: a streamed shell
   commits 200 before the data arrives, so a failed render would be stored and served as a page.
   Without it a failure answers 500, which rests on Netlify not storing a 5xx (undocumented;

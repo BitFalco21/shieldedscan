@@ -29,6 +29,8 @@ import {
   PRIVACY_PROCESSORS_OUTRO,
   PRIVACY_RIGHTS,
   PRIVACY_SUMMARY,
+  PRIVACY_TOR,
+  PRIVACY_TOR_INTRO,
   plainPrivacyText,
   privacyEgressFor,
 } from "@/content/privacy-facts";
@@ -267,6 +269,7 @@ describe("the privacy policy section", () => {
       ...PRIVACY_NOT_DONE,
       ...PRIVACY_CLOUDFLARE,
       ...PRIVACY_PROCESSED,
+      ...PRIVACY_TOR,
       ...PRIVACY_PROCESSORS,
       ...privacyEgressFor(true),
       PRIVACY_OPERATOR,
@@ -285,6 +288,7 @@ describe("the privacy policy section", () => {
       PRIVACY_LEGAL_BASIS,
       PRIVACY_PROCESSORS_INTRO,
       PRIVACY_PROCESSORS_OUTRO,
+      PRIVACY_TOR_INTRO,
       ...PRIVACY_RIGHTS,
     ]) {
       expect(out, `paragraph missing: ${prose.slice(0, 40)}…`).toContain(plainPrivacyText(prose));

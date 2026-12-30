@@ -9,7 +9,7 @@
  * examples change in the same commit — the same rule the fixtures follow.
  */
 
-import { API_BASE_URL } from "./base-url";
+import { API_BASE_URL, CURL } from "./base-url";
 import { CHAIN_GROUP } from "./groups/chain";
 import { RICH_LIST_GROUP } from "./groups/rich-list";
 import { META_GROUP } from "./groups/meta";
@@ -72,7 +72,9 @@ export function curlCommand(endpoint: ApiEndpoint): string {
     .filter((p) => p.kind === "query" && p.required && p.example !== undefined)
     .map((p) => `${p.name}=${encodeURIComponent(p.example!)}`)
     .join("&");
-  return query === "" ? `curl ${API_BASE_URL}${path}` : `curl '${API_BASE_URL}${path}?${query}'`;
+  return query === ""
+    ? `${CURL} ${API_BASE_URL}${path}`
+    : `${CURL} '${API_BASE_URL}${path}?${query}'`;
 }
 
 /**

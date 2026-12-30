@@ -1,6 +1,7 @@
 import { isTestnet } from "@/lib/network";
 import { X_PROJECT_HANDLE, X_PROJECT_URL } from "@/lib/links";
-import { apiBaseUrl } from "@/lib/site";
+import { ONION_HOST, ONION_SITE_URL } from "@/lib/onion";
+import { apiBaseUrl, isOnion, PUBLIC_API_URL } from "@/lib/site";
 import { AGENT_IS_ATTESTED, AGENT_MODEL_LABEL, AGENT_ROUTER_LABEL } from "@/lib/agent";
 import { isHubLookupEnabled } from "@/lib/zero-indexer-hub";
 
@@ -16,6 +17,9 @@ import { isHubLookupEnabled } from "@/lib/zero-indexer-hub";
  * and rights lives here, and a new claim belongs here too. What stays in the page as ordinary
  * JSX is elaboration that asserts nothing about data we hold (the chain-data and changes
  * panels).
+ *
+ * One text serves both addresses, `shieldedscan.xyz` and the onion one, so whatever is true at only
+ * one of them names it.
  *
  * Markup: the bodies are plain text with three markers, so one string serves a rendered page
  * and a text payload: `` `x` `` is a code span, `*x*` an emphasis, `[text](url)` a link.
@@ -33,7 +37,7 @@ export interface PrivacyClaim {
 
 /** The page's opening summary — the whole policy in a few sentences. */
 export const PRIVACY_SUMMARY =
-  "This project sets no cookies, runs no analytics and no tracking script, has no accounts and asks for no personal information. The one thing it writes in your browser is the colour theme, and only if you pick one from the menu at the top. Cloudflare, the company in front of the website, does more than that: to tell people from bots it sets cookies and runs a check in your browser. What follows is the full account: what this project does itself, what the companies that carry a request do, and what rights you have over it.";
+  "This project sets no cookies, runs no analytics and no tracking script, has no accounts and asks for no personal information. The one thing it writes in your browser is the colour theme, and only if you pick one from the menu at the top. Cloudflare, the company in front of shieldedscan.xyz, does more than that: to tell people from bots it sets cookies and runs a check in your browser. The site’s onion address, inside the Tor network, goes around it. What follows is the full account: what this project does itself, what the companies that carry a request do, and what rights you have over it.";
 
 /**
  * Who is responsible. Identification is by handle only: no personal name and no country of
@@ -51,12 +55,12 @@ export const PRIVACY_NOT_DONE: readonly PrivacyClaim[] = [
   {
     id: "no-cookies",
     label: "No cookies of our own.",
-    body: "Not for analytics, not for preferences, not “essential” ones: nothing this project’s own code sends carries a `Set-Cookie` header. The cookies you may find under this domain are Cloudflare’s, described below.",
+    body: "Not for analytics, not for preferences, not “essential” ones: nothing this project’s own code sends carries a `Set-Cookie` header. The cookies you may find under shieldedscan.xyz are Cloudflare’s, described below.",
   },
   {
     id: "no-analytics",
     label: "No analytics and no tracking script.",
-    body: "No Google Analytics, no Plausible, no Fathom, no pixel, no beacon, no session recorder. This project does no fingerprinting. The script Cloudflare runs, described below, does examine your browser.",
+    body: "No Google Analytics, no Plausible, no Fathom, no pixel, no beacon, no session recorder. This project does no fingerprinting. The script Cloudflare runs at shieldedscan.xyz, described below, does examine your browser.",
   },
   {
     id: "one-storage-key",
@@ -71,7 +75,7 @@ export const PRIVACY_NOT_DONE: readonly PrivacyClaim[] = [
   {
     id: "no-third-party-content",
     label: "Nothing on this project’s own pages is loaded from another company’s address.",
-    body: "Fonts, icons, logos and charts are served from this domain, and a Content Security Policy tells your browser to refuse anything from elsewhere except this project’s own public API. The page Cloudflare may show you first, to check that you are a person, is Cloudflare’s own and loads from `challenges.cloudflare.com`.",
+    body: "Fonts, icons, logos and charts are served from this domain, and a Content Security Policy tells your browser to refuse anything from elsewhere except this project’s own public API. The page Cloudflare may show you first at shieldedscan.xyz, to check that you are a person, is Cloudflare’s own and loads from `challenges.cloudflare.com`.",
   },
   {
     id: "no-advertising",
@@ -82,7 +86,7 @@ export const PRIVACY_NOT_DONE: readonly PrivacyClaim[] = [
 
 /** The framing above what Cloudflare does: whose it is, and why it is there. */
 export const PRIVACY_CLOUDFLARE_INTRO =
-  "Cloudflare stands between your browser and the website to tell people from bots. Automated traffic can use up the server that people are reading from, and this project’s own limits do not stop all of it. What follows is done by Cloudflare, not by this project’s code. It is what this project can see from the outside: Cloudflare decides the details and can change them.";
+  "At shieldedscan.xyz, Cloudflare stands between your browser and the website to tell people from bots. At the onion address none of this applies. Automated traffic can use up the server that people are reading from, and this project’s own limits do not stop all of it. What follows is done by Cloudflare, not by this project’s code. It is what this project can see from the outside: Cloudflare decides the details and can change them.";
 
 /**
  * What Cloudflare does in a reader's browser. Observed on the live site, so each claim is something a
@@ -97,12 +101,12 @@ export const PRIVACY_CLOUDFLARE: readonly PrivacyClaim[] = [
   {
     id: "cloudflare-check",
     label: "It runs a script in your browser.",
-    body: "The script comes from an address under `/cdn-cgi/` on this domain, examines the browser it runs in and sends the result to Cloudflare. That is a form of fingerprinting. This project does not receive what it collects and cannot tell you everything it looks at. On some pages, transaction, block and address pages among them, you may have to wait for the check or confirm that you are a person before the page opens.",
+    body: "The script comes from an address under `/cdn-cgi/` on that domain, examines the browser it runs in and sends the result to Cloudflare. That is a form of fingerprinting. This project does not receive what it collects and cannot tell you everything it looks at. On some pages, transaction, block and address pages among them, you may have to wait for the check or confirm that you are a person before the page opens.",
   },
   {
     id: "cloudflare-reports",
     label: "It asks your browser to report failed connections.",
-    body: "Responses from the website carry headers (`Report-To` and `NEL`) that ask browsers supporting them to tell Cloudflare when a connection to this site fails. Such a report goes from your browser straight to Cloudflare and names the address that did not load.",
+    body: "Responses from shieldedscan.xyz carry headers (`Report-To` and `NEL`) that ask browsers supporting them to tell Cloudflare when a connection to this site fails. Such a report goes from your browser straight to Cloudflare and names the address that did not load.",
   },
   {
     id: "cloudflare-refusing",
@@ -112,7 +116,7 @@ export const PRIVACY_CLOUDFLARE: readonly PrivacyClaim[] = [
   {
     id: "cloudflare-not-api",
     label: "The data API has none of this.",
-    body: `Requests to \`${apiBaseUrl}\` go straight to this project’s own server: no Cloudflare in between, no cookie set, no check. What you ask Zeno and what you try on the API reference page go there. Cloudflare’s cookies belong to the whole domain, so a browser that opens an API address directly may send them along; the API ignores them.`,
+    body: `Requests to \`${isOnion ? PUBLIC_API_URL : apiBaseUrl}\` go straight to this project’s own server: no Cloudflare in between, no cookie set, no check. At shieldedscan.xyz, what you ask Zeno and what you try on the API reference page go there. Cloudflare’s cookies belong to the whole shieldedscan.xyz domain, so a browser that opens an API address on it directly may send them along; the API ignores them.`,
   },
   {
     id: "cloudflare-policy",
@@ -123,7 +127,7 @@ export const PRIVACY_CLOUDFLARE: readonly PrivacyClaim[] = [
 
 /** The framing sentence above the processing list — an IP is personal data and cannot be avoided. */
 export const PRIVACY_PROCESSED_INTRO =
-  "To send you a page, a server has to receive a request from your *IP address*, along with whatever your browser sends with it — the page you asked for, your user agent, and possibly a referring URL. Under the GDPR an IP address is personal data. It is not possible to serve a website without processing one, and any site claiming otherwise is describing a wish.";
+  "To send you a page, a server has to receive a request from your *IP address*, along with whatever your browser sends with it — the page you asked for, your user agent, and possibly a referring URL. Under the GDPR an IP address is personal data. On the open web it is not possible to serve a website without processing one, and any site claiming otherwise is describing a wish. Over Tor it is possible, as described below.";
 
 /**
  * What is processed anyway. The first claim is scoped to "this project's own servers": Cloudflare
@@ -134,12 +138,12 @@ export const PRIVACY_PROCESSED: readonly PrivacyClaim[] = [
   {
     id: "no-access-logs",
     label: "This project’s own servers keep no access logs.",
-    body: "The reverse proxy in front of the website and the data API has request logging switched off outright — not truncated, not anonymised, discarded — and the applications behind it log their own start-up, shutdown and errors, never who asked. There is deliberately no automatic IP-banning tool, because banning by address means writing addresses to disk. Two providers that can carry a website request, Cloudflare and Netlify, keep records of their own — described below.",
+    body: "The reverse proxy in front of the website and the data API has request logging switched off outright — not truncated, not anonymised, discarded — and the applications behind it log their own start-up, shutdown and errors, never who asked. There is deliberately no automatic IP-banning tool, because banning by address means writing addresses to disk. Two providers that can carry a request to shieldedscan.xyz, Cloudflare and Netlify, keep records of their own — described below.",
   },
   {
     id: "counters-in-memory",
     label: "Rate-limit counters are held in memory only.",
-    body: "They count the requests from each IP address, a minute at a time, so that one visitor cannot overwhelm a single server. They are never written to disk, and they are gone when the process restarts.",
+    body: "They count the requests from each IP address, a minute at a time (an hour for questions to Zeno), so that one visitor cannot overwhelm a single server. Over Tor they count each Tor circuit, a temporary connection that names nobody. They are never written to disk, and they are gone when the process restarts.",
   },
   {
     id: "p2p-node-addresses",
@@ -149,7 +153,7 @@ export const PRIVACY_PROCESSED: readonly PrivacyClaim[] = [
   {
     id: "no-profile",
     label: "This project builds no profile.",
-    body: "The one thing on its own servers that links one request to another is the count above: how many came from an IP address in the last minute, never which pages. This project gives you no identifier: no cookie, no fingerprint, no account. Cloudflare can recognise a browser through its cookies, as described above.",
+    body: "The one thing on its own servers that links one request to another is the count above: how many came from an IP address, or a Tor circuit, in that time, never which pages. This project gives you no identifier: no cookie, no fingerprint, no account. Cloudflare can recognise a browser through its cookies, as described above.",
   },
 ];
 
@@ -157,9 +161,36 @@ export const PRIVACY_PROCESSED: readonly PrivacyClaim[] = [
 export const PRIVACY_LEGAL_BASIS =
   "The legal basis for this processing is *legitimate interests* (GDPR Article 6(1)(f)): delivering the pages you asked for and keeping the service available, which includes telling people from bots. Your interests were weighed against it, which is precisely why this project’s own logging is off.";
 
+/** The framing above the Tor claims, with the address itself. */
+export const PRIVACY_TOR_INTRO = `The website can also be reached inside the Tor network, for instance with Tor Browser, at [${ONION_HOST}](${ONION_SITE_URL}). The data API is there too, at \`api.${ONION_HOST}\`.`;
+
+/** What is different at the onion address, and what is not: Tor hides who asks, never what for. */
+export const PRIVACY_TOR: readonly PrivacyClaim[] = [
+  {
+    id: "tor-no-address",
+    label: "Your IP address does not reach this project.",
+    body: "Tor hides it on the way, so there is none here to process, count or pass on.",
+  },
+  {
+    id: "tor-no-cloudflare",
+    label: "Cloudflare and Netlify are not involved.",
+    body: "So neither sets a cookie nor checks your browser, and this project sets no cookie there either. Volunteers’ computers relay the request, encrypted from your browser to this server, so they cannot read it.",
+  },
+  {
+    id: "tor-still-seen",
+    label: "What you ask for still reaches this server.",
+    body: "Tor hides who is asking, not the page, address or transaction asked for. This project does not record it, over Tor or otherwise.",
+  },
+  {
+    id: "tor-left-out",
+    label: "Zeno and the test network are not offered there.",
+    body: "Both are at shieldedscan.xyz.",
+  },
+];
+
 /** The framing above the processor list. */
 export const PRIVACY_PROCESSORS_INTRO =
-  "Three infrastructure providers act as processors. Each necessarily handles the connection and keeps its own operational records under its own policy. Cloudflare is also asked to judge whether a visitor is a bot; the other two are not asked to analyse anything about you. This project exports nothing about individual visitors from those records and joins nothing to them.";
+  "Three infrastructure providers act as processors: all three for shieldedscan.xyz, only netcup for the onion address. Each necessarily handles the connections it carries and keeps its own operational records under its own policy. Cloudflare is also asked to judge whether a visitor is a bot; the other two are not asked to analyse anything about you. This project exports nothing about individual visitors from those records and joins nothing to them.";
 
 /**
  * The providers that carry the request. No retention figure appears here, and none may be
@@ -169,12 +200,12 @@ export const PRIVACY_PROCESSORS: readonly PrivacyClaim[] = [
   {
     id: "cloudflare",
     label: "Cloudflare",
-    body: "sits in front of the website only — never the data API — to filter automated traffic, since 2026-09-07. Every request to the website passes through it, with the IP address it came from and the page asked for; what it does in your browser is described above. It is a US company, so carrying a request from a visitor in Europe can involve a transfer outside the EEA, made under the safeguards in Cloudflare’s own data processing terms. It keeps its own records of the requests it carries. This project looks at them in Cloudflare’s dashboard when working out how to stop automated traffic.",
+    body: "sits in front of the website only — never the data API — to filter automated traffic, since 2026-09-07. Every request to shieldedscan.xyz passes through it, with the IP address it came from and the page asked for; what it does in your browser is described above. It is a US company, so carrying a request from a visitor in Europe can involve a transfer outside the EEA, made under the safeguards in Cloudflare’s own data processing terms. It keeps its own records of the requests it carries. This project looks at them in Cloudflare’s dashboard when working out how to stop automated traffic.",
   },
   {
     id: "netlify",
     label: "Netlify",
-    body: "holds a standby copy of the website, used when this project’s own server cannot serve it. Netlify is a US company, so while the standby is in use, serving a page to a visitor in Europe involves a transfer outside the EEA, made under the safeguards in Netlify’s own data processing terms. Netlify records each request it serves, including the IP address it came from, and makes a short recent window of them visible to this project in its dashboard — collection that no customer can switch off.",
+    body: "holds a standby copy of shieldedscan.xyz, used when this project’s own server cannot serve it. Netlify is a US company, so while the standby is in use, serving a page to a visitor in Europe involves a transfer outside the EEA, made under the safeguards in Netlify’s own data processing terms. Netlify records each request it serves, including the IP address it came from, and makes a short recent window of them visible to this project in its dashboard — collection that no customer can switch off.",
   },
   {
     id: "netcup",
@@ -227,13 +258,13 @@ export const PRIVACY_EGRESS: readonly PrivacyEgressClaim[] = [
   {
     id: "search",
     label: "The search box.",
-    body: "When what you type could be a transaction ID, an address, a block height or a Zcash name, your browser asks this site’s own server whether it exists, so the dropdown can offer a real result rather than a guess. Any single word of letters and digits could be a Zcash name, so a word is sent too, once you pause; several words with spaces between them are not. That request goes to this site, through Cloudflare like every page, and nowhere else, and this project stores neither the query nor the result.",
+    body: "When what you type could be a transaction ID, an address, a block height or a Zcash name, your browser asks this site’s own server whether it exists, so the dropdown can offer a real result rather than a guess. Any single word of letters and digits could be a Zcash name, so a word is sent too, once you pause; several words with spaces between them are not. That request goes to this site, through Cloudflare like every page at shieldedscan.xyz, and nowhere else, and this project stores neither the query nor the result.",
   },
   {
     id: "learn-check",
     mainnetOnly: true,
     label: "The learning page’s transaction check.",
-    body: "On [/learn](/learn), checking a transaction ID asks this site’s own server what that transaction is, so the page can show what the blockchain shows about it. That request goes to this site, through Cloudflare like every page, and nowhere else, and this project stores neither the ID nor the result. It is optional: every step works without it, the practice simulator sends nothing at all, and the address check on the same page runs entirely in your browser.",
+    body: "On [/learn](/learn), checking a transaction ID asks this site’s own server what that transaction is, so the page can show what the blockchain shows about it. That request goes to this site, through Cloudflare like every page at shieldedscan.xyz, and nowhere else, and this project stores neither the ID nor the result. It is optional: every step works without it, the practice simulator sends nothing at all, and the address check on the same page runs entirely in your browser.",
   },
   {
     id: "hub-check",
@@ -264,7 +295,7 @@ export const PRIVACY_EGRESS: readonly PrivacyEgressClaim[] = [
   {
     id: "live-updates",
     label: "Live updates.",
-    body: "Some pages ask this site’s own server for newer data while the tab is visible, so a new block appears without a reload: the home page, the block, transaction and cross-chain lists, and the stats, pulse and shielded pages. The network page asks once, for the picture it draws. Those requests go to this site, through Cloudflare like every page, and nowhere else. This project puts no identifier in them — only which filter or period the page is showing — and stores nothing about them. With JavaScript switched off, these pages show the chain as it stood when they loaded.",
+    body: "Some pages ask this site’s own server for newer data while the tab is visible, so a new block appears without a reload: the home page, the block, transaction and cross-chain lists, and the stats, pulse and shielded pages. The network page asks once, for the picture it draws. Those requests go to this site, through Cloudflare like every page at shieldedscan.xyz, and nowhere else. This project puts no identifier in them — only which filter or period the page is showing — and stores nothing about them. With JavaScript switched off, these pages show the chain as it stood when they loaded.",
   },
   {
     id: "external-links",
@@ -297,7 +328,7 @@ export const privacyEgressFor = (
 export const PRIVACY_RIGHTS: readonly string[] = [
   "Under the GDPR you have the right to access your personal data, to have it corrected or erased, to restrict or object to its processing, and to receive it in a portable form. You also have the right to lodge a complaint with a supervisory authority, and you may complain to the authority in your own country of residence.",
   "An honest caveat about exercising them here: because this project stores no identifier, it *cannot identify you* from a request and holds nothing to look up, correct, export or delete. GDPR Article 11 covers exactly this situation — a controller is not required to collect additional information purely to identify someone. In practice the answer to an access request will be that this project holds no data about you. That answer does not cover the records Cloudflare and Netlify keep, described above: those companies hold them, under their own policies.",
-  "This project does no profiling. Two refusals are automatic. The site turns away crawlers whose name is on its list, and for up to a minute any IP address that sends too many requests. Cloudflare can ask a browser to prove it is not a bot, or refuse it. This site is not directed at children and does not knowingly process any child’s data.",
+  "This project does no profiling. Some refusals are automatic. The site turns away crawlers whose name is on its list, and for a short time any IP address that sends too many requests, or any Tor circuit that does. When requests are too many in total, over Tor or at the data API, some are refused whoever sent them. Cloudflare can ask a browser to prove it is not a bot, or refuse it. This site is not directed at children and does not knowingly process any child’s data.",
 ];
 
 /** The correction the page owes: what earlier versions denied. */

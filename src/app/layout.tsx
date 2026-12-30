@@ -12,7 +12,7 @@ import { Zeno } from "@/features/agent/Zeno";
 import { ZenoBubble } from "@/features/agent/bubble/ZenoBubble";
 import { isAgentEnabled } from "@/lib/agent";
 import { isTestnet } from "@/lib/network";
-import { isPublicStage, siteUrl } from "@/lib/site";
+import { isIndexable, siteUrl } from "@/lib/site";
 import { siteShareImages, siteShareName, siteTwitterCard } from "@/lib/share-card";
 
 /**
@@ -93,9 +93,9 @@ export const metadata: Metadata = {
     images: siteShareImages,
   },
   twitter: { card: siteTwitterCard },
-  // Testnet is never indexable, whatever the stage. The same rule lives in robots.ts and the
+  // Testnet and the onion copy are never indexable, whatever the stage. The same rule lives in robots.ts and the
   // X-Robots-Tag in next.config.ts, because each surface reaches a different consumer.
-  robots: isPublicStage && !isTestnet ? undefined : { index: false, follow: false },
+  robots: isIndexable ? undefined : { index: false, follow: false },
 };
 
 export default function RootLayout({

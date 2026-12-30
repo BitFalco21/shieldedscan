@@ -18,6 +18,8 @@ import {
   PRIVACY_PROCESSORS_OUTRO,
   PRIVACY_RIGHTS,
   PRIVACY_SUMMARY,
+  PRIVACY_TOR,
+  PRIVACY_TOR_INTRO,
   privacyEgressFor,
   type PrivacyClaim,
 } from "@/content/privacy-facts";
@@ -81,6 +83,15 @@ export function PrivacyPage() {
         </div>
       </Panel>
 
+      <Panel title="OVER TOR" className="mt-3">
+        <div className="max-w-2xl space-y-3 py-1 text-sm leading-relaxed wrap-anywhere text-ink-dim">
+          <p>
+            <PrivacyText text={PRIVACY_TOR_INTRO} />
+          </p>
+          <ClaimList claims={PRIVACY_TOR} />
+        </div>
+      </Panel>
+
       <Panel title="THE PROVIDERS THAT CARRY THE REQUEST" className="mt-3">
         <div className="max-w-2xl space-y-3 py-1 text-sm leading-relaxed text-ink-dim">
           <p>
@@ -104,8 +115,9 @@ export function PrivacyPage() {
             <span className="text-ink">
               Looking up an address here does not tell this site that the address is yours
             </span>
-            , and this project keeps no record associating a visitor with anything they viewed.
-            Cloudflare, which carries the request, does see which page was asked for.
+            , and this project keeps no record associating a visitor with anything they viewed. At
+            shieldedscan.xyz, Cloudflare, which carries the request, does see which page was asked
+            for.
           </p>
           <p>
             Because the chain is public, be aware of the general point: searching a{" "}

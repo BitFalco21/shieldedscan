@@ -7,7 +7,7 @@ import {
 } from "@/domain";
 import { privacyVariantFor, type PrivacyVariant } from "@/components/PrivacyShield";
 import { feeUsdAtDay, formatCount, formatZec, shortHash } from "@/lib/format";
-import { siteUrl } from "@/lib/site";
+import { siteLabel } from "@/lib/site";
 
 /** What a card may say about a transaction's value. */
 export type TxCardValue =
@@ -166,7 +166,7 @@ export function txCardFacts(tx: Transaction, prices: TxCardPrices): TxCardFacts 
         ? [`${shieldedActions} SHIELDED ACTION${shieldedActions === 1 ? "" : "S"}`]
         : []),
     ].join(" · "),
-    host: siteUrl.replace(/^https?:\/\//, ""),
+    host: siteLabel,
     shield: tx.isCoinbase ? null : privacyVariantFor(tx),
   };
 }

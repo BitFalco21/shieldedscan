@@ -1,7 +1,7 @@
 import type { MarketAsset, MarketComparison, MarketSnapshot } from "@/domain";
 import { brandMark, canonicalMarkTicker, type BrandMark } from "@/components/brand-marks";
 import { formatMultiple, formatUsdCompact, formatUsdExact, formatUtc } from "@/lib/format";
-import { siteUrl } from "@/lib/site";
+import { siteLabel } from "@/lib/site";
 import { OG_BRAND_COLORS } from "./og-brand-colors";
 
 /** One side of the card: a real mark in its real colour, or the honest initial. */
@@ -71,6 +71,6 @@ export function compareCardFacts(
     multiple: formatMultiple(comparison.multiple),
     impliedPrice: formatUsdExact(comparison.impliedPriceUsd),
     source: `CoinGecko · ${formatUtc(snapshot.asOf)}`,
-    url: `${siteUrl.replace(/^https?:\/\//, "")}/compare`,
+    url: `${siteLabel}/compare`,
   };
 }

@@ -1,3 +1,6 @@
+import { API_BASE_URL, CURL } from "./base-url";
+import { ONION_API_URL } from "@/lib/onion";
+
 /** The rules every endpoint follows, rendered once at the top of the reference. */
 export const API_CONVENTIONS = [
   {
@@ -38,12 +41,17 @@ export const API_CONVENTIONS = [
   {
     id: "exports",
     title: "Any series or list as a file",
-    body: "Add `format=csv` (or `format=json`, the same table with its provenance) to an analytics series, a list page, `/v1/supply` or `/v1/prices/daily`. Columns name their unit (`_zat` integer zatoshi, `_utc` ISO time); an empty cell is NULL, never 0. `X-Source` is the exact call, `X-Data-Height` and `X-Data-Through` how fresh it is; a list exports one page and names the next in `Link`. One address's whole history is `/v1/addresses/{address}/export`. Cross-chain data is not exportable yet. Example: `curl -fo pools.csv 'https://api.shieldedscan.xyz/v1/analytics/pools?interval=day&from=2026-01-01&to=2026-11-01&format=csv'`",
+    body: `Add \`format=csv\` (or \`format=json\`, the same table with its provenance) to an analytics series, a list page, \`/v1/supply\` or \`/v1/prices/daily\`. Columns name their unit (\`_zat\` integer zatoshi, \`_utc\` ISO time); an empty cell is NULL, never 0. \`X-Source\` is the exact call, \`X-Data-Height\` and \`X-Data-Through\` how fresh it is; a list exports one page and names the next in \`Link\`. One address's whole history is \`/v1/addresses/{address}/export\`. Cross-chain data is not exportable yet. Example: \`${CURL} -fo pools.csv '${API_BASE_URL}/v1/analytics/pools?interval=day&from=2026-01-01&to=2026-11-01&format=csv'\``,
   },
   {
     id: "cors",
     title: "Callable from a browser",
     body: "`Access-Control-Allow-Origin: *` on every response, with `ETag`, `Retry-After` and `X-Request-Id` exposed to scripts. There is no key to leak, so there is nothing to protect by refusing cross-origin reads — the try-it panels on this page are ordinary `fetch` calls from your browser, sent nowhere else.",
+  },
+  {
+    id: "tor",
+    title: "The same API over Tor",
+    body: `The API also answers inside Tor at \`${ONION_API_URL}\`, so a wallet or a script can ask without showing its IP address. This server still receives what is asked. The paths, the answers and the limits per caller are the same, counted per Tor circuit instead of per IP; the ceilings over everyone are smaller there (below). A program needs a Tor proxy: \`curl --proxy socks5h://127.0.0.1:9050 ${ONION_API_URL}/v1/supply\``,
   },
   {
     id: "caching",

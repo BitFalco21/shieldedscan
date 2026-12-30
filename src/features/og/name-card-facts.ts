@@ -1,6 +1,6 @@
 import { formatZnsName, znsActionVerb, type ZnsLookup } from "@/domain";
 import { formatDateLong, shortHash } from "@/lib/format";
-import { siteUrl } from "@/lib/site";
+import { siteLabel } from "@/lib/site";
 
 export interface NameCardFacts {
   name: string;
@@ -30,6 +30,6 @@ export function nameCardFacts(lookup: ZnsLookup): NameCardFacts | null {
     addressShort: shortHash(r.address, 10),
     since: `${znsActionVerb(r.lastAction)} ${formatDateLong(r.timestamp)}`.toUpperCase(),
     stamp: "ZCASH NAME",
-    host: siteUrl.replace(/^https?:\/\//, ""),
+    host: siteLabel,
   };
 }

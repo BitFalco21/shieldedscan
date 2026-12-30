@@ -165,7 +165,7 @@ export function AboutPage() {
             <span className="text-ink">No tracking by this project.</span> No analytics script, no
             cookies of our own, nothing on our pages loaded from another company&rsquo;s address.
             Cloudflare, which keeps bots off the website, does set cookies and check your browser.
-            The{" "}
+            Over Tor, the site is served without Cloudflare. The{" "}
             <Link href="/privacy" className="text-green hover:underline">
               privacy page
             </Link>{" "}

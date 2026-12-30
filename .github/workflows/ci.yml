@@ -76,6 +76,15 @@ jobs:
         run: docker build -q -f server/Dockerfile.crawler -t ci-crawler .
       - name: Open data
         run: docker build -q -f server/Dockerfile.opendata -t ci-opendata .
+      - name: Tor service
+        run: |
+          docker build -q -f server/Dockerfile.tor -t ci-tor .
+          docker run --rm --tmpfs /var/lib/tor:uid=1000,mode=700 ci-tor --verify-config
+      - name: Caddy
+        run: |
+          docker build -q -f server/Dockerfile.caddy -t ci-caddy .
+          docker run --rm -v "$PWD/server/Caddyfile.onion:/c:ro" ci-caddy caddy validate --config /c --adapter caddyfile
+          docker run --rm -v "$PWD/server/Caddyfile:/c:ro" ci-caddy caddy adapt --config /c --adapter caddyfile > /dev/null
 
   e2e:
     runs-on: ubuntu-latest

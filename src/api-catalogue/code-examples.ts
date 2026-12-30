@@ -1,10 +1,14 @@
-import { API_BASE_URL } from "./base-url";
+import { API_BASE_URL, CURL, MCP_URL, ONION_MCP_URL } from "./base-url";
+import { isOnion } from "@/lib/site";
 import type { ApiCodeExample } from "./types";
+
+/** Only for the onion copy, whose addresses open nowhere but inside Tor. */
+const onOnion = (lines: string) => (isOnion ? lines : "");
 
 export const API_CODE_EXAMPLES: ApiCodeExample[] = [
   {
     language: "JavaScript",
-    code: `const BASE = "${API_BASE_URL}";
+    code: `${onOnion("// An onion address opens only inside Tor: run this in Tor Browser.\n")}const BASE = "${API_BASE_URL}";
 
 // The value-pool supply accounting
 const supply = await (await fetch(BASE + "/v1/supply")).json();
@@ -22,9 +26,9 @@ if (privacy.publicValueZat === null) {
   },
   {
     language: "Python",
-    code: `import requests
+    code: `${onOnion("# Needs Tor running, and: pip install requests[socks]\n")}import requests
 
-BASE = "${API_BASE_URL}"
+BASE = "${API_BASE_URL}"${onOnion('\nrequests = requests.Session()\nrequests.proxies = {"http": "socks5h://127.0.0.1:9050"}')}
 
 # Halving countdown
 halving = requests.get(f"{BASE}/v1/network/halving").json()
@@ -38,30 +42,30 @@ print(f"shielded-capable: {share['pct']}% ({share['numerator']}/{share['denomina
   {
     language: "cURL",
     code: `# Circulating supply as a bare number (aggregator-ready)
-curl ${API_BASE_URL}/v1/supply/circulating
+${CURL} ${API_BASE_URL}/v1/supply/circulating
 
 # ZIP-317 conventional fees
-curl ${API_BASE_URL}/v1/network/fees
+${CURL} ${API_BASE_URL}/v1/network/fees
 
 # Recent cross-chain transfers, keyset-paginated
-curl "${API_BASE_URL}/v1/crosschain/transfers?limit=5"
+${CURL} "${API_BASE_URL}/v1/crosschain/transfers?limit=5"
 
 # Monthly shielded pool balances as a CSV file
-curl -fo pools.csv "${API_BASE_URL}/v1/analytics/pools?format=csv"
+${CURL} -fo pools.csv "${API_BASE_URL}/v1/analytics/pools?format=csv"
 
 # One address's whole history as a CSV file
-curl -fo history.csv "${API_BASE_URL}/v1/addresses/t1a7HnBdsBSvkGZQXD5vPYqoWRvnpG555Jy/export"`,
+${CURL} -fo history.csv "${API_BASE_URL}/v1/addresses/t1a7HnBdsBSvkGZQXD5vPYqoWRvnpG555Jy/export"`,
   },
   {
     language: "MCP",
     code: `# Every endpoint on this page as a tool for an AI assistant. Keyless, read-only,
 # stateless Streamable HTTP; tool names and descriptions come from this page.
-# Server URL: ${API_BASE_URL}/mcp
+# Server URL: ${MCP_URL}${onOnion(`\n# That address is outside Tor. For a client that can use a Tor proxy: ${ONION_MCP_URL}`)}
 
 # Claude Code
-claude mcp add --transport http shieldedscan ${API_BASE_URL}/mcp
+claude mcp add --transport http shieldedscan ${MCP_URL}
 
 # Clients configured with JSON
-{ "mcpServers": { "shieldedscan": { "url": "${API_BASE_URL}/mcp" } } }`,
+{ "mcpServers": { "shieldedscan": { "url": "${MCP_URL}" } } }`,
   },
 ];
