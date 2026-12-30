@@ -15,6 +15,9 @@ const FOOTER_PAGES: ReadonlyArray<readonly [href: string, label: string]> = [
   ["/brand", "brand"],
   ...(isTestnet ? [] : ([["/donate", "donate"]] as const)),
   ["/privacy", "privacy"],
+  /* To the page that gives the onion address, never to the address: an ordinary browser cannot open
+     it. Not on the onion copy, whose reader is already there, nor on testnet, which has none. */
+  ...(isTestnet || isOnion ? [] : ([["/privacy#tor", "tor"]] as const)),
   ["/terms", "terms"],
 ];
 

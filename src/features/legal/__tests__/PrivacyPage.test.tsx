@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { ONION_SITE_URL } from "@/lib/onion";
 import { PrivacyPage } from "../PrivacyPage";
 
 /**
@@ -53,5 +54,18 @@ describe("PrivacyPage", () => {
     expect(text).toMatch(/never (sent|transmitted)/i);
     // This project's own cookies are a flat no; Cloudflare's are described beside it.
     expect(text).toMatch(/No cookies of our own\./);
+  });
+});
+
+describe("the Tor section", () => {
+  it("is where the footer's link lands, and copies the whole onion address", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const { container } = render(<PrivacyPage />);
+    const section = container.querySelector<HTMLElement>("#tor")!;
+    fireEvent.click(within(section).getByRole("button", { name: "Copy onion address" }));
+    expect(writeText).toHaveBeenCalledWith(ONION_SITE_URL);
+    expect(await within(section).findByText("copied")).toBeDefined();
+    vi.unstubAllGlobals();
   });
 });

@@ -48,6 +48,18 @@ describe("SiteFooter network toggle", () => {
   });
 });
 
+describe("SiteFooter tor link", () => {
+  it("leads to the page that gives the onion address, which an ordinary browser cannot open", async () => {
+    await renderFooter();
+    expect(screen.getByRole("link", { name: "tor" }).getAttribute("href")).toBe("/privacy#tor");
+  });
+
+  it("is absent on testnet, which has no onion address", async () => {
+    await renderFooter("testnet");
+    expect(screen.queryByRole("link", { name: "tor" })).toBeNull();
+  });
+});
+
 describe("SiteFooter brand", () => {
   // Browser page translation rewrote the name ("./escaneo blindado") on a translated read-through.
   it("marks the wordmark as not to be translated", async () => {
