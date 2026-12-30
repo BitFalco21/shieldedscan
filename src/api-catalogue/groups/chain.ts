@@ -609,6 +609,68 @@ export const CHAIN_GROUP: ApiGroup = {
       toolNotes: ["Transparent only. Past 20,000 index rows, `coverage` says which heights count."],
     },
     {
+      id: "address-balance",
+      method: "GET",
+      path: "/v1/addresses/{address}/balance",
+      title: "An address's balance at any past moment",
+      description:
+        "What a transparent address held at the end of any UTC day, at any moment, or at any block since 2016, to the zatoshi.",
+      params: [
+        {
+          name: "address",
+          kind: "path",
+          type: "t-address",
+          required: true,
+          description: "A transparent address.",
+          example: "t1QAk5joXpnMb1nVStBKP7L1zM3Xh6tyHCW",
+        },
+        {
+          name: "at",
+          kind: "query",
+          type: "YYYY-MM-DD | YYYY-MM-DDTHH:MM:SSZ | unix seconds",
+          required: false,
+          description: "The moment; a day means its end. This or height.",
+          example: "2021-01-01",
+        },
+        {
+          name: "height",
+          kind: "query",
+          type: "integer",
+          required: false,
+          description: "A block, counted in.",
+        },
+      ],
+      exampleResponse: `{
+  "query": {
+    "address": "t1QAk5joXpnMb1nVStBKP7L1zM3Xh6tyHCW",
+    "at": "2021-01-01",
+    "height": null
+  },
+  "block": {
+    "height": 1097342,
+    "hash": "0000000000aa6fba1043920aa73e01d1a033d7dd938402e3e472dc77a32f8b50",
+    "timestamp": 1609545586
+  },
+  "coverage": { "status": "complete", "notes": [] },
+  "source": {
+    "name": "ShieldedScan",
+    "url": "https://shieldedscan.xyz/address/t1QAk5joXpnMb1nVStBKP7L1zM3Xh6tyHCW"
+  },
+  "basis": "transparent value paid to the address minus value spent from it, over every block up to and including \`block\`.",
+  "data": {
+    "balance": { "zat": 5223509982297, "zec": "52235.09982297" },
+    "lastChangeHeight": 1023092
+  },
+  "unknowns": {},
+  "asOf": 1798646400
+}`,
+      notes: [
+        "`block` is the highest block stamped at or before the moment, the one `/v1/blocks?at=` opens with.",
+        "A balance is stated whole or not at all: `null` with `unmeasured` when the address has more entries than one read sums. A balance of 0 whose `lastChangeHeight` is `nonexistent` means nobody had used the address yet.",
+      ],
+      toolNotes: ["A null balance is unmeasured, never 0."],
+    },
+    {
       id: "address-extremes",
       method: "GET",
       path: "/v1/addresses/{address}/extremes",

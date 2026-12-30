@@ -60,7 +60,7 @@ export const API_RATE_LIMITS: ApiRateLimitRow[] = [
     scope: "Address windows, per IP, burst",
     limit: "2 requests",
     window: "1 second",
-    note: "On top of everything above, for /v1/addresses/{address}/activity and /extremes — each walks one address's history, the most expensive reads this API offers.",
+    note: "On top of everything above, for /v1/addresses/{address}/activity, /extremes and /balance — each walks one address's history, the most expensive reads this API offers.",
   },
   {
     scope: "Address windows, per IP, sustained",

@@ -21,6 +21,13 @@ import {
 } from "../../v1/mining-pools";
 import { V1_TRANSPARENT_PATH } from "../../v1/transparent-series";
 import { V1_MEMPOOL_TRANSACTIONS_PATH } from "../../v1/mempool-transactions";
+import {
+  V1_ANALYTICS_BLOCKS_PATH,
+  V1_LARGEST_PATH,
+  V1_OUTPUT_TYPES_PATH,
+  V1_TX_VERSIONS_PATH,
+} from "../../v1/day-facts";
+import { V1_RICH_LIST_MONTHS_PATH } from "../../v1/rich-list-months";
 import { V1_MEMPOOL_WAITS_PATH } from "../../v1/mempool-waits";
 import { ZIP_INDEX_PATH } from "../../zips-routes";
 import { referenceSource } from "../reference";
@@ -113,6 +120,16 @@ export const SUBJECT_PARTS: Record<ToolName, readonly SubjectPart[]> = {
     { key: "migrationFrom" },
     { key: "migrationTo", prefix: "into" },
     { key: "miningPool" },
+  ],
+  chain_history: [
+    { key: "mode" },
+    { key: "month" },
+    { key: "by" },
+    { key: "from" },
+    { key: "to", prefix: "to" },
+    { key: "lastDays", suffix: "days" },
+    { key: "lastHours", suffix: "hours" },
+    { key: "groupBy", prefix: "by" },
   ],
   // The one tool with no parameters; the empty array is an assertion, and the test that every tool with
   // arguments has a subject exempts exactly this one.
@@ -422,6 +439,25 @@ export function sourceLinkFor(endpoint: string): SourceLink | null {
   if (base === FEES_24H_PATH) return { label: "network activity", href: "/analytics" };
   if (base === V1_COIN_AGE_SPENT_PATH) {
     return { label: "old coins spent", href: "/api-docs#analytics-coin-age-spent" };
+  }
+  // Nor these: each has its reference entry.
+  if (base === V1_ANALYTICS_BLOCKS_PATH) {
+    return { label: "blocks and their timing", href: "/api-docs#analytics-blocks" };
+  }
+  if (base === V1_LARGEST_PATH) {
+    return { label: "largest transactions", href: "/api-docs#analytics-largest" };
+  }
+  if (base === V1_TX_VERSIONS_PATH) {
+    return { label: "transaction versions", href: "/api-docs#analytics-tx-versions" };
+  }
+  if (base === V1_OUTPUT_TYPES_PATH) {
+    return { label: "output types", href: "/api-docs#analytics-output-types" };
+  }
+  if (base === V1_RICH_LIST_MONTHS_PATH) {
+    return { label: "holders by month", href: "/api-docs#rich-list-months" };
+  }
+  if (base.startsWith(`${V1_RICH_LIST_MONTHS_PATH}/`)) {
+    return { label: "rich list at a month's end", href: "/api-docs#rich-list-month" };
   }
   // No page publishes the transparent series yet: the endpoint's own reference entry does.
   if (base === V1_TRANSPARENT_PATH) {

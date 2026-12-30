@@ -96,13 +96,14 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
   },
   {
     name: "address",
-    title: "An address: summary, transactions, activity, extremes",
+    title: "An address: summary, transactions, activity, extremes, past balance",
     summary: "One Zcash address.",
     views: {
       summary: "address",
       transactions: "address-transactions",
       activity: "address-activity",
       extremes: "address-extremes",
+      balance: "address-balance",
     },
     params: {
       address:
@@ -116,6 +117,8 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
     views: {
       list: "rich-list",
       distribution: "rich-list-distribution",
+      months: "rich-list-months",
+      month: "rich-list-month",
       labels: "labels",
       exchanges: "exchange-reserves",
       flows: "exchange-flows",
@@ -124,6 +127,7 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
       spent: "analytics-coin-age-spent",
     },
     params: {
+      month: "A finished UTC month, YYYY-MM. Required for view=month.",
       from: "First UTC day, YYYY-MM-DD (view=age: the first month-end).",
       to: "Day the window ends before (view=age: month-ends before this day).",
       interval: "day or month (default); day: at most 366 days.",
@@ -157,6 +161,23 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
       from: "First UTC day, YYYY-MM-DD.",
       to: "Day the window ends before.",
       interval: "day or month (default); day: at most 366 days.",
+    },
+  },
+  {
+    name: "chain_history",
+    title: "Past blocks, largest transactions, versions, output types",
+    summary: "Figures for any past period.",
+    views: {
+      blocks: "analytics-blocks",
+      largest: "analytics-largest",
+      versions: "analytics-tx-versions",
+      outputs: "analytics-output-types",
+    },
+    params: {
+      from: "First UTC day, YYYY-MM-DD (view=blocks, up to 7 days: or a minute, YYYY-MM-DDTHH:MMZ).",
+      to: "Day (or minute) the window ends before.",
+      interval:
+        "day (at most 366 days) or month (default). view=blocks: also hour, the default up to 7 days.",
     },
   },
   {

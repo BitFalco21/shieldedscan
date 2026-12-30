@@ -13,6 +13,7 @@ export const TOOL_NAMES = [
   "wrapped_zec_pools",
   "crosschain",
   "chain_activity",
+  "chain_history",
   "zcash_reference",
   "site_guide",
   "calculate",

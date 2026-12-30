@@ -464,5 +464,137 @@ export const RICH_LIST_GROUP: ApiGroup = {
         "Every share's denominator is transparent value, not circulating supply. `unattributedZat` is value no single address holds (bare keys, OP_RETURN, multisig).",
       ],
     },
+    {
+      id: "rich-list-months",
+      method: "GET",
+      path: "/v1/rich-list/months",
+      title: "Transparent holders at each month's end",
+      description:
+        "For each finished month since October 2016: how many transparent addresses held ZEC, how many held 1 to 100,000 or more, and the share of the top 10, 100 and 1,000.",
+      params: [
+        {
+          name: "from",
+          kind: "query",
+          type: "YYYY-MM-DD",
+          required: false,
+          description: "A day in the first month.",
+          example: "2021-12-01",
+        },
+        {
+          name: "to",
+          kind: "query",
+          type: "YYYY-MM-DD",
+          required: false,
+          description: "Months that begin before this day.",
+          example: "2022-01-01",
+        },
+      ],
+      exampleResponse: `{
+  "query": { "from": "2021-12-01", "to": "2022-01-01" },
+  "coverage": { "status": "complete", "notes": [] },
+  "source": { "name": "ShieldedScan", "url": "https://shieldedscan.xyz/rich-list" },
+  "basis": "every transparent address with a positive balance at the highest block of each UTC month. \`held\` is what they held together, the denominator of every share; \`unattributed\` is transparent value no single address holds and is in neither. Shielded balances are in none of it, and an address is not an owner.",
+  "data": {
+    "points": [
+      {
+        "month": "2021-12",
+        "height": 1514348,
+        "addresses": 840332,
+        "held": { "zat": 1109344258416355, "zec": "11093442.58416355" },
+        "unattributed": { "zat": 79847055013, "zec": "798.47055013" },
+        "atLeast": [
+          { "zec": 1, "addresses": 147205 }, { "zec": 10, "addresses": 48901 },
+          { "zec": 100, "addresses": 5472 }, { "zec": 1000, "addresses": 868 },
+          { "zec": 10000, "addresses": 152 }, { "zec": 100000, "addresses": 16 }
+        ],
+        "top": [
+          { "count": 10, "held": { "zat": 201340371988385, "zec": "2013403.71988385" },
+            "share": { "pct": 18.15, "numerator": 201340371988385, "denominator": 1109344258416355 } }
+        ]
+      }
+    ]
+  },
+  "unknowns": {},
+  "asOf": 1798646400
+}`,
+      notes: [
+        "The example shows one of the three rows of `top`.",
+        "Each month is stored only when its balances and `unattributed` add up to the transparent pool our node reported at that block, to the zatoshi.",
+        "`atLeast` rows include the ones after them, so never add them. These are levels at a month's end: never add months.",
+      ],
+      toolNotes: ["Month-end levels: never add months. An address is not an owner."],
+    },
+    {
+      id: "rich-list-month",
+      method: "GET",
+      path: "/v1/rich-list/months/{month}",
+      title: "The rich list at one month's end",
+      description:
+        "The largest transparent addresses at the end of a past month, up to rank 1,000, with that month's totals and balance bands.",
+      params: [
+        {
+          name: "month",
+          kind: "path",
+          type: "YYYY-MM",
+          required: true,
+          description: "A finished UTC month.",
+          example: "2021-12",
+        },
+        {
+          name: "limit",
+          kind: "query",
+          type: "1-100",
+          required: false,
+          description: "Default 25.",
+          example: "2",
+        },
+        {
+          name: "after",
+          kind: "query",
+          type: "0-999",
+          required: false,
+          description: "Start after this rank.",
+        },
+      ],
+      exampleResponse: `{
+  "query": { "month": "2021-12", "limit": 2, "after": 0 },
+  "coverage": { "status": "complete", "notes": [] },
+  "source": { "name": "ShieldedScan", "url": "https://shieldedscan.xyz/rich-list" },
+  "basis": "every transparent address with a positive balance at the highest block of each UTC month. \`held\` is what they held together, the denominator of every share; \`unattributed\` is transparent value no single address holds and is in neither. Shielded balances are in none of it, and an address is not an owner.",
+  "data": {
+    "month": "2021-12",
+    "height": 1514348,
+    "addresses": 840332,
+    "held": { "zat": 1109344258416355, "zec": "11093442.58416355" },
+    "unattributed": { "zat": 79847055013, "zec": "798.47055013" },
+    "atLeast": [
+      { "zec": 1, "addresses": 147205 }, { "zec": 10, "addresses": 48901 },
+      { "zec": 100, "addresses": 5472 }, { "zec": 1000, "addresses": 868 },
+      { "zec": 10000, "addresses": 152 }, { "zec": 100000, "addresses": 16 }
+    ],
+    "top": [
+      { "count": 10, "held": { "zat": 201340371988385, "zec": "2013403.71988385" },
+        "share": { "pct": 18.15, "numerator": 201340371988385, "denominator": 1109344258416355 } }
+    ],
+    "bands": [
+      { "from": { "zat": 10000000000000, "zec": "100000.00000000" }, "addresses": 16, "held": { "zat": 268204011843500, "zec": "2682040.11843500" },
+        "share": { "pct": 24.18, "numerator": 268204011843500, "denominator": 1109344258416355 } }
+    ],
+    "items": [
+      { "rank": 1, "address": "t3JcMe1E5UkFsUtVb7k17eJwXX5FYUewMBy",
+        "balance": { "zat": 29758440160473, "zec": "297584.40160473" } },
+      { "rank": 2, "address": "t1YAJRckmR8mLCyoMarwRdQSUJ2RUz79m2F",
+        "balance": { "zat": 28838378892960, "zec": "288383.78892960" } }
+    ]
+  },
+  "unknowns": {},
+  "asOf": 1798646400
+}`,
+      notes: [
+        "The example shows one of the three rows of `top` and one of the seven `bands`.",
+        "The current month is not over: its list is at `/v1/rich-list`. Equal balances are ordered by address.",
+      ],
+      toolNotes: ["Balances then, not now."],
+    },
   ],
 };

@@ -111,7 +111,7 @@ const MEASURED_KINDS = "t.kind IN ('transparent', 'mixed')";
  * so the input total is consulted, and a transaction with neither is NULL and excluded rather than
  * ranked as moving nothing.
  */
-const PUBLIC_VALUE_SQL = `COALESCE(
+export const PUBLIC_VALUE_SQL = `COALESCE(
   NULLIF(sum(i.value_zat) FILTER (WHERE i.io = 'out'), 0),
   NULLIF(sum(i.value_zat) FILTER (WHERE i.io = 'in'), 0)
 )`;

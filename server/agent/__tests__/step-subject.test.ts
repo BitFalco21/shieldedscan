@@ -197,6 +197,7 @@ describe("every tool can say what it was asked for", () => {
       zip_index: { zip: [218, 235, 237] },
       crosschain: { mode: "aggregate" },
       chain_activity: { mode: "window", from: "2026-07-01" },
+      chain_history: { mode: "blocks", lastHours: 1 },
       zcash_reference: { topic: "ceremonies" },
       site_guide: { section: "api" },
       calculate: { expressions: ["(620 / 4620) * 100"] },

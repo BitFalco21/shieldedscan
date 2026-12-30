@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import type { AddressActivityWindow } from "../address-activity";
+import type { PastBalance, PastBlock } from "../past-balances";
 import type { AddressValueExtremes } from "../address-extremes";
 import type { LiveNodeRow, NetmapReader, NetmapSnapshot } from "../netmap/snapshot";
 import { v1AddressWindowRoutes } from "../v1/address-windows";
@@ -413,6 +414,126 @@ describe(V1_MINING_PATH, () => {
     expect(body.unknowns["data.priceUsd"]).toBe("unmeasured");
     await app.request(V1_MINING_PATH);
     expect(reads).toBe(1);
+  });
+});
+
+describe("/v1/addresses/{address}/balance", () => {
+  const TIP = 3_430_000;
+  const block = (height: number) => ({
+    height,
+    hash: `h${height}`,
+    timestamp: NOW - (TIP - height) * 75,
+    tip: TIP,
+  });
+  function routes(balance: PastBalance, at: PastBlock | null = block(3_000_000)) {
+    const calls = { reads: 0, times: [] as number[] };
+    const app = v1AddressWindowRoutes({
+      pool: {} as Pool,
+      now: () => NOW * 1000,
+      balance: async () => (calls.reads++, balance),
+      blocks: {
+        atTime: async (_pool, ts) => (calls.times.push(ts), at),
+        atHeight: async (_pool, h) => (h > TIP ? null : block(h)),
+      },
+    });
+    const get = async (query: string, address = T_ADDR) => {
+      const res = await app.request(`/v1/addresses/${address}/balance${query}`);
+      return {
+        status: res.status,
+        cache: res.headers.get("cache-control"),
+        body: await res.json(),
+      };
+    };
+    return { get, calls };
+  }
+  const HELD: PastBalance = {
+    status: "measured",
+    balanceZat: 150_000_000,
+    lastChangeHeight: 2_999_000,
+  };
+
+  it("reads a day as its end, names the block, and keeps a settled answer", async () => {
+    const { get, calls } = routes(HELD);
+    const { body, cache } = await get("?at=2021-01-01");
+    expect(calls.times).toEqual([Date.UTC(2021, 0, 2) / 1000 - 1]);
+    expect(body.block).toEqual({
+      height: 3_000_000,
+      hash: "h3000000",
+      timestamp: expect.any(Number),
+    });
+    expect(body.data).toEqual({
+      balance: { zat: 150_000_000, zec: "1.50000000" },
+      lastChangeHeight: 2_999_000,
+    });
+    expect(body.coverage).toEqual({ status: "complete", notes: [] });
+    expect(cache).toContain("max-age=3600");
+    await get("?height=3000000");
+    expect(calls.reads).toBe(1);
+  });
+
+  it("tells an address nobody had used from a balance it cannot state", async () => {
+    const unused = await routes({ status: "measured", balanceZat: 0, lastChangeHeight: null }).get(
+      "?height=10",
+    );
+    expect(unused.body.data.balance.zat).toBe(0);
+    expect(unused.body.unknowns).toEqual({ "data.lastChangeHeight": "nonexistent" });
+
+    const refused = await routes({ status: "unmeasured" }).get("?height=10");
+    expect(refused.body.data).toEqual({ balance: null, lastChangeHeight: null });
+    expect(refused.body.unknowns["data.balance"]).toBe("unmeasured");
+    expect(refused.body.coverage.status).toBe("partial");
+    expect(refused.cache).not.toContain("max-age=3600");
+  });
+
+  it("says today is not over, and holds a block near the tip only briefly", async () => {
+    const today = new Date(NOW * 1000).toISOString().slice(0, 10);
+    const { body, cache } = await routes(HELD, block(TIP)).get(`?at=${today}`);
+    expect(body.coverage.notes[0]).toMatch(/not over/);
+    expect(cache).toContain("max-age=300");
+    expect((await routes(HELD).get(`?height=${TIP - 5}`)).cache).toContain("max-age=300");
+  });
+
+  it("says a past moment beyond the newest block we hold is not settled", async () => {
+    // The follower is behind: the moment is over, and blocks before it may still arrive.
+    const at = NOW - 60;
+    const behind = { ...block(TIP), timestamp: NOW - 3_600 };
+    const { body, cache } = await routes(HELD, behind).get(`?at=${at}`);
+    expect(body.coverage.status).toBe("partial");
+    expect(body.coverage.notes[0]).toMatch(/No block we hold is stamped after/);
+    expect(cache).toContain("max-age=300");
+    // The same block with one above it is the answer.
+    expect((await routes(HELD, block(TIP - 1)).get(`?at=${at}`)).body.coverage.notes).toEqual([]);
+  });
+
+  it("reads again soon a balance it could not state", async () => {
+    let clock = NOW * 1000;
+    let reads = 0;
+    const app = v1AddressWindowRoutes({
+      pool: {} as Pool,
+      now: () => clock,
+      balance: async () => (reads++, reads === 1 ? { status: "unmeasured" } : HELD),
+      blocks: { atTime: async () => null, atHeight: async () => block(3_000_000) },
+    });
+    const get = async () =>
+      (await app.request(`/v1/addresses/${T_ADDR}/balance?height=3000000`)).json();
+    expect((await get()).data.balance).toBeNull();
+    clock += 11 * 60_000;
+    expect((await get()).data.balance).not.toBeNull();
+    clock += 60 * 60_000;
+    await get();
+    expect(reads).toBe(2);
+  });
+
+  it("refuses what it cannot place", async () => {
+    const { get, calls } = routes(HELD, null);
+    for (const q of ["", "?at=2021-01-01&height=5", "?at=nonsense", "?at=2999-01-01"]) {
+      expect((await get(q)).status, q).toBe(400);
+    }
+    expect((await get("?at=2010-01-01")).body.error.message).toMatch(/before the first block/);
+    expect((await get("?height=99999999")).status).toBe(400);
+    expect((await get("?height=-1")).status).toBe(400);
+    expect((await get("?at=2021-01-01", "garbage")).status).toBe(400);
+    expect(calls.reads).toBe(0);
   });
 });
 

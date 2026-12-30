@@ -21,6 +21,7 @@ import { CHARTS } from "./charts";
 import { EXPORTS_CASES } from "./exports";
 import { LATENCY } from "./latency";
 import { FEE_CONVENTION_CASES } from "./fee-convention";
+import { CHAIN_HISTORY_CASES } from "./chain-history";
 import { MEMPOOL_WAITS_CASES } from "./mempool-waits";
 
 /**
@@ -60,6 +61,7 @@ export const ALL_CASES: readonly EvalCase[] = [
   ...EXPORTS_CASES,
   ...LATENCY,
   ...FEE_CONVENTION_CASES,
+  ...CHAIN_HISTORY_CASES,
   ...MEMPOOL_WAITS_CASES,
 ];
 

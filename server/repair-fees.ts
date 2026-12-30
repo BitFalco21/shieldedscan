@@ -1,6 +1,8 @@
 import type { Pool } from "pg";
 import { blockTotalFeeZat, feeFromTermsZat, parseBlock } from "@/data/chain/parse";
 import type { NodeRpcPort } from "./follow";
+import { dropCheckpointsFrom } from "./past-balances";
+import { rollbackQuietly } from "./pg-pool";
 import { RESOLVE_INPUTS_JOIN } from "./postgres-chain-store";
 import { markingUpdate } from "./rollup/marks";
 import { CHAIN_NETWORK } from "./chain-network";
@@ -317,13 +319,31 @@ async function recomputeBlockTotals(deps: RepairFeesDeps, end: number): Promise<
  *
  * A pure join, idempotent: it only fills a NULL. Inputs whose output is genuinely not in our
  * history stay NULL.
+ *
+ * An input filled here is a payment its address's balance had missed, so the balance checkpoints
+ * from that height up go with it, in the same transaction.
  */
-async function resolveOrphanedInputs(deps: RepairFeesDeps): Promise<number> {
+export async function resolveOrphanedInputs(deps: Pick<RepairFeesDeps, "pool">): Promise<number> {
   // One statement over the whole table, not one per height range: with no index on
   // `block_height`, each range would scan the whole table. The self-join reads it once and updates
   // only the rows that can now resolve.
-  const { rowCount } = await deps.pool.query(RESOLVE_INPUTS_JOIN);
-  return rowCount ?? 0;
+  const client = await deps.pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<{ filled: number; lowest: number | null }>(
+      `WITH filled AS (${RESOLVE_INPUTS_JOIN} RETURNING i.block_height)
+       SELECT count(*)::int AS filled, min(block_height) AS lowest FROM filled`,
+    );
+    const { filled, lowest } = rows[0]!;
+    if (lowest !== null) await dropCheckpointsFrom(client, lowest);
+    await client.query("COMMIT");
+    return filled;
+  } catch (error) {
+    await rollbackQuietly(client);
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function repairFees(deps: RepairFeesDeps): Promise<RepairFeesResult> {

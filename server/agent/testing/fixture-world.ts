@@ -58,6 +58,11 @@ import type { MinerWindow } from "../../mining-daily";
 import type { TransparentSeries } from "../../transparent-daily";
 import { V1_TRANSPARENT_PATH, v1TransparentRoutes } from "../../v1/transparent-series";
 import { V1_FEE_CONVENTION_PATH, v1FeeConventionRoutes } from "../../v1/fee-convention";
+import { V1_DAY_FACTS_PATHS, v1DayFactsRoutes } from "../../v1/day-facts";
+import { dayFactsFixture } from "./day-facts-fixture";
+import { pastBalancesFixture, monthEndsFixture } from "./past-balances-fixture";
+import { V1_ADDRESS_WINDOW_PATHS, v1AddressWindowRoutes } from "../../v1/address-windows";
+import { V1_RICH_LIST_MONTHS_PATHS, v1RichListMonthsRoutes } from "../../v1/rich-list-months";
 import { V1_MEMPOOL_WAITS_PATH, v1MempoolWaitsRoutes } from "../../v1/mempool-waits";
 import { utcDayFromSeconds } from "@/domain/time";
 import type { MempoolKind } from "../../mempool-kind";
@@ -692,6 +697,32 @@ export function makeV1(
       {
         routes: feesRoute(),
         endpoints: [V1_FEES_PATH],
+      },
+      // Block timing, the largest transactions, versions and output types: `chain_history`.
+      {
+        routes: v1DayFactsRoutes({
+          pool: {} as Pool,
+          now: () => FIXTURE_NOW_MS,
+          ...dayFactsFixture(FIXTURE_NOW_MS),
+        }),
+        endpoints: V1_DAY_FACTS_PATHS,
+      },
+      // One address's balance at a past moment, and the rich list at each month's end.
+      {
+        routes: v1AddressWindowRoutes({
+          pool: {} as Pool,
+          now: () => FIXTURE_NOW_MS,
+          ...pastBalancesFixture(),
+        }),
+        endpoints: V1_ADDRESS_WINDOW_PATHS,
+      },
+      {
+        routes: v1RichListMonthsRoutes({
+          pool: {} as Pool,
+          now: () => FIXTURE_NOW_MS,
+          ...monthEndsFixture(),
+        }),
+        endpoints: V1_RICH_LIST_MONTHS_PATHS,
       },
       // The pending transactions one by one, beside the summary in its 'mempool' series.
       {

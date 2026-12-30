@@ -1,5 +1,6 @@
 import type { ApiGroup } from "../types";
 import { RANKING_PARAMS } from "../shared-params";
+import { HISTORY_ENDPOINTS } from "./analytics-history";
 
 export const ANALYTICS_GROUP: ApiGroup = {
   id: "analytics",
@@ -2390,5 +2391,6 @@ export const ANALYTICS_GROUP: ApiGroup = {
         "Named only when unique (ties = 1). transparentValue covers public amounts only, never the largest Zcash transaction. Only transactionsByKind counts coinbase, on its own.",
       ],
     },
+    ...HISTORY_ENDPOINTS,
   ],
 };

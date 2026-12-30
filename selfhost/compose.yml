@@ -33,6 +33,9 @@ services:
       - checkpoint_timeout=30min
       - -c
       - max_parallel_maintenance_workers=4
+      # Solid-state storage: long address walks then use their index.
+      - -c
+      - random_page_cost=1.1
     shm_size: 1g
     volumes:
       - pgdata:/var/lib/postgresql/data

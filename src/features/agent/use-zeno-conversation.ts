@@ -409,6 +409,8 @@ function describeTool(tool: string | undefined): string {
       return "ZEC crossing to and from other chains";
     case "chain_activity":
       return "activity totals for that period";
+    case "chain_history":
+      return "that period of the chain";
     case "zcash_reference":
       // Deliberately not "the chain": nothing is read from the node for this one, and a status
       // line claiming a chain lookup for a committed constant misdescribes where the answer

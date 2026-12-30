@@ -482,6 +482,82 @@ CREATE TABLE IF NOT EXISTS block_arrival_window (
   PRIMARY KEY (window_key, grp)
 );
 
+-- What each UTC day held that no other table states, kept by `DayFactsTracker` in
+-- `server/day-facts.ts`: blocks and the time between them, transaction versions, transparent outputs by script type,
+-- and the day's largest transactions with how many reached each amount. A day's rows in all five
+-- tables are replaced together in one transaction, so `block_facts_daily`, which has one row for
+-- every computed day, is also the record of which days are counted, and how far.
+--
+-- An interval is a block's header time less its parent's, filed under the block's own day. Miners
+-- set the times and they are not monotonic, so one can be negative.
+CREATE TABLE IF NOT EXISTS block_facts_daily (
+  day             DATE    PRIMARY KEY,
+  blocks          INTEGER NOT NULL,
+  first_height    INTEGER NOT NULL,
+  last_height     INTEGER NOT NULL,
+  -- Every block also carries one coinbase, which these leave out.
+  transparent_txs INTEGER NOT NULL,
+  mixed_txs       INTEGER NOT NULL,
+  shielded_txs    INTEGER NOT NULL,
+  -- Over the blocks whose fees are known, and how many those are.
+  fees_zat        BIGINT  NOT NULL,
+  fee_blocks      INTEGER NOT NULL,
+  intervals       INTEGER NOT NULL,
+  sum_seconds     BIGINT  NOT NULL,
+  -- The longest, the lowest height it ends at, and how many blocks tie for it.
+  max_seconds     INTEGER,
+  max_height      INTEGER,
+  max_ties        INTEGER NOT NULL,
+  -- Blocks whose interval was strictly longer than 10, 30 and 60 minutes.
+  over_600        INTEGER NOT NULL,
+  over_1800       INTEGER NOT NULL,
+  over_3600       INTEGER NOT NULL,
+  -- The newest block's time when the day was counted. Until it is well past the day's end the day
+  -- may be short, so such a day is counted again and read as partial.
+  counted_through BIGINT  NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tx_version_daily (
+  day     DATE     NOT NULL,
+  version SMALLINT NOT NULL,
+  kind    TEXT     NOT NULL,
+  txs     INTEGER  NOT NULL,
+  PRIMARY KEY (day, version, kind)
+);
+
+-- `txs` is the transactions with at least one such output, so it does not add up across types.
+CREATE TABLE IF NOT EXISTS output_type_daily (
+  day         DATE    NOT NULL,
+  script_type TEXT    NOT NULL,
+  kind        TEXT    NOT NULL,
+  outputs     INTEGER NOT NULL,
+  txs         INTEGER NOT NULL,
+  PRIMARY KEY (day, script_type, kind)
+);
+
+-- The day's largest by `measure` (`transparent`, `shielding`, `unshielding`, `migration`), ranked
+-- by value then txid. One row more than any answer lists, so a tie at the cut-off is seen.
+CREATE TABLE IF NOT EXISTS largest_tx_daily (
+  day          DATE     NOT NULL,
+  measure      TEXT     NOT NULL,
+  rank         SMALLINT NOT NULL,
+  txid         TEXT     NOT NULL,
+  block_height INTEGER  NOT NULL,
+  kind         TEXT     NOT NULL,
+  value_zat    BIGINT   NOT NULL,
+  PRIMARY KEY (measure, day, rank)
+);
+
+-- How many transactions fell in each band of value, by the band's lower edge. An edge of -1 holds
+-- those whose public value the index could not state.
+CREATE TABLE IF NOT EXISTS value_band_daily (
+  day       DATE    NOT NULL,
+  measure   TEXT    NOT NULL,
+  floor_zat BIGINT  NOT NULL,
+  txs       INTEGER NOT NULL,
+  PRIMARY KEY (measure, day, floor_zat)
+);
+
 -- Each tracked address's balance at every UTC day's highest block, kept by `ReserveTracker` in
 -- `server/exchange-reserves.ts` for the addresses `EXCHANGE_MEMBERS` counts under an exchange
 -- (`src/domain/exchange-reserves.ts`). No names here: the grouping is read from that list.
@@ -947,4 +1023,42 @@ CREATE TABLE IF NOT EXISTS quantum_spend_cost (
   id          BOOLEAN PRIMARY KEY DEFAULT true CHECK (id),
   computed_at BIGINT  NOT NULL,
   cost        JSONB   NOT NULL
+);
+
+-- Transparent balances in the past (`server/past-balances.ts`), kept by the API's primary.
+--
+-- A busy address's balance at the end of some block, about every 5,000 of its rows, so a balance
+-- at any height is a short sum from the nearest one below. Only blocks past reorg depth get one.
+CREATE TABLE IF NOT EXISTS address_balance_checkpoint (
+  address     TEXT    NOT NULL,
+  height      INTEGER NOT NULL,
+  balance_zat BIGINT  NOT NULL CHECK (balance_zat >= 0),
+  PRIMARY KEY (address, height)
+);
+-- Every address touched up to here has the checkpoints it is due.
+CREATE TABLE IF NOT EXISTS address_balance_checkpoint_state (
+  id             BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id),
+  scanned_height INTEGER NOT NULL
+);
+
+-- The rich list at each finished month's highest block. `month` is the month's first day. The two
+-- arrays follow BAND_BOUNDARIES_ZEC. A row is written only when its balances and the unattributed
+-- value add up to the transparent pool at that block.
+CREATE TABLE IF NOT EXISTS rich_list_month (
+  month            DATE      PRIMARY KEY,
+  height           INTEGER   NOT NULL,
+  unattributed_zat BIGINT    NOT NULL,
+  band_addresses   INTEGER[] NOT NULL,
+  band_zat         BIGINT[]  NOT NULL,
+  top10_zat        BIGINT    NOT NULL,
+  top100_zat       BIGINT    NOT NULL,
+  top1000_zat      BIGINT    NOT NULL,
+  CHECK (cardinality(band_addresses) = 7 AND cardinality(band_zat) = 7)
+);
+CREATE TABLE IF NOT EXISTS rich_list_month_top (
+  month       DATE     NOT NULL,
+  position    SMALLINT NOT NULL,
+  address     TEXT     NOT NULL,
+  balance_zat BIGINT   NOT NULL,
+  PRIMARY KEY (month, position)
 );
