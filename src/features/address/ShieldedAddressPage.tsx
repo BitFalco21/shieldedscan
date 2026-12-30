@@ -187,8 +187,9 @@ export function ShieldedAddressPage({ address, kind, searchedName }: ShieldedAdd
           ) : (
             <>
               A <code className="text-ink">zs1…</code> address receives into the Sapling shielded
-              pool. Since NU8 only ZEC already in Sapling can pay it; other payments need a{" "}
-              <code className="text-ink">u1…</code> unified address.
+              pool. Since NU8 only ZEC already in Sapling can pay it. To receive other ZEC
+              privately, use a <code className="text-ink">u1…</code> address with an Orchard
+              receiver.
             </>
           )}
         </Strip>
