@@ -1,6 +1,9 @@
 import Link from "@/components/Link";
+import { CopyButton } from "@/components/CopyButton";
 import { Panel } from "@/components/Panel";
 import { PRIVACY_LAST_UPDATED, X_PROJECT_HANDLE, X_PROJECT_URL } from "@/lib/links";
+import { isTestnet } from "@/lib/network";
+import { ONION_SITE_URL } from "@/lib/onion";
 import { isAgentEnabled } from "@/lib/agent";
 import { PrivacyText } from "./PrivacyText";
 import {
@@ -83,14 +86,34 @@ export function PrivacyPage() {
         </div>
       </Panel>
 
-      <Panel title="OVER TOR" className="mt-3">
-        <div className="max-w-2xl space-y-3 py-1 text-sm leading-relaxed wrap-anywhere text-ink-dim">
-          <p>
-            <PrivacyText text={PRIVACY_TOR_INTRO} />
-          </p>
-          <ClaimList claims={PRIVACY_TOR} />
-        </div>
-      </Panel>
+      {/* The footer's "tor" link lands here. Testnet has no onion address of its own. */}
+      <div id="tor" className="scroll-mt-20">
+        <Panel title="OVER TOR" className="mt-3">
+          <div className="max-w-2xl space-y-3 py-1 text-sm leading-relaxed wrap-anywhere text-ink-dim">
+            <p>
+              <PrivacyText text={PRIVACY_TOR_INTRO} />
+            </p>
+            <p>
+              {isTestnet ? "Copy the mainnet website address:" : "Copy the website address:"}{" "}
+              <CopyButton value={ONION_SITE_URL} label="onion address" withLabel />
+            </p>
+            <ClaimList claims={PRIVACY_TOR} />
+            <p className="text-xs text-ink-faint">
+              Tor is a trademark of{" "}
+              <a
+                href="https://www.torproject.org/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-green hover:underline"
+              >
+                The Tor Project
+              </a>
+              ; all rights reserved. This site is not endorsed or sponsored by, or affiliated with,
+              The Tor Project.
+            </p>
+          </div>
+        </Panel>
+      </div>
 
       <Panel title="THE PROVIDERS THAT CARRY THE REQUEST" className="mt-3">
         <div className="max-w-2xl space-y-3 py-1 text-sm leading-relaxed text-ink-dim">

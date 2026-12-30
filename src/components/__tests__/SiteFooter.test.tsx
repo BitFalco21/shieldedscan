@@ -6,9 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
  * page that lacks it, so the mainnet direction must not quietly disappear.
  */
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/blocks" }));
+const route = vi.hoisted(() => ({ path: "/blocks" }));
+vi.mock("next/navigation", () => ({ usePathname: () => route.path }));
 
 afterEach(() => {
+  route.path = "/blocks";
   vi.unstubAllEnvs();
   vi.resetModules();
 });
@@ -48,6 +50,18 @@ describe("SiteFooter network toggle", () => {
   });
 });
 
+describe("SiteFooter tor link", () => {
+  it("leads to the page that gives the onion address, which an ordinary browser cannot open", async () => {
+    await renderFooter();
+    expect(screen.getByRole("link", { name: "tor" }).getAttribute("href")).toBe("/privacy#tor");
+  });
+
+  it("is absent on testnet, which has no onion address", async () => {
+    await renderFooter("testnet");
+    expect(screen.queryByRole("link", { name: "tor" })).toBeNull();
+  });
+});
+
 describe("SiteFooter brand", () => {
   // Browser page translation rewrote the name ("./escaneo blindado") on a translated read-through.
   it("marks the wordmark as not to be translated", async () => {
@@ -61,5 +75,12 @@ describe("SiteFooter credits", () => {
     await renderFooter();
     const link = screen.getByRole("link", { name: "This site is powered by Netlify" });
     expect(link.getAttribute("href")).toBe("https://www.netlify.com");
+  });
+
+  it("leaves the host's credit off the homepage, which its plan allows", async () => {
+    route.path = "/";
+    await renderFooter();
+    expect(screen.queryByRole("link", { name: /Netlify/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Zakura" })).toBeDefined();
   });
 });

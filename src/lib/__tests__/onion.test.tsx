@@ -77,6 +77,8 @@ describe("the onion copy", () => {
     expect(hrefs.length).toBeGreaterThan(10);
     expect(hrefs.filter((h) => h.includes("shieldedscan.xyz"))).toEqual([]);
     expect(screen.queryByText(/powered by Netlify/)).toBeNull();
+    // Its reader is already there.
+    expect(screen.queryByRole("link", { name: "tor" })).toBeNull();
   });
 
   it("documents calls that work inside Tor, and an MCP address that assistants can reach", async () => {

@@ -1,8 +1,9 @@
 import Link from "@/components/Link";
 import { GitHubMark } from "@/components/GitHubMark";
+import { NetlifyCredit } from "@/components/NetlifyCredit";
 import { NetworkSwitchLink } from "@/components/NetworkSwitchLink";
 import { ZakuraMark } from "@/components/ZakuraMark";
-import { GITHUB_REPO_URL, NETLIFY_URL, X_PROJECT_URL, ZAKURA_URL } from "@/lib/links";
+import { GITHUB_REPO_URL, X_PROJECT_URL, ZAKURA_URL } from "@/lib/links";
 import { isTestnet, siblingNetworkName } from "@/lib/network";
 import { isOnion } from "@/lib/site";
 
@@ -15,6 +16,9 @@ const FOOTER_PAGES: ReadonlyArray<readonly [href: string, label: string]> = [
   ["/brand", "brand"],
   ...(isTestnet ? [] : ([["/donate", "donate"]] as const)),
   ["/privacy", "privacy"],
+  /* To the page that gives the onion address, never to the address: an ordinary browser cannot open
+     it. Not on the onion copy, whose reader is already there, nor on testnet, which has none. */
+  ...(isTestnet || isOnion ? [] : ([["/privacy#tor", "tor"]] as const)),
   ["/terms", "terms"],
 ];
 
@@ -85,32 +89,22 @@ export function SiteFooter() {
             Zakura is the Zcash full node every figure here is read from. The mark is inlined
             rather than hotlinked: the CSP forbids a third-party image, and one per page view
             would be a tracking vector. */}
-        <p className="mt-6 flex items-center gap-2 text-xs text-ink-faint">
-          <span>Powered by</span>
-          <a
-            href={ZAKURA_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-ink-dim hover:text-green"
-          >
-            <ZakuraMark size={16} />
-            <span>Zakura</span>
-          </a>
-        </p>
-        {/* Worded as the host's open-source plan asks, on every page it
-            can serve: the onion copy never runs there. */}
-        {isOnion ? null : (
-          <p className="mt-2 text-xs">
+        <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-ink-faint">
+          <p className="flex items-center gap-2">
+            <span>Powered by</span>
             <a
-              href={NETLIFY_URL}
+              href={ZAKURA_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-ink-dim hover:text-green"
+              className="inline-flex items-center gap-1.5 text-ink-dim hover:text-green"
             >
-              This site is powered by Netlify
+              <ZakuraMark size={16} />
+              <span>Zakura</span>
             </a>
           </p>
-        )}
+          {/* The onion copy never runs on that host. */}
+          {isOnion ? null : <NetlifyCredit />}
+        </div>
       </div>
     </footer>
   );
