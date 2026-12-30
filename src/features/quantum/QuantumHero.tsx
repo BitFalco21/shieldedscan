@@ -64,7 +64,7 @@ export function QuantumHero({ supply }: QuantumHeroProps) {
             </span>
           </p>
           <p className="mt-2.5 max-w-md text-xs leading-relaxed text-ink-faint">
-            {`The Ironwood pool, at block ${formatCount(supply.height)}. Built so a future recovery protocol can return these funds, if today's cryptography is switched off before quantum attacks are practical. That protocol is not built yet. An upper bound: wallets build and check notes this way, but the spend proof does not, so a note made by other software might not be recoverable.`}
+            {`The Ironwood pool, at block ${formatCount(supply.height)}. Built so a future recovery protocol can return these funds, if today's cryptography is switched off before quantum attacks are practical. That protocol is not deployed yet. An upper bound: wallets build and check notes this way, but the spend proof does not, so a note made by other software might not be recoverable.`}
           </p>
         </div>
         <div className="min-w-0">

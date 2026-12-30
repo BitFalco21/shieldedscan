@@ -106,7 +106,7 @@ describe("QuantumPage", () => {
     expect(text()).toContain(`The Ironwood pool, at block ${formatCount(postNu7.height)}.`);
     // One sentence carries the limit: the figure is an upper bound.
     expect(text()).toContain(
-      "That protocol is not built yet. An upper bound: wallets build and check notes this way, but the spend proof does not, so a note made by other software might not be recoverable.",
+      "That protocol is not deployed yet. An upper bound: wallets build and check notes this way, but the spend proof does not, so a note made by other software might not be recoverable.",
     );
     expect(text()).toContain("daily closes since NU6.3 (28 Jul 2026)");
   });
