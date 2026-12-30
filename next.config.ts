@@ -1,12 +1,12 @@
 import type { NextConfig } from "next";
 import { cloudflareCacheHeader, EDGE_CACHE_POLICIES, edgeCacheHeaders } from "./src/lib/edge-cache";
 import { securityHeaders } from "./src/lib/security-headers";
+import { isIndexable, isOnion } from "./src/lib/site";
 
 /**
- * A relative import, not the `@/` alias: `next.config.ts` is loaded before the tsconfig
- * path mapping is available. `NEXT_PUBLIC_STAGE` and `NEXT_PUBLIC_NETWORK` are read directly for
- * the same reason; both are baked in at build time, like `robots.ts`, so changing either is a
- * redeploy.
+ * Relative imports, not the `@/` alias: `next.config.ts` is loaded before the tsconfig path mapping
+ * is available. What they read from the environment is baked in at build time, like `robots.ts`, so
+ * changing it is a redeploy.
  */
 const nextConfig: NextConfig = {
   // A self-contained server for the self-host image (`selfhost/Dockerfile.web`). Netlify never
@@ -32,14 +32,11 @@ const nextConfig: NextConfig = {
         // Every path, including the not-found boundary and metadata routes. `netlify.toml`
         // mirrors these for the CDN's static layer.
         source: "/:path*",
-        // Indexable only when public and mainnet: testnet runs with NEXT_PUBLIC_STAGE=public
-        // but is never indexed. Same rule as robots.ts and the layout metadata.
         // Plain http only when the origin says so: unset (local work, CI) keeps every header.
-        headers: securityHeaders(
-          process.env.NEXT_PUBLIC_STAGE === "public" &&
-            process.env.NEXT_PUBLIC_NETWORK !== "testnet",
-          { plainHttp: process.env.NEXT_PUBLIC_SITE_URL?.startsWith("http://") === true },
-        ),
+        headers: securityHeaders(isIndexable, {
+          plainHttp: process.env.NEXT_PUBLIC_SITE_URL?.startsWith("http://") === true,
+          onion: isOnion,
+        }),
       },
       // After the security headers, which they add to rather than replace.
       ...EDGE_CACHE_POLICIES.map((policy) => ({

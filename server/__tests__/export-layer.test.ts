@@ -1,3 +1,4 @@
+import { ONION_API_URL } from "@/lib/onion";
 import { Hono } from "hono";
 import type { Pool } from "pg";
 import { describe, expect, it } from "vitest";
@@ -213,6 +214,15 @@ describe("a list page as a file", () => {
     expect(res.headers.get("link")).toBe(
       '<https://api.shieldedscan.xyz/v1/blocks?limit=1&format=csv&cursor=MzQ5OTk5OXxi>; rel="next"',
     );
+    // A caller at the onion address stays there; any other host it names is ignored.
+    for (const [host, base] of [
+      [ONION_API_URL, ONION_API_URL],
+      ["http://evil.example", "https://api.shieldedscan.xyz"],
+    ]) {
+      const page = await app().v1.request(`${host}/v1/blocks?limit=1&format=csv`);
+      expect(page.headers.get("link")).toContain(`<${base}/v1/blocks?`);
+      expect(page.headers.get("x-source")).toMatch(new RegExp(`^${base}/v1/blocks`));
+    }
     const [header, row] = (await res.text()).split("\r\n");
     expect(header).not.toContain("coinbase");
     // A reward the index could not read is empty in the file, with its reason in the JSON form:

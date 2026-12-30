@@ -19,6 +19,8 @@ import {
   PRIVACY_PROCESSORS_OUTRO,
   PRIVACY_RIGHTS,
   PRIVACY_SUMMARY,
+  PRIVACY_TOR,
+  PRIVACY_TOR_INTRO,
   plainPrivacyText,
   privacyEgressFor,
   type PrivacyClaim,
@@ -37,6 +39,7 @@ const ALL_CLAIMS: readonly PrivacyClaim[] = [
   ...PRIVACY_NOT_DONE,
   ...PRIVACY_CLOUDFLARE,
   ...PRIVACY_PROCESSED,
+  ...PRIVACY_TOR,
   ...PRIVACY_PROCESSORS,
   ...PRIVACY_EGRESS,
   PRIVACY_OPERATOR,
@@ -50,6 +53,7 @@ const ALL_PROSE: readonly string[] = [
   PRIVACY_LEGAL_BASIS,
   PRIVACY_PROCESSORS_INTRO,
   PRIVACY_PROCESSORS_OUTRO,
+  PRIVACY_TOR_INTRO,
   ...PRIVACY_RIGHTS,
 ];
 
@@ -203,7 +207,9 @@ describe("what this project does itself", () => {
 
   it("says that requests are counted per address and that some are refused", () => {
     expect(body("counters-in-memory")).toMatch(/requests from each IP address, a minute at a time/);
-    expect(body("no-profile")).toMatch(/how many came from an IP address in the last minute/);
+    expect(body("no-profile")).toMatch(
+      /how many came from an IP address, or a Tor circuit, in that time/,
+    );
     const rights = PRIVACY_RIGHTS.join(" ");
     expect(rights).toMatch(/turns away crawlers[^.]*any IP address that sends too many/);
     expect(rights).not.toMatch(/makes no automated decision/);

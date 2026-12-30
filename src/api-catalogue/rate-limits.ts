@@ -123,6 +123,12 @@ export const API_RATE_LIMITS: ApiRateLimitRow[] = [
     note: "A shared ceiling for /mcp, keyed on a constant.",
   },
   {
+    scope: "Over Tor, all callers",
+    limit: "900 requests",
+    window: "1 minute",
+    note: "At the onion address every limit per IP above applies per Tor circuit instead, and the ceilings shared by everyone on Tor are smaller, for each minute: 60 windowed analytics, 120 block-list pages, 20 address windows, 6 address exports and 450 MCP requests.",
+  },
+  {
     scope: "Per day",
     limit: "none — deliberately",
     window: "—",

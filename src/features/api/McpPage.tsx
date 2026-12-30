@@ -1,10 +1,12 @@
 import Link from "@/components/Link";
 import { CopyButton } from "@/components/CopyButton";
 import { API_RATE_LIMITS } from "@/api-catalogue";
+import { isOnion } from "@/lib/site";
 import { mcpClients } from "./mcp-clients";
 import { McpConnect } from "./McpConnect";
 import { MCP_DEMO } from "./mcp-demo";
 import { McpDemo } from "./McpDemo";
+import { ONION_MCP_URL } from "@/api-catalogue/base-url";
 import { MCP_URL, mcpToolGroups } from "@/api-catalogue/mcp-tools";
 import { McpToolList } from "./McpToolList";
 
@@ -45,6 +47,15 @@ export function McpPage() {
             </code>
             <CopyButton value={MCP_URL} label="MCP server URL" withLabel />
           </div>
+          {isOnion && (
+            <p className="mt-2 text-xs text-warn">
+              This address is outside Tor. An app on your own computer that connects to it shows its
+              IP address to our server.
+            </p>
+          )}
+          <p className="mt-2 text-xs wrap-anywhere text-ink-faint">
+            Over Tor, for a client that can use a Tor proxy: {ONION_MCP_URL}
+          </p>
           <nav aria-label="Setup by assistant" className="mt-4 flex flex-wrap items-center gap-1">
             <span className="mr-1 text-xs text-ink-faint">Setup for</span>
             {clients.map((c) => (
@@ -74,6 +85,11 @@ export function McpPage() {
         <h2 id="mcp-connect-heading" className="text-xl font-bold text-ink-bright">
           Connect your assistant
         </h2>
+        {isOnion && (
+          <p className="mt-2 text-sm text-ink-dim">
+            Every step below uses the address outside Tor.
+          </p>
+        )}
         <div className="mt-4">
           <McpConnect clients={clients} />
         </div>

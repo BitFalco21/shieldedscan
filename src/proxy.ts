@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { canonicalRedirectUrl } from "@/lib/canonical-host";
 import { CRAWL_WINDOW_MS, crawlLimiters, crawlVerdict } from "@/lib/crawl-guard";
 import { unreadParams } from "@/lib/page-query";
+import { isOnion } from "@/lib/site";
 
 /**
  * Edge proxy (Next 16's name for middleware): the canonical-host redirect, the crawl guard, an
@@ -66,6 +67,9 @@ function clientId(request: NextRequest): string | null {
   // supplies a forwarded-for header even on localhost. This knob disables only the
   // per-address throttle; the agent block still applies. Set by the e2e config and CI only.
   if (process.env.CRAWL_GUARD_DISABLED === "1") return null;
+  // Over Tor there is no address to count by: everyone would share one allowance. The proxy in front
+  // counts per Tor circuit instead (`server/Caddyfile.onion`).
+  if (isOnion) return null;
   const nf = request.headers.get("x-nf-client-connection-ip");
   if (nf) return nf.trim();
   const xff = request.headers.get("x-forwarded-for");

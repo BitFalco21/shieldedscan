@@ -1,4 +1,10 @@
-import { V1_EXPENSIVE_LIMITS } from "./v1/descriptor";
+import { V1_EXPENSIVE_LIMITS, V1_TOR_CEILINGS } from "./v1/descriptor";
+
+/**
+ * Whether a caller came through Tor: Tor names a circuit with an address in this block, which no
+ * machine on the internet can have (`server/Caddyfile.onion`).
+ */
+export const isTorCircuit = (client: string): boolean => client.startsWith("fc00:dead:beef:4dad:");
 
 type Group = keyof typeof V1_EXPENSIVE_LIMITS;
 interface RateWindow {
@@ -40,7 +46,8 @@ export class ExpensiveToolLimiter {
   /**
    * Counts one call by `client` to `path`. Returns 0 when it may proceed, otherwise the seconds
    * until it may; a refused call is not counted. `perClientFactor` widens the two per-client
-   * budgets for an address many people share; the ceiling over everyone does not move.
+   * budgets for an address many people share; the ceiling over everyone does not move. Callers over
+   * Tor share a ceiling of their own, so they can never use up the one everybody else shares.
    */
   take(path: string, client: string, perClientFactor = 1): number {
     const group = ExpensiveToolLimiter.groupOf(path);
@@ -50,7 +57,9 @@ export class ExpensiveToolLimiter {
     const checks: Array<[string, RateWindow]> = [
       [`${group}|burst|${client}`, widened(limits.perIpBurst)],
       [`${group}|sustained|${client}`, widened(limits.perIpSustained)],
-      [`${group}|global`, limits.globalCeiling],
+      isTorCircuit(client)
+        ? [`${group}|tor`, { events: V1_TOR_CEILINGS[group], windowSeconds: 60 }]
+        : [`${group}|global`, limits.globalCeiling],
     ];
     const nowMs = this.now();
     let wait = 0;

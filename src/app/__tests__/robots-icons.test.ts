@@ -7,8 +7,7 @@ import { describe, expect, it, vi } from "vitest";
  * longest matching pattern wins, Allow on a tie) rather than by string matching.
  */
 
-vi.mock("@/lib/site", () => ({ isPublicStage: true, siteUrl: "https://shieldedscan.xyz" }));
-vi.mock("@/lib/network", () => ({ isTestnet: false }));
+vi.mock("@/lib/site", () => ({ isIndexable: true, siteUrl: "https://shieldedscan.xyz" }));
 
 function toRegex(pattern: string): RegExp {
   const anchored = pattern.endsWith("$");

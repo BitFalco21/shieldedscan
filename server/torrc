@@ -1,0 +1,32 @@
+# The Tor service behind the site's onion address. It hands every connection to the Caddy that runs
+# `server/Caddyfile.onion`, and knows nothing about the site.
+
+DataDirectory /var/lib/tor/data
+# Start-up and problems. Tor never logs who connects.
+Log notice stdout
+
+# This server's location is public already, so it does not hide itself: three hops fewer for every
+# reader, who keeps the three that hide them. A key used this way can never serve a hidden server.
+SocksPort 0
+HiddenServiceNonAnonymousMode 1
+HiddenServiceSingleHopMode 1
+
+# Holds the key that IS the address. Whoever has it can impersonate the site.
+HiddenServiceDir /var/lib/tor/service
+HiddenServicePort 80 172.31.250.2:80
+
+# Gives each visitor's circuit a number, which the limits count by. There is no address to count by.
+HiddenServiceExportCircuitID haproxy
+
+# In a flood, visitors whose browser does a small calculation go first; otherwise it costs nothing.
+HiddenServicePoWDefensesEnabled 1
+HiddenServicePoWQueueRate 20
+HiddenServicePoWQueueBurst 100
+
+# A browser opens a dozen connections; a circuit that opens more than this is closed. Low, because
+# idle connections are what a few circuits could use up.
+HiddenServiceMaxStreams 50
+HiddenServiceMaxStreamsCloseCircuit 1
+
+# Tor sizes this from the machine's memory, not from the container's limit of 256 MB.
+MaxMemInQueues 128 MB

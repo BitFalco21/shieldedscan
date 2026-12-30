@@ -1,4 +1,4 @@
-import { siteUrl } from "@/lib/site";
+import { siteLabel } from "@/lib/site";
 import type { TxCardFacts } from "./tx-card-facts";
 
 /**
@@ -24,7 +24,7 @@ export function siteCardFacts(): TxCardFacts {
     confirmed: false,
     txidShort: "",
     shape: "SHIELDED POOLS · CROSS-CHAIN FLOWS · NETWORK ANALYTICS",
-    host: siteUrl.replace(/^https?:\/\//, ""),
+    host: siteLabel,
     // No shield: this card reports on no transaction, and an outline shield would state
     // "transparent" about something that does not exist.
     shield: null,

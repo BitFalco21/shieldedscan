@@ -4,6 +4,7 @@ import { NetworkSwitchLink } from "@/components/NetworkSwitchLink";
 import { ZakuraMark } from "@/components/ZakuraMark";
 import { GITHUB_REPO_URL, NETLIFY_URL, X_PROJECT_URL, ZAKURA_URL } from "@/lib/links";
 import { isTestnet, siblingNetworkName } from "@/lib/network";
+import { isOnion } from "@/lib/site";
 
 /**
  * No donate on testnet: TAZ is worthless and the address is a mainnet one. The route itself
@@ -54,10 +55,12 @@ export function SiteFooter() {
           {/* The network toggle: terminal grammar, because the sibling deployment is this same
               site pointed at the other chain. It preserves the current path where the sibling
               has the route. */}
-          <NetworkSwitchLink className="text-ink-dim hover:text-green">
-            <span aria-hidden>&gt; </span>
-            {siblingNetworkName}
-          </NetworkSwitchLink>
+          {isOnion ? null : (
+            <NetworkSwitchLink className="text-ink-dim hover:text-green">
+              <span aria-hidden>&gt; </span>
+              {siblingNetworkName}
+            </NetworkSwitchLink>
+          )}
           <a
             href={X_PROJECT_URL}
             target="_blank"
@@ -94,17 +97,20 @@ export function SiteFooter() {
             <span>Zakura</span>
           </a>
         </p>
-        {/* Worded as the host's open-source plan asks, on every page. */}
-        <p className="mt-2 text-xs">
-          <a
-            href={NETLIFY_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-ink-dim hover:text-green"
-          >
-            This site is powered by Netlify
-          </a>
-        </p>
+        {/* Worded as the host's open-source plan asks, on every page it
+            can serve: the onion copy never runs there. */}
+        {isOnion ? null : (
+          <p className="mt-2 text-xs">
+            <a
+              href={NETLIFY_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-ink-dim hover:text-green"
+            >
+              This site is powered by Netlify
+            </a>
+          </p>
+        )}
       </div>
     </footer>
   );

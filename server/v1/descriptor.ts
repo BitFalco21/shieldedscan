@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { ONION_API_URL } from "@/lib/onion";
 import { coreRouteErrors, rejectUnknownParams, setCache } from "./http";
 import { exportsDescriptor } from "./export/describe";
 
@@ -49,6 +50,21 @@ export const V1_EXPENSIVE_LIMITS = {
     perIpSustained: { events: 5, windowSeconds: 60 },
     globalCeiling: { events: 60, windowSeconds: 60 },
   },
+} as const;
+
+/**
+ * The ceilings over everyone who comes through Tor (`server/Caddyfile.onion`), a minute each. Apart
+ * from the ones above and smaller: a Tor circuit costs nothing to open, so a limit per caller holds
+ * nobody back there. Tor can so never use up the ceilings everyone else shares. What it does share is
+ * the work itself: exports, for one, run one at a time whoever asked.
+ */
+export const V1_TOR_CEILINGS = {
+  general: 900,
+  windowedAnalytics: 60,
+  blockList: 120,
+  addressWindows: 20,
+  addressExport: 6,
+  mcp: 450,
 } as const;
 
 /**
@@ -105,6 +121,12 @@ export function v1DescriptorRoutes(extensionEndpoints: readonly string[]): Hono 
         perIpSustained: { events: 300, windowSeconds: 60 },
         globalCeiling: { events: 3600, windowSeconds: 60 },
         ...V1_EXPENSIVE_LIMITS,
+        overTor: {
+          note: "at the onion address the limits per IP apply per Tor circuit, and these ceilings over everyone on Tor replace the ones above",
+          baseUrl: ONION_API_URL,
+          globalCeilings: V1_TOR_CEILINGS,
+          windowSeconds: 60,
+        },
         perDay: null,
         perDayReason:
           "a daily per-IP counter means remembering an IP for 24 hours; counters live in memory with 60-second windows and no identity is ever stored. The arithmetic bound is ~432,000/day per IP",

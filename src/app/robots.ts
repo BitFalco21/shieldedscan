@@ -1,6 +1,5 @@
 import type { MetadataRoute } from "next";
-import { isTestnet } from "@/lib/network";
-import { isPublicStage, siteUrl } from "@/lib/site";
+import { isIndexable, siteUrl } from "@/lib/site";
 
 /**
  * While the site is a private preview, disallow everything — a leaked URL must not
@@ -8,13 +7,14 @@ import { isPublicStage, siteUrl } from "@/lib/site";
  *
  * The testnet deployment is never indexable, whatever the stage says: it runs with
  * NEXT_PUBLIC_STAGE=public on purpose (that flag also arms the fixture-refusal tripwire),
- * and indexed testnet figures would be indistinguishable from real ones in search results.
+ * and indexed testnet figures would be indistinguishable from real ones in search results. Nor is
+ * the onion copy, which is the same pages at a second address.
  *
  * `/social/` is disallowed even on mainnet: it is the social cards' render surface, public
  * so it can be screenshotted, but never a page a visitor arrives at.
  */
 export default function robots(): MetadataRoute.Robots {
-  if (!isPublicStage || isTestnet) {
+  if (!isIndexable) {
     return { rules: [{ userAgent: "*", disallow: "/" }] };
   }
   return {

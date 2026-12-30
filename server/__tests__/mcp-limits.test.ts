@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ExpensiveToolLimiter, forwardedClient } from "../mcp-limits";
-import { V1_EXPENSIVE_LIMITS } from "../v1/descriptor";
+import { V1_EXPENSIVE_LIMITS, V1_TOR_CEILINGS } from "../v1/descriptor";
 
 describe("ExpensiveToolLimiter", () => {
   it("widens an address many people share, and not the ceiling over everyone", () => {
@@ -52,6 +52,19 @@ describe("ExpensiveToolLimiter", () => {
       if (limiter.take("/v1/addresses/t1x/extremes", `client-${i}`) > 0) refused += 1;
     }
     expect(refused).toBe(5);
+  });
+
+  it("gives callers over Tor a ceiling of their own, which leaves everyone else's alone", () => {
+    const limiter = new ExpensiveToolLimiter(() => 5_000_000);
+    const path = "/v1/addresses/t1x/extremes";
+    let served = 0;
+    for (let i = 0; i < 500; i += 1) {
+      if (limiter.take(path, `fc00:dead:beef:4dad::${i.toString(16)}`) === 0) served += 1;
+    }
+    expect(served).toBe(V1_TOR_CEILINGS.addressWindows);
+    let others = 0;
+    for (let i = 0; i < 500; i += 1) if (limiter.take(path, `203.0.113.${i}`) === 0) others += 1;
+    expect(others).toBe(V1_EXPENSIVE_LIMITS.addressWindows.globalCeiling.events);
   });
 
   it("keys on the address Caddy added, not one the client claimed", () => {

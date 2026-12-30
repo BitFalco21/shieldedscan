@@ -52,4 +52,4 @@ export const OPERATOR_NAME = "@0xfalcoo";
 export const LEGAL_LAST_UPDATED = "19 August 2026";
 
 /** The privacy page's own date: it changes without the terms changing. */
-export const PRIVACY_LAST_UPDATED = "22 December 2026";
+export const PRIVACY_LAST_UPDATED = "30 December 2026";

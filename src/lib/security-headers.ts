@@ -67,10 +67,13 @@ export const BASE_SECURITY_HEADERS: readonly SecurityHeader[] = [
  * `plainHttp` is a site served over http, as a self-hosted copy on a home network is: there,
  * `upgrade-insecure-requests` sends every script and stylesheet to an https port that does not
  * answer, and HSTS means nothing. Both stay on every https site.
+ *
+ * `onion` is the copy at the onion address: a link to another site must not name the address the
+ * reader came from.
  */
 export function securityHeaders(
   isPublic: boolean,
-  { plainHttp = false }: { plainHttp?: boolean } = {},
+  { plainHttp = false, onion = false }: { plainHttp?: boolean; onion?: boolean } = {},
 ): SecurityHeader[] {
   const headers = plainHttp
     ? BASE_SECURITY_HEADERS.filter((h) => h.key !== "Strict-Transport-Security").map((h) =>
@@ -85,6 +88,10 @@ export function securityHeaders(
           : h,
       )
     : [...BASE_SECURITY_HEADERS];
+  if (onion) {
+    const i = headers.findIndex((h) => h.key === "Referrer-Policy");
+    headers[i] = { key: "Referrer-Policy", value: "same-origin" };
+  }
   if (!isPublic) headers.push({ key: "X-Robots-Tag", value: "noindex, nofollow" });
   return headers;
 }

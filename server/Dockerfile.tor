@@ -1,0 +1,12 @@
+# The Tor service for the site's onion address. The configuration is `server/torrc`.
+#
+#   docker build -f server/Dockerfile.tor -t shieldedscan-tor:<tag> .
+#
+# Everything is pinned. When Alpine replaces the package the build fails: read Tor's release notes,
+# then raise the version here. The key and Tor's state live in a mounted /var/lib/tor, owned by the
+# user the container runs as; the root file system can be read-only.
+FROM alpine:3.23.8@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+RUN apk add --no-cache tor=0.4.9.18-r0 && tor --list-modules | grep -q '^pow: yes$'
+COPY server/torrc /etc/tor/torrc
+USER 1000:1000
+ENTRYPOINT ["tor", "-f", "/etc/tor/torrc"]

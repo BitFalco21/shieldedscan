@@ -4,8 +4,7 @@
  * Testnet is a second deployment of this codebase (its own site, API and database), never a
  * runtime parameter threaded through the data port: the mainnet deployment holds no credentials
  * for and no route to the testnet API, so rendering testnet figures as mainnet is structurally
- * impossible. Nothing else in `src/` reads NEXT_PUBLIC_NETWORK directly; `next.config.ts` does,
- * because it loads before the `@/` alias resolves.
+ * impossible. Nothing else in `src/` reads NEXT_PUBLIC_NETWORK directly.
  */
 
 export type ZcashNetwork = "mainnet" | "testnet";

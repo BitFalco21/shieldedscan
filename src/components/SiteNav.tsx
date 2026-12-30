@@ -5,6 +5,7 @@ import { NavLinks } from "@/components/NavLinks";
 import { NetworkSwitch } from "@/components/NetworkSwitch";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { isTestnet } from "@/lib/network";
+import { isOnion } from "@/lib/site";
 
 export function SiteNav() {
   /* `bg-bg/60`: a faint scrim, a no-op on pages whose ground is already --bg. On the
@@ -55,8 +56,9 @@ export function SiteNav() {
           </noscript>
           {isTestnet ? null : <NavDonate />}
           {/* The network switcher sits at the far right: it is not a destination, it changes
-              which chain every destination shows. Present on both deployments. */}
-          <NetworkSwitch />
+              which chain every destination shows. Not over Tor: the test network has no onion
+              address, and its link would leave Tor. */}
+          {isOnion ? null : <NetworkSwitch />}
           {/* The theme menu sits beside the globe: a preference that changes how every page
               reads, not a destination. The one control on the site that writes to the
               visitor's browser — one key, disclosed on /privacy. */}

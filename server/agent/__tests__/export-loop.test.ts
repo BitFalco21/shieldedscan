@@ -147,15 +147,15 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const toolNames = (t: AgentTools) => t.defs().map((d) => d.function.name);
 
 /**
- * The prompt and tool list an agent without `export_data` sends: v74, the text v74 is less its
+ * The prompt and tool list an agent without `export_data` sends: v75, the text v76 is less its
  * data-file section and tool. Pinned so "off" is a text with a version a result can name; a prompt
  * or definition change re-pins these with its version bump.
  */
-const V74 = {
-  prompt: "1b4c8e058c187da6c852508a7447911b88257b1eb45d2d6392fef04df7e19bf8",
-  promptWithoutCharts: "082e83b7b0df838530131ea28979154bce00fbc6260dff4d02893efcbe6c82fb",
-  defs: "c1a3275cb960339c595d3565c0d4bf6e128da471c236a4c71533900bf7ed58b9",
-  defsWithoutCharts: "70523a9c020d56cd91eea97f0f7596fa0ef6f4b3894b9d0726c931a4bf9b9034",
+const V75 = {
+  prompt: "39ac7aa37bd35b09c1c9f708f217b3fdcd32b77d7a03daea8113ed072911a3e4",
+  promptWithoutCharts: "e2dda2f683122735f8fb2ee72ba2dc9ea45a01c4822d1260adf941ca321de42c",
+  defs: "c214b9eb5449a499d85f992c749b4ce19c347f83fac7c82e417e150e2a7c0e99",
+  defsWithoutCharts: "48e78de8839accd148436a9e2601c660a9a47104e8979db3f3c24c7968923305",
 };
 
 describe("the off switch", () => {
@@ -165,17 +165,17 @@ describe("the off switch", () => {
       exports: false,
     });
 
-  it("leaves the prompt and the tool list exactly v74's", () => {
-    expect(sha(systemPromptFor({ charts: true, exports: false }))).toBe(V74.prompt);
-    expect(sha(systemPromptFor({ charts: false, exports: false }))).toBe(V74.promptWithoutCharts);
-    expect(sha(JSON.stringify(off().defs()))).toBe(V74.defs);
-    expect(sha(JSON.stringify(off(false).defs()))).toBe(V74.defsWithoutCharts);
-    expect(promptVersion(false)).toBe(74);
+  it("leaves the prompt and the tool list exactly v75's", () => {
+    expect(sha(systemPromptFor({ charts: true, exports: false }))).toBe(V75.prompt);
+    expect(sha(systemPromptFor({ charts: false, exports: false }))).toBe(V75.promptWithoutCharts);
+    expect(sha(JSON.stringify(off().defs()))).toBe(V75.defs);
+    expect(sha(JSON.stringify(off(false).defs()))).toBe(V75.defsWithoutCharts);
+    expect(promptVersion(false)).toBe(75);
   });
 
   it("is a version bump only when on", () => {
     expect(promptVersion(true)).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe(75);
+    expect(SYSTEM_PROMPT_VERSION).toBe(76);
     expect(systemPromptFor({ charts: true, exports: true })).toBe(SYSTEM_PROMPT);
     expect(SYSTEM_PROMPT.match(/## Data files/g)).toHaveLength(1);
     expect(systemPromptFor({ charts: true, exports: false })).not.toMatch(
@@ -209,7 +209,7 @@ describe("the off switch", () => {
       body: JSON.stringify({ messages: [{ role: "user", content: "hello" }] }),
     });
     await res.text();
-    expect(sha(String(params[0]!.messages[0]!.content))).toBe(V74.prompt);
+    expect(sha(String(params[0]!.messages[0]!.content))).toBe(V75.prompt);
     expect(
       params[0]!.tools.map((t) => (t as { function: { name: string } }).function.name),
     ).not.toContain("export_data");
