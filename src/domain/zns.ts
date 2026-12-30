@@ -31,6 +31,10 @@ const ZNS_INPUT_SUFFIXES = [ZNS_SUFFIX, ".zcash"] as const;
  */
 export const ZNS_MAX_LAG_BLOCKS = 100;
 
+/** What a name does and does not say, wherever one is shown with its address. */
+export const ZNS_CAVEAT =
+  "A Zcash name is chosen by whoever registers it. It shows where they pointed it, not who holds this address.";
+
 /** Every action the registry records. A release ends a registration; the other two bind one. */
 export type ZnsEventAction = "CLAIM" | "UPDATE" | "RELEASE";
 
@@ -68,9 +72,9 @@ export interface ZnsNameEvent {
  * One name lookup's answer. The normalised name is echoed so the adapter can refuse a
  * response to a different question.
  *
- * `withheld` is not "no such name": it means the registry was too far behind our chain, or
- * unread for too long, to be trusted at all, and `registrations` is then empty. Rendered as
- * unavailable, never as a miss.
+ * `withheld` is not "no such name": it means the registry was too far behind our chain or unread
+ * for too long, or that what it says of this name failed our checks. `registrations` is then empty.
+ * Rendered as unavailable, never as a miss.
  */
 export interface ZnsLookup {
   query: string;
@@ -96,7 +100,10 @@ export interface ZnsLookup {
  * ending needs its dot.
  */
 export function parseZnsName(raw: string): string | null {
-  let q = raw.trim().toLowerCase();
+  let q = raw.trim();
+  // Before lower-casing, which turns the Kelvin sign into an ordinary k.
+  if (/[^\x00-\x7f]/.test(q)) return null;
+  q = q.toLowerCase();
   const suffix = ZNS_INPUT_SUFFIXES.find((s) => q.endsWith(s));
   if (suffix !== undefined) q = q.slice(0, -suffix.length);
   return ZNS_NAME_RE.test(q) ? q : null;

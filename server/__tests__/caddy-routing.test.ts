@@ -167,6 +167,14 @@ describe("the rate limits", () => {
     }
   });
 
+  it("counts every name lookup, whatever headers it carries", () => {
+    const api = block("api.shieldedscan.xyz");
+    // A matcher on one line holds a path and nothing else, so no header can step around it.
+    expect(api).toMatch(/^\t@v1_names path \/v1\/names\/\*$/m);
+    const zones = limits.filter((l) => l.matcher === "@v1_names");
+    expect(zones.map((z) => z.keys)).toEqual([[PER_CALLER, PER_CALLER], ["v1_names"]]);
+  });
+
   it("keeps no metrics, which would remember every caller's address until a restart", () => {
     expect(caddyfile).toMatch(/^\(no_key_metrics\) \{\n\tdisable_metrics\n\}$/m);
     for (const { matcher, body } of limits)

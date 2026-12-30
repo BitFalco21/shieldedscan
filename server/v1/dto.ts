@@ -993,6 +993,41 @@ export interface V1MempoolTransactions {
   asOf: number;
 }
 
+/** The action a registration rests on, with the depth it has on our chain. */
+export interface V1NameBinding {
+  action: "claim" | "update";
+  txid: string;
+  height: number;
+  /** The block's time, unix seconds, from our index. */
+  timestamp: number;
+  /** Blocks from the binding's to `tipHeight`, both included. */
+  confirmations: number;
+}
+
+export interface V1Name {
+  /** The bare name that was looked up: lower case, no ending. */
+  name: string;
+  /**
+   * `unverified`: the registry lists the name and our own checks excluded it. It is never reported
+   * as `unregistered`, and carries no address.
+   */
+  status: "registered" | "expired" | "released" | "unregistered" | "unverified";
+  /** Set only when `status` is `registered`. */
+  address: string | null;
+  /** Unix seconds; null for a registration that never expires (then with a reason) or for none. */
+  expiresAt: number | null;
+  /** Null unless `status` is `registered` or `expired`. */
+  binding: V1NameBinding | null;
+  /** The registry's own synced height when it was read. */
+  indexerHeight: number;
+  /** Our indexed tip at that read, which the figures above were compared with. */
+  tipHeight: number;
+  caveat: string;
+  /** When the registry was read, unix seconds; expiry is judged at the time of the answer. */
+  asOf: number;
+  unknowns?: V1Unknowns;
+}
+
 export interface V1MonthPoint {
   periodStart: number;
   topHeight: number;

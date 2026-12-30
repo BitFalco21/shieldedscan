@@ -12,7 +12,7 @@ import type { ZnsTracker } from "./zns";
  * the route is not deployed. 503 until the first snapshot; 400 for a string that cannot be a name.
  *
  * Forward only (see `ZnsTracker.lookupName` for why there is no by-address route). Token-gated by
- * the default-deny middleware and not on `/v1`.
+ * the default-deny middleware; the public lookup is `/v1/names/{name}` (`v1/names.ts`).
  */
 export const ZNS_NAME_PATH = "/chain/zns/name";
 

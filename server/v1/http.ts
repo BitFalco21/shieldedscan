@@ -53,6 +53,8 @@ const CACHE_CLASSES = {
   settledWindow: "public, max-age=3600, s-maxage=3600",
   /** The windowed analytics; closed windows are held for hours in process, so a minute here is free. */
   windowedAnalytics: "public, max-age=60, s-maxage=60",
+  /** An answer somebody may pay to: a kept copy could name an address since moved away from. */
+  never: "no-store",
 } as const;
 
 export type CacheClass = keyof typeof CACHE_CLASSES;

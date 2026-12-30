@@ -159,7 +159,14 @@ const NUMBER_PARAMS = new Set(["min", "minZec", "minUsd", "minFiat"]);
 const CLOSED_SET = /^[a-z0-9-]+( \| [a-z0-9-]+)+$/;
 
 /** Catalogue types that only repeat the property's own JSON type or its description. */
-const PLAIN_TYPES = new Set(["string", "integer", "number", "cursor"]);
+const PLAIN_TYPES = new Set([
+  "string",
+  "integer",
+  "number",
+  "cursor",
+  "field path",
+  "comma-separated field paths",
+]);
 
 /** What a value looks like, for a model; every tool pays for it, so nothing is said twice. */
 function valueHint(p: ApiParam): string {
@@ -532,7 +539,7 @@ export function mcpRoutes(deps: McpDeps): Hono {
         content: [
           {
             type: "text",
-            text: `rate limited: this tool reads one of the costliest endpoints; try again in ${wait} s`,
+            text: `rate limited: this endpoint has a tighter limit of its own; try again in ${wait} s`,
           },
         ],
         isError: true,

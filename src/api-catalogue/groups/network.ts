@@ -92,7 +92,7 @@ export const NETWORK_GROUP: ApiGroup = {
       path: "/v1/network/halving",
       title: "Next halving and the subsidy split",
       description:
-        "Blocks and estimated time to the next halving, and the block subsidy now and after it: split between the miner, the funding streams and the lockbox, each share with both its terms, and every stream with the node's own label and ZIP link for it. The subsidies come from the node's own `getblocksubsidy`.",
+        "Blocks and estimated time to the next halving, and the block subsidy now and after it: split between the miner, the funding streams and the lockbox, each share with both its terms, and every stream with the node's own label and ZIP link.",
       params: [],
       exampleResponse: `{
   "height": 3533753,

@@ -21,6 +21,7 @@ import { PRIVACY_GROUP } from "./groups/privacy";
 import { CROSSCHAIN_GROUP } from "./groups/crosschain";
 import { REORGS_GROUP } from "./groups/reorgs";
 import { MEMPOOL_GROUP } from "./groups/mempool";
+import { NAMES_GROUP } from "./groups/names";
 import { ANALYTICS_GROUP } from "./groups/analytics";
 import { MINING_GROUP } from "./groups/mining";
 import { withFormatParam } from "./exports";
@@ -44,6 +45,7 @@ export const API_GROUPS: ApiGroup[] = withFormatParam([
   MINING_GROUP,
   NODES_GROUP,
   PRIVACY_GROUP,
+  NAMES_GROUP,
   CROSSCHAIN_GROUP,
   REORGS_GROUP,
   MEMPOOL_GROUP,

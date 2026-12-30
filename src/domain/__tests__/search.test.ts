@@ -39,6 +39,12 @@ describe("classifySearchQuery", () => {
     });
     expect(classifySearchQuery("0xbtc")).toMatchObject({ type: "name", name: "0xbtc" });
   });
+  it("never reads a lookalike letter as the Latin one it resembles", () => {
+    // The Kelvin sign lower-cases to an ordinary k, which would land on somebody else's name.
+    expect(classifySearchQuery("\u212Aitty.zcash").type).toBe("invalid");
+    expect(classifySearchQuery("\u0430drian.zcash").type).toBe("invalid");
+  });
+
   it("`.zec` reaches the same name as `.zcash` — ZNS treats them as one", () => {
     expect(classifySearchQuery("zechariah.zec")).toMatchObject({ type: "name", name: "zechariah" });
     expect(classifySearchQuery(" Zenith.ZEC ")).toMatchObject({ type: "name", name: "zenith" });

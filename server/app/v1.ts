@@ -23,6 +23,8 @@ import { V1_MINING_PATH, v1MiningRoutes } from "../v1/mining";
 import { V1_NODES_PATHS, v1NodesRoutes } from "../v1/network-nodes";
 import { V1_ATTESTATIONS_PATHS, v1AttestationRoutes } from "../v1/attestations";
 import type { AttestationReader } from "../attestation/routes";
+import { V1_NAMES_PATH, v1NameRoutes } from "../v1/names";
+import type { ZnsNameSource } from "../zns-names";
 import { reorgHistoryReader } from "../v1/reorg-history";
 import { type V1ChainPort, type V1Extension, v1Routes } from "../v1/routes";
 import { V1_TRANSPARENT_PATH, v1TransparentRoutes } from "../v1/transparent-series";
@@ -74,6 +76,8 @@ export interface V1AppDeps {
   hubQueue?: HubQueueReader | undefined;
   /** The hub enclave's attestation record, shared with the private route. */
   attestations?: AttestationReader | undefined;
+  /** Where names point: the primary's own table, or a replica's copy of it. */
+  znsNames?: ZnsNameSource | undefined;
   log: (message: string) => void;
 }
 
@@ -222,6 +226,11 @@ function v1Extensions(
   // The hub enclave's attestation record: read from the table the primary's tracker keeps.
   if (deps.attestations && !IS_TESTNET) {
     out.push({ routes: v1AttestationRoutes(deps.attestations), endpoints: V1_ATTESTATIONS_PATHS });
+  }
+  // Mounted without a source too, where every lookup is refused. An agent alone does not mount it:
+  // Zeno looks no name up, because a name is a payment instruction from a third party's registry.
+  if (PUBLIC_API_ENABLED && !IS_TESTNET) {
+    out.push({ routes: v1NameRoutes(deps.znsNames), endpoints: [V1_NAMES_PATH] });
   }
   if (deps.publicChainSource) {
     out.push({

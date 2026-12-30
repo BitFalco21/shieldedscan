@@ -246,6 +246,31 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 		}
 	}
 
+	# Where a Zcash name points. Also inside @v1. A lookup is answered from memory, so these bound
+	# not its cost but how fast one caller can try names: the API gives no list of them.
+	@v1_names path /v1/names/*
+	rate_limit @v1_names {
+		import no_key_metrics
+		zone v1_names_ip {
+			key {remote_host}
+			events 60
+			window 1m
+		}
+		zone v1_names_burst {
+			key {remote_host}
+			events 5
+			window 1s
+		}
+	}
+	rate_limit @v1_names {
+		import no_key_metrics
+		zone v1_names_global {
+			key v1_names
+			events 600
+			window 1m
+		}
+	}
+
 	# ------------------------------------------------------------------ /mcp
 	#
 	# The public MCP server: every tool is one /v1 read dispatched in-process, so a call here does

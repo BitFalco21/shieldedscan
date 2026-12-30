@@ -287,6 +287,29 @@ http://api.shield2h2hjg7jlwn3qip7rbwbw5kvbkz7j4jndb65etbxmmnbfu26yd.onion {
 		}
 	}
 
+	@tor_v1_names path /v1/names/*
+	rate_limit @tor_v1_names {
+		import no_key_metrics
+		zone tor_v1_names_circuit {
+			key {remote_host}
+			events 60
+			window 1m
+		}
+		zone tor_v1_names_burst {
+			key {remote_host}
+			events 5
+			window 1s
+		}
+	}
+	rate_limit @tor_v1_names {
+		import no_key_metrics
+		zone tor_v1_names_global {
+			key tor_v1_names
+			events 120
+			window 1m
+		}
+	}
+
 	@tor_mcp path /mcp /mcp/*
 	rate_limit @tor_mcp {
 		import no_key_metrics

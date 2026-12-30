@@ -144,6 +144,8 @@ describe("its limits", () => {
       ["tor_v1_address_burst", "v1_address_burst"],
       ["tor_v1_address_export_circuit", "v1_address_export_ip"],
       ["tor_v1_address_export_burst", "v1_address_export_burst"],
+      ["tor_v1_names_circuit", "v1_names_ip"],
+      ["tor_v1_names_burst", "v1_names_burst"],
       ["tor_mcp_circuit", "mcp_ip"],
       ["tor_mcp_burst", "mcp_burst"],
     ] as const)
@@ -153,6 +155,7 @@ describe("its limits", () => {
       ["tor_v1_blocks", "v1_block_list"],
       ["tor_v1_address", "v1_address"],
       ["tor_v1_address_export", "v1_address_export"],
+      ["tor_v1_names", "v1_names"],
     ] as const)
       expect(matcher(api, tor), tor).toBe(matcher(main, open));
   });
@@ -164,6 +167,7 @@ describe("its limits", () => {
       blockList: zone(onion, "tor_v1_blocks_global"),
       addressWindows: zone(onion, "tor_v1_address_global"),
       addressExport: zone(onion, "tor_v1_address_export_global"),
+      nameLookups: zone(onion, "tor_v1_names_global"),
       mcp: zone(onion, "tor_mcp_global"),
     };
     for (const [group, { events, window }] of Object.entries(ceilings)) {
@@ -176,12 +180,14 @@ describe("its limits", () => {
       );
     const row = API_RATE_LIMITS.find((r) => r.scope === "Over Tor, all callers")!;
     expect(row.limit).toBe(`${V1_TOR_CEILINGS.general} requests`);
-    const { windowedAnalytics, blockList, addressWindows, addressExport, mcp } = V1_TOR_CEILINGS;
+    const { windowedAnalytics, blockList, addressWindows, addressExport, nameLookups, mcp } =
+      V1_TOR_CEILINGS;
     expect(row.note.match(/\d+/g)!.map(Number)).toEqual([
       windowedAnalytics,
       blockList,
       addressWindows,
       addressExport,
+      nameLookups,
       mcp,
     ]);
   });

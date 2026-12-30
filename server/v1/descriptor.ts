@@ -6,7 +6,8 @@ import { exportsDescriptor } from "./export/describe";
 export const V1_VERSION = "1.0.0-beta";
 
 /**
- * The tighter per-endpoint limits Caddy enforces on the costliest public reads, published in the
+ * The tighter per-endpoint limits Caddy enforces on the costliest public reads, and on name lookups,
+ * where they slow down guessing through the names rather than bound a cost. Published in the
  * descriptor and applied again inside the MCP server (whose calls reach these endpoints
  * in-process, past Caddy). `v1-routes.test.ts` holds these figures to the Caddyfile.
  */
@@ -50,6 +51,12 @@ export const V1_EXPENSIVE_LIMITS = {
     perIpSustained: { events: 5, windowSeconds: 60 },
     globalCeiling: { events: 60, windowSeconds: 60 },
   },
+  nameLookups: {
+    appliesTo: ["/v1/names/{name}"],
+    perIpBurst: { events: 5, windowSeconds: 1 },
+    perIpSustained: { events: 60, windowSeconds: 60 },
+    globalCeiling: { events: 600, windowSeconds: 60 },
+  },
 } as const;
 
 /**
@@ -64,6 +71,7 @@ export const V1_TOR_CEILINGS = {
   blockList: 120,
   addressWindows: 20,
   addressExport: 6,
+  nameLookups: 120,
   mcp: 450,
 } as const;
 

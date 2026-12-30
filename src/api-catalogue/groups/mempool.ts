@@ -104,7 +104,7 @@ export const MEMPOOL_GROUP: ApiGroup = {
           type: "YYYY-MM-DD",
           required: false,
           description:
-            "First UTC day, inclusive. Absent with `to`: the last 7 complete days; alone: when recording began.",
+            "First UTC day. Absent with `to`: the last 7 complete days; alone: when recording began.",
           example: "2026-12-10",
         },
         {
@@ -112,8 +112,7 @@ export const MEMPOOL_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description:
-            "UTC day the window ends BEFORE (exclusive). Absent with `from` given: today.",
+          description: "UTC day the window ends BEFORE. Absent with `from` given: today.",
           example: "2026-12-17",
         },
         {
