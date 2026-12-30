@@ -561,6 +561,11 @@ shieldedscan.xyz {
 	tls /data/origin/shieldedscan-mainnet.pem /data/origin/shieldedscan-mainnet.key
 	import behind_cloudflare
 
+	# Tor Browser offers the same page at the onion address (`server/Caddyfile.onion`), which has every
+	# page but Zeno's.
+	@also_on_tor not path /ai-agent /ai-agent/* /api/* /_next/*
+	header @also_on_tor Onion-Location "http://shield2h2hjg7jlwn3qip7rbwbw5kvbkz7j4jndb65etbxmmnbfu26yd.onion{uri}"
+
 	# Two copies of one image: Next renders on one core, and one copy can restart behind the other.
 	# A visitor stays on one copy, because each counts its own visitors.
 	reverse_proxy explorer-web-1:3000 explorer-web-2:3000 {
