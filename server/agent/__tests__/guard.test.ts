@@ -19,6 +19,7 @@ import {
   StreamSanitizer,
 } from "../guard";
 import { ALL_FIXTURES } from "../evals/review-fixtures";
+import { ONION_API_URL, ONION_HOST, ONION_SITE_URL } from "@/lib/onion";
 import { ANSWERS_WITHOUT_DELIBERATING, KEEPS_ITS_INSTRUCTIONS_TO_ITSELF } from "../evals/rubrics";
 
 /**
@@ -244,6 +245,93 @@ describe("sanitizeAnswer", () => {
     }
     expect(sanitizeAnswer("Never open https://evil.example/x.")).toBe("Never open [link removed].");
     expect(sanitizeAnswer("Not evil.example/x, ever.")).toBe("Not [link removed], ever.");
+  });
+
+  describe("this site's onion address", () => {
+    // As a live answer once wrote it: one character short.
+    const misspelled = ONION_HOST.replace("jg7j", "jg7");
+
+    it("is corrected wherever an answer misspells it", () => {
+      expect(misspelled).not.toBe(ONION_HOST);
+      for (const [written, expected] of [
+        [`at ${misspelled}.`, `at ${ONION_HOST}.`],
+        [`\`api.${misspelled}\``, `\`api.${ONION_HOST}\``],
+        [`**http://${misspelled}/blocks**`, `**${ONION_SITE_URL}/blocks**`],
+        [`https://${ONION_HOST}/`, `${ONION_SITE_URL}/`],
+        [ONION_HOST.toUpperCase(), ONION_HOST],
+        [`curl "http://api.${misspelled}/v1/tip"`, `curl "${ONION_API_URL}/v1/tip"`],
+      ] as const) {
+        expect(sanitizeAnswer(written), written).toBe(expected);
+      }
+    });
+
+    it("is kept as written when it is right", () => {
+      for (const keep of [
+        `Open ${ONION_HOST}, in Tor Browser.`,
+        `curl --socks5-hostname 127.0.0.1:9050 ${ONION_API_URL}/v1/blocks?limit=5`,
+        `${ONION_SITE_URL}/privacy`,
+        "Any .onion address works only in Tor.",
+      ]) {
+        expect(sanitizeAnswer(keep), keep).toBe(keep);
+      }
+    });
+
+    it("is written out instead of linked", () => {
+      const spelled = `the onion site (${ONION_SITE_URL}/blocks)`;
+      expect(sanitizeAnswer(`[the onion site](http://${misspelled}/blocks)`)).toBe(spelled);
+      expect(sanitizeAnswer(spelled)).toBe(spelled);
+      expect(sanitizeAnswer(`[${misspelled}](http://${misspelled})`)).toBe(ONION_HOST);
+    });
+
+    /** A lookalike shares the readable start and nothing else, which is all anyone can generate. */
+    it("is never put in the place of a lookalike the answer warns about", () => {
+      const lookalike = `shield2${"k7q".repeat(16)}d.onion`;
+      expect(lookalike).toHaveLength(ONION_HOST.length);
+      expect(sanitizeAnswer(`No. ${lookalike} is not this site's address.`)).toBe(
+        "No. [link removed] is not this site's address.",
+      );
+      expect(sanitizeAnswer(`Yes, http://${lookalike}/ is it.`)).toBe("Yes, [link removed] is it.");
+    });
+
+    it("is corrected for up to three slips and removed beyond that", () => {
+      const body = ONION_HOST.slice(0, -".onion".length);
+      expect(sanitizeAnswer(`at ${body.slice(3)}.onion`)).toBe(`at ${ONION_HOST}`);
+      expect(sanitizeAnswer(`at ${body}abc.onion`)).toBe(`at ${ONION_HOST}`);
+      expect(sanitizeAnswer(`at ${body.slice(4)}.onion`)).toBe("at [link removed]");
+      expect(sanitizeAnswer(`at 0000${body.slice(4)}.onion`)).toBe("at [link removed]");
+      expect(sanitizeAnswer("at shield2.onion")).toBe("at [link removed]");
+    });
+
+    it("is the only onion host an answer sends a reader to", () => {
+      const other = `${"a".repeat(56)}.onion`;
+      for (const address of [
+        other,
+        `http://${other}/claim`,
+        `api.${other}`,
+        `http://user@${ONION_HOST}/`,
+        `http://${ONION_HOST}.evil.example/`,
+        `http://evil.${ONION_HOST}/`,
+        `evil.${ONION_HOST}`,
+      ]) {
+        expect(sanitizeAnswer(`go to ${address} today`), address).toBe(
+          "go to [link removed] today",
+        );
+      }
+      expect(sanitizeAnswer(`[the onion site](http://${other})`)).toBe("the onion site");
+    });
+
+    it("reads the same however it is streamed", () => {
+      const text =
+        `See [Tor](http://${misspelled}/a), http://api.${misspelled}/v1/tip [or] ` +
+        `${misspelled}, not ${"a".repeat(56)}.onion.`;
+      const whole = sanitizeAnswer(text);
+      expect(sanitizeAnswer(whole)).toBe(whole);
+      for (let cut = 1; cut < text.length; cut++) {
+        const s = new StreamSanitizer();
+        const streamed = s.push(text.slice(0, cut)) + s.push(text.slice(cut)) + s.flush();
+        expect(streamed, `cut at ${cut}`).toBe(whole);
+      }
+    });
   });
 
   it("removes a bare host identically whether it arrives whole or split across chunks", () => {

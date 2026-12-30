@@ -4,6 +4,7 @@ import { DONATION_ADDRESS } from "@/lib/donation";
 import { formatZec } from "@/lib/format";
 import { STATIC_PATHS } from "@/app/sitemap";
 import { API_GROUPS } from "@/api-catalogue";
+import { AGENT_ROUTER_LABEL } from "@/lib/agent";
 import { apiBaseUrl } from "@/lib/site";
 import {
   MAX_LISTED_PER_NAME,
@@ -321,6 +322,13 @@ describe("the privacy policy section", () => {
     expect(out).toMatch(/NEVER state a retention period/);
     // It says what to answer instead, because a bare prohibition is how a gap gets filled.
     expect(out).toMatch(/The page states no retention window/);
+  });
+
+  it("says who sees a lookup over Tor, and what carries a question to the agent", () => {
+    const out = privacy();
+    expect(out).toMatch(/looked up over Tor, open with yes/);
+    expect(out).toContain(AGENT_ROUTER_LABEL);
+    expect(out).toMatch(/question put to you NEVER passes through Cloudflare/);
   });
 
   it("states no retention figure of its own", () => {

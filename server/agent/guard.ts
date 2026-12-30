@@ -15,7 +15,9 @@
 import { printableOnly } from "@/lib/printable";
 import { entityHrefIsRoutable } from "@/lib/entity-page";
 import { isAllowedAnswerUrl } from "@/lib/answer-links";
+import { ONION_HOST } from "@/lib/onion";
 import { isSameOriginPath } from "@/lib/safe-href";
+import { correctOwnOnion, isOwnOnionAddress } from "./onion-address";
 import { isAskPage } from "./ask-pages";
 import type { AskPage } from "./ask-pages";
 import { TOOL_NAMES } from "./tools/names";
@@ -149,7 +151,7 @@ const BARE_URL_RE =
  * purpose: an open `\.[a-z]{2,}` would match version numbers and ticker pairs.
  */
 const BARE_HOST_RE =
-  /(?<![\w@/.-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|xyz|ly|me|app|co|info|finance|exchange|example|link|site|online|top|to|gg|cc|pro|dev|cash|ai|so|sh|ru|cn|club|live|store|money|crypto|zone|eu|uk|biz|tv|cx|ws|su|vip|icu|cfd|sbs|wtf|lol|bet|gift|tech|cloud|click|website)\b(?:\/[^\s)\]`"'<>]*)?/gi;
+  /(?<![\w@/.-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|xyz|ly|me|app|co|info|finance|exchange|example|link|site|online|top|to|gg|cc|pro|dev|cash|ai|so|sh|ru|cn|club|live|store|money|crypto|zone|eu|uk|biz|tv|cx|ws|su|vip|icu|cfd|sbs|wtf|lol|bet|gift|tech|cloud|click|website|onion)\b(?:\/[^\s)\]`"'<>]*)?/gi;
 /** Ends the sentence around an address, not the address: "see https://z.cash/." */
 const AFTER_ADDRESS = new Set(".,;:!?'\"*_…”’»>");
 
@@ -158,7 +160,8 @@ function keepAllowed(match: string, toUrl: (address: string) => string): string 
   let end = match.length;
   while (end > 0 && AFTER_ADDRESS.has(match[end - 1]!)) end--;
   const address = match.slice(0, end);
-  return (isAllowedAnswerUrl(toUrl(address)) ? address : REMOVED_LINK) + match.slice(end);
+  const allowed = isOwnOnionAddress(address) || isAllowedAnswerUrl(toUrl(address));
+  return (allowed ? address : REMOVED_LINK) + match.slice(end);
 }
 
 /** What stands in for a URL the answer may not carry. Plain text; nothing here is fetchable. */
@@ -191,9 +194,14 @@ const PRIVATE_PATH_RE =
  */
 export function sanitizeAnswer(text: string): string {
   let out = text.replace(IMAGE_RE, "");
-  out = out.replace(LINK_RE, (match, label: string, href: string) =>
-    isAllowedHref(href) ? match : label,
-  );
+  // Before the links, so an address inside one is corrected too.
+  out = correctOwnOnion(out);
+  out = out.replace(LINK_RE, (match, label: string, href: string) => {
+    if (isAllowedHref(href)) return match;
+    // Most browsers cannot open an onion link, so it is written out to be copied into one that can.
+    const isOnion = isOwnOnionAddress(href.trim());
+    return isOnion && !label.includes(ONION_HOST) ? `${label} (${href.trim()})` : label;
+  });
   out = out.replace(HTML_TAG_RE, "");
   /*
    * A bare non-allowlisted URL becomes a neutral placeholder, never its host. Reducing it to the host
