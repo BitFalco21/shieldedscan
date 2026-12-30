@@ -13,6 +13,7 @@ import {
   type MempoolRow,
   type RawMempoolEntry,
 } from "../mempool-recorder";
+import type { MempoolKind } from "../mempool-kind";
 
 /**
  * The recorder's loop with a fake node and a store that records what it was asked to do. What the
@@ -31,8 +32,11 @@ class FakeStore implements MempoolRecorderStore {
   unlisted: { listed: string[]; goneAt: number }[] = [];
   tips: { hash: string; height: number; seenAt: number }[] = [];
   actions: { txid: string; actions: number }[] = [];
+  kinds: { txid: string; kind: MempoolKind }[] = [];
   failUpsert = 0;
   failActions = 0;
+  /** Thrown by every kinds write while set. */
+  kindsError: Error | null = null;
   /** What the next upsert throws, once. */
   upsertError: Error | null = null;
   /** Fail the upsert whose chunk starts with this txid, once. */
@@ -94,7 +98,7 @@ class FakeStore implements MempoolRecorderStore {
   async markGone(txids: string[], goneAt: number, tip: number, exact: boolean) {
     this.gone.push({ txids, goneAt, tip, exact });
   }
-  async unknownActions() {
+  async needingBody() {
     return this.unknown;
   }
   async markUnlistedGone(listed: string[], goneAt: number) {
@@ -110,6 +114,10 @@ class FakeStore implements MempoolRecorderStore {
       throw new Error("db down");
     }
     this.actions.push(...rows);
+  }
+  async setKinds(rows: { txid: string; kind: MempoolKind }[]) {
+    if (this.kindsError !== null) throw this.kindsError;
+    this.kinds.push(...rows);
   }
 }
 
@@ -417,6 +425,82 @@ describe("mempool recorder", () => {
     expect(h.store.actions).toEqual([{ txid: id(1), actions: 3 }]);
   });
 
+  describe("the privacy kind, from the body fetched for the actions", () => {
+    const transparent = (): RpcTransaction => ({
+      ...body(0),
+      vin: [{ txid: id(9), vout: 0, sequence: 0, scriptSig: { hex: "00" } }],
+    });
+
+    it("is stored with the actions, from one fetch per transaction", async () => {
+      const h = harness();
+      let fetches = 0;
+      h.bodies = async (txid) => {
+        fetches += 1;
+        if (txid === id(1)) return transparent();
+        if (txid === id(2)) return { ...transparent(), orchard: body(2).orchard };
+        return body(2);
+      };
+      h.mempool = { [id(1)]: entry(T0), [id(2)]: entry(T0), [id(3)]: entry(T0) };
+      await h.recorder.pass();
+      await h.recorder.drainActions();
+      expect(h.store.kinds).toEqual([
+        { txid: id(1), kind: "transparent" },
+        { txid: id(2), kind: "mixed" },
+        { txid: id(3), kind: "shielded" },
+      ]);
+      expect(h.store.actions).toHaveLength(3);
+      expect(fetches).toBe(3);
+    });
+
+    it("is stored where the actions cannot be known", async () => {
+      const h = harness();
+      h.bodies = async () => ({ ...body(0), vin: [{ txid: id(9), vout: 0, sequence: 0 }] });
+      h.mempool = { [id(1)]: entry(T0) };
+      await h.recorder.pass();
+      await h.recorder.drainActions();
+      expect(h.store.actions).toEqual([]);
+      expect(h.store.kinds).toEqual([{ txid: id(1), kind: "transparent" }]);
+    });
+
+    it("stays unknown for a body that cannot be classified, and never becomes a default", async () => {
+      const h = harness();
+      // No `orchard` object at all: the parser refuses the shape.
+      h.bodies = async () => ({ ...body(0), orchard: undefined }) as unknown as RpcTransaction;
+      h.mempool = { [id(1)]: entry(T0) };
+      await h.recorder.pass();
+      await h.recorder.drainActions();
+      expect(h.store.kinds).toEqual([]);
+      expect(h.store.actions).toEqual([{ txid: id(1), actions: 0 }]);
+      expect(h.recorder.queued).toBe(0);
+    });
+
+    it("is retried when its write fails, without losing the actions", async () => {
+      const h = harness();
+      h.mempool = { [id(1)]: entry(T0) };
+      await h.recorder.pass();
+      h.store.kindsError = new Error("statement timeout");
+      await h.recorder.drainActions();
+      expect(h.store.actions).toEqual([{ txid: id(1), actions: 3 }]);
+      h.store.kindsError = null;
+      await h.recorder.drainActions();
+      expect(h.store.kinds).toEqual([{ txid: id(1), kind: "shielded" }]);
+      expect(h.recorder.queued).toBe(0);
+    });
+
+    it("costs no repeated fetch while the column does not exist, and says so", async () => {
+      const h = harness();
+      h.mempool = { [id(1)]: entry(T0) };
+      await h.recorder.pass();
+      h.store.kindsError = Object.assign(new Error('column "kind" does not exist'), {
+        code: "42703",
+      });
+      await h.recorder.drainActions();
+      expect(h.store.actions).toEqual([{ txid: id(1), actions: 3 }]);
+      expect(h.recorder.queued).toBe(0);
+      expect(h.logs.some((l) => l.includes('column "kind" does not exist'))).toBe(true);
+    });
+  });
+
   it("bounds the actions queue and says so", async () => {
     const h = harness();
     h.mempool = Object.fromEntries(
@@ -492,7 +576,7 @@ describe("mempool recorder", () => {
   it("queues the recent rows a restart left without actions", async () => {
     const h = harness();
     h.store.unknown = [id(7), id(8)];
-    await h.recorder.sweepUnknownActions();
+    await h.recorder.sweepNeedingBody();
     expect(h.recorder.queued).toBe(2);
     await h.recorder.drainActions();
     expect(h.store.actions.map((a) => a.txid)).toEqual([id(7), id(8)]);

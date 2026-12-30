@@ -147,15 +147,15 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const toolNames = (t: AgentTools) => t.defs().map((d) => d.function.name);
 
 /**
- * The prompt and tool list an agent without `export_data` sends: v79, the text v80 is less its
+ * The prompt and tool list an agent without `export_data` sends: v81, the text v82 is less its
  * data-file section and tool. Pinned so "off" is a text with a version a result can name; a prompt
  * or definition change re-pins these with its version bump.
  */
 const V75 = {
   prompt: "dbc78a16214e2395c7ce5ab899fa5f4be824f3cfb8076e7ff1d91761895876f7",
   promptWithoutCharts: "65346fa3e49549776202d68d60396bce71955c84d51c464bf8ab7b4d7b353bb0",
-  defs: "4f37bcf8ac23756ffc13d366e909d2c544c12d3f3019fc3299d6f27b8959c20c",
-  defsWithoutCharts: "592e380fc1f70c838f4bd44f6603763414818f62a63d11082044136a341332dd",
+  defs: "68db77c39a61d3c8fb7a85a02608dbfabe620d3661a6baeeb1472b25011a46e0",
+  defsWithoutCharts: "bf2c2b53b744634926429f46f27fdb330c3ac4af78e227db86d4c97230797f92",
 };
 
 describe("the off switch", () => {
@@ -165,17 +165,17 @@ describe("the off switch", () => {
       exports: false,
     });
 
-  it("leaves the prompt and the tool list exactly v79's", () => {
+  it("leaves the prompt and the tool list exactly v81's", () => {
     expect(sha(systemPromptFor({ charts: true, exports: false }))).toBe(V75.prompt);
     expect(sha(systemPromptFor({ charts: false, exports: false }))).toBe(V75.promptWithoutCharts);
     expect(sha(JSON.stringify(off().defs()))).toBe(V75.defs);
     expect(sha(JSON.stringify(off(false).defs()))).toBe(V75.defsWithoutCharts);
-    expect(promptVersion(false)).toBe(79);
+    expect(promptVersion(false)).toBe(81);
   });
 
   it("is a version bump only when on", () => {
     expect(promptVersion(true)).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe(80);
+    expect(SYSTEM_PROMPT_VERSION).toBe(82);
     expect(systemPromptFor({ charts: true, exports: true })).toBe(SYSTEM_PROMPT);
     expect(SYSTEM_PROMPT.match(/## Data files/g)).toHaveLength(1);
     expect(systemPromptFor({ charts: true, exports: false })).not.toMatch(

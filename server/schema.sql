@@ -707,6 +707,12 @@ CREATE TABLE IF NOT EXISTS mempool_tx (
   gone_exact       BOOLEAN,               -- false: it left during a gap (gone_at = next span start)
   readded          INTEGER NOT NULL DEFAULT 0  -- times it left and came back
 );
+-- The privacy kind (transparent, mixed or shielded: the domain's `txKind`), filled from the same body
+-- as `logical_actions` and read by `/v1/mempool/transactions`. NULL: not classified yet, never a
+-- default. No CHECK: adding one scans the table under its lock. On a live database add the column by
+-- hand first with a short `lock_timeout`: this line then changes nothing, though it still takes the
+-- lock for a moment, so not while a dump runs. The recorder and the API both run without the column.
+ALTER TABLE mempool_tx ADD COLUMN IF NOT EXISTS kind TEXT;
 -- The rows still held: what a new span reconciles against its first listing.
 CREATE INDEX IF NOT EXISTS mempool_tx_held ON mempool_tx (txid) WHERE gone_at IS NULL;
 CREATE INDEX IF NOT EXISTS mempool_tx_polled_brin ON mempool_tx USING brin (first_polled_at);

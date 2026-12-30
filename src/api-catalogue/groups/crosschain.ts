@@ -25,7 +25,7 @@ export const CROSSCHAIN_GROUP: ApiGroup = {
           kind: "query",
           type: "cursor",
           required: false,
-          description: "Next page: hand back the nextCursor you were given.",
+          description: "Next page: the nextCursor you were given.",
         },
         {
           name: "before",
@@ -174,7 +174,7 @@ export const CROSSCHAIN_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: true,
-          description: "First UTC day of the window, inclusive.",
+          description: "First UTC day, inclusive.",
           example: "2026-09-01",
         },
         {

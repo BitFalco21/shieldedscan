@@ -106,3 +106,34 @@ describe("a busy node reaches a /v1 caller as a 503", () => {
     expect((await res.json()).error.code).toBe("upstream_unavailable");
   });
 });
+
+describe("a node client with a size cap", () => {
+  const answer = (bytes: number) =>
+    vi.fn(async () => Response.json({ result: { pad: "x".repeat(bytes) } }));
+
+  it("refuses an answer past the cap as a node failure, and reads one within it", async () => {
+    vi.stubGlobal("fetch", answer(5_000));
+    const rpc = new HttpNodeRpc("http://node", { maxResponseBytes: 2_000 });
+    await expect(rpc.getRawMempoolVerbose()).rejects.toBeInstanceOf(NodeRpcError);
+    await expect(rpc.getRawMempoolVerbose()).rejects.toThrow(/exceeds 2000 bytes/);
+    vi.stubGlobal("fetch", answer(500));
+    expect(await rpc.getRawMempoolVerbose()).toEqual({ pad: "x".repeat(500) });
+  });
+
+  it("cuts a body that stalls after its headers, at the client's own timeout", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"result":{'));
+            init?.signal?.addEventListener("abort", () => controller.error(init.signal!.reason));
+          },
+        });
+        return new Response(body, { headers: { "content-type": "application/json" } });
+      }),
+    );
+    const rpc = new HttpNodeRpc("http://node", { timeoutMs: 50, maxResponseBytes: 2_000 });
+    await expect(rpc.getRawMempoolVerbose()).rejects.toBeInstanceOf(NodeRpcError);
+  });
+});

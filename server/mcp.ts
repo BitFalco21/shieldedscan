@@ -163,8 +163,10 @@ const PLAIN_TYPES = new Set(["string", "integer", "number", "cursor"]);
 
 /** What a value looks like, for a model; every tool pays for it, so nothing is said twice. */
 function valueHint(p: ApiParam): string {
-  // A date's format is its own example.
-  const example = p.type === "YYYY-MM-DD" ? undefined : p.example;
+  // A date's format is its own example, a count needs none, and some descriptions give theirs.
+  const shown =
+    p.type === "YYYY-MM-DD" || INTEGER_PARAMS.has(p.name) || p.description.includes("e.g.");
+  const example = shown ? undefined : p.example;
   const parts = [PLAIN_TYPES.has(p.type) ? "" : p.type, example ? `e.g. ${example}` : ""];
   const hint = parts.filter((part) => part !== "").join(", ");
   return hint === "" ? "" : ` (${hint})`;

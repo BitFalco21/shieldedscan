@@ -192,6 +192,8 @@ describe("the MCP tools are the /api-docs catalogue", () => {
     // supply descriptions; the rest would have meant cutting caveats a model needs. The orphan
     // rate, releases' tip lag, counts by kind and flow by transaction (Dec 2026) were paid for by
     // no longer spelling out a date's format twice or a type the schema already states.
+    // The pending-transactions view (Dec 2026) was paid for the same way: no example where the type or
+    // the description already gives one, and shorter words for paging and default windows.
     const bytes = new TextEncoder().encode(
       JSON.stringify({ tools: tools.map((t) => t.tool) }),
     ).length;

@@ -163,7 +163,7 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
     name: "mempool",
     title: "Mempool, and waits to be mined",
     summary: "Our node's mempool.",
-    views: { summary: "mempool-summary", waits: "mempool-waits" },
+    views: { summary: "mempool-summary", pending: "mempool-transactions", waits: "mempool-waits" },
     params: {
       from: "view=waits: first UTC day, YYYY-MM-DD. With no `to` either: the last 7 complete days.",
       to: "view=waits: day the window ends before.",

@@ -263,9 +263,9 @@ export interface RpcMempoolEntry {
   depends?: string[];
 }
 
-/** A verbose entry's fee in zatoshis, or null when the node omitted it. */
+/** A verbose entry's fee in zatoshis, or null when the node gave none it could mean. */
 export function entryFeeZat(entry: RpcMempoolEntry): number | null {
-  if (typeof entry.fee !== "number" || !Number.isFinite(entry.fee)) return null;
+  if (typeof entry.fee !== "number" || !Number.isFinite(entry.fee) || entry.fee < 0) return null;
   return Math.round(entry.fee * 1e8);
 }
 

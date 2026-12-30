@@ -37,6 +37,13 @@ import { V1_COIN_AGE_PATH, v1CoinAgeRoutes } from "../v1/coin-age";
 import { V1_COIN_AGE_SPENT_PATH, v1CoinAgeSpentRoutes } from "../v1/coin-age-spent";
 import { V1_QUANTUM_PATH, v1QuantumRoutes } from "../v1/quantum";
 import { PostgresAnalyticsData } from "../v1/windowed/data";
+import { loadMempoolKinds } from "../mempool-kind";
+import { createMempoolReader, type MempoolReader } from "../mempool-listing";
+import { HttpNodeRpc } from "../node-rpc";
+import {
+  V1_MEMPOOL_TRANSACTIONS_PATH,
+  v1MempoolTransactionsRoutes,
+} from "../v1/mempool-transactions";
 import { V1_MEMPOOL_WAITS_PATH, v1MempoolWaitsRoutes } from "../v1/mempool-waits";
 import { createWindowAdmission } from "../v1/windowed/admission";
 import { WINDOWED_ANALYTICS_PATHS, windowedAnalyticsRoutes } from "../v1/windowed/routes";
@@ -47,6 +54,7 @@ import {
   IS_TESTNET,
   MIDGARD_VENUES,
   NETWORK,
+  NODE_RPC_URL,
   PUBLIC_API_ENABLED,
   USE_POSTGRES,
 } from "./config";
@@ -110,6 +118,33 @@ function publicAnalytics(deps: V1AppDeps): V1Extension[] {
 }
 
 /**
+ * The pending list's one shared read. A node client of its own, because the listing needs a
+ * shorter wait and a size cap the block reads do not, and a single connection for the kinds, which
+ * give up quickly: they are the part the list can do without.
+ */
+function mempoolReader(log: V1AppDeps["log"]): MempoolReader | undefined {
+  if (!NODE_RPC_URL) return undefined;
+  const node = new HttpNodeRpc(NODE_RPC_URL, {
+    timeoutMs: 3_000,
+    maxResponseBytes: 8 * 1024 * 1024,
+  });
+  const pool = USE_POSTGRES
+    ? createPool(DATABASE_URL, {
+        max: 1,
+        statement_timeout: 5_000,
+        // The list stops waiting well before the server gives up.
+        query_timeout: 1_500,
+        connectionTimeoutMillis: 1_000,
+      })
+    : undefined;
+  return createMempoolReader({
+    listing: () => node.getRawMempoolVerbose(),
+    ...(pool ? { kinds: (txids) => loadMempoolKinds(pool, txids) } : {}),
+    log,
+  });
+}
+
+/**
  * The route groups published under `/v1` beyond its core. Each that reads Postgres beyond a memo
  * has its own small pool, so no public crowd can hold a connection the site or the follower needs.
  */
@@ -119,7 +154,14 @@ function v1Extensions(
   v1Pool: Pool | undefined,
   seriesPool: Pool | undefined,
 ): V1Extension[] {
-  const out: V1Extension[] = [...analytics];
+  const out: V1Extension[] = [
+    ...analytics,
+    // Mounted without a node too, where it answers 503 like every other mempool read.
+    {
+      routes: v1MempoolTransactionsRoutes(mempoolReader(deps.log)),
+      endpoints: [V1_MEMPOOL_TRANSACTIONS_PATH],
+    },
+  ];
   if (seriesPool) {
     out.push({
       routes: v1SeriesRoutes({

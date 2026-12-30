@@ -137,7 +137,7 @@ export function share(numerator: number, denominator: number): V1Share | null {
 }
 
 /** Attach `unknowns` only when it says something — an empty object is noise. */
-function withUnknowns<T extends object>(resource: T, unknowns: V1Unknowns): T {
+export function withUnknowns<T extends object>(resource: T, unknowns: V1Unknowns): T {
   return Object.keys(unknowns).length === 0 ? resource : { ...resource, unknowns };
 }
 

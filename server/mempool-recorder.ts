@@ -2,6 +2,8 @@ import type { Pool } from "pg";
 import { zip317LogicalActions } from "@/domain";
 import type { RpcTransaction } from "@/data/chain/rpc-types";
 import { zip317TermsOfRpc } from "@/data/chain/zip317-terms";
+import { mempoolEntryFacts } from "./mempool-entry";
+import { mempoolKindOf, type MempoolKind } from "./mempool-kind";
 import type { RpcMempoolEntry } from "./node-rpc";
 import { createPool } from "./pg-pool";
 
@@ -17,7 +19,7 @@ import { createPool } from "./pg-pool";
  *  - the poll (every 3 s): one verbose `getrawmempool` and one `getblockchaininfo`, then the
  *    inserts, departures, tip and span heartbeat. It never waits on a transaction body.
  *  - the body queue: one `getrawtransaction` per new txid, bounded per run, each call short, to
- *    fill `logical_actions` after the row exists. A slow or failing node delays only this.
+ *    fill `logical_actions` and `kind` after the row exists. A slow or failing node delays only this.
  *  - spans: no successful pass for 10 s closes the span at its last poll, so a hole is a gap and
  *    never reads as "unseen".
  *
@@ -55,7 +57,7 @@ export interface MempoolRecorderRpc {
   mempool(): Promise<Record<string, RawMempoolEntry>>;
   /** The node's tip. */
   tip(): Promise<{ height: number; hash: string }>;
-  /** Verbose `getrawtransaction`, for ZIP 317's terms. */
+  /** Verbose `getrawtransaction`, for ZIP 317's terms and the privacy kind. */
   transaction(txid: string): Promise<RpcTransaction>;
 }
 
@@ -95,7 +97,8 @@ export interface MempoolRecorderStore {
   closeSpan(spanId: number): Promise<void>;
   /**
    * Insert first sightings; a txid already stored keeps its earliest first-seen, its first span
-   * and its censoring, and counts a return if it had left. The txids whose actions are unknown.
+   * and its censoring, and counts a return if it had left. The txids whose body is still needed:
+   * their actions or their kind are unknown.
    */
   upsert(rows: MempoolRow[]): Promise<string[]>;
   /** `exact` is false when the pass before failed: the txid may have left during that pass. */
@@ -104,8 +107,12 @@ export interface MempoolRecorderStore {
   markUnlistedGone(listed: string[], goneAt: number, tipHeight: number): Promise<void>;
   recordTip(hash: string, height: number, seenAt: number, spanId: number): Promise<void>;
   setActions(rows: { txid: string; actions: number }[]): Promise<void>;
-  /** Rows first polled since `sinceSec` whose actions are unknown, newest first, at most `limit`. */
-  unknownActions(sinceSec: number, limit: number): Promise<string[]>;
+  setKinds(rows: { txid: string; kind: MempoolKind }[]): Promise<void>;
+  /**
+   * Rows first polled since `sinceSec` whose actions are unknown, or whose kind is while they are
+   * still held; newest first, at most `limit`.
+   */
+  needingBody(sinceSec: number, limit: number): Promise<string[]>;
 }
 
 export interface MempoolRecorderDeps {
@@ -128,28 +135,19 @@ export function rowOf(
   pollAt: number,
   span: { id: number; startedAt: number },
 ): MempoolRow {
-  const time = positiveInt(entry.time);
+  const { seenAt: time, entryHeight, sizeBytes, feeZat } = mempoolEntryFacts(entry);
   const censoredReason: CensoredReason | null =
     time === null ? "no-node-time" : time < span.startedAt ? "present-before-watch" : null;
   return {
     txid,
     firstSeen: time,
-    entryHeight: positiveInt(entry.height),
+    entryHeight,
     firstPolledAt: pollAt,
     spanId: span.id,
     censoredReason,
-    sizeBytes: positiveInt(entry.size),
-    feeZat:
-      typeof entry.fee === "number" && Number.isFinite(entry.fee) && entry.fee >= 0
-        ? Math.round(entry.fee * 1e8)
-        : null,
+    sizeBytes,
+    feeZat,
   };
-}
-
-function positiveInt(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) && value > 0
-    ? Math.floor(value)
-    : null;
 }
 
 export class MempoolRecorder {
@@ -211,21 +209,22 @@ export class MempoolRecorder {
     this.#pollTimer.unref?.();
     this.#actionsTimer = setInterval(() => void this.drainActions(), ACTIONS_RUN_MS);
     this.#actionsTimer.unref?.();
-    void this.sweepUnknownActions();
+    void this.sweepNeedingBody();
   }
 
   /**
-   * Queue the recent rows a restart left without actions, through the same throttled queue.
+   * Queue the recent rows a restart left without actions or kind, through the same throttled queue.
    * Bounded by age and by the queue. Never throws: a failure only leaves them unknown.
    */
-  async sweepUnknownActions(): Promise<void> {
+  async sweepNeedingBody(): Promise<void> {
     try {
       const since = Math.floor(this.#now() / 1000) - ACTIONS_SWEEP_SEC;
-      const txids = await this.#store.unknownActions(since, ACTIONS_QUEUE_MAX);
+      const txids = await this.#store.needingBody(since, ACTIONS_QUEUE_MAX);
       for (const txid of txids) this.#enqueue(txid);
-      if (txids.length > 0) this.#log(`mempool recorder: ${txids.length} rows queued for actions`);
+      if (txids.length > 0)
+        this.#log(`mempool recorder: ${txids.length} rows queued for their body`);
     } catch (error) {
-      this.#warn("db", `actions sweep failed: ${message(error)}`);
+      this.#warn("db", `body sweep failed: ${message(error)}`);
     }
   }
 
@@ -374,12 +373,12 @@ export class MempoolRecorder {
     const fresh = [...listed].filter(([txid]) => !this.#held.has(txid));
     for (let i = 0; i < fresh.length; i += UPSERT_CHUNK) {
       const chunk = fresh.slice(i, i + UPSERT_CHUNK);
-      const needActions = await this.#store.upsert(
+      const needBody = await this.#store.upsert(
         chunk.map(([txid, entry]) => rowOf(txid, entry, pollAt, span)),
       );
       // Held per chunk: a later chunk failing keeps what this one wrote.
       for (const [txid] of chunk) this.#held.add(txid);
-      for (const txid of needActions) this.#enqueue(txid);
+      for (const txid of needBody) this.#enqueue(txid);
     }
 
     if (tip.hash !== this.#lastTipHash) {
@@ -405,36 +404,53 @@ export class MempoolRecorder {
     this.#queue.set(txid, 0);
   }
 
-  /** One body run: up to `ACTIONS_PER_RUN` fetches, then one write. Never throws. */
+  /** One body run: up to `ACTIONS_PER_RUN` fetches, then a write per column. Never throws. */
   async drainActions(): Promise<void> {
     if (this.#draining || this.#queue.size === 0) return;
     this.#draining = true;
     try {
       const batch = [...this.#queue].slice(0, ACTIONS_PER_RUN);
       for (const [txid] of batch) this.#queue.delete(txid);
-      const found: { txid: string; actions: number }[] = [];
+      const actions: { txid: string; actions: number }[] = [];
+      const kinds: { txid: string; kind: MempoolKind }[] = [];
       for (const [txid, attempts] of batch) {
         try {
-          const terms = zip317TermsOfRpc(await this.#rpc.transaction(txid));
+          const body = await this.#rpc.transaction(txid);
           // Unknowable from the body: the row keeps NULL, and asking again would answer the same.
-          if (terms !== null) found.push({ txid, actions: zip317LogicalActions(terms) });
+          const kind = mempoolKindOf(body);
+          if (kind !== null) kinds.push({ txid, kind });
+          const terms = zip317TermsOfRpc(body);
+          if (terms !== null) actions.push({ txid, actions: zip317LogicalActions(terms) });
         } catch (error) {
           if (attempts + 1 < ACTIONS_MAX_ATTEMPTS) this.#queue.set(txid, attempts + 1);
           this.#warn("body", `transaction body failed: ${message(error)}`);
         }
       }
-      if (found.length === 0) return;
-      try {
-        await this.#store.setActions(found);
-      } catch (error) {
-        this.#warn("db", `actions write failed: ${message(error)}`);
-        if (isConnectionLoss(error)) this.connectionLost();
-        for (const { txid } of found) {
-          if (this.#queue.size < ACTIONS_QUEUE_MAX) this.#queue.set(txid, ACTIONS_MAX_ATTEMPTS - 1);
-        }
-      }
+      // Two statements, so a kind that cannot be written never costs the actions beside it.
+      await this.#write("actions", actions, (rows) => this.#store.setActions(rows));
+      await this.#write("kinds", kinds, (rows) => this.#store.setKinds(rows));
     } finally {
       this.#draining = false;
+    }
+  }
+
+  /** One column's write; a failure queues its txids for another fetch. Never throws. */
+  async #write<T extends { txid: string }>(
+    what: string,
+    rows: T[],
+    write: (rows: T[]) => Promise<void>,
+  ): Promise<void> {
+    if (rows.length === 0) return;
+    try {
+      await write(rows);
+    } catch (error) {
+      this.#warn("db", `${what} write failed: ${message(error)}`);
+      if (isConnectionLoss(error)) this.connectionLost();
+      // Fetching again cannot help a column that is not there.
+      if (isMissingColumn(error)) return;
+      for (const { txid } of rows) {
+        if (this.#queue.size < ACTIONS_QUEUE_MAX) this.#queue.set(txid, ACTIONS_MAX_ATTEMPTS - 1);
+      }
     }
   }
 
@@ -472,6 +488,9 @@ export function isConnectionLoss(error: unknown): boolean {
   );
 }
 
+/** SQLSTATE undefined_column: this process started before the column was added. */
+const isMissingColumn = (error: unknown): boolean => (error as { code?: unknown }).code === "42703";
+
 /**
  * The recorder's own pool. `synchronous_commit=off` is for this pool only: a small write waited on
  * the WAL flush and timed out whenever the disk was busy, and timeouts past the span gap are holes
@@ -489,6 +508,12 @@ export function mempoolRecorderPool(databaseUrl: string | undefined): Pool {
     connectionTimeoutMillis: 2_000,
   });
 }
+
+/**
+ * Whether row `m` has no kind yet. Read through JSON, so that on a table without the column it is
+ * simply unknown: naming the column would fail every insert, and a missed insert is never made up.
+ */
+const KIND_UNKNOWN = "(to_jsonb(m) ->> 'kind') IS NULL";
 
 /** The store over Postgres. Every statement is one round trip; nothing holds a transaction. */
 export class PostgresMempoolStore implements MempoolRecorderStore {
@@ -541,7 +566,7 @@ export class PostgresMempoolStore implements MempoolRecorderStore {
   }
 
   async upsert(rows: MempoolRow[]): Promise<string[]> {
-    const { rows: out } = await this.pool.query<{ txid: string; needs_actions: boolean }>(
+    const { rows: out } = await this.pool.query<{ txid: string; needs_body: boolean }>(
       `INSERT INTO mempool_tx AS m (txid, first_seen, entry_height, first_polled_at, span_id,
                                     censored_reason, size_bytes, fee_zat)
        SELECT * FROM unnest($1::text[], $2::bigint[], $3::int[], $4::bigint[], $5::int[],
@@ -558,7 +583,7 @@ export class PostgresMempoolStore implements MempoolRecorderStore {
          gone_at         = NULL,
          gone_tip_height = NULL,
          gone_exact      = NULL
-       RETURNING txid, logical_actions IS NULL AS needs_actions`,
+       RETURNING txid, (logical_actions IS NULL OR ${KIND_UNKNOWN}) AS needs_body`,
       [
         rows.map((r) => r.txid),
         rows.map((r) => r.firstSeen),
@@ -570,7 +595,7 @@ export class PostgresMempoolStore implements MempoolRecorderStore {
         rows.map((r) => r.feeZat),
       ],
     );
-    return out.filter((r) => r.needs_actions).map((r) => r.txid);
+    return out.filter((r) => r.needs_body).map((r) => r.txid);
   }
 
   async markGone(
@@ -602,10 +627,13 @@ export class PostgresMempoolStore implements MempoolRecorderStore {
     );
   }
 
-  async unknownActions(sinceSec: number, limit: number): Promise<string[]> {
+  async needingBody(sinceSec: number, limit: number): Promise<string[]> {
+    // A kind is only read for a transaction still held. Asking for every departed row's would fill
+    // the queue, and arrivals past its bound would never get their actions.
     const { rows } = await this.pool.query<{ txid: string }>(
-      `SELECT txid FROM mempool_tx
-        WHERE first_polled_at >= $1 AND logical_actions IS NULL
+      `SELECT txid FROM mempool_tx m
+        WHERE first_polled_at >= $1
+          AND (logical_actions IS NULL OR (gone_at IS NULL AND ${KIND_UNKNOWN}))
         ORDER BY first_polled_at DESC LIMIT $2`,
       [sinceSec, limit],
     );
@@ -618,6 +646,15 @@ export class PostgresMempoolStore implements MempoolRecorderStore {
          FROM unnest($1::text[], $2::int[]) AS u(txid, actions)
         WHERE m.txid = u.txid AND m.logical_actions IS NULL`,
       [rows.map((r) => r.txid), rows.map((r) => r.actions)],
+    );
+  }
+
+  async setKinds(rows: { txid: string; kind: MempoolKind }[]): Promise<void> {
+    await this.pool.query(
+      `UPDATE mempool_tx m SET kind = u.kind
+         FROM unnest($1::text[], $2::text[]) AS u(txid, kind)
+        WHERE m.txid = u.txid AND m.kind IS NULL`,
+      [rows.map((r) => r.txid), rows.map((r) => r.kind)],
     );
   }
 }

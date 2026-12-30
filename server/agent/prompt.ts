@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 80;
+export const SYSTEM_PROMPT_VERSION = 82;
 
 /**
  * Two numbers, because `AGENT_EXPORTS_ENABLED` changes the prompt: an agent without `export_data`
@@ -61,9 +61,10 @@ export const SYSTEM_PROMPT_VERSION = 80;
  * v74, and v73 without exports, say the post-quantum path is hourly for NU8's first 14 days; v76,
  * and v75 without exports, add the onion address to `site_guide` 'privacy' and its description;
  * v78, and v77 without exports, say in 'privacy' who sees a lookup over Tor and a question to Zeno;
- * v80, and v79 without exports, add Hinoki, NU9 and the proposed Sapling pause to `zcash_reference`.
+ * v80, and v79 without exports, add Hinoki, NU9 and the proposed Sapling pause to `zcash_reference`;
+ * v82, and v81 without exports, list the newest pending transactions in `explorer_analytics` 'mempool'.
  */
-export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 79;
+export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 81;
 
 /** The version of the prompt an agent with or without `export_data` runs on. */
 export const promptVersion = (exports: boolean): number =>

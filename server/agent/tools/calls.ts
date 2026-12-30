@@ -158,6 +158,7 @@ export function callsFor(
           surface: "v1",
           aggregate: "aggregate" in spec ? spec.aggregate : undefined,
         },
+        ...("alsoRead" in spec ? [{ ...spec.alsoRead, surface: "v1" as const }] : []),
       ];
     }
     case "explorer_insights": {

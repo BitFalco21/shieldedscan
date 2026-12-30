@@ -20,6 +20,7 @@ import {
   V1_NSM_PATH,
 } from "../../v1/mining-pools";
 import { V1_TRANSPARENT_PATH } from "../../v1/transparent-series";
+import { V1_MEMPOOL_TRANSACTIONS_PATH } from "../../v1/mempool-transactions";
 import { V1_MEMPOOL_WAITS_PATH } from "../../v1/mempool-waits";
 import { ZIP_INDEX_PATH } from "../../zips-routes";
 import { referenceSource } from "../reference";
@@ -415,6 +416,9 @@ export function sourceLinkFor(endpoint: string): SourceLink | null {
   if (base === ORPHAN_RATE_PATH || base === REORG_WEEKS_PATH) {
     return { label: "reorgs", href: "/reorgs" };
   }
+  if (base === V1_MEMPOOL_TRANSACTIONS_PATH || base === V1_MEMPOOL_WAITS_PATH) {
+    return { label: "mempool", href: "/mempool" };
+  }
   if (base === FEES_24H_PATH) return { label: "network activity", href: "/analytics" };
   if (base === V1_COIN_AGE_SPENT_PATH) {
     return { label: "old coins spent", href: "/api-docs#analytics-coin-age-spent" };
@@ -433,7 +437,6 @@ export function sourceLinkFor(endpoint: string): SourceLink | null {
     case "/v1/chain":
       return { label: "shielded pools", href: "/shielded" };
     case "/v1/mempool/summary":
-    case V1_MEMPOOL_WAITS_PATH:
       return { label: "mempool", href: "/mempool" };
     case REORG_SUMMARY_PATH:
       return { label: "reorgs", href: "/reorgs" };
