@@ -117,6 +117,8 @@ describe("the blocks channel", () => {
   it("stops vouching for a block our node has replaced by another at the same height", () => {
     const tip = { height: 102, hash: "102-b", seenAt: T + 1 };
     expect(vouchedOn("aaa", tip, [1, 11])).toEqual([true, false]);
+    // Even one the node was on before our index took the block it had left.
+    expect(vouchedOn("aaa", { ...tip, seenAt: T - 5 }, [1, 11])).toEqual([true, false]);
     // Seen after we took our newest block, a lower one is where our node is now.
     const lower = { height: 101, hash: "101-b", seenAt: T + 1 };
     expect(vouchedOn("aaa", lower, [1, 11])).toEqual([true, false]);

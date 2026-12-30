@@ -232,6 +232,8 @@ describeDb("the live stream over Postgres", () => {
     } finally {
       clearInterval(poll);
     }
+    const { nodeTip } = await new StreamReader(readOnly).blocks();
+    expect(nodeTip).toEqual({ ...node.tip, seenAt: expect.any(Number) as number });
     // Well before the minute after which it is announced as a gap.
     expect(since(mark).filter((e) => e.type === "gap" && e.data.channel === "blocks")).toEqual([]);
   }, 60_000);

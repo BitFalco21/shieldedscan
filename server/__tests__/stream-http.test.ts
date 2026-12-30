@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { request, type IncomingMessage } from "node:http";
+import { request, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Clients } from "../stream/clients";
-import { EventLog, KEEP_EVENTS } from "../stream/event-log";
+import { channelSet, EventLog, KEEP_EVENTS } from "../stream/event-log";
 import { Feed } from "../stream/feed";
 import { createStreamServer } from "../stream/http";
 import { V1_STREAM_LIMITS } from "../v1/descriptor";
@@ -277,6 +277,23 @@ describe("the places", () => {
       expect(res.statusCode).toBe(200);
       expect(s.clients.size).toBeLessThanOrEqual(perIp);
     }
+  });
+
+  it("are not counted twice while an ended connection has yet to close", async () => {
+    const { clients } = await serve();
+    // As a vanished client looks from here: it takes nothing and never says that it closed.
+    const connect = () => {
+      const res = { on: vi.fn(), once: vi.fn(), write: vi.fn(), end: vi.fn(), destroy: vi.fn() };
+      const blocks = channelSet(["blocks"]);
+      clients.add(res as unknown as ServerResponse, "203.0.113.7", blocks, 0, true, T);
+      return res;
+    };
+    const vanished = Array.from({ length: perIp + 3 }, connect);
+    expect(clients.size).toBe(perIp);
+    expect(vanished.map((res) => res.end.mock.calls.length)).toEqual([
+      ...Array<number>(3).fill(1),
+      ...Array<number>(perIp).fill(0),
+    ]);
   });
 
   it("are given back when a connection closes", async () => {
