@@ -246,25 +246,60 @@ describe("coming back", () => {
 });
 
 describe("the places", () => {
-  const { perIp, allOverTor, allCallers } = V1_STREAM_LIMITS.openAtOnce;
+  const { perIp, perIpv6Network, allOverTor, allCallers } = V1_STREAM_LIMITS.openAtOnce;
   const from = (address: string) => ({ "X-Forwarded-For": address });
 
-  it("are limited per address, and given back when a connection closes", async () => {
+  it("go to the newest connections of an address, and its oldest is ended", async () => {
+    const s = await serve();
+    const other = await s.open("/v1/stream", from("203.0.113.8"));
+    const mine = [];
+    for (let i = 0; i < perIp; i += 1) mine.push(await s.open("/v1/stream", from("203.0.113.7")));
+    expect(s.clients.size).toBe(perIp + 1);
+    // The proxy adds the real address last; one written by the caller chooses nothing.
+    const newest = await s.open("/v1/stream", from("198.51.100.9, 203.0.113.7"));
+    expect(newest.res.statusCode).toBe(200);
+    expect(s.clients.size).toBe(perIp + 1);
+    await mine[0]!.closed();
+    // Told to wait: back at once, it would push out the next one, which would do the same.
+    const waits = [...mine[0]!.text().matchAll(/^retry: (\d+)$/gm)].map((m) => Number(m[1]));
+    expect(waits.at(-1)).toBeGreaterThanOrEqual(60_000);
+
+    s.block("aaaa");
+    for (const open of [other, newest, ...mine.slice(1)]) await open.until("event: block");
+  });
+
+  it("are free again at once, though a vanished client never closes its connection", async () => {
+    const s = await serve();
+    const gone = await s.open("/v1/stream", from("203.0.113.7"));
+    gone.res.pause();
+    for (let i = 0; i < perIp * 3; i += 1) {
+      const res = (await s.open("/v1/stream", from("203.0.113.7"))).res;
+      expect(res.statusCode).toBe(200);
+      expect(s.clients.size).toBeLessThanOrEqual(perIp);
+    }
+  });
+
+  it("are given back when a connection closes", async () => {
     const s = await serve();
     const first = await s.open("/v1/stream", from("203.0.113.7"));
-    for (let i = 1; i < perIp; i += 1) await s.open("/v1/stream", from("203.0.113.7"));
-    const refused = await s.ask("/v1/stream", from("203.0.113.7"));
-    expect(refused.statusCode).toBe(429);
-    expect(refused.headers["retry-after"]).toBe("60");
-    expect((await body(refused)).error.code).toBe("rate_limited");
-    // The proxy adds the real address last; one written by the caller chooses nothing.
-    const forged = await s.ask("/v1/stream", from("198.51.100.9, 203.0.113.7"));
-    expect(forged.statusCode).toBe(429);
-    await s.open("/v1/stream", from("203.0.113.8"));
-
+    const second = await s.open("/v1/stream", from("203.0.113.7"));
     first.res.destroy();
-    await vi.waitFor(() => expect(s.clients.size).toBe(perIp));
-    expect((await s.open("/v1/stream", from("203.0.113.7"))).res.statusCode).toBe(200);
+    await vi.waitFor(() => expect(s.clients.size).toBe(1));
+    second.res.destroy();
+    await vi.waitFor(() => expect(s.clients.size).toBe(0));
+  });
+
+  it("are limited for a whole IPv6 /48 as well, and for no other", async () => {
+    const s = await serve();
+    const other = await s.open("/v1/stream", from("2001:db8:2::1"));
+    const first = await s.open("/v1/stream", from("2001:db8:1::1"));
+    for (let i = 1; i <= perIpv6Network; i += 1) {
+      await s.open("/v1/stream", from(`2001:db8:1:${i.toString(16)}::1`));
+    }
+    await first.closed();
+    expect(s.clients.size).toBe(perIpv6Network + 1);
+    s.block("aaaa");
+    await other.until("event: block");
   });
 
   it("forget an address with its last connection", async () => {
@@ -278,9 +313,9 @@ describe("the places", () => {
   it("count one IPv6 network as one address, and each Tor circuit as itself", async () => {
     const s = await serve();
     for (let i = 0; i < perIp; i += 1) await s.open("/v1/stream", from(`2001:db8:1:2::${i + 1}`));
-    expect((await s.ask("/v1/stream", from("2001:db8:1:2:ffff::1"))).statusCode).toBe(429);
+    await s.open("/v1/stream", from("2001:db8:1:2:ffff::1"));
+    expect(s.clients.size).toBe(perIp);
     for (let i = 0; i < allOverTor; i += 1) {
-      expect(s.clients.refusal(`fc00:dead:beef:4dad::${i.toString(16)}`)).toBeNull();
       await s.open("/v1/stream", from(`fc00:dead:beef:4dad::${i.toString(16)}`));
     }
     const full = await s.ask("/v1/stream", from("fc00:dead:beef:4dad::ffff"));
@@ -301,7 +336,7 @@ describe("the places", () => {
       vi.spyOn(console, m).mockImplementation(() => undefined),
     );
     const s = await serve();
-    for (let i = 0; i <= perIp; i += 1) await s.ask("/v1/stream", from("203.0.113.7"));
+    for (let i = 0; i <= perIp; i += 1) await s.open("/v1/stream", from("203.0.113.7"));
     await s.ask("/v1/stream?x=1", from("203.0.113.7"));
     expect(JSON.stringify(spies.map((spy) => spy.mock.calls))).not.toContain("203.0.113.7");
   });

@@ -75,7 +75,8 @@ export const V1_STREAM_LIMITS = {
   appliesTo: ["/v1/stream"],
   perIpSustained: { events: 30, windowSeconds: 60 },
   globalCeiling: { events: 1500, windowSeconds: 60 },
-  openAtOnce: { perIp: 5, allCallers: 1000, allOverTor: 100 },
+  /** Past the first two a new connection ends the oldest; past the last two it is refused. */
+  openAtOnce: { perIp: 10, perIpv6Network: 50, allCallers: 1000, allOverTor: 100 },
 } as const;
 
 /**

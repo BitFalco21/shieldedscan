@@ -1860,6 +1860,8 @@ describe("the descriptor's rate limits match the Caddyfile", () => {
     expect(row("Stream, per IP, opened")).toEqual([perIpSustained.events, "1 minute"]);
     expect(row("Stream, all callers, opened")).toEqual([globalCeiling.events, "1 minute"]);
     expect(row("Stream, per IP, open at once")).toEqual([openAtOnce.perIp, "—"]);
+    const each = API_RATE_LIMITS.find((r) => r.scope === "Stream, per IP, open at once")!;
+    expect(Number(/\/48 holds at most (\d+)/.exec(each.note)?.[1])).toBe(openAtOnce.perIpv6Network);
     expect(row("Stream, all callers, open at once")).toEqual([openAtOnce.allCallers, "—"]);
     const everyone = API_RATE_LIMITS.find((r) => r.scope === "Stream, all callers, open at once")!;
     expect(Number(/at most (\d+) over Tor/.exec(everyone.note)?.[1])).toBe(openAtOnce.allOverTor);

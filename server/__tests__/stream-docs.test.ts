@@ -6,6 +6,7 @@ import { channelSet, EventLog, KEEP_EVENTS, KEEP_SEC } from "../stream/event-log
 import { CHANNEL_LIMITS, CHANNELS } from "../stream/events";
 import { Feed } from "../stream/feed";
 import { HEARTBEAT_EVERY_MS } from "../stream/service";
+import { V1_STREAM_LIMITS } from "../v1/descriptor";
 import { documentedExample, shapeOf } from "./support/documented-shape";
 import { chain, pendingRow, watchSpan } from "./support/stream-chain";
 
@@ -65,6 +66,7 @@ describe("the documented stream", () => {
     const notes = endpoint.notes!.join("\n");
     expect(notes).toContain(`newest ${HELD_BLOCKS} blocks`);
     expect(notes).toContain(`at most ${KEEP_EVENTS.toLocaleString("en-US")} per channel`);
+    expect(notes).toContain(`more than ${V1_STREAM_LIMITS.openAtOnce.perIp} connections`);
     expect(KEEP_SEC).toBe(600);
     expect(notes).toContain("kept for ten minutes");
     expect(notes).toContain(`every ${HEARTBEAT_EVERY_MS / 1000} seconds`);

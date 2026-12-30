@@ -119,10 +119,9 @@ function answer(deps: StreamServerDeps, req: IncomingMessage, res: ServerRespons
   }
   const forwarded = req.headers["x-forwarded-for"];
   const address = forwardedClient(Array.isArray(forwarded) ? forwarded.join(",") : forwarded);
-  const refused = deps.clients.refusal(address);
-  if (refused) {
-    const code = refused.status === 429 ? "rate_limited" : "upstream_unavailable";
-    return sendError(deps, res, refused.status, code, refused.message, refused.retryAfter);
+  if (deps.clients.isFull(address)) {
+    const message = "every stream place is taken; retry later";
+    return sendError(deps, res, 503, "upstream_unavailable", message, 60);
   }
   // A browser repeats the address it was opened with beside the newer header, so the header wins.
   const header = req.headers["last-event-id"];

@@ -10,19 +10,20 @@ const LIFETIME_SEC = [55 * 60, 65 * 60] as const;
 const WRITE_BYTES = 64 * 1024;
 /** How long a finished connection may take to deliver its last bytes. */
 const CLOSE_GRACE_MS = 5_000;
-/** How long clients are asked to wait before coming back: a moment, or spread out after a stop. */
-const RETRY_MS = { ordinary: [2_000, 5_000], stopping: [1_000, 15_000] } as const;
+/**
+ * How long clients are asked to wait before coming back: a moment, spread out after a stop, or
+ * longer for one that had to make room, or it would push out the next one at once.
+ */
+const RETRY_MS = {
+  ordinary: [2_000, 5_000],
+  stopping: [1_000, 15_000],
+  replaced: [60_000, 120_000],
+} as const;
 
 const between = ([min, max]: readonly [number, number]): number =>
   Math.round(min + Math.random() * (max - min));
 export const retryLine = (when: keyof typeof RETRY_MS): string =>
   `retry: ${between(RETRY_MS[when])}\n\n`;
-
-export interface Refusal {
-  status: 429 | 503;
-  message: string;
-  retryAfter: number;
-}
 
 interface Client {
   res: ServerResponse;
@@ -32,15 +33,27 @@ interface Client {
   /** The connection holds unsent bytes: nothing more is written until it drains. */
   blocked: boolean;
   endsAt: number;
+  overTor: boolean;
+  /** The keys it is counted under. */
+  groups: readonly Group[];
+}
+
+/** Connections counted together, and the most of them held at once. */
+interface Group {
+  key: string;
+  limit: number;
 }
 
 /**
- * The open connections, and how many each address holds. An address is only a counter's key, and the
- * key goes when its last connection closes: nothing here logs, counts or states one.
+ * The open connections, and which of them each address holds. An address is only a key, and the key
+ * goes when its last connection closes: nothing here logs, counts or states one.
+ *
+ * An address at its limit gets its new connection, and its oldest is ended. A client that vanished
+ * without closing can look open for many minutes, and refusing would lock its address out meanwhile.
  */
 export class Clients {
   readonly #clients = new Set<Client>();
-  readonly #openBy = new Map<string, number>();
+  readonly #openBy = new Map<string, Set<Client>>();
   #overTor = 0;
 
   constructor(private readonly log: EventLog) {}
@@ -49,25 +62,15 @@ export class Clients {
     return this.#clients.size;
   }
 
-  /** Addresses held as keys now, for tests. */
+  /** Addresses and networks held as keys now, for tests. */
   get addresses(): number {
     return this.#openBy.size;
   }
 
-  /** Why one more connection from this address is refused, or null. */
-  refusal(address: string): Refusal | null {
-    const { perIp, allCallers, allOverTor } = V1_STREAM_LIMITS.openAtOnce;
-    if ((this.#openBy.get(keyOf(address)) ?? 0) >= perIp) {
-      return {
-        status: 429,
-        message: `${perIp} streams are already open from this address; one connection can carry both channels`,
-        retryAfter: 60,
-      };
-    }
-    if (this.size >= allCallers || (isTorCircuit(address) && this.#overTor >= allOverTor)) {
-      return { status: 503, message: "every stream place is taken; retry later", retryAfter: 60 };
-    }
-    return null;
+  /** Whether every place is taken, for everyone or for callers over Tor. */
+  isFull(address: string): boolean {
+    const { allCallers, allOverTor } = V1_STREAM_LIMITS.openAtOnce;
+    return this.size >= allCallers || (isTorCircuit(address) && this.#overTor >= allOverTor);
   }
 
   /** Registers a connection whose greeting is written, and sends what followed `position`. */
@@ -79,27 +82,44 @@ export class Clients {
     blocked: boolean,
     now: number,
   ): void {
-    const key = keyOf(address);
-    const tor = isTorCircuit(address) ? 1 : 0;
+    const groups = groupsOf(address);
+    for (const { key, limit } of groups) {
+      const open = this.#openBy.get(key);
+      if (open !== undefined && open.size >= limit) this.#replace(oldest(open));
+    }
+    const overTor = isTorCircuit(address);
     const endsAt = now + between(LIFETIME_SEC);
-    const client: Client = { res, set, position, blocked, endsAt };
+    const client: Client = { res, set, position, blocked, endsAt, overTor, groups };
     this.#clients.add(client);
-    this.#openBy.set(key, (this.#openBy.get(key) ?? 0) + 1);
-    this.#overTor += tor;
+    for (const { key } of groups) {
+      const open = this.#openBy.get(key) ?? new Set();
+      this.#openBy.set(key, open.add(client));
+    }
+    if (overTor) this.#overTor += 1;
     res.on("drain", () => {
       client.blocked = false;
       this.#send(client);
     });
     // A write to a connection that has just gone; `close` follows and does the work.
     res.on("error", () => undefined);
-    res.once("close", () => {
-      this.#clients.delete(client);
-      const left = this.#openBy.get(key)! - 1;
-      if (left === 0) this.#openBy.delete(key);
-      else this.#openBy.set(key, left);
-      this.#overTor -= tor;
-    });
+    res.once("close", () => this.#release(client));
     this.#send(client);
+  }
+
+  #release(client: Client): void {
+    if (!this.#clients.delete(client)) return;
+    for (const { key } of client.groups) {
+      const open = this.#openBy.get(key)!;
+      open.delete(client);
+      if (open.size === 0) this.#openBy.delete(key);
+    }
+    if (client.overTor) this.#overTor -= 1;
+  }
+
+  /** Its place is free at once: whether its connection ever says that it closed is unknown. */
+  #replace(client: Client): void {
+    this.#release(client);
+    finish(client.res, "replaced");
   }
 
   /** Hands every client what it has not had yet. */
@@ -150,8 +170,21 @@ export class Clients {
   }
 }
 
-/** The site's rule for who one visitor is (an IPv6 /64 counts as one); a Tor circuit is itself. */
-const keyOf = (address: string): string => (isTorCircuit(address) ? address : visitorKey(address));
+/**
+ * The site's rule for who one visitor is (an IPv6 /64 counts as one); a Tor circuit is itself. One
+ * IPv6 customer can hold a whole /48, 65,536 of those, so the /48 has a limit too.
+ */
+function groupsOf(address: string): Group[] {
+  const { perIp, perIpv6Network } = V1_STREAM_LIMITS.openAtOnce;
+  if (isTorCircuit(address)) return [{ key: address, limit: perIp }];
+  const visitor = { key: visitorKey(address), limit: perIp };
+  const network = /^(\w+:\w+:\w+):\w+::\/64$/.exec(visitor.key)?.[1];
+  if (network === undefined) return [visitor];
+  return [visitor, { key: `${network}::/48`, limit: perIpv6Network }];
+}
+
+/** A set keeps the order things were added in. */
+const oldest = (open: Set<Client>): Client => open.values().next().value!;
 
 function finish(res: ServerResponse, when: keyof typeof RETRY_MS): void {
   if (res.writableEnded) return;

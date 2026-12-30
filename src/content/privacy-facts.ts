@@ -143,7 +143,7 @@ export const PRIVACY_PROCESSED: readonly PrivacyClaim[] = [
   {
     id: "counters-in-memory",
     label: "Rate-limit counters are held in memory only.",
-    body: "They count the requests from each IP address, a minute at a time (an hour for questions to Zeno), so that one visitor cannot overwhelm a single server. Over Tor they count each Tor circuit, a temporary connection that names nobody. For the data API’s live stream, which this site does not use, they also hold how many connections an address has open, until the last one closes. They are never written to disk, and they are gone when the process restarts.",
+    body: "They count the requests from each IP address, a minute at a time (an hour for questions to Zeno), so that one visitor cannot overwhelm a single server. Over Tor they count each Tor circuit, a temporary connection that names nobody. For the data API’s live stream, which this site does not use, they also hold which connections an address, or an IPv6 network, has open, until the last one closes. They are never written to disk, and they are gone when the process restarts.",
   },
   {
     id: "p2p-node-addresses",

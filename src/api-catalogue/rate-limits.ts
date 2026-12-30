@@ -124,9 +124,9 @@ export const API_RATE_LIMITS: ApiRateLimitRow[] = [
   },
   {
     scope: "Stream, per IP, open at once",
-    limit: "5 connections",
+    limit: "10 connections",
     window: "—",
-    note: "One connection carries every channel. An IPv6 network (/64) counts as one address. Past it you get a 429.",
+    note: "One connection carries every channel. Opening more closes the oldest. An IPv6 /64 counts as one address, and a /48 holds at most 50.",
   },
   {
     scope: "Stream, all callers, open at once",
