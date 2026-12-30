@@ -80,7 +80,7 @@ export class Server {
 }
 
 /** A connection whose reader can stop taking anything for a while. */
-class FakeConnection implements Connection {
+export class FakeConnection implements Connection {
   readonly format = WEBSOCKET;
   ended = false;
   reading = true;
@@ -166,6 +166,10 @@ export class Wallet {
     this.#after = this.toldBlocks().findLast((b) => listed.has(b.hash)) ?? null;
     this.told = this.#after?.height ?? null;
     this.chain = blocks.toReversed();
+  }
+
+  get watcher() {
+    return this.#client.watcher;
   }
 
   toldBlocks(): BlockRef[] {

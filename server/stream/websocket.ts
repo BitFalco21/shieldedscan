@@ -8,6 +8,12 @@ import { WEBSOCKET } from "./format";
 /** A full list of addresses fits several times; a larger message closes the connection. */
 const MAX_MESSAGE_BYTES = 32 * 1024;
 /**
+ * The size does not bound what an unfinished message costs us: each piece of it is held as an object of
+ * its own, a hundred times the byte it may carry. No client splits a message this small.
+ */
+const MAX_FRAGMENTS = 16;
+const MAX_BUFFERED_CHUNKS = 256;
+/**
  * Beats in a row without any sign of life that end a connection, which is well over a minute: a ping
  * waits behind whatever a slow line has yet to take.
  */
@@ -22,6 +28,8 @@ const upgrader = new WebSocketServer({
   clientTracking: false,
   perMessageDeflate: false,
   maxPayload: MAX_MESSAGE_BYTES,
+  maxFragments: MAX_FRAGMENTS,
+  maxBufferedChunks: MAX_BUFFERED_CHUNKS,
 });
 
 /** Answers the handshake; a request that is no proper one is refused by the library. */
@@ -47,7 +55,8 @@ export class WebSocketConnection implements Connection {
   ) {
     // Without a listener one oversized message would end the whole process; `close` follows.
     ws.on("error", () => undefined);
-    ws.on("pong", () => this.#alive());
+    // One that answers no ping of ours is a message like any other.
+    ws.on("pong", () => (this.#silentBeats === 0 ? this.#count() : this.#alive()));
     ws.on("ping", () => this.#count());
     socket.on("drain", () => this.#alive());
   }

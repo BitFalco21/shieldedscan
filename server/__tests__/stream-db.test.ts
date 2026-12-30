@@ -253,6 +253,12 @@ describeDb("the live stream over Postgres", () => {
   });
 
   it("announces a transaction the recorder lists, once, with an unknown kind said to be so", async () => {
+    // The recorder's last pass may be long ago, and the gap that this opened is not what is tested.
+    await recorder.pass();
+    await until(() => {
+      const gaps = events().filter((e) => e.type === "gap" && e.data.channel === "mempool");
+      expect(gaps.at(-1)?.data.to).not.toBeNull();
+    });
     const mark = events().length;
     const txid = "d".repeat(64);
     node.mempool[txid] = { size: 208, fee: 0.00002, time: now(), height: BASE + 4 };

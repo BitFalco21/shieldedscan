@@ -131,7 +131,8 @@ function orRefuse(
       // The server hands an upgrade the bare socket; this writes one last answer on it.
       res.assignSocket(socket as Parameters<ServerResponse["assignSocket"]>[0]);
       res.shouldKeepAlive = false;
-      res.once("finish", () => socket.end());
+      // Destroyed as well: a caller that never closes its side would hold the socket.
+      res.once("finish", () => socket.end(() => socket.destroy()));
     }
     sendError(res, now(), error instanceof Refusal ? error : null);
   }
@@ -243,8 +244,8 @@ function listen(
         const why = "watching needs the blocks channel: it tells which blocks were undone";
         throw new WatchError("needs_blocks_channel", why, command.ref);
       }
-      watcher.ask(command);
-      clients.send(client);
+      if (watcher.ask(command)) clients.send(client);
+      else connection.end("too-many-messages");
     } catch (error) {
       if (error instanceof WatchError) clients.tell(client, "error", error.event);
       else {

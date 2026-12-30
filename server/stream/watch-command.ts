@@ -1,6 +1,6 @@
 import { V1_STREAM_LIMITS } from "../v1/descriptor";
 import type { BlockRef, WatchErrorCode, WatchErrorEvent } from "./events";
-import { isUnified, watchKeyOf } from "./watch-address";
+import { isUnified, needsDecoding, watchKeyOf } from "./watch-address";
 
 /** `{"watch": […], "after": {height, hash}, "ref": n}`: the whole list, each time. */
 export interface WatchCommand {
@@ -94,7 +94,7 @@ function namesOf(
     throw fail("too_many_addresses", `at most ${postQuantum} of them can be post-quantum (tu1)`);
   }
   const keys = new Map([...known].map(([key, name]) => [name, key]));
-  if (!budget.take(addresses.filter((a) => isUnified(a) && !keys.has(a)).length)) {
+  if (!budget.take(addresses.filter((a) => needsDecoding(a) && !keys.has(a)).length)) {
     throw fail("busy", "too many post-quantum addresses are being added just now; retry shortly");
   }
   const places = new Map<string, number>();

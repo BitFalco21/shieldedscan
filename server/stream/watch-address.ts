@@ -16,14 +16,18 @@ export const isUnified = (address: string): boolean => address.startsWith("tu1")
  * for ever and never heard of.
  */
 export function watchKeyOf(address: string): string | null {
-  return isUnified(address) ? unifiedKey(address) : isMainnetTransparent(address) ? address : null;
+  if (isUnified(address)) return needsDecoding(address) ? pqLockOf(address) : null;
+  return isMainnetTransparent(address) ? address : null;
 }
 
 /** Well above the length of an address with every receiver a `tu1` can hold. */
 const MAX_UNIFIED_LENGTH = 300;
 
-const unifiedKey = (address: string): string | null =>
-  address.length <= MAX_UNIFIED_LENGTH && /^[a-z0-9]+$/.test(address) ? pqLockOf(address) : null;
+/** Whether it could be a post-quantum address at all, so that a decode is worth its cost. */
+export const needsDecoding = (address: string): boolean =>
+  isUnified(address) &&
+  address.length <= MAX_UNIFIED_LENGTH &&
+  /^tu1[02-9ac-hj-np-z]{40,}$/.test(address);
 
 function isMainnetTransparent(address: string): boolean {
   if (!/^t[13][1-9A-Za-z]{33}$/.test(address)) return false;

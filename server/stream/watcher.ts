@@ -9,6 +9,9 @@ import type { WatchCommand } from "./watch-command";
  */
 export const MAX_TOLD = 200;
 
+/** Commands that may wait for an answer. More come only from a client that reads none of them. */
+const MAX_WAITING = 4;
+
 export type WatcherMessage =
   { type: "watching"; data: WatchingEvent } | { type: "addresses"; data: AddressesEvent };
 
@@ -35,9 +38,14 @@ export class Watcher {
     return this.#names.size > 0;
   }
 
-  /** Held until the client has every logged event: a reorg on its way to it may undo its `after`. */
-  ask(command: WatchCommand): void {
+  /**
+   * Held until the client has every logged event: a reorg on its way to it may undo its `after`. False
+   * when too many wait already.
+   */
+  ask(command: WatchCommand): boolean {
+    if (this.#commands.length >= MAX_WAITING) return false;
     this.#commands.push(command);
+    return true;
   }
 
   /**

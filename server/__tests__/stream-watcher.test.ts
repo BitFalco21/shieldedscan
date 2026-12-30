@@ -4,7 +4,7 @@ import type { Movement } from "../stream/movements";
 import { MAX_TOLD } from "../stream/watcher";
 import { FakeIndex, Server, Wallet } from "./support/watching-wallet";
 
-/** Watching addresses: whatever happens to the chain or the connection, no movement is missed or kept. */
+/** Watching addresses, case by case; `stream-published-client.test.ts` mixes the cases at random. */
 
 const move = (key: string, txid: string, over: Partial<Movement> = {}): Movement => ({
   key,
@@ -249,84 +249,15 @@ describe("a watched address", () => {
     read();
     expect(wallet.of<AddressesEvent>("addresses")[0]).toMatchObject({ unresolvedInputs: 2 });
   });
-});
 
-/** A small generator with a seed, so that a failure can be run again. */
-function random(seed: number) {
-  let state = seed;
-  return (below: number) => {
-    state = (Math.imul(state, 1_103_515_245) + 12_345) & 0x7fffffff;
-    return (state >> 8) % below;
-  };
-}
-
-describe("a wallet that follows the published rules", () => {
-  it("holds exactly what the chain holds, whatever happens and in any order", () => {
-    let rereads = 0;
-    let steps = 0;
-    for (let seed = 1; seed <= 400; seed += 1) {
-      const pick = random(seed);
-      const index = new FakeIndex();
-      const removed: ReturnType<typeof index.chain.slice> = [];
-      let made = 0;
-      const extend = () => {
-        const key = ["mine", "also", "other"][pick(3)]!;
-        const hash = `h${(made += 1)}`;
-        index.add(hash, pick(2) ? [move(key, `t-${hash}`)] : []);
-      };
-      for (let i = 0; i < 95 + pick(20); i += 1) extend();
-      let run = 0;
-      let server = new Server(index, `run${run}`, pick(4) === 0 ? 12 : undefined);
-      const wallet = new Wallet(index, server, ["mine"]);
-      wallet.connect();
-      let connected = true;
-
-      for (let step = 0; step < 60; step += 1) {
-        steps += 1;
-        const action = pick(12);
-        if (action <= 2) for (let i = pick(3); i >= 0; i -= 1) extend();
-        else if (action <= 4) removed.push(...index.chain.splice(-1 - pick(3)));
-        else if (action === 5) {
-          // Blocks that were undone come back as they were, on the parent they had.
-          for (let back = true; back;) {
-            const tip = index.chain.at(-1)!;
-            const block = removed.findLast((b) => b.prevHash === tip.hash);
-            if (block) index.restore(block);
-            back = block !== undefined && pick(2) === 0;
-          }
-        } else if (action === 6) server.readMovements(pick(3));
-        else if (action === 7 && connected) wallet.connection.reading = false;
-        else if (action === 8 && connected) wallet.connection.resume();
-        else if (action === 9 && connected) {
-          wallet.connection.destroy();
-          connected = false;
-        } else if (action === 10 && !connected) {
-          wallet.connect(server, pick(3) > 0);
-          connected = true;
-        } else if (action === 11 && pick(4) === 0) {
-          server = new Server(index, `run${(run += 1)}`);
-          connected = false;
-        }
-        if (pick(2)) server.readBlocks();
-
-        if (step % 6 === 5) {
-          if (!connected) wallet.connect(server, pick(3) > 0);
-          connected = true;
-          wallet.connection.resume();
-          server.readBlocks();
-          server.readMovements();
-          server.clients.sendAll();
-          expect(wallet.toldBlocks().at(-1)?.hash, `seed ${seed} step ${step}`).toBe(
-            index.chain.at(-1)!.hash,
-          );
-          expect(sorted(wallet.held), `seed ${seed} step ${step}`).toEqual(sorted(wallet.truth()));
-        }
-      }
-      rereads += wallet.rereads;
-    }
-    // Continuing is the rule and starting over the exception, or this would prove nothing.
-    expect(rereads).toBeLessThan(steps / 20);
+  it("lets only a few commands wait for a client that takes nothing", () => {
+    const { wallet, server } = start();
+    wallet.connection.reading = false;
+    server.clients.heartbeat(() => ({}));
+    const asked = Array.from({ length: 10 }, () =>
+      wallet.watcher.ask({ names: new Map(), after: null, ref: null }),
+    );
+    expect(asked.filter(Boolean)).toHaveLength(4);
+    expect(asked[0]).toBe(true);
   });
 });
-
-const sorted = (held: Wallet["held"]) => [...held].sort(([, a], [, b]) => a.height - b.height);

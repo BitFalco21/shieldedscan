@@ -97,6 +97,13 @@ describe("a watch command", () => {
 
   it("bounds the decoding of post-quantum addresses over every client, not of ones it knows", () => {
     const budget = new DecodeBudget(() => 1);
+    // What cannot be an address costs nothing, or anyone could use up everyone's share with it.
+    for (let i = 0; i < 60; i += 1) {
+      const junk = Array.from({ length: 10 }, (_, n) => `tu1x${n}`);
+      expect(() => parseWatch(JSON.stringify({ watch: junk }), new Map(), budget)).toThrow(
+        /entry 1/,
+      );
+    }
     const ask = (known = new Map<string, string>()) =>
       parseWatch(JSON.stringify({ watch: [TU] }), known, budget);
     for (let i = 0; i < DecodeBudget.PER_SECOND; i += 1) ask();

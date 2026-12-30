@@ -10,8 +10,9 @@ import { Feed } from "../stream/feed";
 import { createStreamServer } from "../stream/http";
 import { Movements, type Movement } from "../stream/movements";
 import { V1_STREAM_LIMITS } from "../v1/descriptor";
-import { API_GROUPS } from "@/api-catalogue";
 import { WEBSOCKET_BASE_URL } from "@/api-catalogue/base-url";
+import { DecodeBudget } from "../stream/watch-command";
+import { linesHeld, startPublished } from "./support/published-client";
 import { chain, pendingRow, watchSpan } from "./support/stream-chain";
 
 /** The stream over a WebSocket, at the socket. */
@@ -130,6 +131,7 @@ async function serve({ ready = true } = {}) {
       clients.sendAll();
     },
     stop: () => (stopping = true),
+    sockets: () => new Promise<number>((resolve) => server.getConnections((_e, n) => resolve(n))),
   };
 }
 
@@ -292,6 +294,54 @@ describe("a client that asks for too much", () => {
   });
 });
 
+describe("a client that means harm", () => {
+  /** A connection whose bytes are ours to write, after a proper handshake. */
+  async function bare(port: number) {
+    const socket = connect(port, "127.0.0.1");
+    closers.push(() => socket.destroy());
+    let text = "";
+    socket.on("data", (data) => (text += String(data)));
+    socket.on("error", () => undefined);
+    socket.write(
+      "GET /v1/stream HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n" +
+        `Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${"A".repeat(22)}==\r\n\r\n`,
+    );
+    await vi.waitFor(() => expect(text).toContain("hello"));
+    return { socket, said: () => text };
+  }
+  /** One masked frame; the mask is zero. */
+  const frame = (head: number, body = "") =>
+    Buffer.concat([Buffer.from([head, 0x80 | body.length, 0, 0, 0, 0]), Buffer.from(body)]);
+
+  it("cannot pile up pieces of a message that never ends", async () => {
+    const s = await serve();
+    const { socket } = await bare(s.port);
+    socket.write(frame(0x01, "x"));
+    socket.write(Buffer.concat(Array.from({ length: 20 }, () => frame(0x00, "x"))));
+    await vi.waitFor(() => expect(s.clients.size).toBe(0));
+  });
+
+  it("is closed for answers to pings we never sent", async () => {
+    const s = await serve();
+    const { socket, said } = await bare(s.port);
+    socket.write(Buffer.concat(Array.from({ length: 20 }, () => frame(0x8a))));
+    await vi.waitFor(() => expect(said()).toContain('"too-many-messages"'));
+  });
+
+  it("does not keep the socket of a refused upgrade", async () => {
+    const s = await serve();
+    const open = connect({ port: s.port, host: "127.0.0.1", allowHalfOpen: true });
+    closers.push(() => open.destroy());
+    open.on("error", () => undefined);
+    open.resume();
+    open.write(
+      "GET /v1/stream?x=1 HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n",
+    );
+    await new Promise((resolve) => open.once("end", resolve));
+    await vi.waitFor(async () => expect(await s.sockets()).toBe(0));
+  });
+});
+
 describe("the door", () => {
   it("refuses what the plain stream refuses, with the same answer", async () => {
     const s = await serve();
@@ -399,72 +449,94 @@ describe("the end", () => {
 });
 
 describe("the client in /api-docs", () => {
-  const { client } = API_GROUPS.flatMap((g) => g.endpoints).find(
-    (e) => e.id === "stream-websocket",
-  )!.stream!;
-  const WATCHED = /const WATCH = \["(\w+)"\]/.exec(client)![1]!;
+  const paid = (zat: number) => [{ receivedZat: zat }];
 
-  /** Runs its text as published, against our own server and without its waits. */
-  function run(port: number) {
+  /** Over a real socket and without its waits; `index` answers its reads. */
+  function run(port: number, index: { items: object[] }) {
     const told: string[] = [];
     const asked: string[] = [];
     let running = true;
     const timers: NodeJS.Timeout[] = [];
-    const say = (...words: unknown[]) => void told.push(words.join(" "));
-    const program = new Function(
-      "WebSocket",
-      "console",
-      "setTimeout",
-      "setInterval",
-      client.replace(WEBSOCKET_BASE_URL, `ws://127.0.0.1:${port}`),
-    );
     class Socket extends WebSocket {
+      constructor(url: URL) {
+        super(`ws://127.0.0.1:${port}${url.pathname}${url.search}`);
+        expect(url.origin).toBe(WEBSOCKET_BASE_URL);
+      }
       override send(data: string) {
         asked.push(data);
         super.send(data);
       }
     }
-    program(
-      Socket,
-      { log: say, warn: say, error: say },
-      (again: () => void) => running && timers.push(setTimeout(again, 20)),
-      (check: () => void, ms: number) => timers.push(setInterval(check, ms)),
-    );
+    const state = startPublished([MINE], {
+      WebSocket: Socket,
+      fetch: () =>
+        Promise.resolve({ ok: true, json: () => Promise.resolve({ ...index, nextCursor: null }) }),
+      setTimeout: (again) => running && timers.push(setTimeout(again, 20)),
+      setInterval: (check, ms) => {
+        const timer = setInterval(check, ms);
+        timers.push(timer);
+        return timer;
+      },
+      clearInterval: (timer) => clearInterval(timer),
+      console: {
+        log: (...words) => void told.push(words.join(" ")),
+        error: (code) => void told.push(String(code)),
+      },
+    });
     closers.push(() => {
       running = false;
       timers.forEach(clearTimeout);
     });
-    return { told, asked };
+    return { told, asked, state };
   }
 
-  it("tells every payment once or says to read again, through reorgs and lost connections", async () => {
+  it("tells every payment once, or reads it, through reorgs and lost connections", async () => {
     const s = await serve();
-    const { told, asked } = run(s.port);
-    const paid = (zat: number) => [{ key: WATCHED, receivedZat: zat }];
-    const line = (height: number, zec: string) => `${height} ${WATCHED} ${zec} ZEC`;
-    const expected = [`read again: ${WATCHED}`];
-    const shows = async (...lines: string[]) => {
-      expected.push(...lines);
+    const index = { items: [] as object[] };
+    const { told, asked, state } = run(s.port, index);
+    const line = (height: number, zec: string) => `${height} ${MINE} ${zec} ZEC`;
+    const expected: string[] = [];
+    const shows = async (height: number, zec: string) => {
+      expected.push(line(height, zec));
       await vi.waitFor(() => expect(told).toEqual(expected), 3_000);
     };
-    await shows();
+    await vi.waitFor(() => expect(state().told).toBe(102), 3_000);
     s.block(paid(1e8));
-    await shows(line(103, "1"));
+    await shows(103, "1");
     s.block(paid(2e8), "b", 1);
-    await shows(line(103, "2"));
+    await shows(103, "2");
 
     s.clients.endAll();
     s.block(paid(3e8));
     s.block();
-    await shows(line(104, "3"));
+    await shows(104, "3");
+    await vi.waitFor(() => expect(state().told).toBe(105), 3_000);
     expect(asked).toHaveLength(2);
-    expect(JSON.parse(asked[1]!)).toMatchObject({ watch: [WATCHED], after: { height: 103 } });
+    expect(JSON.parse(asked[1]!)).toMatchObject({ watch: [MINE], after: { height: 103 } });
 
     // The block it was told of last is replaced while it is away: it reads again, and goes on.
     s.clients.endAll();
+    index.items = [
+      { txid: "read", blockHeight: 105, blockHash: hashOf("105-c") },
+      { txid: "t", blockHeight: 103, blockHash: hashOf("103-b") },
+    ];
     s.block(paid(4e8), "cc", 2);
-    await shows(`read again: ${WATCHED}`);
+    await vi.waitFor(() => expect(linesHeld(state()).join()).toContain("read"), 3_000);
     s.block(paid(5e8));
-    await shows(line(106, "5"));
+    await shows(106, "5");
+    expect(linesHeld(state())).toEqual([
+      `103 ${hashOf("103-b")} ${MINE} t`,
+      `105 ${hashOf("105-c")} ${MINE} read`,
+      `106 ${hashOf("106-a")} ${MINE} t`,
+    ]);
+  });
+
+  it("asks again when we are busy", async () => {
+    const take = vi.spyOn(DecodeBudget.prototype, "take").mockReturnValueOnce(false);
+    const s = await serve();
+    const { told, state } = run(s.port, { items: [] });
+    await vi.waitFor(() => expect(state().told).toBe(102), 3_000);
+    expect(told).toEqual(["busy"]);
+    expect(take).toHaveBeenCalledTimes(2);
   });
 });
