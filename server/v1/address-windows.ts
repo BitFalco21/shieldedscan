@@ -4,15 +4,17 @@ import { classifyZcashAddress, parseUtcDayStart } from "@/domain";
 import { pqLockOf } from "../pq-address";
 import { addressActivityWindow } from "../address-activity";
 import { addressValueExtremes } from "../address-extremes";
+import { REORG_DEPTH } from "../follow";
+import { balanceAtHeight, blockAtHeight, blockAtTime } from "../past-balances";
 import { DAY_SECONDS } from "@/domain/time";
 import { MAINNET_SITE_URL as SITE } from "@/lib/network";
 import { amount } from "./format";
-import { ParamError, rejectUnknown } from "./params";
+import { ParamError, parseAtParam, rejectUnknown } from "./params";
 import { routeGroupErrors, setCache } from "./http";
 import { createKeyedCache } from "./keyed-cache";
 
 /**
- * One transparent address, post-quantum ones included, over a window, and its largest receipt and payment. The same bounded
+ * One transparent address, post-quantum ones included, over a window, its largest receipt and payment, and its balance at any past moment. The same bounded
  * walks the agent uses (`address-activity.ts`, `address-extremes.ts`), so the two answers cannot
  * differ.
  *
@@ -21,7 +23,7 @@ import { createKeyedCache } from "./keyed-cache";
  * seconds for a connection, then gets a 503); a response cache, six hours for a window that ended
  * before yesterday and ten minutes otherwise; and the Caddy `v1_address` zones, the tightest on
  * `/v1`. The walks are capped at 20,000 index rows and say when the cap bit (`complete: false`,
- * `coversFromHeight`).
+ * `coversFromHeight`), except a balance, which is stated whole or not at all.
  *
  * Transparent activity only: a shielded transaction has no address to file under, so these are
  * never an address's whole activity, and a shielded address is refused by name.
@@ -34,10 +36,11 @@ const CACHE_MAX = 500;
 export const V1_ADDRESS_WINDOW_PATHS = [
   "/v1/addresses/{address}/activity",
   "/v1/addresses/{address}/extremes",
+  "/v1/addresses/{address}/balance",
 ] as const;
 
-/** The Caddy matcher for these two paths, kept beside them so the test can hold the two together. */
-export const V1_ADDRESS_WINDOW_REGEXP = "^/v1/addresses/[^/]+/(activity|extremes)$";
+/** The Caddy matcher for these paths, kept beside them so the test can hold the two together. */
+export const V1_ADDRESS_WINDOW_REGEXP = "^/v1/addresses/[^/]+/(activity|extremes|balance)$";
 
 export interface V1AddressWindowDeps {
   pool: Pool;
@@ -45,6 +48,8 @@ export interface V1AddressWindowDeps {
   /** The walks, injectable so the HTTP contract is testable without a database. */
   activity?: typeof addressActivityWindow;
   extremes?: typeof addressValueExtremes;
+  balance?: typeof balanceAtHeight;
+  blocks?: { atTime: typeof blockAtTime; atHeight: typeof blockAtHeight };
 }
 
 export function v1AddressWindowRoutes(deps: V1AddressWindowDeps): Hono {
@@ -52,6 +57,8 @@ export function v1AddressWindowRoutes(deps: V1AddressWindowDeps): Hono {
   const now = deps.now ?? Date.now;
   const activity = deps.activity ?? addressActivityWindow;
   const extremes = deps.extremes ?? addressValueExtremes;
+  const balance = deps.balance ?? balanceAtHeight;
+  const blocks = deps.blocks ?? { atTime: blockAtTime, atHeight: blockAtHeight };
   const nowSec = () => Math.floor(now() / 1000);
   const cached = createKeyedCache({ now, max: CACHE_MAX });
 
@@ -165,6 +172,80 @@ export function v1AddressWindowRoutes(deps: V1AddressWindowDeps): Hono {
         ...(e.largestReceived === null ? { "data.largestReceived": "nonexistent" } : {}),
         ...(e.largestSent === null ? { "data.largestSent": "nonexistent" } : {}),
       },
+      asOf: nowSec(),
+    });
+  });
+
+  /** The block a past balance is read at, from exactly one of `at` and `height`. */
+  const momentOf = async (q: Record<string, string>) => {
+    if ((q.at === undefined) === (q.height === undefined)) {
+      throw new ParamError("invalid_parameter", "pass exactly one of at and height");
+    }
+    if (q.height !== undefined) {
+      const height = /^\d{1,9}$/.test(q.height) ? Number(q.height) : null;
+      const block = height === null ? null : await blocks.atHeight(deps.pool, height);
+      if (block === null) {
+        throw new ParamError("invalid_parameter", "height must be a block this explorer holds");
+      }
+      return { block, notes: [] };
+    }
+    const at = parseAtParam(q.at);
+    if (at === null) {
+      throw new ParamError(
+        "invalid_parameter",
+        "at: YYYY-MM-DD (the end of that UTC day), YYYY-MM-DDTHH:MM:SSZ, or unix seconds",
+      );
+    }
+    // A bare day means its end, so today is allowed and any later moment is not.
+    if (at >= (Math.floor(nowSec() / DAY_SECONDS) + 1) * DAY_SECONDS) {
+      throw new ParamError("invalid_parameter", "at must not be in the future");
+    }
+    const block = await blocks.atTime(deps.pool, at);
+    if (block === null) {
+      throw new ParamError("invalid_parameter", "at is before the first block, 2016-10-28");
+    }
+    const notes: string[] = [];
+    if (at > nowSec()) {
+      notes.push("That moment is not over: this is the balance at our newest block.");
+    } else if (block.height === block.tip && at > block.timestamp) {
+      notes.push("No block we hold is stamped after that moment: a later one may still change it.");
+    }
+    return { block, notes };
+  };
+
+  app.get("/v1/addresses/:address/balance", async (c) => {
+    const address = transparentAddress(c);
+    const q = c.req.query();
+    rejectUnknown(q, ["at", "height"]);
+    const { block, notes } = await momentOf(q);
+    const settled = block.tip - block.height >= REORG_DEPTH && notes.length === 0;
+    // Keyed by hash, so a replaced block never answers with the old one's balance.
+    const b = await cached(
+      `balance:${address}:${block.hash}`,
+      (read) => (settled && read.status === "measured" ? CLOSED_TTL_MS : OPEN_TTL_MS),
+      () => balance(deps.pool, address, block.height),
+    );
+    const measured = b.status === "measured";
+    if (!measured) {
+      notes.push("This address has more entries than one read sums, so no balance is stated.");
+    }
+    headers(c, settled && measured);
+    return c.json({
+      query: { address, at: q.at ?? null, height: q.height === undefined ? null : block.height },
+      block: { height: block.height, hash: block.hash, timestamp: block.timestamp },
+      coverage: { status: notes.length === 0 ? "complete" : "partial", notes },
+      source: { name: "ShieldedScan", url: `${SITE}/address/${address}` },
+      basis:
+        "transparent value paid to the address minus value spent from it, over every block up to and including `block`.",
+      data: {
+        balance: measured ? amount(b.balanceZat) : null,
+        lastChangeHeight: measured ? b.lastChangeHeight : null,
+      },
+      unknowns: measured
+        ? b.lastChangeHeight === null
+          ? { "data.lastChangeHeight": "nonexistent" }
+          : {}
+        : { "data.balance": "unmeasured", "data.lastChangeHeight": "unmeasured" },
       asOf: nowSec(),
     });
   });

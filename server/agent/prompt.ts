@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 86;
+export const SYSTEM_PROMPT_VERSION = 90;
 
 /**
  * Two numbers, because `AGENT_EXPORTS_ENABLED` changes the prompt: an agent without `export_data`
@@ -65,9 +65,11 @@ export const SYSTEM_PROMPT_VERSION = 86;
  * v82, and v81 without exports, list the newest pending transactions in `explorer_analytics` 'mempool';
  * v84, and v83 without exports, name who created Zcash in `zcash_reference` 'history' and the model
  * and its efforts in `site_guide`; v86, and v85 without exports, add `chain_activity` 'fees' (a day's
- * or month's median) and `lookup_block`'s `time`, and read an exchange as unseen before its first use.
+ * or month's median) and `lookup_block`'s `time`, and read an exchange as unseen before its first use;
+ * v88, and v87 without exports, add `chain_history`; v90, and
+ * v89 without exports, add an address's balance on a past date and the rich list at each month's end.
  */
-export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 85;
+export const SYSTEM_PROMPT_VERSION_WITHOUT_EXPORTS = 89;
 
 /** The version of the prompt an agent with or without `export_data` runs on. */
 export const promptVersion = (exports: boolean): number =>

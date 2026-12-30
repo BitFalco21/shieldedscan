@@ -21,6 +21,8 @@ export const V1_EXPENSIVE_LIMITS = {
       "/v1/analytics/shielding-flow",
       "/v1/analytics/migrations",
       "/v1/analytics/miners",
+      "/v1/analytics/blocks",
+      "/v1/analytics/largest",
       "/v1/crosschain/aggregate",
       "/v1/mempool/waits",
     ],
@@ -39,7 +41,11 @@ export const V1_EXPENSIVE_LIMITS = {
   },
   // The tightest, for one address walked over a window — the costliest public reads.
   addressWindows: {
-    appliesTo: ["/v1/addresses/{address}/activity", "/v1/addresses/{address}/extremes"],
+    appliesTo: [
+      "/v1/addresses/{address}/activity",
+      "/v1/addresses/{address}/extremes",
+      "/v1/addresses/{address}/balance",
+    ],
     perIpBurst: { events: 2, windowSeconds: 1 },
     perIpSustained: { events: 10, windowSeconds: 60 },
     globalCeiling: { events: 120, windowSeconds: 60 },

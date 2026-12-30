@@ -21,6 +21,8 @@ import { NETWORK } from "./config";
 import { PoolUsageTracker, chainDayExtent } from "../pool-usage";
 import { QuantumTracker } from "../quantum";
 import { backfillPriceHistory, refreshRecentPrices } from "../price-history";
+import { DayFactsTracker } from "../day-facts";
+import { PastBalancesTracker } from "../past-balances";
 import { TransparentTracker, transparentDaysToCompute } from "../transparent-daily";
 
 /** The primary's background jobs: work no request waits for, kept off the request path. */
@@ -150,6 +152,38 @@ export function startChainTrackers(databaseUrl: string | undefined, nodeRpcUrl: 
     },
   }).start();
   log("exchange reserve tracker started");
+
+  // Block intervals, versions, output types and the largest transactions, per day. Its history is a
+  // walk of the io table too, so it waits for the transparent backfill like the others.
+  const dayFactsPool = createPool(databaseUrl, { max: 2, statement_timeout: 60_000 });
+  new DayFactsTracker({
+    pool: dayFactsPool,
+    pacer: pacerFor(dayFactsPool),
+    log,
+    ready: async () => {
+      const extent = await chainDayExtent(dayFactsPool, Math.floor(Date.now() / 1000));
+      if (extent === null) return true;
+      const pending = await transparentDaysToCompute(dayFactsPool, extent.first, extent.last);
+      return pending.length <= 3 && !feeConventionBackfillActive();
+    },
+  }).start();
+  log("day facts tracker started");
+
+  // Checkpoints for busy addresses' past balances, and each month's final rich list. Three
+  // connections, so a month's end does not wait behind a walk.
+  const pastBalancesPool = createPool(databaseUrl, { max: 3, statement_timeout: 60_000 });
+  new PastBalancesTracker({
+    pool: pastBalancesPool,
+    pacer: pacerFor(pastBalancesPool),
+    log,
+    ready: async () => {
+      const extent = await chainDayExtent(pastBalancesPool, Math.floor(Date.now() / 1000));
+      if (extent === null) return true;
+      const pending = await transparentDaysToCompute(pastBalancesPool, extent.first, extent.last);
+      return pending.length <= 3 && !feeConventionBackfillActive();
+    },
+  }).start();
+  log("past balances tracker started");
 
   // Every transaction touching a labelled address, for the exchange flows: after the transparent
   // backfill like the reserves, and on mainnet only for the same reason.

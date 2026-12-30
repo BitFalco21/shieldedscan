@@ -160,7 +160,7 @@ describe("the MCP tools are the /api-docs catalogue", () => {
       error: "from belongs to view=activity",
     });
     expect(requestPath(address, { view: "balances", address: "t1" })).toEqual({
-      error: "view must be one of: summary, transactions, activity, extremes",
+      error: "view must be one of: summary, transactions, activity, extremes, balance",
     });
     expect(requestPath(address, { address: "t1", extra: 1 })).toEqual({
       error: "unknown argument: extra",
@@ -185,7 +185,7 @@ describe("the MCP tools are the /api-docs catalogue", () => {
     expect(text).toMatch(/not who holds the address/);
   });
 
-  it("costs an assistant at most 47 KB of tool definitions", () => {
+  it("costs an assistant at most 50 KB of tool definitions", () => {
     // The tool list is paid for in every conversation that connects (~44.7 KB for 35 tools since
     // analytics_miners became the five-view `miners` tool, paid for by shorter tool notes on
     // nodes, activity, pool usage, address windows and cross-chain totals). A
@@ -204,11 +204,13 @@ describe("the MCP tools are the /api-docs catalogue", () => {
     // the description already gives one, and shorter words for paging and default windows. The name
     // lookup (Dec 2026) was paid for by shorter parameter and tool notes elsewhere, and by leaving two
     // sentences to the notes on /api-docs. A block's pool balances and an exchange's first use (Dec
-    // 2026) were paid for by a shorter block description and label note.
+    // 2026) were paid for by a shorter block description and label note. Raised again, 47 KB to 49 KB, for
+    // `chain_history` (Dec 2026): four datasets over all of history as one tool, under 2 KB together, and
+    // to 50 KB for past balances and month-end rich lists: three views of tools that were there.
     const bytes = new TextEncoder().encode(
       JSON.stringify({ tools: tools.map((t) => t.tool) }),
     ).length;
-    expect(bytes).toBeLessThan(47 * 1024);
+    expect(bytes).toBeLessThan(50 * 1024);
   });
 });
 

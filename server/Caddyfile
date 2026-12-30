@@ -140,7 +140,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# uncached windows run at once, eight more wait up to ten seconds, the rest are refused before
 	# touching the database, identical windows share one run, and closed windows are cached for
 	# six hours. These zones keep one address from holding both slots.
-	@v1_analytics path /v1/analytics/activity /v1/analytics/shielding-flow /v1/analytics/migrations /v1/analytics/miners /v1/crosschain/aggregate /v1/mempool/waits
+	@v1_analytics path /v1/analytics/activity /v1/analytics/shielding-flow /v1/analytics/migrations /v1/analytics/miners /v1/analytics/blocks /v1/analytics/largest /v1/crosschain/aggregate /v1/mempool/waits
 	rate_limit @v1_analytics {
 		import no_key_metrics
 		zone v1_analytics_ip {
@@ -195,7 +195,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# connections and a cache; these keep one address from holding both. A regexp because the
 	# address sits mid-path; `server/v1/address-windows.ts` carries the same pattern and a test
 	# holds the two together.
-	@v1_address path_regexp ^/v1/addresses/[^/]+/(activity|extremes)$
+	@v1_address path_regexp ^/v1/addresses/[^/]+/(activity|extremes|balance)$
 	rate_limit @v1_address {
 		import no_key_metrics
 		zone v1_address_ip {

@@ -33,10 +33,13 @@ export interface BoundaryDayRow {
   migration: BoundaryMax;
 }
 
-/** One day's counts and maxima, `$1`/`$2` its half-open unix-second edges. */
-export const BOUNDARY_DAY_SQL = `
-  WITH d AS (
-    SELECT txid, kind, direction,
+/**
+ * The day's boundary crossings and pool migrations, one row each (`what`, `txid`, `amt`), as two
+ * CTEs: `$1`/`$2` are the day's half-open unix-second edges. Shared with the day's largest
+ * transactions (`day-facts.ts`), so a record and a ranking measure the same amount.
+ */
+export const BOUNDARY_MOVES_CTES = `d AS (
+    SELECT txid, kind, direction, block_height,
            COALESCE(ironwood_value_balance_zat, 0) AS iw,
            COALESCE(orchard_value_balance_zat, 0)  AS oc,
            COALESCE(sapling_value_balance_zat, 0)  AS sa,
@@ -46,22 +49,26 @@ export const BOUNDARY_DAY_SQL = `
        AND timestamp >= $1::bigint AND timestamp < $2::bigint
   ),
   moves AS (
-    SELECT 'shielding' AS what, txid, iw + oc + sa + sr AS amt
+    SELECT 'shielding' AS what, txid, kind, block_height, iw + oc + sa + sr AS amt
       FROM d WHERE kind = 'mixed' AND direction = 'shielding'
     UNION ALL
-    SELECT 'unshielding', txid, -(iw + oc + sa + sr)
+    SELECT 'unshielding', txid, kind, block_height, -(iw + oc + sa + sr)
       FROM d WHERE kind = 'mixed' AND direction = 'unshielding'
     UNION ALL
-    SELECT 'indeterminate', txid, NULL
+    SELECT 'indeterminate', txid, kind, block_height, NULL
       FROM d WHERE kind = 'mixed' AND direction = 'indeterminate'
     UNION ALL
-    SELECT 'migration', txid,
+    SELECT 'migration', txid, kind, block_height,
            CASE WHEN iw > 0 THEN iw WHEN oc > 0 THEN oc WHEN sa > 0 THEN sa ELSE sr END
       FROM d
      WHERE kind = 'shielded'
        AND ((iw > 0)::int + (oc > 0)::int + (sa > 0)::int + (sr > 0)::int) = 1
        AND ((iw < 0)::int + (oc < 0)::int + (sa < 0)::int + (sr < 0)::int) >= 1
-  ),
+  )`;
+
+/** One day's counts and maxima, `$1`/`$2` its half-open unix-second edges. */
+export const BOUNDARY_DAY_SQL = `
+  WITH ${BOUNDARY_MOVES_CTES},
   ranked AS (
     SELECT what, txid, amt, max(amt) OVER (PARTITION BY what) AS mx FROM moves
   )

@@ -538,7 +538,7 @@ describe("AgentTools.dispatch", () => {
 });
 
 describe("tool definitions", () => {
-  it("declares exactly the sixteen read-only tools", () => {
+  it("declares exactly the seventeen read-only tools", () => {
     expect(TOOL_NAMES).toEqual([
       "lookup_transaction",
       "lookup_block",
@@ -550,6 +550,7 @@ describe("tool definitions", () => {
       "wrapped_zec_pools",
       "crosschain",
       "chain_activity",
+      "chain_history",
       "zcash_reference",
       "site_guide",
       "calculate",

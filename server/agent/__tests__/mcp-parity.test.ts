@@ -32,6 +32,7 @@ const REACHED_BY: Readonly<Record<string, Reach>> = {
   "address-export": { tool: "export_data", via: "address-history" },
   "address-activity": { tool: "lookup_address" },
   "address-extremes": { tool: "lookup_address" },
+  "address-balance": { tool: "lookup_address" },
   // The search classifier routes an identifier to its lookup; there is nothing else to search.
   search: { tool: "lookup_transaction" },
   "rich-list": { tool: "explorer_insights", via: "holder-distribution" },
@@ -96,6 +97,12 @@ const REACHED_BY: Readonly<Record<string, Reach>> = {
   "analytics-miners": { tool: "chain_activity", via: "miners" },
   "analytics-fees": { tool: "chain_activity", via: "fees" },
   "analytics-fee-convention": { tool: "chain_activity", via: "fee-convention" },
+  "analytics-blocks": { tool: "chain_history", via: "blocks" },
+  "analytics-largest": { tool: "chain_history", via: "largest" },
+  "rich-list-months": { tool: "chain_history", via: "holders" },
+  "rich-list-month": { tool: "chain_history", via: "top-holders" },
+  "analytics-tx-versions": { tool: "chain_history", via: "versions" },
+  "analytics-output-types": { tool: "chain_history", via: "output-types" },
   "mempool-waits": { tool: "chain_activity", via: "mempool-waits" },
   "analytics-ironwood": { tool: "explorer_insights", via: "ironwood-inflow" },
   "analytics-records": { tool: "chain_status", via: "records" },
@@ -326,6 +333,8 @@ const BASE_ARGS: Partial<Record<ToolName, Record<string, unknown>>> = {
   zec_price_history: { days: 30 },
   // Named by either of two arguments, so neither is required by the schema.
   lookup_block: { heightOrHash: "3484794" },
+  // Required by one mode and ignored by the others.
+  chain_history: { month: "2026-01" },
 };
 
 interface ToolSchema {

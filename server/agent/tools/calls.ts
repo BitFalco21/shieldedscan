@@ -4,10 +4,12 @@ import { parseAtParam } from "../../v1/params";
 import { isNarrowed, isZipIndex, narrowZipIndex, zipIndexNarrowing } from "../zip-index";
 import { toolArgs, windowDays } from "./args";
 import { chainActivityCalls } from "./chain-activity-calls";
+import { chainHistoryCalls } from "./chain-history-calls";
 import { crossChainCalls } from "./crosschain-calls";
 import { enrichRichListTop } from "./enrich";
 import {
   ADDRESS_ACTIVITY,
+  ADDRESS_BALANCE_AT,
   ADDRESS_VALUE_EXTREMES,
   ANALYTICS_SERIES,
   API_DESCRIPTOR,
@@ -96,6 +98,22 @@ export function callsFor(
           path: `/chain/addresses/${enc}/value-extremes`,
           surface: "chain",
           aggregate: ADDRESS_VALUE_EXTREMES,
+        });
+      }
+
+      const balanceAt = str("balanceAt");
+      if (balanceAt !== null) {
+        const at = parseAtParam(balanceAt);
+        if (at === null) {
+          return "balanceAt must be a UTC day as YYYY-MM-DD, or a moment as YYYY-MM-DDTHH:MM:SSZ";
+        }
+        if (at * 1000 > nowMs) {
+          return "balanceAt must be in the past, and a day means its end: the summary has the balance now";
+        }
+        calls.push({
+          path: `/v1/addresses/${enc}/balance?at=${encodeURIComponent(balanceAt.trim())}`,
+          surface: "v1",
+          aggregate: ADDRESS_BALANCE_AT,
         });
       }
 
@@ -319,6 +337,8 @@ export function callsFor(
       // so a failed read is an explicit `<unavailable>`: an empty descriptor would claim this API publishes
       // no endpoints and no limits.
       return [{ path: API_DESCRIPTOR_PATH, surface: "v1", aggregate: API_DESCRIPTOR }];
+    case "chain_history":
+      return chainHistoryCalls(read, nowMs);
     case "wrapped_zec_pools":
       // No parameters: the whole matched set is small and capped, so there is nothing to narrow.
       return [{ path: WRAPPED_ZEC_POOLS.path, surface: "chain", aggregate: WRAPPED_ZEC_POOLS }];

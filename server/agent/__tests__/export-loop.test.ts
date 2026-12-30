@@ -154,8 +154,8 @@ const toolNames = (t: AgentTools) => t.defs().map((d) => d.function.name);
 const V75 = {
   prompt: "d11950a33d66ee1d3209eb1842f3afeb03bd1a6a590a58648c3078a6ec0b7106",
   promptWithoutCharts: "e5e6a5bdaa67578a3c522f6dd8349b970fd6c9069b777134eecc758791faaba6",
-  defs: "5691d09db5985bdea002f993a704134ca1f1ecd4e96d5ef4e4ef9bf31e1a1634",
-  defsWithoutCharts: "51588e0e4df607ae53c25f89e0eccd7ec4c86fcaaa5a0f0a02f1c60b4de9c2a8",
+  defs: "45ad4153f4edfc2ca5af46b9344c4fda151af1da8e799f1f7dad86d942e0cf5d",
+  defsWithoutCharts: "aafd2d189eacb53d289e173f7e32c351d60edd9a1b39343251ea4daf3b74996c",
 };
 
 describe("the off switch", () => {
@@ -165,17 +165,17 @@ describe("the off switch", () => {
       exports: false,
     });
 
-  it("leaves the prompt and the tool list exactly v85's", () => {
+  it("leaves the prompt and the tool list exactly v89's", () => {
     expect(sha(systemPromptFor({ charts: true, exports: false }))).toBe(V75.prompt);
     expect(sha(systemPromptFor({ charts: false, exports: false }))).toBe(V75.promptWithoutCharts);
     expect(sha(JSON.stringify(off().defs()))).toBe(V75.defs);
     expect(sha(JSON.stringify(off(false).defs()))).toBe(V75.defsWithoutCharts);
-    expect(promptVersion(false)).toBe(85);
+    expect(promptVersion(false)).toBe(89);
   });
 
   it("is a version bump only when on", () => {
     expect(promptVersion(true)).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe(86);
+    expect(SYSTEM_PROMPT_VERSION).toBe(90);
     expect(systemPromptFor({ charts: true, exports: true })).toBe(SYSTEM_PROMPT);
     expect(SYSTEM_PROMPT.match(/## Data files/g)).toHaveLength(1);
     expect(systemPromptFor({ charts: true, exports: false })).not.toMatch(

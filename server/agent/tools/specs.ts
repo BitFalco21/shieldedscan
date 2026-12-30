@@ -711,6 +711,12 @@ Coinbase outputs are INCLUDED here, unlike the chain-wide value range: for a min
   emptyIsAnAnswer: true,
 };
 
+/** One address's balance at a past moment, beside its summary, which holds the balance now. */
+export const ADDRESS_BALANCE_AT: AggregateSpec = {
+  note: `THIS ADDRESS'S TRANSPARENT BALANCE AT THE MOMENT ASKED FOR, exact: everything paid to it less everything spent from it, up to and including \`block\`. Quote \`data.balance.zec\` with the date and the block height; the summary beside it holds the balance NOW, so never mix the two. \`lastChangeHeight\` is the last block before then that touched the address; null with a balance of 0 means nobody had used the address yet. A null balance is one this explorer could not add up, never zero. A dollar value needs that day's price. Repeat anything \`coverage.notes\` says: with a note, the balance is not final.`,
+  emptyIsAnAnswer: true,
+};
+
 /**
  * What one address did over a period: the windowed counterpart of its lifetime totals. Private for
  * `ADDRESS_VALUE_EXTREMES`' reason, and for the `applied` echo `verifyWindowEcho` checks, which

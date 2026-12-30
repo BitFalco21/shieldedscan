@@ -102,20 +102,20 @@ export interface UnmeasuredQuantity {
 export const UNMEASURED: readonly UnmeasuredQuantity[] = [
   {
     asked:
-      "How many TRANSPARENT or fully shielded transactions were worth more than a given amount — transactions over $100k, above 1,000 ZEC, large transfers, per day or over a period",
+      "How many TRANSPARENT transactions were worth more than a DOLLAR amount, over $100k — or how many fully shielded transactions were above any amount",
     why: "indexed-not-aggregated",
     explain:
-      "Only for transparent and fully shielded transactions, and only because of what it would cost — the same threshold IS computed for shielding and unshielding transactions, over any period, day by day. A crossing's amount is published per transaction by the pools themselves, so it is a column; a transparent transaction's amount is the sum of its outputs, which live in the 352-million-row input/output table with no per-transaction total beside them, so thresholding one means aggregating that table for every day in the window. A fully shielded transaction has no amount at all — that one is the chain's design, not our index, and no threshold could ever apply to it.",
+      "Transparent transactions are counted against set amounts of ZEC, from 0.01 to 5,000,000 in steps of 1, 2 and 5, for any period; no count values each one in dollars on its own day, which is done for shielding and unshielding transactions only. A fully shielded transaction has no public amount at all: that is the chain's design, not our index, and no threshold could ever apply to it.",
     nearest: [
+      {
+        tool: "chain_history",
+        discriminator: "largest",
+        what: "how many transparent transactions reached each amount of ZEC in any period, and the largest of them",
+      },
       {
         tool: "chain_activity",
         discriminator: "window",
-        what: "how many SHIELDING and UNSHIELDING transactions cleared a value floor, per day or month over any period, each valued at its own day's close — which is the same question for the transactions that cross the shielded boundary",
-      },
-      {
-        tool: "explorer_insights",
-        discriminator: "transaction-costs",
-        what: "how transaction FEES are distributed, with medians and quartiles, when the question is about the size of what transactions pay rather than what they move",
+        what: "how many SHIELDING and UNSHIELDING transactions cleared a floor in dollars or ZEC, per day or month over any period, each valued at its own day's close",
       },
       {
         tool: "crosschain",
@@ -124,8 +124,8 @@ export const UNMEASURED: readonly UnmeasuredQuantity[] = [
       },
     ],
     evidence:
-      "Established 2026-08-30 while building the shielding/unshielding value floor. schema-chain.sql records that there is deliberately no tx.public_value_zat column — value-extremes.ts walks tx_transparent_io once with a paced job for exactly this reason — so the transparent half has no per-transaction amount to compare against a floor without that table.",
-    verifiedOn: "2026-08-30",
+      "Rewritten 2026-12-30 when server/day-facts.ts began counting each day's transparent transactions by ZEC amount (value_band_daily). schema-chain.sql still holds no per-transaction public value, so a floor in dollars at each day's close has no column to compare.",
+    verifiedOn: "2026-12-30",
     // The column definition, not the bare name: comments in server/ mention that this column does not
     // exist, and only an implementation carries the type beside the name.
     absentSymbol: "public_value_zat BIGINT",

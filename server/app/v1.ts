@@ -46,6 +46,8 @@ import {
   V1_MEMPOOL_TRANSACTIONS_PATH,
   v1MempoolTransactionsRoutes,
 } from "../v1/mempool-transactions";
+import { V1_RICH_LIST_MONTHS_PATHS, v1RichListMonthsRoutes } from "../v1/rich-list-months";
+import { V1_DAY_FACTS_PATHS, v1DayFactsRoutes } from "../v1/day-facts";
 import { V1_MEMPOOL_WAITS_PATH, v1MempoolWaitsRoutes } from "../v1/mempool-waits";
 import { createWindowAdmission } from "../v1/windowed/admission";
 import { WINDOWED_ANALYTICS_PATHS, windowedAnalyticsRoutes } from "../v1/windowed/routes";
@@ -214,6 +216,24 @@ function v1Extensions(
     out.push({
       routes: v1CoinAgeSpentRoutes({ pool: seriesPool }),
       endpoints: [V1_COIN_AGE_SPENT_PATH],
+    });
+    // Block timing, the largest transactions, versions and output types of any period: the day tables
+    // the primary's tracker keeps. A short window and a ranking query per request, so those have two
+    // connections of their own.
+    out.push({
+      routes: v1DayFactsRoutes({
+        pool: seriesPool,
+        windowPool: createPool(DATABASE_URL, {
+          max: 2,
+          statement_timeout: 10_000,
+          connectionTimeoutMillis: 5_000,
+        }),
+      }),
+      endpoints: V1_DAY_FACTS_PATHS,
+    });
+    out.push({
+      routes: v1RichListMonthsRoutes({ pool: seriesPool }),
+      endpoints: V1_RICH_LIST_MONTHS_PATHS,
     });
     // Quantum readiness: the quantum tracker's key split and spend cost, and the live
     // post-quantum balance, held a minute.

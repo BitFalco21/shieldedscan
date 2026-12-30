@@ -172,6 +172,13 @@ describe("the eval corpus", () => {
       // as fixed as an activation height: a mined block's timestamp does not change whatever the
       // vote decides.
       /13,?538/,
+      // What a finished period held: 2023's longest gap ended at this block, May 2021's largest
+      // shielding was this many ZEC.
+      /2,?293,?339/,
+      // A balance and a count at past moments: the chain cannot change them.
+      /52,?235\.09/,
+      /\b868\b/,
+      /20,?000/,
       /100,?000,?000/,
       /30,?000/,
       /5,?000/,
