@@ -24,7 +24,7 @@ export const REORGS_GROUP: ApiGroup = {
           kind: "query",
           type: "cursor",
           required: false,
-          description: "Next page: hand back the nextCursor you were given.",
+          description: "Next page: the nextCursor you were given.",
         },
         {
           name: "before",

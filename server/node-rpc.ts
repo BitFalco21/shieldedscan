@@ -1,3 +1,4 @@
+import { readJsonCapped } from "./body-limit";
 import type {
   RpcBlock,
   RpcBlockHeader,
@@ -116,13 +117,15 @@ export class HttpNodeRpc implements NodeRpcPort {
 
   private readonly timeoutMs: number;
   private readonly limits: HttpNodeRpcLimits | undefined;
+  private readonly maxResponseBytes: number | undefined;
 
   constructor(
     private readonly url: string,
-    options: { timeoutMs?: number; limits?: HttpNodeRpcLimits } = {},
+    options: { timeoutMs?: number; limits?: HttpNodeRpcLimits; maxResponseBytes?: number } = {},
   ) {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.limits = options.limits;
+    this.maxResponseBytes = options.maxResponseBytes;
   }
 
   /** The calls currently in flight — exposed for tests and nothing else. */
@@ -210,12 +213,22 @@ export class HttpNodeRpc implements NodeRpcPort {
     }
     if (!response.ok) throw new NodeRpcError(method, `HTTP ${response.status}`);
 
-    const body = (await response.json()) as JsonRpcResponse<T>;
+    const body = await this.#read<T>(method, response);
     if (body.error) {
       throw new NodeRpcError(method, `${body.error.code} ${body.error.message}`, body.error.code);
     }
     if (body.result === undefined) throw new NodeRpcError(method, "response had no result");
     return body.result;
+  }
+
+  /** With a size cap, an answer too large, cut short or unreadable is the node failing. */
+  async #read<T>(method: string, response: Response): Promise<JsonRpcResponse<T>> {
+    if (this.maxResponseBytes === undefined) return (await response.json()) as JsonRpcResponse<T>;
+    try {
+      return (await readJsonCapped(response, this.maxResponseBytes)) as JsonRpcResponse<T>;
+    } catch (error) {
+      throw new NodeRpcError(method, error instanceof Error ? error.message : String(error));
+    }
   }
 
   async getTipHeight(): Promise<number> {

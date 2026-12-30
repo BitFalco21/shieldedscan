@@ -39,7 +39,7 @@ export const CHAIN_GROUP: ApiGroup = {
           type: "YYYY-MM-DD | YYYY-MM-DDTHH:MM:SSZ | unix seconds",
           required: false,
           description:
-            "Start the page at the newest block stamped at or before this instant, then walk back. A bare day means the end of that UTC day, so the page opens on that day's last block. The answer echoes `at: {time, height}`; `height` is null before genesis. Not combinable with a cursor.",
+            "Start the page at the newest block stamped at or before this instant, then walk back. A bare day means the end of that UTC day. The answer echoes `at: {time, height}`; `height` is null before genesis. Not combinable with a cursor.",
           example: "2026-09-15",
         },
         {
@@ -54,7 +54,7 @@ export const CHAIN_GROUP: ApiGroup = {
           kind: "query",
           type: "cursor",
           required: false,
-          description: "Next page: hand back the nextCursor you were given.",
+          description: "Next page: the nextCursor you were given.",
         },
         {
           name: "before",
@@ -182,7 +182,7 @@ export const CHAIN_GROUP: ApiGroup = {
           kind: "query",
           type: "cursor",
           required: false,
-          description: "Next page: hand back the nextCursor you were given.",
+          description: "Next page: the nextCursor you were given.",
         },
         {
           name: "before",
@@ -229,7 +229,7 @@ export const CHAIN_GROUP: ApiGroup = {
           type: "transparent | shielded | mixed | shielding | unshielding | coinbase",
           required: false,
           description:
-            "Omit for all kinds. `shielding` and `unshielding` narrow `mixed` by which way value crossed the shielded boundary, so both are strict subsets of it — and neither covers the ~0.09% of mixed transactions whose pools moved in opposite directions, which are reachable under `mixed` alone.",
+            "Omit for all kinds. `shielding` and `unshielding` narrow `mixed` by which way value crossed the shielded boundary; neither covers the ~0.09% of mixed transactions whose pools moved in opposite directions, which are reachable under `mixed` alone.",
           example: "shielded",
         },
         {
@@ -267,7 +267,7 @@ export const CHAIN_GROUP: ApiGroup = {
           kind: "query",
           type: "cursor",
           required: false,
-          description: "Next page: hand back the nextCursor you were given.",
+          description: "Next page: the nextCursor you were given.",
         },
         {
           name: "before",
@@ -326,7 +326,7 @@ export const CHAIN_GROUP: ApiGroup = {
           type: "integer",
           required: false,
           description:
-            "Ordinal offset into transparentInputs. Sides are capped at 1,000 entries; when one is capped the response carries truncated.transparentInputs.resumeWith telling you the exact value to send.",
+            "Ordinal offset into transparentInputs. Sides are capped at 1,000 entries; a capped one carries truncated.transparentInputs.resumeWith, the value to send.",
         },
         {
           name: "outputsFrom",
@@ -381,7 +381,7 @@ export const CHAIN_GROUP: ApiGroup = {
       path: "/v1/addresses/{address}",
       title: "One address",
       description:
-        "A transparent address answers with exact balances, its `rank` on the transparent rich list and the number of transactions it appears in, and the first and last block it appears in. `balanceZat` and `txCount` (every address, emptied ones too) are current; `rank` is as of `rankAsOfHeight`, the height the rich list's balances cover. A shielded or unified address answers 200 with an explanation and NO balance keys: its history is encrypted by the protocol, not hidden by this API. A unified address also lists its `receivers`, public because they are the address; which one a payment used is not. A post-quantum `tu1…` address (NU8) is public like a transparent one: balances, `txCount`, `spendCount` (spends on chain; for a single-key address, a floor on its key's signatures), `rank` and its `pqLock`.",
+        "A transparent address answers with exact balances, its `rank` on the transparent rich list, its transaction count, and the first and last block it appears in. `balanceZat` and `txCount` (every address, emptied ones too) are current; `rank` is as of `rankAsOfHeight`, the height the rich list's balances cover. A shielded or unified address answers 200 with an explanation and NO balance keys: its history is encrypted by the protocol, not hidden by this API. A unified address also lists its `receivers`, public because they are the address; which one a payment used is not. A post-quantum `tu1…` address (NU8) is public like a transparent one: balances, `txCount`, `spendCount` (spends on chain; for a single-key address, a floor on its key's signatures), `rank` and its `pqLock`.",
       params: [
         {
           name: "address",
@@ -435,7 +435,7 @@ export const CHAIN_GROUP: ApiGroup = {
           kind: "query",
           type: "cursor",
           required: false,
-          description: "Next page: hand back the nextCursor you were given.",
+          description: "Next page: the nextCursor you were given.",
         },
         {
           name: "before",

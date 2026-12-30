@@ -118,12 +118,16 @@ export function coreRouteErrors(err: Error, c: Context): Response {
 
 /**
  * The `onError` for a route group that fails only on a bad parameter or an upstream read: the
- * first is a 400 naming it, the second a 503 with `upstreamMessage`, never a 500.
+ * first is a 400 naming it, the second a 503 with `upstreamMessage`, never a 500. With
+ * `retryAfterSeconds`, the 503 says when asking again is worth it.
  */
-export function routeGroupErrors(upstreamMessage: string) {
-  return (err: Error, c: Context): Response =>
-    paramErrorResponse(err, c) ??
-    c.json(errorBody(c, "upstream_unavailable", upstreamMessage), 503);
+export function routeGroupErrors(upstreamMessage: string, retryAfterSeconds?: number) {
+  return (err: Error, c: Context): Response => {
+    const invalid = paramErrorResponse(err, c);
+    if (invalid) return invalid;
+    if (retryAfterSeconds !== undefined) c.header("Retry-After", String(retryAfterSeconds));
+    return c.json(errorBody(c, "upstream_unavailable", upstreamMessage), 503);
+  };
 }
 
 /**

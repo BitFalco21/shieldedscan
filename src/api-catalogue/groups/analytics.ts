@@ -65,7 +65,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: true,
-          description: "First UTC day of the window, inclusive.",
+          description: "First UTC day, inclusive.",
           example: "2026-09-01",
         },
         {
@@ -239,7 +239,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: true,
-          description: "First UTC day of the window, inclusive.",
+          description: "First UTC day, inclusive.",
           example: "2026-09-01",
         },
         {
@@ -397,7 +397,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: true,
-          description: "First UTC day of the window, inclusive.",
+          description: "First UTC day, inclusive.",
           example: "2026-09-01",
         },
         {
@@ -592,7 +592,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "First UTC day, inclusive. Absent means the start of the series.",
+          description: "First UTC day, inclusive. Absent: the start of the series.",
           example: "2026-07-01",
         },
         {
@@ -600,7 +600,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "UTC day the window ends BEFORE (exclusive). Absent means today.",
+          description: "UTC day the window ends BEFORE (exclusive). Absent: today.",
           example: "2026-10-01",
         },
         {
@@ -685,7 +685,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "First UTC day, inclusive. Absent means the start of the series.",
+          description: "First UTC day, inclusive. Absent: the start of the series.",
           example: "2026-09-01",
         },
         {
@@ -693,7 +693,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "UTC day the window ends BEFORE (exclusive). Absent means today.",
+          description: "UTC day the window ends BEFORE (exclusive). Absent: today.",
           example: "2026-09-02",
         },
         {
@@ -708,7 +708,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "comma-separated pools",
           required: false,
-          description: "ironwood, orchard, sapling, sprout. Absent means all four.",
+          description: "ironwood, orchard, sapling, sprout. Absent: all four.",
           example: "ironwood",
         },
         ...RANKING_PARAMS,
@@ -787,7 +787,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "First UTC day, inclusive. Absent means the start of the series.",
+          description: "First UTC day, inclusive. Absent: the start of the series.",
           example: "2026-09-01",
         },
         {
@@ -795,7 +795,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "UTC day the window ends BEFORE (exclusive). Absent means today.",
+          description: "UTC day the window ends BEFORE (exclusive). Absent: today.",
           example: "2026-10-01",
         },
         {
@@ -974,7 +974,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "First month-end day, inclusive. Absent means October 2016.",
+          description: "First month-end day, inclusive. Absent: October 2016.",
           example: "2025-10-01",
         },
         {
@@ -1319,7 +1319,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "First UTC day, inclusive. Absent means October 2016.",
+          description: "First UTC day, inclusive. Absent: October 2016.",
           example: "2026-10-01",
         },
         {
@@ -1328,7 +1328,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           type: "YYYY-MM-DD",
           required: false,
           description:
-            "Day the window ends BEFORE (exclusive). Absent means through the last counted day.",
+            "Day the window ends BEFORE (exclusive). Absent: through the last counted day.",
           example: "2026-11-01",
         },
         {
@@ -1531,7 +1531,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "First UTC day, inclusive. Absent means the start of the series.",
+          description: "First UTC day, inclusive. Absent: the start of the series.",
           example: "2026-07-01",
         },
         {
@@ -1539,7 +1539,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "UTC day the window ends BEFORE (exclusive). Absent means today.",
+          description: "UTC day the window ends BEFORE (exclusive). Absent: today.",
           example: "2026-10-01",
         },
         {
@@ -1605,7 +1605,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "First UTC day, inclusive. Absent means the chain's first day.",
+          description: "First UTC day, inclusive. Absent: the chain's first day.",
           example: "2026-09-01",
         },
         {
@@ -1613,7 +1613,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "UTC day the window ends BEFORE (exclusive). Absent means through today.",
+          description: "UTC day the window ends BEFORE (exclusive). Absent: through today.",
           example: "2026-10-01",
         },
         {
@@ -1720,7 +1720,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "First UTC day, inclusive. Absent means the start of the series.",
+          description: "First UTC day, inclusive. Absent: the start of the series.",
           example: "2026-07-01",
         },
         {
@@ -1728,7 +1728,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "UTC day the window ends BEFORE (exclusive). Absent means today.",
+          description: "UTC day the window ends BEFORE (exclusive). Absent: today.",
           example: "2026-10-01",
         },
         {
@@ -1904,7 +1904,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "First UTC day, inclusive. Absent means the start of the series.",
+          description: "First UTC day, inclusive. Absent: the start of the series.",
           example: "2026-11-01",
         },
         {
@@ -1912,7 +1912,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
           kind: "query",
           type: "YYYY-MM-DD",
           required: false,
-          description: "UTC day the window ends BEFORE (exclusive). Absent means today.",
+          description: "UTC day the window ends BEFORE (exclusive). Absent: today.",
           example: "2026-12-01",
         },
         {

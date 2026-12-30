@@ -11,6 +11,8 @@ import {
   type MempoolRow,
   type RawMempoolEntry,
 } from "../mempool-recorder";
+import { loadMempoolKinds } from "../mempool-kind";
+import { createMempoolReader } from "../mempool-listing";
 import { createPool } from "../pg-pool";
 
 /**
@@ -56,6 +58,7 @@ interface Stored {
   span_id: number;
   censored_reason: string | null;
   logical_actions: number | null;
+  kind: string | null;
   conventional_fee_zat: string | null;
   gone_at: string | null;
   gone_tip_height: number | null;
@@ -100,6 +103,7 @@ describeDb("mempool recorder tables", () => {
       first_seen: String(T0),
       censored_reason: null,
       logical_actions: null,
+      kind: null,
       conventional_fee_zat: null,
       gone_at: null,
       readded: 0,
@@ -135,8 +139,18 @@ describeDb("mempool recorder tables", () => {
     await store.setActions([{ txid: id(1), actions: 4 }]);
     await store.setActions([{ txid: id(1), actions: 9 }]);
     expect((await get(1)).logical_actions).toBe(4);
-    // A re-listing after a restart does not ask for them again.
+    // A re-listing after a restart asks for the body while the kind is unknown, then no more.
+    expect(await store.upsert([row(1)])).toEqual([id(1)]);
+    await store.setKinds([{ txid: id(1), kind: "mixed" }]);
     expect(await store.upsert([row(1)])).toEqual([]);
+  });
+
+  it("fills a kind only where it is unknown", async () => {
+    await store.upsert([row(1), row(2)]);
+    await store.setKinds([{ txid: id(1), kind: "shielded" }]);
+    await store.setKinds([{ txid: id(1), kind: "transparent" }]);
+    expect((await get(1)).kind).toBe("shielded");
+    expect((await get(2)).kind).toBeNull();
   });
 
   it("keeps the earliest first-seen on a re-admission and counts the return", async () => {
@@ -192,8 +206,65 @@ describeDb("mempool recorder tables", () => {
       row(4, { firstPolledAt: T0 + 30 }),
     ]);
     await store.setActions([{ txid: id(3), actions: 2 }]);
-    expect(await store.unknownActions(T0, 10)).toEqual([id(4), id(2)]);
-    expect(await store.unknownActions(T0, 1)).toEqual([id(4)]);
+    await store.setKinds([{ txid: id(3), kind: "mixed" }]);
+    expect(await store.needingBody(T0, 10)).toEqual([id(4), id(2)]);
+    expect(await store.needingBody(T0, 1)).toEqual([id(4)]);
+  });
+
+  it("finds a held row without a kind, and none that has already left", async () => {
+    await store.upsert([row(1), row(2), row(3)]);
+    await store.setActions([1, 2, 3].map((n) => ({ txid: id(n), actions: 2 })));
+    await store.setKinds([{ txid: id(1), kind: "transparent" }]);
+    // A day of departed rows would fill the queue that new arrivals need.
+    await store.markGone([id(3)], T0 + 30, 101, true);
+    expect(await store.needingBody(T0, 10)).toEqual([id(2)]);
+    // Back in the mempool, it needs its kind again.
+    expect(await store.upsert([row(3)])).toEqual([id(3)]);
+  });
+
+  it("gives the pending list its kinds, and only the ones it has", async () => {
+    await store.upsert([row(1), row(2), row(3)]);
+    await store.setKinds([
+      { txid: id(1), kind: "mixed" },
+      { txid: id(3), kind: "transparent" },
+    ]);
+    // A word nobody wrote here is unknown, never passed on.
+    await pool.query("UPDATE mempool_tx SET kind = 'coinbase' WHERE txid = $1", [id(3)]);
+    expect([...(await loadMempoolKinds(pool, [1, 2, 3, 4].map(id)))]).toEqual([[id(1), "mixed"]]);
+
+    const reader = createMempoolReader({
+      listing: async () => ({ [id(1)]: { time: T0 }, [id(2)]: { time: T0 - 1 } }),
+      kinds: (txids) => loadMempoolKinds(pool, txids),
+    });
+    const { entries } = await reader.snapshot();
+    expect(entries.map((tx) => tx.kind)).toEqual(["mixed", null]);
+  });
+
+  it("records as before on a table that has no kind column yet", async () => {
+    await pool.query("ALTER TABLE mempool_tx DROP COLUMN kind");
+    try {
+      expect(await store.upsert([row(1), row(2)])).toEqual([id(1), id(2)]);
+      await store.setActions([{ txid: id(1), actions: 4 }]);
+      expect((await store.needingBody(T0, 10)).sort()).toEqual([id(1), id(2)]);
+      await expect(store.setKinds([{ txid: id(1), kind: "mixed" }])).rejects.toMatchObject({
+        code: "42703",
+      });
+      await store.markGone([id(1)], T0 + 30, 101, true);
+      expect(await get(1)).toMatchObject({ logical_actions: 4, gone_at: String(T0 + 30) });
+      // And the pending list stands, with every kind unknown.
+      const reader = createMempoolReader({
+        listing: async () => ({ [id(2)]: { time: T0, size: 300 } }),
+        kinds: (txids) => loadMempoolKinds(pool, txids),
+      });
+      expect((await reader.snapshot()).entries).toMatchObject([{ sizeBytes: 300, kind: null }]);
+    } finally {
+      // The statement run by hand, exactly as the schema file states it.
+      const [statement] = /ALTER TABLE mempool_tx ADD COLUMN IF NOT EXISTS kind TEXT;/.exec(
+        readFileSync("server/schema.sql", "utf8"),
+      )!;
+      await pool.query(`SET lock_timeout = '2s'; ${statement} RESET lock_timeout;`);
+    }
+    expect((await get(2)).kind).toBeNull();
   });
 
   it("restarts a span that never completed a pass, closing any other", async () => {

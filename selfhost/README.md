@@ -101,7 +101,7 @@ are not in the data, so the block page shows them as unavailable. What only a no
 - anything the release does not hold: a block or transaction after it, or an address with no
   transparent activity up to it;
 - an emptied address with more than 20,000 transparent inputs and outputs;
-- `/v1/mempool/summary` and `/v1/network/halving`;
+- `/v1/mempool/summary`, `/v1/mempool/transactions` and `/v1/network/halving`;
 - on the website: the mempool, pulse, the halving, mining cost, stats, the network map, and on
   `/miners` the tip's mining terms and the NSM balance.
 

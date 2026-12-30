@@ -27,6 +27,70 @@ export const MEMPOOL_GROUP: ApiGroup = {
 }`,
     },
     {
+      id: "mempool-transactions",
+      method: "GET",
+      path: "/v1/mempool/transactions",
+      title: "Pending transactions",
+      description:
+        "What our node holds unmined, newest first: arrival, size, fee, kind, and the pending transactions each spends from.",
+      params: [
+        {
+          name: "limit",
+          kind: "query",
+          type: "1–100",
+          required: false,
+          description: "Rows per page; default 25.",
+          example: "2",
+        },
+        {
+          name: "cursor",
+          kind: "query",
+          type: "string",
+          required: false,
+          description: "Next page: the nextCursor you were given.",
+        },
+      ],
+      exampleResponse: `{
+  "basis": "Our own node's mempool, not the network's: other nodes hold other transactions.",
+  "pendingCount": 3,
+  "items": [
+    {
+      "txid": "2c728b1171f51ef34e72318c7cbb2897123ce46736ba4d47d062af657a7973e3",
+      "seenAt": 1798623304,
+      "sizeBytes": 208,
+      "feeZat": 2000,
+      "feeRateZatPerByte": 9.61538,
+      "dependsOn": ["9788ebcbfba80a557f65d059695414321f3c6a81328afdb10a7254ff5065bd9a"],
+      "dependsOnCount": 1,
+      "kind": null,
+      "unknowns": { "kind": "unmeasured" }
+    },
+    {
+      "txid": "9788ebcbfba80a557f65d059695414321f3c6a81328afdb10a7254ff5065bd9a",
+      "seenAt": 1798623302,
+      "sizeBytes": 9200,
+      "feeZat": 3000,
+      "feeRateZatPerByte": 0.326087,
+      "dependsOn": [],
+      "dependsOnCount": 0,
+      "kind": "mixed"
+    }
+  ],
+  "nextCursor": "MTc5ODYyMzMwMnw5Nzg4ZWJjYmZiYTgwYTU1N2Y2NWQwNTk2OTU0MTQzMjFmM2M2YTgxMzI4YWZkYjEwYTcyNTRmZjUwNjViZDlh",
+  "asOf": 1798623305
+}`,
+      notes: [
+        "One node's mempool. `seenAt` is when OUR node accepted the transaction, not when it was sent. An empty list with `pendingCount` 0 means nothing was pending here; when the node does not answer you get a 503 with `Retry-After`, never an empty list.",
+        "The node is read at most once every 5 seconds, for all callers together; `asOf` is when. Asking more often returns the same list.",
+        "`kind` is null for the first seconds, until we have read the transaction's body. A null `seenAt`, size, fee or dependency means the node did not state it. Every null has its reason in `unknowns`; a fee is never 0 for unknown.",
+        "`dependsOn` lists the first 10 pending transactions this one spends from; `dependsOnCount` counts them all.",
+        "The list changes between pages. A transaction that stays pending is never repeated or skipped as you follow `nextCursor`. One that arrived since your first page is newer, so read a fresh first page for it; one that was mined or dropped is no longer listed. Transactions without a `seenAt` come last.",
+      ],
+      toolNotes: [
+        "Nulls are unmeasured, never 0; `kind` fills within seconds. `dependsOnCount` counts all parents.",
+      ],
+    },
+    {
       id: "mempool-waits",
       method: "GET",
       path: "/v1/mempool/waits",

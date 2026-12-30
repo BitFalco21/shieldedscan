@@ -967,6 +967,32 @@ export interface V1MempoolSummary {
   asOf: number;
 }
 
+/** One transaction our node holds unmined, as the node's own mempool entry states it. */
+export interface V1PendingTransaction {
+  txid: string;
+  /** When our node accepted it, unix seconds; null when the node gives no time. */
+  seenAt: number | null;
+  sizeBytes: number | null;
+  /** Null when the node gives none it could mean, never 0 for unknown. */
+  feeZat: number | null;
+  feeRateZatPerByte: number | null;
+  /** The pending transactions it spends from, the first few; `dependsOnCount` is all of them. */
+  dependsOn: string[] | null;
+  dependsOnCount: number | null;
+  /** Null until our recorder has read the transaction's body. */
+  kind: "transparent" | "mixed" | "shielded" | null;
+  unknowns?: V1Unknowns;
+}
+
+export interface V1MempoolTransactions {
+  basis: string;
+  /** Everything our node held at `asOf`, not this page's length. */
+  pendingCount: number;
+  items: V1PendingTransaction[];
+  nextCursor: string | null;
+  asOf: number;
+}
+
 export interface V1MonthPoint {
   periodStart: number;
   topHeight: number;
