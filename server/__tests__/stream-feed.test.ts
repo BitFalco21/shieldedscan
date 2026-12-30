@@ -132,6 +132,31 @@ describe("the blocks channel", () => {
     expect(vouchedOn("aabb", undone, [1, 40])).toEqual([true, true]);
   });
 
+  it("counts from the moment a block is undone, not from when our node first showed it", () => {
+    for (const after of ["aa", "aab"]) {
+      const w = world();
+      // Held for longer than the gap takes to open, then undone before the recorder looks again.
+      const tip = { height: 102, hash: "102-a", seenAt: T - 1 };
+      const undoneAt = T + BEHIND_GAP_SEC + 20;
+      let vouched = true;
+      const readEverySecond = (forks: string, first: number, last: number) => {
+        for (let now = first; now <= last; now += 1) {
+          w.pending(now);
+          w.blocks(forks, now, tip);
+          vouched = w.feed.heartbeat(["blocks"], now).channels.blocks!.vouched;
+        }
+      };
+      const gaps = () => w.events().filter(([type]) => type === "gap");
+      readEverySecond("aaa", T, undoneAt - 1);
+      readEverySecond(after, undoneAt, undoneAt + BEHIND_DOUBT_SEC - 1);
+      expect([vouched, gaps()]).toEqual([true, []]);
+      // If it lasts, we really are behind: since the block was undone.
+      readEverySecond(after, undoneAt + BEHIND_DOUBT_SEC, undoneAt + BEHIND_GAP_SEC);
+      expect(vouched).toBe(false);
+      expect(gaps()).toMatchObject([["gap", { reason: "index-behind", from: undoneAt }]]);
+    }
+  });
+
   it("does not let a stopped index look like a quiet chain when the recorder is silent too", () => {
     const w = world();
     const span = watchSpan({ lastPollAt: T });

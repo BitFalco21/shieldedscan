@@ -319,6 +319,21 @@ describe("the places", () => {
     await other.until("event: block");
   });
 
+  it("are taken, in a full /48, from the address that holds the most", async () => {
+    const s = await serve();
+    const single = await s.open("/v1/stream", from("2001:db8:1:1::1"));
+    const greedy = [];
+    for (let i = 0; i < perIpv6Network - 1; i += 1) {
+      const network = (2 + Math.floor(i / perIp)).toString(16);
+      greedy.push(await s.open("/v1/stream", from(`2001:db8:1:${network}::1`)));
+    }
+    await s.open("/v1/stream", from("2001:db8:1:ff::1"));
+    await greedy[0]!.closed();
+    expect(s.clients.size).toBe(perIpv6Network);
+    s.block("aaaa");
+    await single.until("event: block");
+  });
+
   it("forget an address with its last connection", async () => {
     const s = await serve();
     const c = await s.open("/v1/stream", from("203.0.113.7"));
@@ -346,6 +361,14 @@ describe("the places", () => {
     const s = await serve();
     vi.spyOn(s.clients, "size", "get").mockReturnValue(allCallers);
     expect((await s.ask("/v1/stream")).statusCode).toBe(503);
+  });
+
+  it("can be swapped by an address at its own limit even when every place is taken", async () => {
+    const s = await serve();
+    for (let i = 0; i < perIp; i += 1) await s.open("/v1/stream", from("203.0.113.7"));
+    vi.spyOn(s.clients, "size", "get").mockReturnValue(allCallers);
+    expect((await s.ask("/v1/stream", from("203.0.113.7"))).statusCode).toBe(200);
+    expect((await s.ask("/v1/stream", from("203.0.113.8"))).statusCode).toBe(503);
   });
 
   it("never write an address to a log", async () => {

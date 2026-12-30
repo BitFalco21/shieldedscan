@@ -67,8 +67,13 @@ export class Clients {
     return this.#openBy.size;
   }
 
-  /** Whether every place is taken, for everyone or for callers over Tor. */
+  /**
+   * Whether every place is taken, for everyone or for callers over Tor. Never for an address at its
+   * own limit: its new connection takes the place of one it already has.
+   */
   isFull(address: string): boolean {
+    if (groupsOf(address).some((g) => (this.#openBy.get(g.key)?.size ?? 0) >= g.limit))
+      return false;
     const { allCallers, allOverTor } = V1_STREAM_LIMITS.openAtOnce;
     return this.size >= allCallers || (isTorCircuit(address) && this.#overTor >= allOverTor);
   }
@@ -85,7 +90,7 @@ export class Clients {
     const groups = groupsOf(address);
     for (const { key, limit } of groups) {
       const open = this.#openBy.get(key);
-      if (open !== undefined && open.size >= limit) this.#replace(oldest(open));
+      if (open !== undefined && open.size >= limit) this.#replace(this.#toReplace(open));
     }
     const overTor = isTorCircuit(address);
     const endsAt = now + between(LIFETIME_SEC);
@@ -120,6 +125,15 @@ export class Clients {
   #replace(client: Client): void {
     this.#release(client);
     finish(client.res, "replaced");
+  }
+
+  /**
+   * The oldest connection of the address that holds most of them, so that a neighbour in the same
+   * network cannot push out one that holds a single place.
+   */
+  #toReplace(open: Set<Client>): Client {
+    const held = (client: Client) => this.#openBy.get(client.groups[0]!.key)!.size;
+    return [...open].reduce((most, client) => (held(client) > held(most) ? client : most));
   }
 
   /** Hands every client what it has not had yet. */
@@ -182,9 +196,6 @@ function groupsOf(address: string): Group[] {
   if (network === undefined) return [visitor];
   return [visitor, { key: `${network}::/48`, limit: perIpv6Network }];
 }
-
-/** A set keeps the order things were added in. */
-const oldest = (open: Set<Client>): Client => open.values().next().value!;
 
 function finish(res: ServerResponse, when: keyof typeof RETRY_MS): void {
   if (res.writableEnded) return;

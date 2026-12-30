@@ -87,7 +87,7 @@ export class Feed {
     if (this.#chain.at(-1)!.hash !== before.at(-1)?.hash) this.#tipSince = now;
     if (this.#readAt.blocks === null) this.#log.startFrom(this.#chain);
     else this.#announceBlocks(before, read, now);
-    this.#judgeIndex(nodeTip, now);
+    this.#judgeIndex(nodeTip, before, now);
     this.#readAt.blocks = now;
     this.#closeGap("blocks", "read-failed", now, now);
   }
@@ -114,13 +114,16 @@ export class Feed {
   }
 
   /** Whether our node is on a block our index lacks: a newer one, or another at the same height. */
-  #judgeIndex(nodeTip: BlocksRead["nodeTip"], now: number): void {
+  #judgeIndex(nodeTip: BlocksRead["nodeTip"], before: readonly ChainBlock[], now: number): void {
     if (nodeTip === null || !this.#lacks(nodeTip)) {
       this.#behindSince = null;
       this.#closeGap("blocks", "index-behind", now, now);
       return;
     }
-    this.#behindSince = Math.min(this.#behindSince ?? nodeTip.seenAt, now);
+    // A tip we held until this read is a block just undone: we were level with it until now, however
+    // long ago our node first showed it.
+    const undone = before.some((b) => b.hash === nodeTip.hash);
+    this.#behindSince ??= undone ? now : Math.min(nodeTip.seenAt, now);
     if (now - this.#behindSince >= BEHIND_GAP_SEC) {
       this.#openGap("blocks", "index-behind", this.#behindSince, now);
     }
