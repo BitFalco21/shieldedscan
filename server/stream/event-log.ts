@@ -1,12 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { CHANNELS, type ChainBlock, type Channel, type ResetReason } from "./events";
 
-/** How long an event can be asked for again, and the most that are kept. */
+/** How long an event can be asked for again, and the most that are kept of one channel. */
 export const KEEP_SEC = 600;
 export const KEEP_EVENTS = 5_000;
 
 interface Entry {
-  channel: Channel;
+  /** The event's number: one count over both channels. */
+  n: number;
   at: number;
   /** The event without its id: the id names the channels asked for, so it differs per client. */
   body: string;
@@ -14,6 +15,13 @@ interface Entry {
   frames: Map<string, Buffer>;
   /** Our chain once this event had happened. */
   chain: readonly ChainBlock[];
+}
+
+/** What is kept of one channel, apart from the other: a flood of transactions costs no block. */
+interface Kept {
+  entries: Entry[];
+  /** The number of the newest event no longer kept, or 0. */
+  lost: number;
 }
 
 /** Which channels a client listens to, always in one order, and their short name in its ids. */
@@ -32,7 +40,7 @@ export const eventBody = (type: string, data: unknown): string =>
   `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
 
 /**
- * Every recent event, once, in order. A client is a position in this one list, whether it is
+ * Every recent event, once, in one order. A client is a position in that order, whether it is
  * catching up or live, so there is no moment between the two where an event could be missed.
  *
  * Position `n` means "has everything up to event n". An id is `<run>-<channels>-<n>`: the run is this
@@ -40,10 +48,13 @@ export const eventBody = (type: string, data: unknown): string =>
  */
 export class EventLog {
   readonly run: string;
-  readonly #entries: Entry[] = [];
+  readonly #kept: Record<Channel, Kept> = {
+    blocks: { entries: [], lost: 0 },
+    mempool: { entries: [], lost: 0 },
+  };
   /** The newest event's number; events are numbered from 1. */
   #last = 0;
-  /** Our chain after the newest event no longer kept. */
+  /** Our chain after the newest blocks event no longer kept. */
   #chainBefore: readonly ChainBlock[] = [];
 
   constructor(run: string = randomBytes(6).toString("hex")) {
@@ -55,12 +66,7 @@ export class EventLog {
   }
 
   get size(): number {
-    return this.#entries.length;
-  }
-
-  /** The earliest position that can still be continued from. */
-  get #earliest(): number {
-    return this.#last - this.#entries.length;
+    return CHANNELS.reduce((sum, c) => sum + this.#kept[c].entries.length, 0);
   }
 
   /** The chain clients are told of before any event happened. */
@@ -75,31 +81,35 @@ export class EventLog {
     chain: readonly ChainBlock[],
     now: number,
   ): void {
-    this.#entries.push({
-      channel,
-      at: now,
-      body: eventBody(type, data),
-      frames: new Map(),
-      chain,
-    });
     this.#last += 1;
+    const body = eventBody(type, data);
+    this.#kept[channel].entries.push({ n: this.#last, at: now, body, frames: new Map(), chain });
     this.trim(now);
   }
 
   trim(now: number): void {
-    let drop = Math.max(0, this.#entries.length - KEEP_EVENTS);
-    while (drop < this.#entries.length && this.#entries[drop]!.at < now - KEEP_SEC) drop += 1;
-    if (drop === 0) return;
-    this.#chainBefore = this.#entries[drop - 1]!.chain;
-    this.#entries.splice(0, drop);
+    for (const channel of CHANNELS) {
+      const kept = this.#kept[channel];
+      const { entries } = kept;
+      let drop = Math.max(0, entries.length - KEEP_EVENTS);
+      while (drop < entries.length && entries[drop]!.at < now - KEEP_SEC) drop += 1;
+      if (drop === 0) continue;
+      const newest = entries[drop - 1]!;
+      kept.lost = newest.n;
+      if (channel === "blocks") this.#chainBefore = newest.chain;
+      entries.splice(0, drop);
+    }
   }
 
-  holds(position: number): boolean {
-    return position >= this.#earliest && position <= this.#last;
+  /** Whether everything these channels had after `position` is still kept. */
+  holds(position: number, { channels }: ChannelSet): boolean {
+    return position <= this.#last && channels.every((c) => position >= this.#kept[c].lost);
   }
 
+  /** Every change of our chain is a blocks event, so the last one before `position` knows it. */
   chainAt(position: number): readonly ChainBlock[] {
-    return this.#entries[position - this.#earliest - 1]?.chain ?? this.#chainBefore;
+    const { entries } = this.#kept.blocks;
+    return entries[firstAfter(entries, position) - 1]?.chain ?? this.#chainBefore;
   }
 
   idAt(position: number, set: ChannelSet): string {
@@ -109,7 +119,7 @@ export class EventLog {
   /** The position an id names, or why it cannot be continued from. */
   resume(id: string, set: ChannelSet): { position: number } | { reset: ResetReason } {
     const [, run, code, n] = /^([0-9a-z]{1,32})-([a-z]{1,8})-(\d{1,15})$/.exec(id) ?? [];
-    if (run !== this.run || !this.holds(Number(n))) return { reset: "id-not-kept" };
+    if (run !== this.run || !this.holds(Number(n), set)) return { reset: "id-not-kept" };
     if (code !== set.code) return { reset: "other-channels" };
     return { position: Number(n) };
   }
@@ -123,14 +133,25 @@ export class EventLog {
     set: ChannelSet,
     maxBytes: number,
   ): { bytes: Buffer | null; position: number } | null {
-    if (!this.holds(position)) return null;
+    if (!this.holds(position, set)) return null;
+    const queues = set.channels.map((channel) => {
+      const { entries } = this.#kept[channel];
+      return { entries, next: firstAfter(entries, position) };
+    });
     const frames: Buffer[] = [];
     let size = 0;
-    while (position < this.#last && size < maxBytes) {
-      const entry = this.#entries[position - this.#earliest]!;
-      position += 1;
-      if (!set.channels.includes(entry.channel)) continue;
-      const frame = this.#frame(entry, position, set);
+    while (size < maxBytes) {
+      const [queue] = queues
+        .filter(({ entries, next }) => next < entries.length)
+        .sort((a, b) => a.entries[a.next]!.n - b.entries[b.next]!.n);
+      if (queue === undefined) {
+        position = this.#last;
+        break;
+      }
+      const entry = queue.entries[queue.next]!;
+      queue.next += 1;
+      position = entry.n;
+      const frame = this.#frame(entry, set);
       frames.push(frame);
       size += frame.length;
     }
@@ -138,12 +159,24 @@ export class EventLog {
     return { bytes, position };
   }
 
-  #frame(entry: Entry, n: number, set: ChannelSet): Buffer {
+  #frame(entry: Entry, set: ChannelSet): Buffer {
     let frame = entry.frames.get(set.code);
     if (frame === undefined) {
-      frame = Buffer.from(`id: ${this.idAt(n, set)}\n${entry.body}`);
+      frame = Buffer.from(`id: ${this.idAt(entry.n, set)}\n${entry.body}`);
       entry.frames.set(set.code, frame);
     }
     return frame;
   }
+}
+
+/** The index of the first entry numbered above `position`; entries are in order. */
+function firstAfter(entries: readonly Entry[], position: number): number {
+  let low = 0;
+  let high = entries.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (entries[middle]!.n > position) high = middle;
+    else low = middle + 1;
+  }
+  return low;
 }

@@ -7,11 +7,12 @@ const BOTH = channelSet(["mempool", "blocks"]);
 const BLOCKS = channelSet(["blocks"]);
 const held = chain(100, "aa");
 
-function logWith(events: number): EventLog {
+/** Events numbered from 1, the two channels taking turns unless one is named. */
+function logWith(events: number, only?: "blocks"): EventLog {
   const log = new EventLog("run");
   log.startFrom(held);
   for (let n = 1; n <= events; n += 1) {
-    log.append(n % 2 ? "blocks" : "mempool", "test", { n }, held, T);
+    log.append(only ?? (n % 2 ? "blocks" : "mempool"), "test", { n }, held, T);
   }
   return log;
 }
@@ -57,12 +58,26 @@ describe("continuing from an id", () => {
   });
 
   it("is refused once an event after it is no longer kept", () => {
-    const log = logWith(KEEP_EVENTS + 3);
+    const log = logWith(KEEP_EVENTS + 3, "blocks");
     expect(log.size).toBe(KEEP_EVENTS);
     expect(log.resume("run-bm-2", BOTH)).toEqual({ reset: "id-not-kept" });
     expect(log.after(2, BOTH, 1e9)).toBeNull();
     expect(log.resume("run-bm-3", BOTH)).toEqual({ position: 3 });
     expect(text(log, 3)).toMatch(/^id: run-bm-4\n/);
+  });
+
+  it("goes on through a flood on the channel it did not ask for", () => {
+    const log = new EventLog("run");
+    log.startFrom(chain(100, "a"));
+    log.append("blocks", "block", { n: 1 }, chain(100, "aa"), T);
+    log.append("blocks", "block", { n: 2 }, chain(100, "aaa"), T);
+    for (let n = 0; n <= KEEP_EVENTS; n += 1) log.append("mempool", "test", {}, held, T);
+    expect(log.resume("run-b-1", BLOCKS)).toEqual({ position: 1 });
+    expect(log.chainAt(1).at(-1)?.height).toBe(101);
+    expect(log.chainAt(log.last).at(-1)?.height).toBe(102);
+    expect(text(log, 1, BLOCKS)).toBe('id: run-b-2\nevent: block\ndata: {"n":2}\n\n');
+    expect(log.after(1, BLOCKS, 1e9)!.position).toBe(log.last);
+    expect(log.resume("run-bm-1", BOTH)).toEqual({ reset: "id-not-kept" });
   });
 
   it("forgets by age, but never makes a client that missed nothing start again", () => {

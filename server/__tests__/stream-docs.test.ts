@@ -64,7 +64,7 @@ describe("the documented stream", () => {
   it("states the service's own numbers", () => {
     const notes = endpoint.notes!.join("\n");
     expect(notes).toContain(`newest ${HELD_BLOCKS} blocks`);
-    expect(notes).toContain(`at most ${KEEP_EVENTS.toLocaleString("en-US")} of them`);
+    expect(notes).toContain(`at most ${KEEP_EVENTS.toLocaleString("en-US")} per channel`);
     expect(KEEP_SEC).toBe(600);
     expect(notes).toContain("kept for ten minutes");
     expect(notes).toContain(`every ${HEARTBEAT_EVERY_MS / 1000} seconds`);
