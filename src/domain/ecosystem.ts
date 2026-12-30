@@ -64,10 +64,13 @@ export interface EcosystemEntry {
 
 export { ECOSYSTEM_ENTRIES, ECOSYSTEM_UPDATED_ON } from "./ecosystem-entries";
 
+/** Hosts where the path says whose page it is. */
+const SHARED_HOSTS = new Set(["github.com", "codeberg.org", "x.com", "youtube.com"]);
+
 /** The host a reader sees beside a name, without `www.` or a trailing slash. */
 export function ecosystemHost(url: string): string {
   const u = new URL(url);
   const host = u.host.replace(/^www\./, "");
   const path = u.pathname.replace(/\/$/, "");
-  return host === "github.com" || host === "codeberg.org" ? `${host}${path}` : host;
+  return SHARED_HOSTS.has(host) ? `${host}${path}` : host;
 }

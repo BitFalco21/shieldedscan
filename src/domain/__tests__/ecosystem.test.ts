@@ -53,8 +53,9 @@ describe("ECOSYSTEM_ENTRIES", () => {
 });
 
 describe("ecosystemHost", () => {
-  it("shows a site as its bare host and a repository with its path", () => {
+  it("shows a site as its bare host, and a repository or an account with its path", () => {
     expect(ecosystemHost("https://www.kraken.com/")).toBe("kraken.com");
     expect(ecosystemHost("https://github.com/zcash/zips")).toBe("github.com/zcash/zips");
+    expect(ecosystemHost("https://x.com/zec_forge")).toBe("x.com/zec_forge");
   });
 });

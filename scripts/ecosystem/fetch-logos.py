@@ -143,6 +143,7 @@ def is_organisation(owner: str) -> bool:
 # Icons refused by a person after looking at them, each with the reason, so a rerun cannot bring
 # one back. The page draws the project's initial instead.
 NO_ICON: dict[str, str] = {
+    "rozec": "its site's icon is a British flag, which says nothing of the project",
 }
 
 # Icons supplied by hand, committed as given (through `to_png`) and never refetched or removed by
@@ -168,6 +169,10 @@ HAND_SUPPLIED = {
     "grayscale-zcash-etf": "supplied by hand: the site sits behind a browser check",
     "zcash-invest": "supplied by hand: the site sits behind a browser check",
     "fortitude": "supplied by hand: the site sits behind a browser check",
+    "zcast": "the channel's own picture: the page's icon is YouTube's",
+    "zecforge": "the account's own picture: the page's icon is X's",
+    "zentat": "public/icons/icon-128.png in its repository, whose owner is a person",
+    "zk-radio": "the icon zcashesp.com declares, which it does not serve to a script",
 }
 
 _exchange_images: dict[str, str] | None = None
