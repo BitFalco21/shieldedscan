@@ -277,6 +277,7 @@ describe("/v1/nodes*", () => {
       expect(data.releases).toEqual({
         basis: "floor",
         behindTipBlocks: expect.any(Number),
+        minNodes: 3,
         groups: [
           {
             client: "Zebra",
@@ -302,7 +303,12 @@ describe("/v1/nodes*", () => {
     it("gives the reason for a version a node did not declare", async () => {
       const [node] = snapshot().live;
       const { data, unknowns } = await summary({
-        live: [{ ...node!, user_agent: null, protocol_version: null }],
+        live: Array.from({ length: 3 }, (_, i) => ({
+          ...node!,
+          host: `203.0.113.${i + 1}`,
+          user_agent: null,
+          protocol_version: null,
+        })),
         recentBlocks,
       });
       expect(data.releases.groups[0]).toMatchObject({ version: null, protocolVersion: null });
@@ -312,8 +318,27 @@ describe("/v1/nodes*", () => {
       });
     });
 
+    it("gives no lag for a release under three nodes, which would be one node's", async () => {
+      const { data, unknowns, notes } = await summary({ live: zebras().slice(1), recentBlocks });
+      expect(data.releases.groups).toEqual([
+        {
+          client: "Zebra",
+          version: "2.5.0",
+          protocolVersion: 170_140,
+          nodes: 2,
+          behindTip: null,
+          tipUnknown: null,
+        },
+      ]);
+      expect(unknowns).toEqual({
+        "data.releases.groups.0.behindTip": "omitted",
+        "data.releases.groups.0.tipUnknown": "omitted",
+      });
+      expect(notes.join(" ")).toMatch(/fewer than minNodes nodes.*single node/);
+    });
+
     it("says a single crawl has no interval", async () => {
-      const { data, unknowns } = await summary({ crawlsTotal: 1, recentBlocks });
+      const { data, unknowns } = await summary({ live: zebras(), crawlsTotal: 1, recentBlocks });
       expect(data.crawls.intervalSeconds).toBeNull();
       expect(unknowns).toEqual({ "data.crawls.intervalSeconds": "nonexistent" });
     });

@@ -105,8 +105,8 @@ const POOL_FLOW_COLUMNS = [
   ...amountCols("coinbase", "coinbase", "Shielded coinbase paid into the pool"),
 ];
 
-/** Empty in a period with no day counted: before the first one held, or a day of ours missing. */
-const FLOW_ABSENT = ["unmeasured", "nonexistent"] as const;
+/** Empty in a period with no day counted (before the first, or missing), or past an exact number. */
+const FLOW_ABSENT = ["unmeasured", "nonexistent", "omitted"] as const;
 
 const TRANSACTION_FLOW_COLUMNS = [
   PERIOD_START,
@@ -135,7 +135,11 @@ export const SHIELDING_FLOW_SPEC: ExportSpec = {
   dataset: "shielding-flow",
   rows: (body) => (byTransaction(body) ? periods(body) : explode(periods(body), "pools", "pool")),
   columns: (body) => (byTransaction(body) ? TRANSACTION_FLOW_COLUMNS : POOL_FLOW_COLUMNS),
-  provenance: indexed,
+  provenance: (body) => {
+    if (!byTransaction(body)) return indexed(body);
+    const height = at(body, "data.coveredThroughHeight");
+    return { height: typeof height === "number" ? height : null };
+  },
 };
 
 /** One row per period, source and destination. */

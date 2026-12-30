@@ -132,7 +132,7 @@ export function v1NodesRoutes(reader: NetmapReader): Hono {
       notes: [
         "A node is answering when it completed a handshake with our crawler within answeringWindowSeconds.",
         "A user agent is the node's own claim about its software and is not verified.",
-        "releases adds up to answering. behindTip counts nodes more than behindTipBlocks blocks behind our own newest block when they last answered; tipUnknown counts those whose lag we cannot tell, never counted as up to date.",
+        "releases adds up to answering. behindTip counts nodes more than behindTipBlocks blocks behind our own newest block when they last answered; tipUnknown counts those whose lag we cannot tell, never counted as up to date. Both are null for a release with fewer than minNodes nodes, where they would describe a single node.",
       ],
       unknowns,
       asOf: s.asOf,
@@ -272,6 +272,9 @@ export function v1NodesRoutes(reader: NetmapReader): Hono {
   return app;
 }
 
+/** Under this many nodes a release's lag would describe one node, which the node list identifies. */
+const RELEASE_LAG_MIN_NODES = 3;
+
 /** The releases answering nodes run now, on the wire; what is null has its reason in `unknowns`. */
 function releasesNow(r: NetReleases | null, unknowns: Record<string, string>) {
   if (r === null) {
@@ -284,16 +287,21 @@ function releasesNow(r: NetReleases | null, unknowns: Record<string, string>) {
   return {
     basis: r.basis,
     behindTipBlocks: noTip ? null : r.behindTipBlocks,
+    minNodes: RELEASE_LAG_MIN_NODES,
     groups: r.groups.map((g, i) => {
       for (const field of ["version", "protocolVersion"] as const)
         if (g[field] === null) unknowns[`data.releases.groups.${i}.${field}`] = "nonexistent";
+      const few = g.nodes < RELEASE_LAG_MIN_NODES;
+      if (few)
+        for (const field of ["behindTip", "tipUnknown"])
+          unknowns[`data.releases.groups.${i}.${field}`] = "omitted";
       return {
         client: g.client,
         version: g.version,
         protocolVersion: g.protocolVersion,
         nodes: g.nodes,
-        behindTip: g.behindTip,
-        tipUnknown: g.tipUnknown,
+        behindTip: few ? null : g.behindTip,
+        tipUnknown: few ? null : g.tipUnknown,
       };
     }),
   };

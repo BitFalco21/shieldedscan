@@ -1,4 +1,5 @@
 import { DAY_SECONDS, utcDayFromSeconds } from "@/domain/time";
+import { safeZat } from "../../safe-zat";
 import type { TransactionFlowRow, TransactionFlows } from "./data";
 import type { AnalyticsEnvelope, TransactionFlowBucket, TransactionFlowData } from "./dto";
 import { bucketStarts } from "./buckets";
@@ -15,11 +16,16 @@ export const TRANSACTION_FLOW_BASIS =
 
 type Unknowns = AnalyticsEnvelope<unknown, unknown>["unknowns"];
 
-const amount = (zat: number) => ({ amountZat: zat, amountZec: zec(zat) });
+const amount = (zat: number | null) =>
+  zat === null ? null : { amountZat: zat, amountZec: zec(zat) };
+
+/** Null once either part is, or the result is no longer exact. */
+const plus = (a: number | null, b: number | null) =>
+  a === null || b === null ? null : safeZat(a + b);
 
 /**
- * One period. A period none of whose days has been counted states nothing: null with the reason,
- * because the table holds a row for every day a transaction moved.
+ * One period. A period none of whose days has been counted states nothing: null with the reason.
+ * So does a sum past what a JSON number holds exactly, since a rounded one would look exact.
  */
 function bucket(
   row: Omit<TransactionFlowRow, "bucketTs"> | undefined,
@@ -41,35 +47,42 @@ function bucket(
       netZec: null,
     };
   }
-  const net = row.shieldedZat - row.unshieldedZat;
-  return {
+  const { shieldedZat, unshieldedZat } = row;
+  const net = plus(shieldedZat, unshieldedZat === null ? null : -unshieldedZat);
+  const out = {
     ...label,
     daysCounted: row.days,
-    shielded: amount(row.shieldedZat),
-    unshielded: amount(row.unshieldedZat),
+    shielded: amount(shieldedZat),
+    unshielded: amount(unshieldedZat),
     netZat: net,
-    netZec: zec(net),
+    netZec: net === null ? null : zec(net),
   };
+  for (const field of ["shielded", "unshielded", "netZat", "netZec"] as const)
+    if (out[field] === null) unknowns[`${path}.${field}`] = "omitted";
+  return out;
 }
 
 export function buildTransactionFlow(
-  { rows, firstDay }: TransactionFlows,
+  { rows, firstDay, lastDay, coveredThroughHeight }: TransactionFlows,
   w: ParsedWindow,
   interval: TransactionFlowData["interval"],
-  lastDay: number | null,
 ): { data: TransactionFlowData; unknowns: Unknowns; floorNotes: string[] } {
   const unknowns: Unknowns = {};
-  const totals = rows.reduce(
+  const totals = rows.reduce<Omit<TransactionFlowRow, "bucketTs">>(
     (s, r) => ({
       days: s.days + r.days,
-      shieldedZat: s.shieldedZat + r.shieldedZat,
-      unshieldedZat: s.unshieldedZat + r.unshieldedZat,
+      shieldedZat: plus(s.shieldedZat, r.shieldedZat),
+      unshieldedZat: plus(s.unshieldedZat, r.unshieldedZat),
     }),
     { days: 0, shieldedZat: 0, unshieldedZat: 0 },
   );
-  // Before the first day held there was no transaction to count; after it, a gap is ours.
+  // Before the first day held there was no block to count; after it, a gap is ours.
   const absentBefore = (end: number) =>
     firstDay !== null && end <= firstDay ? "nonexistent" : "unmeasured";
+  if (coveredThroughHeight === null) {
+    unknowns["data.coveredThroughHeight"] =
+      totals.days === 0 ? absentBefore(w.toTimestamp) : "unmeasured";
+  }
   const byBucket = new Map(rows.map((r) => [r.bucketTs, r]));
   const starts = bucketStarts(w, interval);
   const buckets = starts.map((ts, i) =>
@@ -97,6 +110,7 @@ export function buildTransactionFlow(
   return {
     data: {
       interval,
+      coveredThroughHeight,
       totals: bucket(totals, null, "data.totals", absentBefore(w.toTimestamp), unknowns),
       buckets,
     },

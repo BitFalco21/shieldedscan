@@ -44,6 +44,8 @@ export interface TxCountsThrough {
  * One statement, so the counts and the height come from one snapshot of tables that one pass
  * writes together. The tip would be wrong: the pass runs behind it. Withheld when
  *  - the tables do not hold every block from height 0 (a first fill, or a hole);
+ *  - the coinbase count is not one per block: where these are views, each is refreshed on its own,
+ *    so the kinds and the height can come from different moments;
  *  - a rebuild has started and not finished;
  *  - a day before the newest two is waiting to be recomputed, which only a repair of old blocks
  *    causes. New blocks and ordinary reorgs mark the newest days, and are simply not counted yet.
@@ -65,6 +67,7 @@ export async function loadTxCountsThrough(pool: Pool): Promise<TxCountsThrough |
   if (row === undefined || row.kinds === null || row.height === null || row.repairing) return null;
   if (Number(row.blocks) !== row.height + 1) return null;
   const { transparent = 0, mixed = 0, shielded = 0, coinbase = 0, ...other } = row.kinds;
+  if (coinbase !== row.height + 1) return null;
   // A kind this does not know would leave the total short of the chain.
   if (Object.keys(other).length > 0) return null;
   const { shielding = 0, unshielding = 0, indeterminate = 0 } = row.directions ?? {};

@@ -86,6 +86,7 @@ export const NODES_GROUP: ApiGroup = {
     "releases": {
       "basis": "floor",
       "behindTipBlocks": 30,
+      "minNodes": 3,
       "groups": [
         {
           "client": "Zebra",
@@ -123,7 +124,7 @@ export const NODES_GROUP: ApiGroup = {
   "notes": [
     "A node is answering when it completed a handshake with our crawler within answeringWindowSeconds.",
     "A user agent is the node's own claim about its software and is not verified.",
-    "releases adds up to answering. behindTip counts nodes more than behindTipBlocks blocks behind our own newest block when they last answered; tipUnknown counts those whose lag we cannot tell, never counted as up to date."
+    "releases adds up to answering. behindTip counts nodes more than behindTipBlocks blocks behind our own newest block when they last answered; tipUnknown counts those whose lag we cannot tell, never counted as up to date. Both are null for a release with fewer than minNodes nodes, where they would describe a single node."
   ],
   "unknowns": {},
   "asOf": 1798629485
@@ -131,11 +132,11 @@ export const NODES_GROUP: ApiGroup = {
       notes: [
         "A crawler only reaches nodes that accept incoming connections, so every count is a lower bound (`coverage.status` is `floor`).",
         "A user agent is the node's own claim about its software and is not verified.",
-        "`releases` is the answering nodes now by client, version and protocol version; its groups add up to `answering`. `behindTip` counts nodes more than `behindTipBlocks` blocks behind our own newest block when they last answered, and `tipUnknown` those whose lag we cannot tell.",
+        "`releases` is the answering nodes now by client, version and protocol version; its groups add up to `answering`. `behindTip` counts nodes more than `behindTipBlocks` blocks behind our own newest block when they last answered, and `tipUnknown` those whose lag we cannot tell. Both are null (`omitted`) for a release with fewer than `minNodes` nodes: there they would describe a single node, which `/v1/nodes/list` shows.",
         "`version` or `protocolVersion` is null (`nonexistent`) where a node declared none we can read. `behindTipBlocks` is null (`unmeasured`) when we hold no recent block to compare with, and `releases` itself is null when it could not be worked out.",
       ],
       toolNotes: [
-        "Every count is a lower bound (`floor`); user agents are unverified. `tipUnknown`: lag not known.",
+        "Every count is a lower bound (`floor`); user agents are unverified. `tipUnknown`: lag not known; null under 3 nodes.",
       ],
     },
     {

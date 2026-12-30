@@ -324,14 +324,11 @@ export function windowedAnalyticsRoutes(deps: WindowedAnalyticsDeps): Hono {
       w.toTimestamp,
       async () => {
         // The day table whatever the interval: a window may start mid-month.
-        const [flows, lastDay] = await Promise.all([
-          data.transactionFlows(w.fromTimestamp, w.toTimestamp, interval),
-          data.dailyThrough("chain_day_shielding_flow"),
-        ]);
-        const built = buildTransactionFlow(flows, w, interval, lastDay);
+        const flows = await data.transactionFlows(w.fromTimestamp, w.toTimestamp, interval);
+        const built = buildTransactionFlow(flows, w, interval);
         return {
           query: { from: w.from, to: w.to, interval, basis: "transaction" as const },
-          ...(await frame(w, lastDay, built.floorNotes)),
+          ...(await frame(w, flows.lastDay, built.floorNotes)),
           source: { name: "ShieldedScan" as const, url: `${SITE}/charts/shielding-flow` },
           basis: TRANSACTION_FLOW_BASIS,
           data: built.data,

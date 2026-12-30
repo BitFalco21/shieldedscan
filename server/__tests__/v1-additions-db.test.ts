@@ -27,6 +27,7 @@ const describeDb = DATABASE_URL ? describe : describe.skip;
 
 const NOW = Math.floor(Date.now() / 1000);
 const TOP = 9;
+const FIRST_DAY = at("2026-08-30T00:00:00");
 
 /** Height 0 to 9: two August blocks, six over three September days, and two in the last day. */
 const CHAIN: [number, Template][] = [
@@ -163,8 +164,15 @@ describeDb("the additions to /v1 over a real chain", () => {
       ],
       [
         "the tables do not hold every block from the first",
-        () => pool.query("UPDATE chain_day_network SET blocks = blocks - 1 WHERE blocks > 1"),
-        () => pool.query("UPDATE chain_day_network SET blocks = blocks + 1 WHERE blocks > 1"),
+        () =>
+          pool.query(`UPDATE chain_day_network SET blocks = blocks - 1 WHERE ts = ${FIRST_DAY}`),
+        () =>
+          pool.query(`UPDATE chain_day_network SET blocks = blocks + 1 WHERE ts = ${FIRST_DAY}`),
+      ],
+      [
+        "the kinds and the blocks were counted at different times",
+        () => pool.query("UPDATE chain_tx_kind_count SET txs = txs + 1 WHERE kind = 'coinbase'"),
+        () => pool.query("UPDATE chain_tx_kind_count SET txs = txs - 1 WHERE kind = 'coinbase'"),
       ],
       [
         "nothing has been counted",
@@ -181,6 +189,7 @@ describeDb("the additions to /v1 over a real chain", () => {
       } finally {
         await close();
       }
+      expect((await records()).data.transactionsByKind, "nothing else withheld it").not.toBeNull();
     });
   });
 
@@ -220,6 +229,10 @@ describeDb("the additions to /v1 over a real chain", () => {
         await setFees([rows[0]!.fee, null]);
         const some = await getJson(series(), "/v1/analytics/fees");
         expect(some.data.last24h).toMatchObject({ blocksCovered: 1, blocksTotal: 2 });
+        await setFees([null, null]);
+        await setFees(["9000000000000000", "9000000000000000"]);
+        const past = await getJson(series(), "/v1/analytics/fees");
+        expect(past.data.last24h, "a sum past 2^53 is refused").toBeNull();
         await setFees([null, null]);
         const none = await getJson(series(), "/v1/analytics/fees");
         expect(none.data.last24h).toBeNull();
@@ -305,32 +318,83 @@ describeDb("the additions to /v1 over a real chain", () => {
     });
 
     it("gives each day its own bucket, and one no row covers a reason instead of a zero", async () => {
-      const body = await flow("from=2026-08-30&to=2026-09-05&interval=day");
+      const body = await flow("from=2026-08-29&to=2026-09-05&interval=day");
       expect(
         body.data.buckets.map((b: { periodStart: string; daysCounted: number }) => [
           b.periodStart,
           b.daysCounted,
         ]),
       ).toEqual([
-        ["2026-08-30", 0],
+        ["2026-08-29", 0],
+        ["2026-08-30", 1],
         ["2026-08-31", 1],
         ["2026-09-01", 1],
         ["2026-09-02", 1],
         ["2026-09-03", 1],
         ["2026-09-04", 0],
       ]);
-      expect(amounts(body.data.buckets[3])).toEqual(await byHand("2026-09-02", "2026-09-03"));
-      expect(body.data.buckets[5]).toMatchObject({
+      expect(amounts(body.data.buckets[4])).toEqual(await byHand("2026-09-02", "2026-09-03"));
+      // A day of coinbase alone was counted, and nothing moved in it.
+      expect(body.data.buckets[1]).toMatchObject({
+        shielded: { amountZat: 0 },
+        unshielded: { amountZat: 0 },
+        netZat: 0,
+      });
+      expect(body.data.buckets[6]).toMatchObject({
         shielded: null,
         unshielded: null,
         netZat: null,
         netZec: null,
       });
-      expect(body.unknowns["data.buckets.5.shielded"]).toBe("unmeasured");
+      expect(body.unknowns["data.buckets.6.shielded"]).toBe("unmeasured");
       // Before the first day the table holds there was no transaction to count.
       expect(body.unknowns["data.buckets.0.shielded"]).toBe("nonexistent");
       expect(body.coverage.status).toBe("floor");
       expect(body.coverage.notes).toEqual([expect.stringMatching(/^1 day\(s\) in this window/)]);
+    });
+
+    it("says through which block its figures go, inside the window and not at the tip", async () => {
+      const closed = await flow("from=2026-08-31&to=2026-09-03");
+      expect(closed.data.coveredThroughHeight).toBe(5);
+      expect(closed.indexed.height).toBe(TOP);
+      const empty = await flow("from=2026-09-04&to=2026-09-06");
+      expect(empty.data.coveredThroughHeight).toBeNull();
+      expect(empty.unknowns["data.coveredThroughHeight"]).toBe("unmeasured");
+    });
+
+    it("does not call a day still that has transactions and no flow yet", async () => {
+      const day = at("2026-09-02T00:00:00");
+      const { rows } = await pool.query("SELECT * FROM chain_day_shielding_flow WHERE ts = $1", [
+        day,
+      ]);
+      await pool.query("DELETE FROM chain_day_shielding_flow WHERE ts = $1", [day]);
+      try {
+        const body = await flow("from=2026-09-01&to=2026-09-04&interval=day");
+        expect(body.data.buckets[1]).toMatchObject({ daysCounted: 0, shielded: null });
+        expect(body.unknowns["data.buckets.1.shielded"]).toBe("unmeasured");
+        expect(body.coverage.status).toBe("floor");
+      } finally {
+        await pool.query("INSERT INTO chain_day_shielding_flow VALUES ($1, $2, $3)", [
+          rows[0].ts,
+          rows[0].shielded_zat,
+          rows[0].unshielded_zat,
+        ]);
+      }
+    });
+
+    it("refuses a bucket whose sum passes 2^53 zatoshi", async () => {
+      const day = at("2026-09-02T00:00:00");
+      const add =
+        "UPDATE chain_day_shielding_flow SET shielded_zat = shielded_zat + $1 WHERE ts = $2";
+      await pool.query(add, ["9100000000000000", day]);
+      try {
+        const body = await flow("from=2026-09-02&to=2026-09-03");
+        expect(body.data.totals).toMatchObject({ daysCounted: 1, shielded: null, netZat: null });
+        expect(body.data.totals.unshielded.amountZat).toBeGreaterThan(0);
+        expect(body.unknowns["data.totals.shielded"]).toBe("omitted");
+      } finally {
+        await pool.query(add, ["-9100000000000000", day]);
+      }
     });
 
     it("answers a window past 2038", async () => {

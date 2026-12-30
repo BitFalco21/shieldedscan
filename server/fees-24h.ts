@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import type { Fees24h } from "@/domain";
 import { DAY_SECONDS } from "@/domain/time";
+import { safeZat } from "./safe-zat";
 
 /**
  * Fees paid over the day ending at `nowSec`, with the coverage behind the figure: the one read
@@ -12,7 +13,7 @@ import { DAY_SECONDS } from "@/domain/time";
  *
  * `SUM` skips NULLs and `COUNT(total_fee_zat)` counts exactly the rows it summed, so the two always
  * describe the same set. Null when the window holds no block, or not one measurable: unmeasured,
- * not zero fees.
+ * not zero fees. Null too for a sum no JSON number holds exactly.
  */
 export async function loadFees24h(pool: Pool, nowSec: number): Promise<Fees24h | null> {
   const { rows } = await pool.query<{ zat: string | null; covered: string; total: string }>(
@@ -25,8 +26,10 @@ export async function loadFees24h(pool: Pool, nowSec: number): Promise<Fees24h |
   );
   const row = rows[0];
   if (row === undefined || row.zat === null) return null;
+  const zat = safeZat(row.zat);
+  if (zat === null) return null;
   return {
-    zat: Number(row.zat),
+    zat,
     blocksCovered: Number(row.covered),
     blocksTotal: Number(row.total),
   };

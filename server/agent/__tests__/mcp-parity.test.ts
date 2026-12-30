@@ -287,7 +287,7 @@ const PRIVATE_READS: Readonly<Record<string, PrivateRead>> = {
   "/chain/network/releases": {
     twin: "nodes-summary",
     lacks:
-      "the daily record of each release's protocol version and tip lag; the summary has today's",
+      "the daily record of each release's protocol version and tip lag, and the lag of a release under three nodes",
   },
   "/chain/network/crawls": {
     twin: "nodes-summary",

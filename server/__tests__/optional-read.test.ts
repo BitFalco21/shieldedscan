@@ -49,4 +49,48 @@ describe("OptionalRead", () => {
     vi.advanceTimersByTime(31_000);
     expect(await read.get()).toBe(7);
   });
+
+  it("keeps an old value through an outage without repeating the read for every caller", async () => {
+    let loads = 0;
+    let broken = false;
+    const read = new OptionalRead(async () => {
+      loads += 1;
+      if (broken) throw new Error("connection refused");
+      return "measured";
+    });
+    await read.get();
+    broken = true;
+    vi.advanceTimersByTime(61_000);
+    for (let i = 0; i < 20; i += 1) {
+      expect(await read.get()).toBe("measured");
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(loads, "one failed refresh, not one per caller").toBe(2);
+    vi.advanceTimersByTime(31_000);
+    await read.get();
+    expect(loads, "tried again after the pause").toBe(3);
+  });
+
+  it("makes one caller wait for a hung load, not every caller after it", async () => {
+    let loads = 0;
+    const read = new OptionalRead(() => ((loads += 1), new Promise<string>(() => {})));
+    const first = read.get();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await first).toBeNull();
+    let answered: string | null | undefined;
+    void read.get().then((v) => (answered = v));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answered, "answered at once").toBeNull();
+    expect(loads).toBe(1);
+  });
+
+  it("drops the old value when the read says it may no longer be stated", async () => {
+    const values: (number | null)[] = [7, null];
+    const read = new OptionalRead(async () => values.shift() ?? null);
+    expect(await read.get()).toBe(7);
+    vi.advanceTimersByTime(61_000);
+    await read.get();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await read.get()).toBeNull();
+  });
 });

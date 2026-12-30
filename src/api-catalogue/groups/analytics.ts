@@ -377,7 +377,8 @@ export const ANALYTICS_GROUP: ApiGroup = {
         "These counts are per pool, not per transaction: a transaction unshielding from two pools appears under both. Do not compare them with `/v1/analytics/activity`'s direction counts.",
         "Pool-to-pool movement is not here; use `/v1/analytics/migrations`.",
         "`basis=transaction` answers another shape: the totals and each bucket are `{daysCounted, shielded, unshielded, netZat, netZec}`. Each transaction's net change across all pools counts once, as one shielding or one unshielding, and both are gross totals of `{amountZat, amountZec}`. It is what the site's shielding-flow chart draws.",
-        "On that basis a fully shielded transaction's fee counts as unshielded, because it leaves the pools, and coinbase is left out. A period with no day counted is null with its reason in `unknowns`, and a missing day makes `coverage.status` `floor`.",
+        "On that basis `data.coveredThroughHeight` is the last block in the figures. `indexed.height` is the newest block indexed, which the daily totals trail by a little. An amount is null (`omitted`) where its zatoshi sum is past 2^53, too large for a JSON number to hold exactly; ask for a shorter window.",
+        "On that basis a fully shielded transaction's fee counts as unshielded, because it leaves the pools, and coinbase is left out. A day whose blocks held only coinbase is a counted zero. A period with no day counted is null with its reason in `unknowns`, and a missing day makes `coverage.status` `floor`.",
       ],
       toolNotes: [
         "Per pool, a transaction using two pools counts under both: do not compare with analytics_activity's directions. Pool-to-pool is analytics_migrations. basis=transaction: gross totals; fully shielded fees count as unshielded.",

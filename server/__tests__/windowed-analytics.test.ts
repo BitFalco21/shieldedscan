@@ -84,6 +84,13 @@ const emptyCross = (): CrossChainAggregate => ({
   lastAt: 0,
 });
 
+const NO_FLOWS: TransactionFlows = {
+  firstDay: null,
+  lastDay: null,
+  coveredThroughHeight: null,
+  rows: [],
+};
+
 function stub(over: Partial<AnalyticsData> = {}) {
   const calls: Record<string, unknown[][]> = {};
   const record = (name: string, args: unknown[]) => {
@@ -95,7 +102,7 @@ function stub(over: Partial<AnalyticsData> = {}) {
     window: async (...a) => (record("window", a), windowAgg()),
     poolTxByBucket: async () => new Map(),
     flows: async (...a) => (record("flows", a), []),
-    transactionFlows: async (...a) => (record("transactionFlows", a), { firstDay: null, rows: [] }),
+    transactionFlows: async (...a) => (record("transactionFlows", a), { ...NO_FLOWS }),
     migrations: async (...a) => (record("migrations", a), []),
     crosschain: async (f: CrossChainNarrowing, g: CrossChainGroupBy) => (
       record("crosschain", [f, g]),
@@ -608,6 +615,8 @@ describe("shielding flow by transaction", () => {
   const day = (n: number) => SEP_1 + n * 86_400;
   const flows = (over: Partial<TransactionFlows> = {}): TransactionFlows => ({
     firstDay: day(0),
+    lastDay: OCT_1 + 86_400,
+    coveredThroughHeight: 3_469_890,
     rows: [
       { bucketTs: day(0), days: 1, shieldedZat: 500_000_000, unshieldedZat: 300_000_000 },
       { bucketTs: day(1), days: 1, shieldedZat: 0, unshieldedZat: 10_000 },
@@ -650,8 +659,9 @@ describe("shielding flow by transaction", () => {
     });
     expect(body.basis).toMatch(/fee.*counts as unshielded/);
     expect(body.coverage).toEqual({ status: "complete", notes: [] });
-    // Coverage is judged by the table this basis reads, not the per-pool one.
-    expect(calls.dailyThrough).toEqual([["chain_day_shielding_flow"]]);
+    // Coverage is judged by the days that same read counted, never by a second one.
+    expect(calls.dailyThrough).toBeUndefined();
+    expect(body.data.coveredThroughHeight).toBe(3_469_890);
   });
 
   it("refuses a pool with this basis, and a basis it does not know", async () => {
@@ -682,7 +692,9 @@ describe("shielding flow by transaction", () => {
   });
 
   it("is null over days nobody counted, never zero", async () => {
-    const { get } = stub({ transactionFlows: async () => ({ firstDay: day(0), rows: [] }) });
+    const { get } = stub({
+      transactionFlows: async () => flows({ coveredThroughHeight: null, rows: [] }),
+    });
     const body = await (await get(`${PATH}?${SEPT}&basis=transaction`)).json();
     expect(body.data.totals).toEqual({
       daysCounted: 0,
@@ -692,6 +704,7 @@ describe("shielding flow by transaction", () => {
       netZec: null,
     });
     expect(body.unknowns).toEqual({
+      "data.coveredThroughHeight": "unmeasured",
       "data.totals.shielded": "unmeasured",
       "data.totals.unshielded": "unmeasured",
       "data.totals.netZat": "unmeasured",
@@ -699,7 +712,49 @@ describe("shielding flow by transaction", () => {
     });
   });
 
+  it("refuses a sum no JSON number holds exactly, and keeps the periods that are exact", async () => {
+    const big = 6_000_000_000_000_000;
+    const { get } = stub({
+      transactionFlows: async () =>
+        flows({
+          rows: [
+            { bucketTs: day(0), days: 1, shieldedZat: big, unshieldedZat: 1 },
+            { bucketTs: day(1), days: 1, shieldedZat: big, unshieldedZat: 2 },
+            { bucketTs: day(2), days: 1, shieldedZat: null, unshieldedZat: 3 },
+          ],
+        }),
+    });
+    const { data, unknowns } = await (
+      await get(`${PATH}?from=2026-09-01&to=2026-09-04&interval=day&basis=transaction`)
+    ).json();
+    expect(data.totals).toMatchObject({
+      daysCounted: 3,
+      shielded: null,
+      unshielded: { amountZat: 6 },
+      netZat: null,
+      netZec: null,
+    });
+    expect(data.buckets[0].shielded.amountZat).toBe(big);
+    expect(data.buckets[2]).toMatchObject({ shielded: null, unshielded: { amountZat: 3 } });
+    for (const at of ["totals", "buckets.2"])
+      for (const field of ["shielded", "netZat", "netZec"])
+        expect(unknowns[`data.${at}.${field}`]).toBe("omitted");
+    expect(Object.keys(unknowns)).toHaveLength(6);
+  });
+
   describe("as a file", () => {
+    it("says how far its rows go, not where the chain is now", async () => {
+      const { data } = stub({ transactionFlows: async () => flows() });
+      const app = new Hono();
+      app.use("*", exportLayer());
+      app.route("/", windowedAnalyticsRoutes({ data, now: () => NOW_MS }));
+      const res = await app.request(
+        `${PATH}?from=2026-09-01&to=2026-09-03&basis=transaction&format=csv`,
+      );
+      expect(res.headers.get("x-data-height")).toBe("3469890");
+      expect(res.headers.get("x-data-through")).toBeNull();
+    });
+
     const csv = async (query: string, transactionFlows: AnalyticsData["transactionFlows"]) => {
       const { data } = stub({ transactionFlows });
       const app = new Hono();

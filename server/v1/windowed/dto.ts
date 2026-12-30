@@ -38,7 +38,7 @@ export interface AnalyticsEnvelope<Q, D> {
   basis?: string;
   asOf: number;
   data: D;
-  unknowns: Record<string, "shielded" | "unmeasured" | "nonexistent" | "indeterminate">;
+  unknowns: Record<string, "shielded" | "unmeasured" | "omitted" | "nonexistent" | "indeterminate">;
 }
 
 export interface AnalyticsAmount {
@@ -130,7 +130,7 @@ export interface TransactionFlowQuery {
   basis: "transaction";
 }
 
-/** A null amount was not counted; `unknowns` says why. */
+/** A null amount was not counted, or is too large to state exactly; `unknowns` says which. */
 export interface TransactionFlowBucket {
   periodStart?: string;
   /** Days of the period whose transactions are in these totals. */
@@ -143,6 +143,8 @@ export interface TransactionFlowBucket {
 
 export interface TransactionFlowData {
   interval: AnalyticsInterval;
+  /** The last block in these figures. `indexed.height` is the tip, which the day tables trail. */
+  coveredThroughHeight: number | null;
   totals: TransactionFlowBucket;
   buckets: TransactionFlowBucket[];
 }
