@@ -144,6 +144,7 @@ test.describe("grouped navigation", () => {
     { summary: "analytics", child: "/shielded" },
     { summary: "developers", child: "/api-docs" },
     { summary: "developers", child: "/mcp" },
+    { summary: "developers", child: "/api-docs#stream-websocket" },
   ] as const;
 
   for (const group of GROUPS) {
@@ -159,6 +160,16 @@ test.describe("grouped navigation", () => {
       await expect(page).toHaveURL(new RegExp(`${group.child}$`));
     });
   }
+
+  test("a link to a section of the open page goes there and closes the menu", async ({ page }) => {
+    // The path stays the same, so the remount that closes the menu elsewhere never happens.
+    await page.goto("/api-docs");
+    await page.locator("nav summary").filter({ hasText: "developers" }).click();
+    const link = page.locator('nav a[href="/api-docs#stream-websocket"]');
+    await link.click();
+    await expect(page.locator("#stream-websocket")).toBeInViewport();
+    await expect(link).not.toBeVisible();
+  });
 
   test("opening one group closes the other", async ({ page }) => {
     /*
