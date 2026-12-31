@@ -24,6 +24,7 @@ export interface MovementsRead {
 
 export interface BlockMovements {
   byKey: ReadonlyMap<string, readonly Movement[]>;
+  txids: ReadonlySet<string>;
   unresolvedInputs: number;
   size: number;
 }
@@ -33,6 +34,8 @@ export class Movements {
   /** Null for a block that was let go to stay within the bound. */
   readonly #held = new Map<string, BlockMovements | null>();
   #size = 0;
+  /** Moves with every block read. */
+  version = 0;
 
   constructor(private readonly most = MAX_HELD_MOVEMENTS) {}
 
@@ -61,8 +64,10 @@ export class Movements {
       else known.push(movement);
     }
     const size = read.movements.length;
-    this.#held.set(hash, { byKey, unresolvedInputs: read.unresolvedInputs, size });
+    const txids = new Set(read.movements.map((m) => m.txid));
+    this.#held.set(hash, { byKey, txids, unresolvedInputs: read.unresolvedInputs, size });
     this.#size += size;
+    this.version += 1;
     this.#trim(chain);
   }
 

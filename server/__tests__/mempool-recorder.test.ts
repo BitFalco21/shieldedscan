@@ -5,6 +5,7 @@ import {
   ACTIONS_PER_RUN,
   ACTIONS_QUEUE_MAX,
   MempoolRecorder,
+  SIDES_EVERY_MS,
   SPAN_GAP_SEC,
   UPSERT_CHUNK,
   isConnectionLoss,
@@ -14,6 +15,7 @@ import {
   type RawMempoolEntry,
 } from "../mempool-recorder";
 import type { MempoolKind } from "../mempool-kind";
+import { KEEP_AFTER_GONE_SEC, type TransparentSide } from "../mempool-transparent";
 
 /**
  * The recorder's loop with a fake node and a store that records what it was asked to do. What the
@@ -118,6 +120,22 @@ class FakeStore implements MempoolRecorderStore {
   async setKinds(rows: { txid: string; kind: MempoolKind }[]) {
     if (this.kindsError !== null) throw this.kindsError;
     this.kinds.push(...rows);
+  }
+  sides: { txid: string; side: TransparentSide }[] = [];
+  /** Thrown by every call about transparent sides while set. */
+  sidesError: Error | null = null;
+  sideless: string[] = [];
+  pruned: number[] = [];
+  async setSides(rows: { txid: string; side: TransparentSide }[]) {
+    if (this.sidesError !== null) throw this.sidesError;
+    this.sides.push(...rows);
+  }
+  async withoutSide(limit: number) {
+    if (this.sidesError !== null) throw this.sidesError;
+    return this.sideless.slice(0, limit);
+  }
+  async pruneSides(goneBefore: number) {
+    this.pruned.push(goneBefore);
   }
 }
 
@@ -423,6 +441,128 @@ describe("mempool recorder", () => {
     expect(h.store.actions).toEqual([]);
     await h.recorder.drainActions();
     expect(h.store.actions).toEqual([{ txid: id(1), actions: 3 }]);
+  });
+
+  describe("the transparent side, from the same body", () => {
+    const paying = (): RpcTransaction => ({
+      ...body(0),
+      vin: [{ txid: id(8), vout: 3, sequence: 0 }],
+      vout: [
+        {
+          n: 0,
+          valueZat: 1,
+          scriptPubKey: { type: "pubkeyhash", addresses: ["t1a"], hex: "" },
+        },
+        {
+          n: 1,
+          valueZat: 2,
+          scriptPubKey: { type: "multisig", addresses: ["t1a", "t1b"], hex: "" },
+        },
+      ],
+    });
+
+    it("stores what is spent and who is paid, and nobody where a script names several", async () => {
+      const h = harness();
+      h.bodies = async () => paying();
+      h.mempool = { [id(1)]: entry(T0) };
+      await h.recorder.pass();
+      await h.recorder.drainActions();
+      expect(h.store.sides).toEqual([
+        {
+          txid: id(1),
+          side: {
+            spends: [[id(8), 3]],
+            pays: [
+              [0, "t1a", 1],
+              [1, null, 2],
+            ],
+          },
+        },
+      ]);
+    });
+
+    it("stores an empty side for a shielded one: read, and nothing there", async () => {
+      const h = harness();
+      h.mempool = { [id(1)]: entry(T0) };
+      await h.recorder.pass();
+      await h.recorder.drainActions();
+      expect(h.store.sides).toEqual([{ txid: id(1), side: { spends: [], pays: [] } }]);
+    });
+
+    it("asks again for the held ones it never got, and drops old ones, every so often", async () => {
+      const h = harness();
+      let down = true;
+      h.bodies = async () => {
+        if (down) throw new Error("timeout");
+        return paying();
+      };
+      h.mempool = { [id(1)]: entry(T0) };
+      await h.recorder.pass();
+      for (let i = 0; i < ACTIONS_MAX_ATTEMPTS; i += 1) await h.recorder.drainActions();
+      expect(h.recorder.queued).toBe(0);
+      down = false;
+      h.store.sideless = [id(1)];
+      h.advance(3);
+      await h.recorder.pass();
+      expect(h.recorder.queued).toBe(0);
+      h.advance(SIDES_EVERY_MS / 1000);
+      await h.recorder.pass();
+      expect(h.store.pruned).toEqual([T0, h.nowSec].map((at) => at - KEEP_AFTER_GONE_SEC));
+      await h.recorder.drainActions();
+      expect(h.store.sides).toHaveLength(1);
+    });
+
+    it("leaves the upkeep to a later pass after a slow one, but not for ever", async () => {
+      const h = harness();
+      await h.recorder.pass();
+      const upsert = h.store.heartbeat.bind(h.store);
+      h.store.heartbeat = async (...args) => {
+        h.advance(2);
+        return upsert(...args);
+      };
+      const passes = async (seconds: number) => {
+        for (const until = h.nowSec + seconds; h.nowSec < until; h.advance(1))
+          await h.recorder.pass();
+      };
+      await passes(500);
+      expect(h.store.pruned).toHaveLength(1);
+      await passes(200);
+      expect(h.store.pruned).toHaveLength(2);
+    });
+
+    it("costs neither the pass nor the kind when the table is missing, and no second fetch", async () => {
+      const h = harness();
+      h.store.sidesError = Object.assign(new Error("no table"), { code: "42P01" });
+      h.mempool = { [id(1)]: entry(T0) };
+      await h.recorder.pass();
+      await h.recorder.drainActions();
+      expect(h.store.kinds).toHaveLength(1);
+      expect(h.store.spans[0]!.polls).toBe(1);
+      expect(h.recorder.queued).toBe(0);
+    });
+  });
+
+  it("reads the tip after the listing, so what a block took is at or below it", async () => {
+    const order: string[] = [];
+    const recorder = new MempoolRecorder({
+      rpc: {
+        mempool: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          order.push("listing");
+          return {};
+        },
+        tip: async () => {
+          order.push("tip");
+          return { height: 1, hash: "h" };
+        },
+        transaction: async () => body(1),
+      },
+      store: new FakeStore(),
+      network: "mainnet",
+      log: () => undefined,
+    });
+    await recorder.pass();
+    expect(order).toEqual(["listing", "tip"]);
   });
 
   describe("the privacy kind, from the body fetched for the actions", () => {

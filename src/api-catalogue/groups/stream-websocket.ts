@@ -8,6 +8,8 @@ const EVENTS = `{"event":"watching","data":{"ref":1,"addresses":1,"after":{"heig
 
 {"event":"addresses","data":{"block":{"height":3732393,"hash":"0000000000fd458e22cde3fa8353352b1748976f051720ba44fbf8db81e6eff6","timestamp":1798663130},"movements":[{"address":"t1SqwRAAdSig6dE4EBPLonAait219VmkUjP","txid":"404aa18b52b396267720c49a4383ede57a12e867e3a97a759049fec68c4f5386","coinbase":true,"receivedZat":41673468,"sentZat":0}],"unresolvedInputs":0}}
 
+{"event":"pending","data":{"asOf":1798711941,"unread":0,"transactions":[{"txid":"1669e9d4c189d0b5c3e9f9281647c9a59b16f17c8692c3e340647745ed5da2c9","seenAt":1798711937,"leftAt":null,"unresolvedInputs":0,"movements":[{"address":"t1SqwRAAdSig6dE4EBPLonAait219VmkUjP","receivedZat":0,"sentZat":2042562351}]}],"omitted":[]}}
+
 {"event":"error","data":{"ref":2,"code":"invalid_address","message":"entry 1 of the list is not a transparent mainnet address (t1, t3) or a post-quantum one (tu1)"}}
 
 {"event":"closing","data":{"reason":"lifetime","retryMs":3120}}`;
@@ -18,6 +20,7 @@ let chain = []; // our newest blocks, newest first
 let told = 0; // we know what every block up to this height did
 const held = new Map(); // block hash -> { height, movements }
 const reads = new Set(); // lists being read again: { addresses, upTo }
+let pending = null; // what is not mined yet, or null while we do not know
 let live = false; // between a "watching" and the end of its connection
 let lastId = "";
 
@@ -40,6 +43,7 @@ function connect() {
     if (over) return;
     over = true;
     live = false;
+    pending = null;
     clearInterval(watchdog);
     socket.close();
     setTimeout(connect, wait);
@@ -80,6 +84,7 @@ function connect() {
       backTo(after.height);
       told = after.height;
       live = true;
+      pending = null; // the list follows
       // What we were reading when the connection ended may be of another chain: from the start.
       const unread = resumed ? [...reads] : [{ addresses: WATCH, upTo: told }];
       reads.clear();
@@ -92,6 +97,10 @@ function connect() {
       for (const { address, receivedZat, sentZat } of movements) {
         console.log(block.height, address, (receivedZat - sentZat) / 1e8, "ZEC");
       }
+    },
+    pending({ transactions, omitted }) {
+      pending = transactions; // all of it: this replaces the list before
+      console.log("pending:", transactions ?? "unknown", "not listed:", omitted);
     },
     error({ code, message }) {
       console.error(code, message);
@@ -160,7 +169,7 @@ export function streamWebSocket(params: ApiParam[]): ApiEndpoint {
     path: "/v1/stream",
     title: "The same over a WebSocket, and watching addresses",
     description:
-      "Open the stream as a WebSocket to hear, block by block, what happened to up to 100 transparent addresses. Shielded addresses cannot be watched: their payments are encrypted.",
+      "Open the stream as a WebSocket to hear what is pending for up to 100 transparent addresses, and block by block what was mined. Shielded addresses cannot be watched: their payments are encrypted.",
     params,
     exampleResponse: `{
   "ref": 1,
@@ -175,10 +184,11 @@ export function streamWebSocket(params: ApiParam[]): ApiEndpoint {
       "**Messages** are JSON objects: `event`, `data`, and `id` where the plain stream has one. Every event above comes here too, with the same data. Ignore events and fields you do not know.",
       '**`watch`** is the one thing you send: `{"watch": ["t1…"], "after": {"height": 1, "hash": "…"}, "ref": 1}`. It replaces the whole list; an empty list stops. `after` is the last block you were told of, and `ref` a number of yours that the answer repeats; both are optional. It takes `t1`, `t3` and post-quantum `tu1` addresses, and needs the `blocks` channel.',
       "**`watching`** answers it: you will be told of every block above `after`. **Drop what you hold above that block**, for it is told again. `resumed` false means that blocks may lie between where you were and `after`: read all your addresses again. It can also come without a `ref`, when we could not go on. An address that is new to your list is told from `after` on: read it once for what came before.",
-      "**`addresses`** comes once for every block, after its `block` event, with an empty list when nothing happened: that is how you know that we looked. `receivedZat` includes change; the net is received minus sent. `unresolvedInputs` counts inputs whose owner we do not know, normally 0. Above 200 movements the list is null and `reread` names the addresses to read again, up to this block.",
+      "**`addresses`** comes once for every block, after its `block` event, with an empty list when nothing happened: that is how you know that we looked. `receivedZat` includes change; the net is received minus sent. `unresolvedInputs` counts inputs whose owner we do not know, normally 0. Above 200 movements the list is null and `reread` names the addresses to read again, up to this block. While we cannot read what a block did, `addresses` waits; in the heartbeat, `addresses.through` is the newest block we looked through and `tip` the newest there is.",
+      "**`pending`** is everything not mined yet that touches your addresses. It comes after each `watching`, unless your list is empty, and again whenever it changes: **replace the list you had**. `leftAt` is set once our node holds a transaction no longer: it was mined in a block you will soon be told of, or it was dropped. `transactions` is null when we cannot say, for `reason`. `unread` counts pending transactions we could not read yet. Above 200 movements the addresses with the most are left out and named in `omitted`. In the heartbeat, `pending.asOf` is the time at which your list still held; `pending` is missing there while a newer list is on its way. The list waits when `addresses` does. Needs the `mempool` channel.",
+      "**A pending payment is not a payment yet.** It can be replaced or never mined, so do not add it to a balance. After a `reorg`, what it undid is back in the next `pending`, once you were told of the blocks that follow.",
       "**Reorgs:** when `reorg` comes, drop what you hold from its `fromHeight` on; the blocks that take their place are told like any other. Wait for confirmations before you act on a payment.",
       '**Reading again** goes up to a block: `after`, or the one whose list was null. Page `/v1/addresses/{address}/transactions` with `cache: "no-store"`, and replace what you hold of those addresses up to that block, never what you were told above it. Skip rows above it and, at the heights your chain covers, rows of a block that is not in it. A `reorg` or a `watching` that goes further back meanwhile lowers it; if the connection ends meanwhile, start over after the next `watching`. Amounts are in `/v1/transactions/{txid}`.',
-      "**Only mined transactions are told.** A payment that is still pending is not. While we cannot read what a block did, `addresses` waits; in the heartbeat, `addresses.through` is the newest block we looked through and `tip` the newest there is.",
       "**`error`** means that a command was not followed and the old list stays. After `busy`, send it again in a few seconds. **`closing`** comes before we end a connection, with how long to wait. Come back after any other close too, and after a minute of silence.",
       "**Privacy:** we learn which addresses a connection watches. The list is kept in memory for that connection alone and is never logged. Use our onion address if we should not learn who watches.",
     ],

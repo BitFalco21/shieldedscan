@@ -4,12 +4,17 @@ import { V1_STREAM_LIMITS } from "../v1/descriptor";
 import { between, type Connection } from "./connection";
 import type { ChannelSet, EventLog } from "./event-log";
 import type { Movements } from "./movements";
+import type { PendingPayments } from "./payments";
 import { Watcher } from "./watcher";
 
 /** About an hour, spread out so that clients that came together do not leave together. */
 export const LIFETIME_SEC = [55 * 60, 65 * 60] as const;
 /** Handed to one client per write; the rest follows once it has taken this. */
 const WRITE_BYTES = 64 * 1024;
+/** Served to one client before the next has its turn: a hundred blocks owed to one are not free. */
+const WRITES_PER_TURN = 8;
+/** Then everything else has its turn: new connections, their messages, our reads. */
+const TURN_MS = 10;
 
 export interface Client {
   readonly connection: Connection;
@@ -19,10 +24,26 @@ export interface Client {
   position: number;
   /** The connection holds unsent bytes: nothing more is written until it drains. */
   blocked: boolean;
+  /** The last heartbeat, not sent yet. */
+  beatDue: boolean;
   readonly endsAt: number;
   readonly overTor: boolean;
   /** The keys it is counted under. */
   readonly groups: readonly Group[];
+}
+
+/** What a heartbeat may say to a client besides the state of its channels. */
+interface Watching {
+  /** It watches addresses. */
+  addresses: boolean;
+  /** Its list of what is pending is the current one. */
+  pending: boolean;
+}
+
+/** One round of heartbeats, and its finished messages. */
+interface Beat {
+  bodyFor: (set: ChannelSet, watching: Watching) => unknown;
+  frames: Map<string, Buffer>;
 }
 
 /** Connections counted together, and the most of them held at once. */
@@ -43,10 +64,17 @@ export class Clients {
   readonly #clients = new Set<Client>();
   readonly #openBy = new Map<string, Set<Client>>();
   #overTor = 0;
+  /** Clients that may lack something, in the order they are served. */
+  readonly #queue = new Set<Client>();
+  #deferred = false;
+  #beat: Beat = { bodyFor: () => null, frames: new Map() };
 
   constructor(
     private readonly log: EventLog,
     private readonly movements: Movements,
+    private readonly payments: PendingPayments | null = null,
+    /** Runs the rest of a long turn later. */
+    private readonly defer: (run: () => void) => void = setImmediate,
   ) {}
 
   get size(): number {
@@ -85,8 +113,18 @@ export class Clients {
     }
     const overTor = isTorCircuit(address);
     const endsAt = now + between(LIFETIME_SEC);
-    const watcher = new Watcher();
-    const client = { connection, set, watcher, position, blocked, endsAt, overTor, groups };
+    const watcher = new Watcher(set.channels.includes("mempool") ? this.payments : null);
+    const client: Client = {
+      connection,
+      set,
+      watcher,
+      position,
+      blocked,
+      beatDue: false,
+      endsAt,
+      overTor,
+      groups,
+    };
     this.#clients.add(client);
     for (const { key } of groups) {
       const open = this.#openBy.get(key) ?? new Set();
@@ -104,6 +142,7 @@ export class Clients {
 
   #release(client: Client): void {
     if (!this.#clients.delete(client)) return;
+    this.#queue.delete(client);
     for (const { key } of client.groups) {
       const open = this.#openBy.get(key)!;
       open.delete(client);
@@ -127,22 +166,55 @@ export class Clients {
     return [...open].reduce((most, client) => (held(client) > held(most) ? client : most));
   }
 
-  /** Hands every client what it has not had yet. */
+  /** Hands every client what it has not had yet: part of them now, the rest in turns. */
   sendAll(): void {
-    for (const client of this.#clients) this.send(client);
+    for (const client of this.#clients) this.#queue.add(client);
+    this.#serveQueue();
   }
 
-  /** The logged events first, in their order; then, once it has them all, its addresses. */
+  /** Serves one client at once; what is left of a long backlog waits for its turn. */
   send(client: Client): void {
+    if (!this.#serve(client)) return;
+    this.#queue.add(client);
+    this.#later();
+  }
+
+  #later(): void {
+    if (this.#deferred) return;
+    this.#deferred = true;
+    this.defer(() => {
+      this.#deferred = false;
+      this.#serveQueue();
+    });
+  }
+
+  /** One put back goes to the end, so that all advance together. */
+  #serveQueue(): void {
+    const startedAt = performance.now();
+    for (const client of this.#queue) {
+      this.#queue.delete(client);
+      if (this.#serve(client)) this.#queue.add(client);
+      if (performance.now() - startedAt < TURN_MS) continue;
+      if (this.#queue.size > 0) this.#later();
+      return;
+    }
+  }
+
+  /**
+   * The logged events first, in their order; then, once it has them all, its addresses; and a heartbeat
+   * once it is owed nothing, for it says up to where everything was told. True when there is more.
+   */
+  #serve(client: Client): boolean {
     const { connection, set, watcher } = client;
-    while (!connection.ended) {
-      const next = this.log.after(client.position, set, WRITE_BYTES, connection.format);
-      if (next === null) {
+    for (let writes = 0; !connection.ended; writes += 1) {
+      if (!this.log.holds(client.position, set)) {
         // It fell behind what is kept. Cut, it comes back with its last id and is told so.
         connection.destroy();
-        return;
+        return false;
       }
-      if (client.blocked) return;
+      if (client.blocked) return false;
+      if (writes >= WRITES_PER_TURN) return true;
+      const next = this.log.after(client.position, set, WRITE_BYTES, connection.format)!;
       if (next.position !== client.position) {
         client.position = next.position;
         if (next.undoneFrom !== null) watcher.undone(next.undoneFrom);
@@ -150,9 +222,13 @@ export class Clients {
         continue;
       }
       const message = watcher.next(this.log.chainAt(this.log.last), this.movements);
-      if (message === null) return;
-      this.tell(client, message.type, message.data);
+      if (message !== null) this.tell(client, message.type, message.data);
+      else {
+        if (client.beatDue) this.#sendBeat(client);
+        return false;
+      }
     }
+    return false;
   }
 
   /** One message for this client alone. It carries no id: nothing can be continued from it. */
@@ -162,25 +238,35 @@ export class Clients {
     client.blocked = !connection.write([connection.format.frame(type, JSON.stringify(data))]);
   }
 
-  /**
-   * The heartbeat, to clients that have everything: its id is the newest event's, which would tell
-   * one still catching up that it missed nothing. One frame for all that are told the same.
-   */
-  heartbeat(bodyFor: (set: ChannelSet, watching: boolean) => unknown): void {
-    const frames = new Map<string, Buffer>();
-    for (const { connection } of this.#clients) connection.beat();
+  /** A heartbeat for every client, each once it has everything. */
+  heartbeat(bodyFor: Beat["bodyFor"]): void {
+    this.#beat = { bodyFor, frames: new Map() };
     for (const client of this.#clients) {
-      const { connection, set, watcher } = client;
-      if (client.blocked || client.position !== this.log.last || connection.ended) continue;
-      const kind = `${connection.format.name}-${set.code}-${watcher.watching}`;
-      let frame = frames.get(kind);
-      if (frame === undefined) {
-        const data = JSON.stringify(bodyFor(set, watcher.watching));
-        frame = connection.format.frame("heartbeat", data, this.log.idAt(this.log.last, set));
-        frames.set(kind, frame);
-      }
-      client.blocked = !connection.write([frame]);
+      client.connection.beat();
+      client.beatDue = true;
     }
+    this.sendAll();
+  }
+
+  /**
+   * One frame for all that are told the same. Its id is the newest event's, and it may say up to which
+   * block addresses were looked through: true only for a client that is owed nothing.
+   */
+  #sendBeat(client: Client): void {
+    client.beatDue = false;
+    const { connection, set, watcher } = client;
+    const { bodyFor, frames } = this.#beat;
+    const { last } = this.log;
+    const at = `${last}-${this.movements.version}`;
+    const watching = { addresses: watcher.watching, pending: watcher.pendingHolds };
+    const kind = `${connection.format.name}-${set.code}-${watching.addresses}-${watching.pending}-${at}`;
+    let frame = frames.get(kind);
+    if (frame === undefined) {
+      const data = JSON.stringify(bodyFor(set, watching));
+      frame = connection.format.frame("heartbeat", data, this.log.idAt(last, set));
+      frames.set(kind, frame);
+    }
+    client.blocked = !connection.write([frame]);
   }
 
   /** Ends the connections whose hour is over; their clients come back and continue. */

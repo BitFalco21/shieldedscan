@@ -59,7 +59,7 @@ async function serve({ ready = true } = {}) {
     clients,
     now: () => T,
     stopping: () => stopping,
-    addressesBehind: () => 0,
+    late: () => ({ addresses: 0, mined: 0, payments: 0 }),
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
@@ -231,7 +231,7 @@ describe("watching", () => {
     await watching.until("watching");
     const through = { height: 102, hash: hashOf("102-a") };
     s.clients.heartbeat((set, watches) =>
-      s.feed.heartbeat(set.channels, T, watches ? { through } : undefined),
+      s.feed.heartbeat(set.channels, T, watches.addresses ? { addresses: { through } } : {}),
     );
     expect((await watching.until("heartbeat")).data.addresses).toEqual({ through });
     expect((await other.until("heartbeat")).data).not.toHaveProperty("addresses");

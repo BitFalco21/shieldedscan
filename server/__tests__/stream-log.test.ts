@@ -44,6 +44,8 @@ describe("continuing from an id", () => {
     expect(text(log, 0, BLOCKS)).toBe(
       'id: run-b-1\nevent: test\ndata: {"n":1}\n\nid: run-b-3\nevent: test\ndata: {"n":3}\n\n',
     );
+    // One at the same place with other channels is told of its own.
+    expect(text(log, 0)).toContain("id: run-bm-2\n");
     expect(log.after(3, BLOCKS, 1e9, SSE)).toEqual({ frames: [], position: 4, undoneFrom: null });
   });
 

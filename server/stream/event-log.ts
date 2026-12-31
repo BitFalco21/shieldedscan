@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { CHANNELS, type ChainBlock, type Channel, type ResetReason } from "./events";
+import { CHANNEL_CODES, CHANNELS, type ChainBlock, type Channel, type ResetReason } from "./events";
 import type { Format } from "./format";
 
 /** How long an event can be asked for again, and the most that are kept of one channel. */
@@ -7,7 +7,7 @@ export const KEEP_SEC = 600;
 export const KEEP_EVENTS = 5_000;
 
 interface Entry {
-  /** The event's number: one count over both channels. */
+  /** The event's number: one count over all channels. */
   n: number;
   at: number;
   type: string;
@@ -39,8 +39,18 @@ export interface ChannelSet {
 export function channelSet(channels: Iterable<Channel>): ChannelSet {
   const asked = new Set(channels);
   const ordered = CHANNELS.filter((c) => asked.has(c));
-  return { channels: ordered, code: ordered.map((c) => c[0]).join("") };
+  return { channels: ordered, code: ordered.map((c) => CHANNEL_CODES[c]).join("") };
 }
+
+/** The next events for clients at one place, ready to be written. */
+interface Batch {
+  readonly frames: readonly Buffer[];
+  readonly position: number;
+  readonly undoneFrom: number | null;
+}
+
+/** Slow clients can each be at a place of their own. */
+const MAX_BATCHES = 100;
 
 /**
  * Every recent event, once, in one order. A client is a position in that order, whether it is
@@ -51,9 +61,13 @@ export function channelSet(channels: Iterable<Channel>): ChannelSet {
  */
 export class EventLog {
   readonly run: string;
+  /** What `after` answered since the last event: most clients are at the same place. */
+  readonly #batches = new Map<string, Batch>();
   readonly #kept: Record<Channel, Kept> = {
     blocks: { entries: [], lost: 0 },
     mempool: { entries: [], lost: 0 },
+    mined: { entries: [], lost: 0 },
+    swaps: { entries: [], lost: 0 },
   };
   /** The newest event's number; events are numbered from 1. */
   #last = 0;
@@ -86,6 +100,7 @@ export class EventLog {
     undoneFrom: number | null = null,
   ): void {
     this.#last += 1;
+    this.#batches.clear();
     const entry = { n: this.#last, at: now, type, json: JSON.stringify(data), chain, undoneFrom };
     this.#kept[channel].entries.push({ ...entry, frames: new Map() });
     this.trim(now);
@@ -133,13 +148,19 @@ export class EventLog {
    * when that position is no longer kept: what followed it is lost to this client. `undoneFrom` is
    * the lowest height that any of them takes back.
    */
-  after(
-    position: number,
-    set: ChannelSet,
-    maxBytes: number,
-    format: Format,
-  ): { frames: Buffer[]; position: number; undoneFrom: number | null } | null {
+  after(position: number, set: ChannelSet, maxBytes: number, format: Format): Batch | null {
     if (!this.holds(position, set)) return null;
+    const key = `${position}-${set.code}-${maxBytes}-${format.name}`;
+    let batch = this.#batches.get(key);
+    if (batch === undefined) {
+      batch = this.#batchAfter(position, set, maxBytes, format);
+      if (this.#batches.size >= MAX_BATCHES) this.#batches.clear();
+      this.#batches.set(key, batch);
+    }
+    return batch;
+  }
+
+  #batchAfter(position: number, set: ChannelSet, maxBytes: number, format: Format): Batch {
     const queues = set.channels.map((channel) => {
       const { entries } = this.#kept[channel];
       return { entries, next: firstAfter(entries, position) };

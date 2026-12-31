@@ -30,6 +30,8 @@ export interface IngestDeps {
   intentsLimiter: RateLimiter;
   now: () => number;
   log: (message: string) => void;
+  /** When each NEAR Intents direction last answered, unix seconds; until it has, when we first asked. */
+  intentsReadAt?: Record<"in" | "out", number>;
 }
 
 function nowSeconds(deps: IngestDeps): number {
@@ -56,12 +58,17 @@ async function pollMidgard(
 async function pollIntents(deps: IngestDeps, direction: "in" | "out"): Promise<void> {
   const jwt = deps.intentsJwt;
   if (!jwt) return;
+  const askedAt = nowSeconds(deps);
+  const readAt = (deps.intentsReadAt ??= { in: askedAt, out: askedAt });
   try {
     const { transfers, rawCount } = await deps.intentsLimiter.run(() =>
       fetchIntentsPage(jwt, direction),
     );
     const added = await deps.store.upsert(transfers);
-    await deps.store.markSuccess("near-intents", nowSeconds(deps));
+    // One venue, two reads: it is as fresh as the older of them, or a direction that fails alone
+    // would hide behind the other.
+    readAt[direction] = nowSeconds(deps);
+    await deps.store.markSuccess("near-intents", Math.min(readAt.in, readAt.out));
     deps.log(
       `[near-intents:${direction}] ok raw=${rawCount} parsed=${transfers.length} new=${added}`,
     );

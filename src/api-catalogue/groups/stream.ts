@@ -29,7 +29,15 @@ data: {"channel":"mempool","reason":"not-watching","from":1798647502,"to":179864
 
 id: 9e27ab60c4f1-bm-3
 event: reset
-data: {"reason":"id-not-kept"}`;
+data: {"reason":"id-not-kept"}
+
+id: 9e27ab60c4f1-bmts-8
+event: mined
+data: {"block":{"height":3732393,"hash":"0000000000fd458e22cde3fa8353352b1748976f051720ba44fbf8db81e6eff6","timestamp":1798663130},"transactions":[{"txid":"1e849a108c3513fbf79b6edcbba276ae5cb5da81b4d05a1d45ca577c82713ba2","blockHeight":3732393,"blockHash":"0000000000fd458e22cde3fa8353352b1748976f051720ba44fbf8db81e6eff6","timestamp":1798663130,"sizeBytes":9166,"kind":"shielded","direction":"shielded","pools":["ironwood"],"feeZat":2000},{"txid":"404aa18b52b396267720c49a4383ede57a12e867e3a97a759049fec68c4f5386","blockHeight":3732393,"blockHash":"0000000000fd458e22cde3fa8353352b1748976f051720ba44fbf8db81e6eff6","timestamp":1798663130,"sizeBytes":169,"kind":"coinbase","direction":null,"pools":[],"feeZat":null,"unknowns":{"feeZat":"nonexistent"}},{"txid":"848188a6549b61767528b7c04dcc1b41ddd83adea3c854a1dae1b5b7ff5bceb9","blockHeight":3732393,"blockHash":"0000000000fd458e22cde3fa8353352b1748976f051720ba44fbf8db81e6eff6","timestamp":1798663130,"sizeBytes":6338,"kind":"mixed","direction":"shielding","pools":["ironwood"],"feeZat":15000}]}
+
+id: 9e27ab60c4f1-bmts-9
+event: swap
+data: {"id":"near-intents-fBhQxAEG…","protocol":"near-intents","direction":"in","status":"completed","timestamp":1753738210,"zecAmountZat":390000000,"legs":{"zcash":{"chain":"ZEC","asset":"ZEC","amount":3.9,"usdAtSwap":194.11,"txHash":null,"address":"u1a4w9rqrv2knrp…","addressKind":"unified"},"counterpart":{"chain":"ETH","asset":"ETH","amount":0.15,"usdAtSwap":193.54,"txHash":"0x843de978…","address":"0x8f21C3a1…"}},"counterpartIsSynthetic":false,"venueRecordKey":"0x9D535aC8be0a9D04F95f338a99f78F26f9f63287","unknowns":{"legs.zcash.txHash":"unmeasured"},"revised":false}`;
 
 const CLIENT = `const API = "${API_BASE_URL}";
 let chain = []; // our newest blocks, newest first
@@ -113,7 +121,8 @@ const PARAMS: ApiParam[] = [
     kind: "query",
     type: "comma-separated channels",
     required: false,
-    description: "`blocks`, `mempool`, or both with a comma. Default: both.",
+    description:
+      "Any of `blocks`, `mempool`, `mined` and `swaps`, with commas. Default: `blocks,mempool`. `mined` needs `blocks`.",
   },
   {
     name: "lastEventId",
@@ -133,9 +142,9 @@ export const STREAM_GROUP: ApiGroup = {
       id: "stream",
       method: "GET",
       path: "/v1/stream",
-      title: "Blocks, reorgs and pending transactions as they happen",
+      title: "Blocks, transactions and swaps as they happen",
       description:
-        "One connection that stays open (server-sent events) and tells you within seconds of a new block, a reorg or a transaction our node lists as pending. When we could not watch, it says so.",
+        "One connection that stays open (server-sent events) and tells you within seconds of a new block, a reorg or a transaction our node lists as pending. On request also of every mined transaction, and of swaps in and out of Zcash. When we could not watch, it says so.",
       params: PARAMS,
       exampleResponse: `{
   "channels": {
@@ -160,12 +169,14 @@ export const STREAM_GROUP: ApiGroup = {
   "asOf": 1798647470
 }`,
       notes: [
-        '**Start:** connect first. `hello` comes first and lists our newest 101 blocks: take your chain from it, not from a page read earlier. Then read `/v1/mempool/transactions` with `cache: "no-store"` until its `asOf` is later than `hello`\'s. A transaction can reach you both ways.',
+        '**Start:** connect first. `hello` comes first and lists our newest 101 blocks: take your chain from it, not from a page read earlier. Then read `/v1/mempool/transactions` with `cache: "no-store"` until its `asOf` is later than `hello`\'s. A transaction can reach you both ways. With the other channels, read `/v1/crosschain/transfers`, and the transactions of each block in `hello` that you have not read. Do all this again after any `hello` whose `resumed` is false.',
         "**`block`** joined our chain; the rest of it is at `/v1/blocks/{heightOrHash}`. If its `prevHash` is not your newest block, start again. **`reorg`** lists blocks that left the chain, newest first; the ones that replace them follow as `block` events, sometimes seconds later. Wait for confirmations before you act on a block.",
         "**`transaction`** is one our node newly lists as pending. `kind` is null when we could not read the body within about 5 seconds; every null has its reason in `unknowns`.",
-        "**`gap`** means we could not watch, or cannot tell. `to` is null while it lasts, and a second event with `to` set ends it; one already over comes as a single event with `to` set. After a `mempool` gap read `reread` again: transactions may have come and gone unseen. `blocks` arriving after a gap are complete but late; if they are not, you get a `reset`. Reasons: `not-watching`, `read-failed` (our database did not answer, or gave blocks that do not link), `index-behind` (our node has blocks our index lacks).",
+        "**`mined`** follows a `block` with all its transactions, as `/v1/blocks/{heightOrHash}/transactions` lists them. When `transactions` is null, read `reread`. A `reorg` undoes them with their block.",
+        "**`swap`** is a completed swap in or out of Zcash, as `/v1/crosschain/transfers` lists it, minutes after it happened. Add it, or replace the one with the same `id`: `revised` true means that we sent it before and something in it changed, maybe before you connected.",
+        "**`gap`** means we could not watch, or cannot tell. `to` is null while it lasts, and a second event with `to` set ends it; one already over comes as a single event with `to` set. After a `mempool` gap read `reread` again: transactions may have come and gone unseen. What the other channels send after a gap is late but complete: if blocks are not, you get a `reset`; only after `venue-silent` may swaps be missing for good. Reasons: `not-watching`, `read-failed` (our database did not answer, or gave blocks that do not link), `index-behind` (our node has blocks our index lacks), `venue-silent` (the swap protocol named in `venue` has not answered us for ten minutes).",
         "**`reset`** means we cannot continue from where you were: `id-not-kept` (too old, or we restarted), `other-channels` (an id is only good for the channels it was given for) or `blocks-skipped` (it carries the new list). Start again.",
-        "**`heartbeat`** comes every 20 seconds. `vouched` false means that we cannot say the channel is complete right now: a gap is open, our index has been behind our node for 10 seconds, or transactions are waiting to be sent. If you hear nothing for a minute, reconnect.",
+        "**`heartbeat`** comes every 20 seconds. `vouched` false means that we cannot say the channel is complete right now: a gap is open, our index has been behind our node for 10 seconds, or something is waiting to be sent. If you hear nothing for a minute, reconnect.",
         "**Coming back:** events are kept for ten minutes, at most 5,000 per channel. Opening more than 10 connections from one address closes the oldest. We end every connection after about an hour, and at each release; come back with your last id. A browser's `EventSource` does that by itself, but gives up for good on a 429 or a 503: create a new one, as the example does. In other languages use a server-sent events client, ignore fields and events you do not know, and wait as long as `retry` says.",
       ],
       stream: { example: EVENTS, client: CLIENT },

@@ -12,17 +12,17 @@ import { forwardedClient } from "../mcp-limits";
 import type { Clients } from "./clients";
 import { retryLine, SseConnection } from "./connection";
 import { channelSet, type ChannelSet, type EventLog } from "./event-log";
-import { CHANNELS, type ResetEvent } from "./events";
+import { CHANNELS, DEFAULT_CHANNELS, type ResetEvent } from "./events";
 import type { Feed } from "./feed";
 import type { Format } from "./format";
 import { DecodeBudget, parseWatch, WatchError } from "./watch-command";
 import { acceptWebSocket, type WebSocketConnection } from "./websocket";
 
 export const STREAM_PATH = "/v1/stream";
-/** The health check fails once either channel has not been read for this long. */
+/** The health check fails once the blocks or the pending transactions have not been read for this long. */
 export const HEALTHY_READ_SEC = 30;
-/** And once the addresses of a block we hold have been waiting to be read for this long. */
-export const HEALTHY_ADDRESSES_SEC = 120;
+/** And once any of what is read beside them has been late for this long. */
+export const HEALTHY_LATE_SEC = 120;
 
 export interface StreamServerDeps {
   log: EventLog;
@@ -32,8 +32,8 @@ export interface StreamServerDeps {
   now: () => number;
   /** True once the process has been told to stop. */
   stopping: () => boolean;
-  /** For how many seconds a block's movements have been waited for. */
-  addressesBehind: () => number;
+  /** For how many seconds we have been waiting for what a block did, and for what is pending. */
+  late: () => { addresses: number; mined: number; payments: number };
 }
 
 /** The headers of every answer: readable from any page, kept by no cache. */
@@ -77,15 +77,19 @@ export function parseQuery(query: URLSearchParams): { set: ChannelSet; lastEvent
   }
   const lastEventId = query.get("lastEventId") ?? "";
   const raw = query.get("channels");
-  if (raw === null) return { set: channelSet(CHANNELS), lastEventId };
+  if (raw === null) return { set: channelSet(DEFAULT_CHANNELS), lastEventId };
   const names = raw.split(",");
   const known = names.flatMap((name) => (isOneOf(CHANNELS, name) ? [name] : []));
   if (known.length !== names.length) {
     throw new Refusal(
       400,
       "invalid_parameter",
-      `channels: ${CHANNELS.join(" and ")}, separated by a comma`,
+      `channels: ${CHANNELS.join(", ")}, separated by commas`,
     );
+  }
+  if (known.includes("mined") && !known.includes("blocks")) {
+    const why = "mined needs the blocks channel beside it: that one tells which blocks were undone";
+    throw new Refusal(400, "invalid_parameter", why);
   }
   return { set: channelSet(known), lastEventId };
 }
@@ -156,7 +160,7 @@ function urlOf(req: IncomingMessage): URL {
 
 function startOf({ feed, clients, stopping }: StreamServerDeps, req: IncomingMessage): Start {
   const { set, lastEventId } = parseQuery(urlOf(req).searchParams);
-  if (stopping() || !feed.ready) {
+  if (stopping() || !feed.isReady(set.channels)) {
     throw new Refusal(503, "upstream_unavailable", "the stream is starting", {
       "Retry-After": "5",
     });
@@ -280,17 +284,17 @@ function greeting(
 
 /** Read by the container's own check and never routed from outside. Counts only. */
 function health(
-  { log, feed, clients, now, stopping, addressesBehind }: StreamServerDeps,
+  { log, feed, clients, now, stopping, late }: StreamServerDeps,
   res: ServerResponse,
 ): void {
-  const behind = addressesBehind();
+  const lateSec = late();
   const ok =
     !stopping() &&
     feed.readAt !== null &&
     now() - feed.readAt <= HEALTHY_READ_SEC &&
-    behind <= HEALTHY_ADDRESSES_SEC;
+    Math.max(...Object.values(lateSec)) <= HEALTHY_LATE_SEC;
   res.writeHead(ok ? 200 : 503, { "Content-Type": "application/json" });
-  const counts = { connections: clients.size, eventsKept: log.size, addressesBehindSec: behind };
+  const counts = { connections: clients.size, eventsKept: log.size, lateSec };
   res.end(JSON.stringify({ ok, ...counts }));
 }
 

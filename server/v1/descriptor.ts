@@ -185,8 +185,8 @@ export function v1DescriptorRoutes(extensionEndpoints: readonly string[]): Hono 
         endpoint: "GET /v1/stream",
         type: "text/event-stream",
         webSocket:
-          "the same address with an Upgrade: websocket request, where a client can also watch transparent addresses",
-        note: "blocks, reorgs and new pending transactions as they happen; served beside this API by a process of its own, which a self-hosted copy may not run",
+          "the same address with an Upgrade: websocket request, where a client can also watch transparent addresses, for what is pending and what is mined",
+        note: "blocks, reorgs, pending and mined transactions, and swaps in and out of Zcash as they happen; served beside this API by a process of its own, which a self-hosted copy may not run",
       },
       exports: exportsDescriptor(endpoints),
       refused: [

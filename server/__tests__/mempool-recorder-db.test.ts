@@ -14,6 +14,7 @@ import {
 import { loadMempoolKinds } from "../mempool-kind";
 import { createMempoolReader } from "../mempool-listing";
 import { createPool } from "../pg-pool";
+import type { TransparentSide } from "../mempool-transparent";
 
 /**
  * The recorder's tables against a real Postgres: the upsert never moves a first-seen later and
@@ -90,7 +91,9 @@ describeDb("mempool recorder tables", () => {
   });
 
   beforeEach(async () => {
-    await pool.query("TRUNCATE mempool_tx, mempool_watch_span, mempool_tip_seen RESTART IDENTITY");
+    await pool.query(
+      "TRUNCATE mempool_tx, mempool_watch_span, mempool_tip_seen, mempool_transparent RESTART IDENTITY",
+    );
   });
 
   afterAll(async () => {
@@ -265,6 +268,52 @@ describeDb("mempool recorder tables", () => {
       await pool.query(`SET lock_timeout = '2s'; ${statement} RESET lock_timeout;`);
     }
     expect((await get(2)).kind).toBeNull();
+  });
+
+  describe("the transparent sides", () => {
+    const side: TransparentSide = { spends: [[id(9), 2]], pays: [[0, "t1a", 5]] };
+    const kept = async () =>
+      (
+        await pool.query<{ txid: string; spends: unknown; pays: unknown }>(
+          "SELECT * FROM mempool_transparent ORDER BY txid",
+        )
+      ).rows;
+
+    it("keeps the first copy, exactly", async () => {
+      await store.setSides([
+        { txid: id(1), side },
+        { txid: id(2), side: { spends: [], pays: [] } },
+      ]);
+      await store.setSides([{ txid: id(1), side: { spends: [], pays: [] } }]);
+      expect(await kept()).toEqual([
+        { txid: id(1), ...side },
+        { txid: id(2), spends: [], pays: [] },
+      ]);
+    });
+
+    it("finds the held ones without a side, and none that left", async () => {
+      await store.upsert([row(1), row(2), row(3)]);
+      await store.setSides([{ txid: id(1), side }]);
+      await store.markGone([id(3)], T0 + 5, 101, true);
+      expect(await store.withoutSide(10)).toEqual([id(2)]);
+    });
+
+    it("drops a side only once its transaction is long gone and our index has caught up", async () => {
+      await pool.query(
+        "INSERT INTO block (height, hash, prev_hash, timestamp, tx_count, size_bytes, difficulty) VALUES (100, 'h', 'g', 1, 1, 1, 1)",
+      );
+      try {
+        await store.upsert([row(1), row(2), row(3), row(4)]);
+        await store.setSides([1, 2, 3, 4, 5].map((n) => ({ txid: id(n), side })));
+        await store.markGone([id(1)], T0 + 5, 95, true); // long gone, and well indexed
+        await store.markGone([id(2)], T0 + 5, 96, true); // long gone, its block indexed just now
+        await store.markGone([id(3)], T0 + 50, 95, true); // gone just now
+        await store.pruneSides(T0 + 10); // 4 is held; 5 is a side nobody listed
+        expect((await kept()).map((r) => r.txid)).toEqual([id(2), id(3), id(4)]);
+      } finally {
+        await pool.query("DELETE FROM block");
+      }
+    });
   });
 
   it("restarts a span that never completed a pass, closing any other", async () => {
@@ -447,7 +496,7 @@ describeDb("mempool recorder tables", () => {
       await pool.query(
         `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
           WHERE datname = current_database() AND pid <> pg_backend_pid()
-            AND query LIKE '%mempool_watch_span%'`,
+            AND query ~ 'mempool_(watch_span|transparent)'`,
       );
       await lost;
       clock += 3_000;

@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { refOf } from "./blocks";
-import type { AddressesEvent, ChainBlock, WatchingEvent } from "./events";
+import type { AddressesEvent, ChainBlock, PendingEvent, WatchingEvent } from "./events";
 import type { BlockMovements, Movements } from "./movements";
+import type { PendingPayments } from "./payments";
 import type { WatchCommand } from "./watch-command";
 
 /**
@@ -12,8 +14,14 @@ export const MAX_TOLD = 200;
 /** Commands that may wait for an answer. More come only from a client that reads none of them. */
 const MAX_WAITING = 4;
 
+/** A long list is not followed by another sooner than this: a busy address has it change every second. */
+export const PENDING_EVERY_MS = 2_000;
+const LONG_LIST = 4_096;
+
 export type WatcherMessage =
-  { type: "watching"; data: WatchingEvent } | { type: "addresses"; data: AddressesEvent };
+  | { type: "watching"; data: WatchingEvent }
+  | { type: "addresses"; data: AddressesEvent }
+  | { type: "pending"; data: PendingEvent };
 
 /**
  * What one connection watches, and how far it has been told. Asked for its next message only once the
@@ -28,6 +36,19 @@ export class Watcher {
   /** The highest block that no reorg told on this connection has undone. */
   #intact = Infinity;
   readonly #commands: WatchCommand[] = [];
+  /** What the last list was made from, and what it said; null when it owes one whatever it says. */
+  #pendingFrom: number | null = null;
+  #pendingSaid: string | null = null;
+  /** Until when the next one waits. */
+  #pendingWaits = 0;
+  /** The list last told says what is pending now. */
+  #pendingHolds = false;
+
+  /** `payments`: what is pending, for a client that has the `mempool` channel. */
+  constructor(
+    private readonly payments: PendingPayments | null = null,
+    private readonly clock: () => number = Date.now,
+  ) {}
 
   /** The list last asked for, whether or not it has been answered. */
   get names(): ReadonlyMap<string, string> {
@@ -36,6 +57,11 @@ export class Watcher {
 
   get watching(): boolean {
     return this.#names.size > 0;
+  }
+
+  /** After a `next` that had nothing: whether the client's list of what is pending is the current one. */
+  get pendingHolds(): boolean {
+    return this.#pendingHolds;
   }
 
   /**
@@ -59,6 +85,7 @@ export class Watcher {
 
   /** The next message for this client, or null when there is none for now. */
   next(chain: readonly ChainBlock[], movements: Movements): WatcherMessage | null {
+    this.#pendingHolds = false;
     if (chain.length === 0) return null;
     const command = this.#commands.shift();
     if (command !== undefined) return this.#obey(command, chain);
@@ -67,12 +94,45 @@ export class Watcher {
     const oldest = chain[0]!.height;
     if (this.#told === null || this.#told < oldest - 1) return this.#startOver(chain);
     const block = chain[this.#told + 1 - oldest];
-    if (block === undefined) return null;
+    if (block === undefined) return this.#pending(chain, movements);
     const held = movements.of(block.hash);
-    if (held === undefined) return null;
+    // That we do not know what is pending can be said at any time.
+    if (held === undefined) return this.#unknown ? this.#pending(chain, movements) : null;
     if (held === null) return this.#startOver(chain);
     this.#told = block.height;
     return { type: "addresses", data: this.#toldOf(block, held) };
+  }
+
+  get #unknown(): boolean {
+    return this.payments?.state.reason !== undefined;
+  }
+
+  /**
+   * All that is pending for its addresses, when that changed. Only once it was told of every block, and
+   * once we know what every block did: a payment leaves this list for a block, and must be in the one
+   * before it is out of the other, and never in both.
+   */
+  #pending(chain: readonly ChainBlock[], movements: Movements): WatcherMessage | null {
+    if (this.payments === null) return null;
+    const version = this.payments.versionOn(chain, movements);
+    if (version === this.#pendingFrom) {
+      this.#pendingHolds = true;
+      return null;
+    }
+    if (!this.payments.ready) return null;
+    if (!this.#unknown && movements.nextMissing(chain) !== null) return null;
+    const now = this.clock();
+    if (this.#pendingSaid !== null && now < this.#pendingWaits) return null;
+    this.#pendingFrom = version;
+    const data = this.payments.listFor(this.#names);
+    const { transactions, omitted, reason, unread } = data;
+    const list = JSON.stringify([transactions, omitted, reason, unread > 0]);
+    const said = createHash("sha1").update(list).digest("base64");
+    this.#pendingHolds = said === this.#pendingSaid;
+    if (this.#pendingHolds) return null;
+    this.#pendingSaid = said;
+    this.#pendingWaits = list.length > LONG_LIST ? now + PENDING_EVERY_MS : 0;
+    return { type: "pending", data };
   }
 
   #obey({ names, after, ref }: WatchCommand, chain: readonly ChainBlock[]): WatcherMessage {
@@ -97,7 +157,10 @@ export class Watcher {
     return this.#watching(chain, false, null);
   }
 
+  /** A fresh list of what is pending follows each of these. */
   #watching(chain: readonly ChainBlock[], resumed: boolean, ref: number | null): WatcherMessage {
+    this.#pendingFrom = null;
+    this.#pendingSaid = null;
     const after = refOf(chain[this.#told! - chain[0]!.height]!);
     const answer = { addresses: this.#names.size, after, resumed };
     return { type: "watching", data: ref === null ? answer : { ref, ...answer } };

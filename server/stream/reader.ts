@@ -1,9 +1,17 @@
 import type { Pool } from "pg";
+import { CROSSCHAIN_PROTOCOLS, SETTLEMENT_ASSETS } from "@/domain";
+import { ChainIndexStore } from "../chain-index-store";
+import type { PaidOutput, SpentOutput, TransparentSide } from "../mempool-transparent";
 import { createPool } from "../pg-pool";
+import { rowToTransfer, TRANSFER_COLUMNS, type TransferRow } from "../postgres-crosschain-store";
+import type { V1TransactionListItem } from "../v1/dto";
+import { toTransactionListItem, toTransfer } from "../v1/map";
 import { HELD_BLOCKS } from "./blocks";
 import type { ChainBlock } from "./events";
 import type { BlocksRead, PendingRead } from "./feed";
 import type { MovementsRead } from "./movements";
+import type { HeldRead, Owned } from "./payments";
+import type { SwapsRead } from "./swaps";
 
 /**
  * More rows than our node's mempool can hold at all. Reaching it is a read we do not understand, and
@@ -24,11 +32,12 @@ const BLOCKS_SQL = `
  * One statement again: a poll is counted on the span after its rows are written, so a span and rows
  * from two moments could vouch for a row that was not read.
  */
-const PENDING_SQL = `
-  SELECT
+const SPAN_SQL = `
     (SELECT json_build_object('id', id, 'startedAt', started_at, 'lastPollAt', last_poll_at,
                               'closedAt', closed_at, 'polls', polls)
-       FROM mempool_watch_span ORDER BY id DESC LIMIT 1) AS span,
+       FROM mempool_watch_span ORDER BY id DESC LIMIT 1) AS span`;
+const PENDING_SQL = `
+  SELECT ${SPAN_SQL},
     (SELECT coalesce(json_agg(t), '[]') FROM (
        SELECT txid, first_seen AS "firstSeen", first_polled_at AS "firstPolledAt",
               size_bytes AS "sizeBytes", fee_zat AS "feeZat", kind
@@ -57,20 +66,74 @@ export const MOVEMENTS_SQL = `
         GROUP BY 1, 2, 3 ORDER BY 2, 1) m) AS movements`;
 
 /**
- * One connection per read. The time limit is set on both sides: when the disk stalls, the server's
+ * What our node holds, and what left it but is still kept beside it (`mempool-transparent.ts`), with
+ * what our index says of each: all of one moment, or a transaction mined just now would look dropped.
+ * Without those mined at or below a height the stream told of a while ago: an hour of a flood is far more than our node holds at once. One
+ * probe a row (`LATERAL`, `LIMIT`): these tables keep every transaction there ever was.
+ */
+export const HELD_SQL = `
+  SELECT ${SPAN_SQL},
+    (SELECT coalesce(json_agg(h), '[]') FROM (
+       SELECT m.txid, m.first_seen AS "firstSeen", m.gone_at AS "goneAt",
+              EXISTS (SELECT 1 FROM mempool_transparent s WHERE s.txid = k.txid) AS stored,
+              x.height AS "minedHeight", x.hash AS "minedHash",
+              (SELECT coalesce(b.received_at, 0) FROM block b
+                WHERE b.height = m.gone_tip_height + 1) AS "goneBlockAt"
+         FROM ((SELECT txid FROM mempool_tx WHERE gone_at IS NULL LIMIT ${MAX_PENDING_ROWS + 1})
+               UNION SELECT txid FROM mempool_transparent) k
+         JOIN LATERAL (SELECT * FROM mempool_tx WHERE txid = k.txid LIMIT 1) m ON true
+         LEFT JOIN LATERAL (
+           SELECT b.height, b.hash FROM tx t JOIN block b ON b.height = t.block_height
+            WHERE t.txid = k.txid LIMIT 1) x ON true
+        WHERE m.gone_at IS NULL OR x.height IS NULL
+           OR x.height > $1
+        ORDER BY m.first_polled_at) h) AS rows`;
+
+/**
+ * Whose each spent output is, in the order asked. The `LIMIT` keeps it one index probe an output: as a
+ * plain join, the planner may think a scan of the whole table cheaper.
+ */
+export const OWNERS_SQL = `
+  SELECT o.txid IS NOT NULL AS found, coalesce(o.address, o.pq_lock) AS "to", o.value_zat AS zat
+    FROM unnest($1::text[], $2::int[]) WITH ORDINALITY AS a(txid, vout, place)
+    LEFT JOIN LATERAL (
+      SELECT i.txid, i.address, i.pq_lock, i.value_zat FROM tx_transparent_io i
+       WHERE i.txid = a.txid AND i.io = 'out' AND i.ordinal = a.vout LIMIT 1) o ON true
+   ORDER BY a.place`;
+
+/** Swaps written lately among the recent ones, without the protocols' own settlement legs. */
+export const SWAPS_SQL = `
+  SELECT ${TRANSFER_COLUMNS} FROM crosschain_transfer
+   WHERE timestamp >= $1 AND updated_at >= $2 AND counterpart_asset <> ALL($3)
+   LIMIT ${MAX_PENDING_ROWS + 1}`;
+
+/** Our poller's last answer from each protocol; one we do not ask has none. */
+const VENUES_SQL = `
+  SELECT key, (state ->> 'lastSuccessAt')::float8 AS "lastSuccessAt" FROM ingest_state
+   WHERE key = ANY($1) AND state ->> 'lastSuccessAt' IS NOT NULL`;
+
+/**
+ * A connection for every read loop, two for the one that reads a block's transactions, so that a read
+ * that hangs holds back its own channel alone. The time limit is set on both sides: when the disk stalls, the server's
  * own can fail to fire, and a read that never returns would hold its channel for ever.
  */
 export function streamPool(databaseUrl: string | undefined): Pool {
   return createPool(databaseUrl, {
-    max: 3,
+    max: 7,
     statement_timeout: 3_000,
     query_timeout: 3_000,
     connectionTimeoutMillis: 3_000,
+    // Compiling a statement that runs every second costs more than it saves.
+    options: "-c jit=off",
   });
 }
 
 export class StreamReader {
-  constructor(private readonly pool: Pick<Pool, "query">) {}
+  readonly #index: ChainIndexStore;
+
+  constructor(private readonly pool: Pool) {
+    this.#index = new ChainIndexStore(pool);
+  }
 
   async blocks(): Promise<BlocksRead> {
     const { rows } = await this.pool.query<{
@@ -100,5 +163,76 @@ export class StreamReader {
       );
     }
     return { movements, unresolvedInputs };
+  }
+
+  async held(minedAbove: number): Promise<HeldRead> {
+    const { rows } = await this.pool.query<HeldRead>(HELD_SQL, [minedAbove]);
+    const read = rows[0]!;
+    if (read.rows.filter((row) => row.goneAt === null).length > MAX_PENDING_ROWS) {
+      throw new Error("too many held rows in one read");
+    }
+    return { span: read.span, rows: read.rows };
+  }
+
+  async sides(txids: readonly string[]): Promise<({ txid: string } & TransparentSide)[]> {
+    const { rows } = await this.pool.query<{
+      txid: string;
+      spends: SpentOutput[];
+      pays: PaidOutput[];
+    }>("SELECT txid, spends, pays FROM mempool_transparent WHERE txid = ANY($1::text[])", [txids]);
+    return rows;
+  }
+
+  /** Whose each of these outputs is; null for one our index does not hold. */
+  async owners(outputs: readonly SpentOutput[]): Promise<(Owned | null)[]> {
+    const { rows } = await this.pool.query<{ found: boolean; to: string | null; zat: number }>(
+      OWNERS_SQL,
+      [outputs.map(([txid]) => txid), outputs.map(([, index]) => index)],
+    );
+    return rows.map(({ found, to, zat }) => (found ? { to, zat } : null));
+  }
+
+  /**
+   * A block's transactions as `/v1/blocks/{heightOrHash}/transactions` lists them, or null when the block
+   * has left the chain since. Read a page at a time, so what makes them whole is checked: as many as the
+   * block has, each once, and each in this very block.
+   */
+  async mined(block: ChainBlock): Promise<V1TransactionListItem[] | null> {
+    const items = new Map<string, V1TransactionListItem>();
+    let before: string | undefined;
+    do {
+      const query = { limit: 100, ...(before === undefined ? {} : { before }) };
+      const page = await this.#index.listBlockTransactions(block.height, query);
+      for (const tx of page.items) items.set(tx.txid, toTransactionListItem(tx));
+      before = page.nextCursor ?? undefined;
+    } while (before !== undefined && items.size <= block.txCount);
+    const listed = [...items.values()];
+    if (listed.some((tx) => tx.blockHash !== block.hash)) return null;
+    if (listed.length !== block.txCount) {
+      throw new Error(
+        `block ${block.height} has ${block.txCount} transactions, the index ${listed.length}`,
+      );
+    }
+    return listed;
+  }
+
+  async swaps(from: number, writtenSince: number): Promise<SwapsRead> {
+    const { rows } = await this.pool.query<TransferRow>(SWAPS_SQL, [
+      from,
+      writtenSince,
+      SETTLEMENT_ASSETS,
+    ]);
+    if (rows.length > MAX_PENDING_ROWS) throw new Error("too many swaps in one read");
+    const prefix = "venue:";
+    const venues = await this.pool.query<{ key: string; lastSuccessAt: number }>(VENUES_SQL, [
+      CROSSCHAIN_PROTOCOLS.map((protocol) => prefix + protocol),
+    ]);
+    return {
+      swaps: rows.map((row) => toTransfer(rowToTransfer(row))),
+      venues: venues.rows.map(({ key, lastSuccessAt }) => ({
+        venue: key.slice(prefix.length),
+        lastSuccessAt,
+      })),
+    };
   }
 }

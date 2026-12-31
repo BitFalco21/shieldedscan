@@ -17,6 +17,13 @@ export interface WatchVerdict {
   gap: { from: number; to: number | null } | null;
 }
 
+/** The recorder is watching at this moment, and has completed a poll since it began to. */
+export const isWatching = (span: WatchSpan | null, now: number): boolean =>
+  span !== null &&
+  span.closedAt === null &&
+  span.polls >= 1 &&
+  now - span.lastPollAt <= WATCH_STALE_SEC;
+
 /**
  * Whether the recorder's watch is unbroken since the last read. A span is named by its id and its
  * start, because a span that never completed a poll is started again under the same id. A new span
@@ -33,13 +40,9 @@ export class SpanWatch {
   }
 
   judge(span: WatchSpan | null, now: number): WatchVerdict {
-    const live =
-      span !== null &&
-      span.closedAt === null &&
-      span.polls >= 1 &&
-      now - span.lastPollAt <= WATCH_STALE_SEC;
+    const live = isWatching(span, now);
     const before = this.#trusted;
-    if (!live) {
+    if (span === null || !live) {
       this.#gapFrom ??= before?.lastPollAt ?? span?.lastPollAt ?? now;
       return { live, gap: { from: this.#gapFrom, to: null } };
     }

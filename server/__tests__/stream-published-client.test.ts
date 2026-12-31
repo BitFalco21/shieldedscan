@@ -6,6 +6,7 @@ import type { Movement } from "../stream/movements";
 import { DecodeBudget, parseWatch } from "../stream/watch-command";
 import { MAX_TOLD } from "../stream/watcher";
 import { linesHeld, startPublished, type PublishedState } from "./support/published-client";
+import { PendingWorld } from "./support/pending-world";
 import { FakeConnection, FakeIndex, Server, T } from "./support/watching-wallet";
 
 /**
@@ -324,6 +325,55 @@ describe("the published client", () => {
     server.readMovements();
     browser.connect(server, false);
     expect(browser.asked.at(-1)).not.toHaveProperty("after");
+  });
+
+  it("knows what is pending while it is connected, and says so when it does not", async () => {
+    for (let seed = 1; seed <= 150; seed += 1) {
+      const pick = random(seed);
+      const index = new FakeIndex();
+      const world = new PendingWorld(index);
+      for (let i = 0; i < 4; i += 1) world.mine([]);
+      world.follow();
+      const server = new Server(index, "run");
+      const browser = new Browser(index);
+      const round = () => {
+        world.now += 1;
+        world.poll();
+        world.storeBodies();
+        world.follow();
+        server.readBlocks();
+        server.readMovements();
+        world.readPayments(server);
+      };
+      round();
+      browser.connect(server, true);
+      for (let step = 0; step < 40; step += 1) {
+        const action = pick(8);
+        if (action <= 2) world.send([], [[0, [MINE, ALSO, "other"][pick(3)]!, 1 + pick(9)]]);
+        else if (action === 3) world.mine([...world.mempool].filter(() => pick(2) === 0));
+        else if (action === 4 && world.chain.length > 8) {
+          world.undo(2);
+          for (let i = 0; i < 3; i += 1) world.mine([]);
+        } else if (action === 5 && world.mempool.size > 0) {
+          world.drop([...world.mempool][pick(world.mempool.size)]!);
+        } else if (action === 6 && browser.connected) {
+          browser.disconnect();
+          expect(browser.state().pending).toBeNull();
+        }
+        if (pick(2) === 0) round();
+        if (step % 10 !== 9) continue;
+        if (!browser.connected) browser.connect(server, pick(2) === 0);
+        round();
+        world.mine([]);
+        round();
+        round();
+        const ours = [...world.mempool].filter((txid) =>
+          world.movementsOf(txid).some((m) => m.key !== "other"),
+        );
+        const { pending } = browser.state();
+        expect(pending?.map((t) => t.txid).sort(), `seed ${seed}`).toEqual(ours.sort());
+      }
+    }
   });
 
   it.each([0, 1, 2, 3])(
