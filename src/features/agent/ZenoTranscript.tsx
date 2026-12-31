@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { AgentExchange } from "./AgentExchange";
-import { showLastTurn } from "./show-last-turn";
+import { showLastTurn } from "./show-turn";
 import type { useZenoConversation } from "./use-zeno-conversation";
 
 export interface ZenoTranscriptProps {
@@ -10,8 +10,7 @@ export interface ZenoTranscriptProps {
   /** Shown before the first question. */
   empty: ReactNode;
   /**
-   * Offer `clear` at the top of the transcript, as the console does — for a panel whose header
-   * has no room for it. Hidden while a turn runs, which would abandon an answer being paid for.
+   * Offer `clear` at the top of the transcript, for a panel whose header has no room for it. Hidden while a turn runs, which would abandon an answer being paid for.
    */
   onClear?: () => void;
   /** Below the conversation, in the same scroll: the disclosures, in a panel too short to pin them. */
@@ -25,7 +24,7 @@ export interface ZenoTranscriptProps {
  * learns to carry later render the same in all three places.
  *
  * While a turn runs, it follows the steps down the pane, and once the turn settles it starts the
- * reader at the turn's question (`showLastTurn`), as the console does.
+ * reader at the turn's question (`showLastTurn`).
  */
 export function ZenoTranscript({
   conversation,

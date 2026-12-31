@@ -3,6 +3,7 @@ import { wokenWindow } from "@/domain/awakenings";
 import { getCoinAge, getWokenSeries } from "@/fixtures/coin-age";
 import { getQuantumChainAnalytics } from "@/fixtures/quantum-chain";
 import { getFeeConvention } from "@/fixtures/fee-convention";
+import { getLargestTransactions } from "@/fixtures/largest";
 import { getMempoolWaits } from "@/fixtures/mempool-waits";
 import { nowSeconds } from "@/lib/clock";
 import { TIP_TIME } from "@/fixtures/ids";
@@ -189,6 +190,9 @@ export const fixtureDataSource: ExplorerDataSource = {
   },
   async getOldCoinsSpent(windowDays) {
     return { ...wokenWindow(getWokenSeries(), flowsQuery(windowDays, TIP_TIME)), windowDays };
+  },
+  async getLargestTransactions(days, limit) {
+    return getLargestTransactions(days, limit);
   },
   async getExchangeMovements(windowDays, exchange, through) {
     return getExchangeMovements(windowDays, exchange, through);

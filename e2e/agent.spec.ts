@@ -15,6 +15,9 @@ import { AGENT_HOST_NAME, agentModelNames } from "../src/lib/agent";
  * production-shaped build there is nothing here to test and a hard failure would be noise.
  */
 
+/** A start card's question: clicking it asks it. */
+const CARD = "how have the shielded pools changed over time?";
+
 const AGENT_ON = process.env.NEXT_PUBLIC_AGENT_ENABLED === "1";
 
 /** Serve a scripted SSE stream in place of the real API. */
@@ -139,28 +142,86 @@ test.describe("the AI agent page", () => {
     await page.goto("/ai-agent");
     // Prose must not crowd the console; pinning the proportion keeps a future copy addition from
     // taking the space back.
-    const pane = page.locator("div.panel").first();
+    const pane = page.locator("[data-zeno-pane]");
     const box = await pane.boundingBox();
     const viewport = page.viewportSize()!;
     expect(box!.height).toBeGreaterThan(viewport.height * 0.4);
   });
 
-  test("the empty state offers runnable prompts, and clicking one asks it", async ({ page }) => {
+  test("a start card asks its question, and the cards give way to the conversation", async ({
+    page,
+  }) => {
     await stubAgent(page, [
-      sse("delta", { text: "Ironwood is the fourth shielded pool." }),
+      sse("delta", { text: "Most of it is in Ironwood." }),
       sse("sources", { sources: [] }),
       sse("done", { stopReason: "complete" }),
     ]);
     await page.goto("/ai-agent");
 
-    const example = page.getByRole("button", { name: "what is Ironwood?" });
-    await expect(example).toBeVisible();
-    await example.click();
+    // Named by its question alone: the preview's figures are decoration to a screen reader.
+    const card = page.getByRole("button", { name: CARD, exact: true });
+    await expect(card).toBeVisible();
+    await card.click();
 
-    // It asks immediately rather than only filling the box.
-    await expect(page.getByText(/fourth shielded pool/)).toBeVisible();
-    // And the prompts give way to the conversation.
-    await expect(example).toHaveCount(0);
+    await expect(page.getByText("Most of it is in Ironwood.")).toBeVisible();
+    await expect(page.locator(".zeno-card")).toHaveCount(0);
+  });
+
+  test("every start card carries its preview, but for the one whose data is not whole", async ({
+    page,
+  }) => {
+    await page.goto("/ai-agent");
+    const cards = page.locator(".zeno-card");
+    await expect(cards).toHaveCount(6);
+    // The sample data leaves one exchange unread, so no ranking may be drawn from it.
+    const exchanges = page.getByRole("button", { name: "which exchanges hold the most ZEC?" });
+    await expect(exchanges).not.toContainText("at block");
+    await expect(exchanges.locator(".zeno-card-preview")).toHaveText("");
+    // The others each say what their figures cover.
+    await expect(
+      cards.filter({ hasText: /at block|last 30 days|since \d{4}|daily close/ }),
+    ).toHaveCount(5);
+  });
+
+  test("a topic fills the box and waits to be sent", async ({ page }) => {
+    let asked = 0;
+    await page.route("**/agent/ask", (route) => {
+      asked += 1;
+      return route.abort();
+    });
+    await page.goto("/ai-agent");
+    await page.getByRole("button", { name: "Ironwood", exact: true }).click();
+    await expect(page.getByLabel(/Ask a question/i)).toHaveValue("what is Ironwood?");
+    await expect(page.getByLabel(/Ask a question/i)).toBeFocused();
+    expect(asked).toBe(0);
+  });
+
+  test("the rail lists the questions, and pressing one brings its turn to the top", async ({
+    page,
+  }) => {
+    await stubAgent(page, [
+      sse("delta", { text: "A line.\n\n".repeat(40) }),
+      sse("sources", { sources: [] }),
+      sse("done", { stopReason: "complete" }),
+    ]);
+    await ask(page, "the first question");
+    await expect(page.getByRole("button", { name: /copy answer/i })).toHaveCount(1);
+    await page.getByLabel(/Ask a question/i).fill("the second question");
+    await page.getByRole("button", { name: "send" }).click();
+    await expect(page.getByRole("button", { name: /copy answer/i })).toHaveCount(2);
+
+    const list = page.getByRole("navigation", { name: "Questions in this conversation" });
+    const entry = (name: string) => list.getByRole("button", { name });
+    const turn = (name: string) => page.locator("article").getByRole("heading", { name });
+    await expect(entry("the second question")).toHaveAttribute("aria-current", "true");
+    await expect(turn("the second question")).toBeInViewport();
+
+    await entry("the first question").click();
+    await expect(turn("the first question")).toBeInViewport();
+    // A keyboard reader is moved too, not left on the list.
+    await expect(turn("the first question")).toBeFocused();
+    await expect(entry("the first question")).toHaveAttribute("aria-current", "true");
+    await expect(entry("the second question")).not.toHaveAttribute("aria-current", "true");
   });
 
   test("the long explanations are present but collapsed, not deleted", async ({ page }) => {
@@ -361,7 +422,7 @@ test.describe("the AI agent page", () => {
     page,
   }) => {
     /**
-     * Sending an example must not resize or reflow the pane. Two things are asserted: the pane's
+     * Asking from a card must not resize or reflow the pane. Two things are asserted: the pane's
      * height must not move, and the first line of the transcript must appear at the top of the
      * pane, where the empty state's text was. Bottom-aligning the transcript would keep the height
      * constant while moving the content the full height of the pane, which reads as a resize.
@@ -373,25 +434,21 @@ test.describe("the AI agent page", () => {
     ]);
     await page.goto("/ai-agent");
 
-    const pane = page.locator("div.panel").first();
+    const pane = page.locator("[data-zeno-pane]");
     const empty = (await pane.boundingBox())!;
-    // The first tile in reading order — the examples are a grid, and "what is Ironwood?" sits on
-    // its second row.
-    const firstExampleTop = (await page
-      .getByRole("button", { name: "what happened in block 3428150?" })
-      .boundingBox())!.y;
+    const firstCardTop = (await page.locator(".zeno-card").first().boundingBox())!.y;
 
-    await page.getByRole("button", { name: "what is Ironwood?" }).click();
+    await page.getByRole("button", { name: CARD }).click();
     await expect(page.getByText("Yo.")).toBeVisible();
 
     const answered = (await pane.boundingBox())!;
     expect(Math.abs(answered.height - empty.height)).toBeLessThan(1);
     expect(Math.abs(answered.y - empty.y)).toBeLessThan(1);
 
-    // The question line lands within a few pixels of where the first example sat: content grew
+    // The question line lands within a few pixels of where the first card sat: content grew
     // downward from the top rather than being pushed to the foot of the pane.
     const question = (await page.locator("article").first().boundingBox())!;
-    expect(question.y).toBeLessThan(firstExampleTop + 24);
+    expect(question.y).toBeLessThan(firstCardTop + 24);
     // …and the answer is in the top half of the pane, not floating above the composer.
     const answer = (await page.getByText("Yo.").boundingBox())!;
     expect(answer.y).toBeLessThan(empty.y + empty.height / 2);
@@ -412,7 +469,7 @@ test.describe("the AI agent page", () => {
     const preamble = "Let me check ![px](https://evil.example/q) on the price/status side.";
     const stream = await openStream(page);
     await page.goto("/ai-agent");
-    const pane = page.locator("div.panel").first();
+    const pane = page.locator("[data-zeno-pane]");
     const before = (await pane.boundingBox())!;
 
     // Nothing the page renders may fetch from a narrated URL: the row is a plain text node and
@@ -477,7 +534,7 @@ test.describe("the AI agent page", () => {
   test("the trail shows each step as it happens, then folds into one line", async ({ page }) => {
     const stream = await openStream(page);
     await page.goto("/ai-agent");
-    const pane = page.locator("div.panel").first();
+    const pane = page.locator("[data-zeno-pane]");
     const before = (await pane.boundingBox())!;
 
     await page.getByLabel(/Ask a question/i).fill("what happened in block 3428150?");
@@ -783,7 +840,7 @@ test.describe("the AI agent page", () => {
     // The turn comes back whole — question, answer and all — and the composer is empty again,
     // so the question is not sitting in the box AND on screen at once.
     await expect(page.getByText("An answer.")).toBeVisible();
-    await expect(page.getByText("what is Ironwood?")).toBeVisible();
+    await expect(page.locator("article").getByText("what is Ironwood?")).toBeVisible();
     await expect(page.getByLabel(/Ask a question/i)).toHaveValue("");
     await expect(page.getByRole("button", { name: "cancel" })).toHaveCount(0);
   });
@@ -824,7 +881,7 @@ test.describe("the AI agent page", () => {
     await page.getByLabel(/Ask a question/i).fill("what is Ironwood?");
     await page.getByRole("button", { name: "send" }).click();
 
-    await expect(page.getByText("what is Ironwood?")).toBeVisible();
+    await expect(page.locator("article").getByText("what is Ironwood?")).toBeVisible();
     await expect(page.getByText("what is Ironwoodd?")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "cancel" })).toHaveCount(0);
   });
@@ -864,14 +921,12 @@ test.describe("the AI agent page", () => {
     await expect(page.getByLabel(/Ask a question/i)).toHaveValue("what is Ironwood?");
   });
 
-  test("clear discards the whole conversation, and is absent while one is running", async ({
+  test("a new conversation discards the whole one, and is not offered before there is one", async ({
     page,
   }) => {
     /*
-     * The word rather than an icon, at the top of the transcript rather than beside `send`.
-     *
      * No confirmation: a destructive step may be taken on intent, never on inspection, and
-     * clicking a button labelled `clear` is intent. It is absent mid-turn because clearing then
+     * clicking a button that says so is intent. It is disabled mid-turn because clearing then
      * would abandon an answer with the request still in flight.
      */
     await stubAgent(page, [
@@ -882,17 +937,17 @@ test.describe("the AI agent page", () => {
     await page.goto("/ai-agent");
 
     // Nothing to clear yet, so no control: a control that can only do nothing is refused.
-    await expect(page.getByRole("button", { name: /clear/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "new conversation" })).toHaveCount(0);
 
     await page.getByLabel(/Ask a question/i).fill("what is Ironwood?");
     await page.getByRole("button", { name: "send" }).click();
     await expect(page.getByText(/fourth shielded pool/)).toBeVisible();
 
-    await page.getByRole("button", { name: /clear/ }).click();
+    await page.getByRole("button", { name: "new conversation" }).click();
     await expect(page.getByText(/fourth shielded pool/)).toHaveCount(0);
-    // Back to the empty state, not merely an emptied one: the runnable examples return.
-    await expect(page.getByRole("button", { name: "what is Ironwood?" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /clear/ })).toHaveCount(0);
+    // Back to the empty state, not merely an emptied one: the start cards return.
+    await expect(page.getByRole("button", { name: CARD })).toBeVisible();
+    await expect(page.getByRole("button", { name: "new conversation" })).toHaveCount(0);
   });
 
   test("a hash in an answer opens its page in a new tab", async ({ page }) => {
@@ -980,8 +1035,8 @@ test.describe("Zeno, on the agent page", () => {
     // The answer is labelled with Zeno's own prompt, answering the reader's `you>`.
     await expect(page.locator("article").last().getByText("zeno>", { exact: true })).toBeVisible();
 
-    // Clearing the conversation puts Zeno back to waiting.
-    await page.getByRole("button", { name: /clear/ }).click();
+    // A new conversation puts Zeno back to waiting.
+    await page.getByRole("button", { name: "new conversation" }).click();
     await expect(railZeno(page)).toHaveAttribute("data-zeno-expression", "ready");
   });
 
@@ -1017,7 +1072,7 @@ test.describe("Zeno, on the agent page", () => {
     await stream.close();
     await expect(page.getByText(/rose by 12,345 ZEC/)).toBeVisible();
     await expect(page.locator("article")).toHaveCount(1);
-    await expect(page.getByText("how did that change over the last 30 days?")).toHaveCount(1);
+    await expect(page.getByRole("heading", { name: /how did that change/ })).toHaveCount(1);
     await expect(page.getByText(/couldn't answer/)).toHaveCount(0);
     await expect(railZeno(page)).toHaveAttribute("data-zeno-expression", "answered");
   });
@@ -1064,7 +1119,7 @@ test.describe("Zeno, on the agent page", () => {
       await expect(page.locator("h1")).toBeVisible();
       await expect(page.locator("aside svg[data-zeno]:visible")).toHaveCount(1);
 
-      await page.getByRole("button", { name: "what is Ironwood?" }).click();
+      await page.getByRole("button", { name: CARD }).click();
       await stream.push("status", { state: "looking-up", tool: "chain_status", detail: "supply" });
       const stage = page.locator("article svg[data-zeno]:visible");
       await expect(stage).toHaveAttribute("data-zeno-expression", "reading");

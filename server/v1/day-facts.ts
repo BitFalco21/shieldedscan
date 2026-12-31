@@ -4,6 +4,7 @@ import {
   LARGEST_MAX,
   LARGEST_MEASURES,
   VALUE_EDGES_ZAT,
+  partialDayNote,
   type LargestMeasure,
 } from "@/domain/day-facts";
 import { DAY_SECONDS, utcDayFromSeconds } from "@/domain/time";
@@ -99,7 +100,7 @@ function dayGaps(w: { fromTs: number; toTs: number }, c: Counted, nowSec: number
   }
   const open = c.days.filter((d) => !isSettled(d));
   for (const d of open.slice(-3)) {
-    gaps.push(`${utcDayFromSeconds(d.day)} is counted only up to ${minuteText(d.countedThrough)}.`);
+    gaps.push(partialDayNote(utcDayFromSeconds(d.day), d.countedThrough));
   }
   if (open.length > 3) gaps.push(`${open.length} of the window's days are counted only in part.`);
   const from = Math.max(w.fromTs, GENESIS_DAY_TS);
