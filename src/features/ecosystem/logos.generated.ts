@@ -104,6 +104,7 @@ export const ECOSYSTEM_LOGOS: ReadonlySet<string> = new Set([
   "zakura",
   "zap1",
   "zapp",
+  "zcash-afrique",
   "zcash-block-explorer",
   "zcash-brasil",
   "zcash-community",
