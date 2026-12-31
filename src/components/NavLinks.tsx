@@ -31,7 +31,8 @@ const NAV_ACCORDION = "nav-group";
  * expanded/collapsed to a screen reader without ARIA, and with `name` closes its siblings.
  *
  * The `key` on the element in the parent remounts the disclosure whenever the path changes, so
- * a menu never hangs open over the page it just navigated to.
+ * a menu never hangs open over the page it just navigated to. A link to a section of the page the
+ * reader is already on changes no path, so a click closes it too.
  */
 function NavGroupMenu({ group, pathname }: { group: NavGroup; pathname: string }) {
   const active = isActiveItem(group, pathname);
@@ -57,6 +58,7 @@ function NavGroupMenu({ group, pathname }: { group: NavGroup; pathname: string }
           <li key={child.href}>
             <Link
               href={child.href}
+              onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}
               aria-current={childActive ? "page" : undefined}
               className={`block px-2 py-1 whitespace-nowrap ${commandClass(childActive)}`}
             >

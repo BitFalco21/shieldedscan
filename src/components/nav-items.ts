@@ -91,6 +91,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     children: [
       { href: "/api-docs", label: "api" },
       { href: "/mcp", label: "mcp" },
+      // A section of the api page, so it is never lit as a page of its own.
+      { href: "/api-docs#stream-websocket", label: "websocket" },
     ],
   },
   // Flag-gated because the page is: a nav entry pointing at a notFound() route is worse than
@@ -107,8 +109,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
  * Whether a route is the active one.
  *
  * `/` has to match exactly — every path starts with it — and everything else matches by
- * prefix so a detail page keeps its section highlighted. No two hrefs here are prefixes of
- * one another, so prefix matching cannot light up two entries at once.
+ * prefix so a detail page keeps its section highlighted. No two paths here are prefixes of
+ * one another, and a pathname never holds a hash, so two entries cannot light up at once.
  */
 export function isActiveHref(href: string, pathname: string): boolean {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
