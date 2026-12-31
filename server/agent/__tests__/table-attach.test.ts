@@ -100,7 +100,7 @@ it.each([
   ["a plain answer", "Answer."],
   [
     "an answer that opens with its working",
-    `I have the data I need. Let me address the shares too, since the question asked about "all pools."\n\nThe table shows the pools.`,
+    `I have the data I need. Let me write the answer now.\n\n**ViaBTC** and **Foundry USA** found the most blocks over the last 30 days. Each share is a minimum, because some of the blocks no pool is named for may be its own.`,
   ],
 ])("reaches the reader through a turn that never called make_table: %s", async (_, text) => {
   const call: StreamEvent = {
@@ -121,6 +121,7 @@ it.each([
   ];
   const turns = [[call], answer];
   const shown: string[] = [];
+  let narrated = false;
   for await (const e of runAgentTurn(
     {
       streamer: async function* () {
@@ -133,6 +134,9 @@ it.each([
     new AbortController().signal,
   )) {
     if (e.event === "table") shown.push(e.data.kind);
+    if (e.event === "narration") narrated = true;
   }
+  // The second case is worth nothing unless its working really was split off.
+  expect(narrated).toBe(text !== "Answer.");
   expect(shown).toEqual(["mining-pools"]);
 });
