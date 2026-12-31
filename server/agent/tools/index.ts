@@ -29,6 +29,7 @@ import { ChartSourceCache } from "./chart-cache";
 import { refusalResult } from "./chart-refusal";
 import { buildChart } from "./chart-tool";
 import { parseTableArgs } from "./table-args";
+import { TABLE_INSTEAD } from "./table-definition";
 import { isTableRefusal, tableRefusalResult } from "./table-refusal";
 import { buildTable } from "./table-tool";
 import { parseExportArgs } from "./export-args";
@@ -140,7 +141,17 @@ export class AgentTools {
   /** OpenAI-format tool definitions, closed schemas throughout. */
   defs() {
     const offered = this.#toolNames();
-    return toolDefinitions().filter((d) => offered.includes(d.function.name));
+    return toolDefinitions()
+      .filter((d) => offered.includes(d.function.name))
+      .map((d) => {
+        const instead = this.tables ? TABLE_INSTEAD[d.function.name] : undefined;
+        return instead === undefined
+          ? d
+          : {
+              ...d,
+              function: { ...d.function, description: instead + d.function.description },
+            };
+      });
   }
 
   /**

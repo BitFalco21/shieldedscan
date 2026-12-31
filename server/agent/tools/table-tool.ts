@@ -376,12 +376,46 @@ function rowsForModel(t: ShownTable): Record<string, string>[] {
   }
 }
 
+/** The comparisons a sentence about the table reaches for, worked out here so none is guessed. */
+function finishedFacts(t: ShownTable): string[] {
+  switch (t.kind) {
+    case "exchanges": {
+      const changes = t.rows.flatMap((r) => (r.changeZat === null ? [] : [r.changeZat]));
+      const n = (keep: (z: number) => boolean) => changes.filter(keep).length;
+      const flat = n((z) => z === 0);
+      const unknown = t.rows.length - changes.length;
+      return [
+        `Over these days ${n((z) => z > 0)} rose and ${n((z) => z < 0)} fell${flat === 0 ? "" : `, ${flat} did not change`}${unknown === 0 ? "" : `, ${unknown} have no change to state`}.`,
+      ];
+    }
+    case "mining-pools": {
+      const [a, b] = ranked(t.rows, (r) => r.blocks, "highest");
+      return a === undefined || b === undefined || t.request.only !== null
+        ? []
+        : [
+            `${poolName(a.id)} and ${poolName(b.id)}, the two with the most blocks, found ${formatSharePct(a.pct + b.pct)} of them together.`,
+          ];
+    }
+    case "largest-transactions": {
+      const [a, b] = t.rows;
+      return a === undefined || b === undefined || b.zat === 0
+        ? []
+        : [
+            a.zat / b.zat < 1.05
+              ? "The first two are about the same size."
+              : `The largest is ${(a.zat / b.zat).toFixed(1)} times the second.`,
+          ];
+    }
+  }
+}
+
 function modelContent(t: ShownTable, coverage: readonly string[], nowMs: number): string {
   const note = [
     `The reader sees this table beneath your answer: ${tableTitle(t)}, ${tableCaption(t)}.`,
     ...tableCaveats(t),
     // The largest carry these in the table itself.
     ...(t.kind === "largest-transactions" ? [] : coverage),
+    ...finishedFacts(t),
     "Answer in one to three sentences: what it shows, and the caveat that matters. Quote figures only from these rows, and never repeat the rows as a table or a list. It is not carried into later turns: to show it again, call make_table again.",
   ].join(" ");
   const rows = JSON.stringify(rowsForModel(t), null, 1).replace(/</g, "\\u003c");

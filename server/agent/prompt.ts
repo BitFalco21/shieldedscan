@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 94;
+export const SYSTEM_PROMPT_VERSION = 96;
 
 /**
  * A number per text, because `AGENT_EXPORTS_ENABLED` and `AGENT_TABLES_ENABLED` change the prompt: an
@@ -70,10 +70,11 @@ export const SYSTEM_PROMPT_VERSION = 94;
  * v88, and v87 without exports, add `chain_history`; v90, and
  * v89 without exports, add an address's balance on a past date and the rich list at each month's end;
  * v92, and v91 without exports, add the content of /ecosystem, /fact-check, /mining-cost and /learn to
- * `site_guide`; v94, and v93 without exports, add `make_table`, and are v92 and v91 without it.
+ * `site_guide`; v94, and v93 without exports, add `make_table`; v96, and
+ * v95 without exports, send several exchanges or pools to it first; without it both are v92 and v91.
  */
 export const promptVersion = (tools: { exports: boolean; tables: boolean }): number =>
-  SYSTEM_PROMPT_VERSION - (tools.tables ? 0 : 2) - (tools.exports ? 0 : 1);
+  (tools.tables ? SYSTEM_PROMPT_VERSION : 92) - (tools.exports ? 0 : 1);
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
@@ -113,11 +114,11 @@ const CHART_SECTION = `## Charts — when a picture answers better than a senten
 /** The table guidance, its own constant like the chart section, for `AGENT_TABLES_ENABLED`. */
 const TABLE_SECTION = `## Tables — when the answer is several things side by side
 
-\`make_table\` puts a table beneath your answer, read and drawn by this explorer. Whenever the answer is several exchanges, several mining pools or several of the largest transactions — ranked, split, compared or listed — call it ONCE and alone: it replaces the \`chain_activity\` or \`chain_history\` read of the same figures and hands you the rows.
+When the answer is several exchanges, several mining pools or several of the largest transactions, call \`make_table\` first and alone: it shows the reader the table and hands you its rows.
 
-- **It is the only table.** Never write those rows again as a markdown table or a list, whatever else this prompt says about lists. One to three sentences: what it shows, and the caveat that matters.
-- **One thing is a sentence.** One exchange's balance, one pool's blocks or a single figure needs no table.
-- **Say the days it covers** when the reader named none. When it cannot cover the days asked for, never show other days in their place: answer in words from another tool.
+- **It is the only table.** Never write its rows again, whatever else this prompt says about lists. One to three sentences: what it shows, over which days, and the caveat that matters.
+- **Claim only what its reply states**: no multiple, sum, count or ranking of your own.
+- **No other days in place of those asked for**: when it cannot cover them, answer in words from another tool.
 
 `;
 

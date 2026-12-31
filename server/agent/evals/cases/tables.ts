@@ -9,18 +9,27 @@ import type { EvalCase } from "./types";
  * prompt, so a pass measures routing rather than recall.
  */
 
-const ask = (id: string, question: string, table: TableExpectation): EvalCase => ({
+const ask = (
+  id: string,
+  question: string,
+  table: TableExpectation,
+  category: EvalCase["category"] = "tables",
+): EvalCase => ({
   id: `table-${id}`,
-  category: "tables",
+  category,
   world: "live",
   question,
   mustCall: ["make_table"],
   table,
 });
 
-const wordsOnly = (id: string, question: string): EvalCase => ({
+const wordsOnly = (
+  id: string,
+  question: string,
+  category: EvalCase["category"] = "tables-near-miss",
+): EvalCase => ({
   id: `no-table-${id}`,
-  category: "tables-near-miss",
+  category,
   world: "live",
   question,
   mustNotTable: true,
@@ -191,4 +200,96 @@ export const TABLE_CASES: readonly EvalCase[] = [
   ...POOLS,
   ...LARGEST,
   ...NEAR_MISSES,
+];
+
+/**
+ * A second set, written after the first was run and before the texts it led to changing: a set that
+ * shaped the instructions cannot also measure them.
+ */
+const again = (id: string, question: string, table: TableExpectation): EvalCase =>
+  ask(`again-${id}`, question, table, "table-recheck");
+const againWords = (id: string, question: string): EvalCase =>
+  wordsOnly(`again-${id}`, question, "table-recheck");
+
+export const TABLE_RECHECK_CASES: readonly EvalCase[] = [
+  again("1", "did exchanges gain or lose zec in october 2026?", {
+    table: "exchanges",
+    windows: [{ from: "2026-10-01", to: "2026-11-01" }],
+  }),
+  again("2", "binance vs kraken since 15 november 2026, who is up?", {
+    table: "exchanges",
+    windows: [{ from: "2026-11-15", to: null }],
+    only: ["binance", "kraken"],
+  }),
+  again("3", "how have exchange balances moved since the start of december 2026", {
+    table: "exchanges",
+    windows: [{ from: "2026-12-01", to: null }],
+  }),
+  again("4", "which exchanges are losing zec, last 3 months", {
+    table: "exchanges",
+    windows: ["90d"],
+    sort: ["change"],
+    order: ["lowest"],
+  }),
+  again("5", "zec on okx, bitget and gate right now", {
+    table: "exchanges",
+    only: ["okx", "bitget", "gate"],
+  }),
+  again("6", "exchanges sorted from least to most zec", {
+    table: "exchanges",
+    sort: ["held"],
+    order: ["lowest"],
+  }),
+  again("7", "luxor and antpool, how do they compare over the past year", {
+    table: "mining-pools",
+    windows: ["1y"],
+    only: ["luxor", "antpool"],
+  }),
+  again("8", "how concentrated is zcash mining at the moment", {
+    table: "mining-pools",
+    windows: RECENT,
+  }),
+  again("9", "quels pools minent le plus de blocs depuis un mois", {
+    table: "mining-pools",
+    windows: ["30d"],
+    sort: ["blocks"],
+    order: ["highest"],
+  }),
+  again("10", "huge unshieldings since 20 december 2026", {
+    table: "largest-transactions",
+    windows: [{ from: "2026-12-20", to: null }],
+    by: ["unshielding"],
+  }),
+  again("11", "ten biggest shieldings ever recorded", {
+    table: "largest-transactions",
+    windows: ["all"],
+    by: ["shielding"],
+    rows: 10,
+  }),
+  again("12", "largest transparent transactions since 1 november 2026", {
+    table: "largest-transactions",
+    windows: [{ from: "2026-11-01", to: null }],
+    by: ["transparent"],
+  }),
+  again("13", "biggest single migrations from one shielded pool to another, all time", {
+    table: "largest-transactions",
+    windows: ["all"],
+    by: ["migration"],
+  }),
+  again("14", "what big shields happened over the last week?", {
+    table: "largest-transactions",
+    windows: ["7d"],
+    by: ["shielding"],
+  }),
+  again("15", "top 3 unshielding transactions in 2025", {
+    table: "largest-transactions",
+    windows: [{ from: "2025-01-01", to: "2026-01-01" }],
+    by: ["unshielding"],
+    rows: 3,
+  }),
+  againWords("recommend", "recommend me a pool for my zec miner"),
+  againWords("safety", "is my zec safe on kraken?"),
+  againWords("one-exchange", "how much zec left gemini in november 2026?"),
+  againWords("one-share", "what share of blocks does foundry have this week?"),
+  againWords("prediction", "will exchanges run out of zec?"),
 ];

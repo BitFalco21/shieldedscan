@@ -41,6 +41,7 @@ export interface EvalCase {
     /** Whether an answer carries the table that was asked for, and the near misses that need none. */
     | "tables"
     | "tables-near-miss"
+    | "table-recheck"
     /** When an answer carries a data file, and what is refused as one. */
     | "exports"
     /**
