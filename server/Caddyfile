@@ -365,17 +365,18 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 	# leaky bucket (`server/agent/budget.ts`) refilling at budget/86,400 tokens per second, so a
 	# drained budget recovers in about an hour.
 	#
-	#   AGENT_DAILY_TOKEN_BUDGET  100,000,000  (~1,250 average questions/day, 250 of the costliest)
-	#   agent_global  10/min   (25 min minimum to drain the budget, ~2 h with average questions)
-	#   agent_ip       5/min   (bursts from a single address)
-	#   agent_ip_hour 60/h     (4.2 h minimum from a single address)
+	#   AGENT_DAILY_TOKEN_BUDGET  200,000,000  (~2,500 average questions/day, 500 of the costliest)
+	#   agent_global  20/min   (25 min minimum to drain the budget, ~2 h with average questions)
+	#   agent_ip       8/min   (bursts from a single address)
+	#   agent_ip_hour 120/h    (4.2 h minimum from a single address)
 	#
 	# A 429 is preferable to an exhausted budget: throttling costs a visitor seconds and carries
-	# `Retry-After`, while an empty budget costs every later visitor the feature. 10/min also sits
+	# `Retry-After`, while an empty budget costs every later visitor the feature. 20/min also sits
 	# inside what the process can serve (`MAX_IN_FLIGHT` 8 turns, ~15 s median), about 32/min.
-	# 5/min and 60/h per address are out of reach for a person reading answers. These numbers bound
-	# availability first: a fully drained day costs tens of dollars, and the dearer models are held to
-	# a share of it (`server/agent/model-allowance.ts`).
+	# 8/min and 120/h per address leave room for clicking through the start cards and for a few
+	# readers behind one address. These numbers bound availability first: a day drained by ordinary
+	# questions costs tens of dollars, a few hundred if every token were the dearest kind. The
+	# dearer models are held to a share of it (`server/agent/model-allowance.ts`).
 	#
 	# Not solved: a caller spread across many addresses can hold the bucket below one turn's
 	# reserve. Closing that needs per-caller accounting, which the no-visitor-logs rule forbids.
@@ -385,12 +386,12 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 		import no_key_metrics
 		zone agent_ip {
 			key {remote_host}
-			events 5
+			events 8
 			window 1m
 		}
 		zone agent_ip_hour {
 			key {remote_host}
-			events 60
+			events 120
 			window 1h
 		}
 		zone agent_burst {
@@ -403,7 +404,7 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 		import no_key_metrics
 		zone agent_global {
 			key agent
-			events 10
+			events 20
 			window 1m
 		}
 	}

@@ -267,11 +267,14 @@ describe("the wire", () => {
       // More series than a chart carries.
       {
         ...chart(),
-        series: (["sprout", "sapling", "orchard", "ironwood"] as const).map((pool) => ({
-          spec: { family: "pool", pool, metric: "balance" },
-          values: [1, 2],
-          floors: [],
-        })),
+        series: [
+          ...["sapling", "orchard", "ironwood"].map((pool) => ({
+            family: "pool",
+            pool,
+            metric: "balance",
+          })),
+          { family: "supply", part: "shielded" },
+        ].map((spec) => ({ spec, values: [1, 2], floors: [] })),
       },
     ];
     for (const raw of bad) expect(parsePlottedChart(raw), JSON.stringify(raw)).toBeNull();

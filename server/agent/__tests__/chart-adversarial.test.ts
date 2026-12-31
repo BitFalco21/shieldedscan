@@ -42,7 +42,7 @@ async function outcome(args: unknown, chain?: ChainRequester) {
       expect(s.values.filter((v) => v !== null).length).toBeGreaterThanOrEqual(2);
       expect(s.values.every((v) => v === null || Number.isFinite(v))).toBe(true);
     }
-    return { kind: "chart" as const, chart: result.chart };
+    return { kind: "chart" as const, chart: result.chart, content: result.content };
   }
   const reason = reasonOf(result.content);
   expect(CHART_REFUSAL_REASONS as readonly string[], result.content).toContain(reason);
@@ -305,10 +305,15 @@ describe("every allowed pair of series", () => {
         const out = await outcome({ series: [a, b], ...window });
         if (out.kind === "chart") {
           charts++;
-          expect(out.chart.series.map((s) => seriesKey(s.spec))).toEqual([
-            seriesKey(a),
-            seriesKey(b),
-          ]);
+          // Both, in order; only a pool that opened too late may be missing, and it is named.
+          const drawn = out.chart.series.map((s) => seriesKey(s.spec));
+          const missing = [a, b].filter((spec) => !drawn.includes(seriesKey(spec)));
+          expect(drawn).toEqual([a, b].filter((s) => !missing.includes(s)).map(seriesKey));
+          expect(drawn.length).toBeGreaterThan(0);
+          for (const spec of missing) {
+            expect(plottableSeries(spec).omitLeadingZeros).toBe(true);
+            expect(out.content).toContain(`Not on it: ${plottableSeries(spec).label} began`);
+          }
         }
       }
     }

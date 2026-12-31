@@ -1,6 +1,7 @@
 import {
   isOneOf,
   MAX_PLOT_SERIES,
+  maxSeriesFor,
   parseSeriesSpec,
   PLOT_FAMILIES,
   PLOT_SCALES,
@@ -95,7 +96,7 @@ function parseSeries(raw: unknown): PlotSeriesSpec[] | ChartRefusal {
   if (!Array.isArray(raw) || raw.length === 0) {
     return refuse(
       "bad-parameter",
-      `series must be a list of 1 to ${MAX_PLOT_SERIES} series, each {family, …parameters}; families are ${PLOT_FAMILIES.join(", ")}`,
+      `series must be a list of 1 to ${MAX_PLOT_SERIES} series (or the shielded pools together), each {family, …parameters}; families are ${PLOT_FAMILIES.join(", ")}`,
     );
   }
   // A list far past the cap is refused before any of it is parsed.
@@ -118,14 +119,14 @@ function parseSeries(raw: unknown): PlotSeriesSpec[] | ChartRefusal {
     // The same series twice is drawn once; a duplicate spelled two ways is still one series.
     if (!specs.some((s) => seriesKey(s) === seriesKey(parsed.spec))) specs.push(parsed.spec);
   }
-  if (specs.length > MAX_PLOT_SERIES) {
+  const metas = specs.map(plottableSeries);
+  if (specs.length > maxSeriesFor(metas)) {
     return refuse(
       "too-many-series",
-      `at most ${MAX_PLOT_SERIES} series on one chart: past three, lines stop being tellable apart`,
+      `at most ${MAX_PLOT_SERIES} series on one chart, or the shielded pools together: past that, lines stop being tellable apart`,
       { closest: [{ series: specs.slice(0, MAX_PLOT_SERIES) }] },
     );
   }
-  const metas = specs.map(plottableSeries);
   const problem = sharedChartProblem(metas);
   if (problem !== null) {
     return refuse(

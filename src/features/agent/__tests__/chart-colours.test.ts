@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_PLOT_SERIES,
   allSeriesSpecs,
+  maxSeriesFor,
   plottableSeries,
   sharedChartProblem,
   type PlottableSeries,
@@ -79,7 +80,7 @@ const REPRESENTATIVES = (() => {
 })();
 
 /**
- * Every set of 2..MAX_PLOT_SERIES series `make_chart` lets share a chart, in every order (the ink a
+ * Every set of two series or more `make_chart` lets share a chart, in every order (the ink a
  * series gets depends on what came before it), kept once per distinct drawing: two charts with the
  * same inks and patterns read the same, whichever chains they name.
  */
@@ -90,11 +91,10 @@ function allowedCharts(): PlottableSeries[][] {
       const signature = `${seriesInks(chosen).join(",")}|${seriesDotted(chosen).join(",")}`;
       if (!seen.has(signature)) seen.set(signature, chosen);
     }
-    if (chosen.length === MAX_PLOT_SERIES) return;
     for (const next of REPRESENTATIVES) {
       if (chosen.includes(next)) continue;
       const set = [...chosen, next];
-      if (sharedChartProblem(set) === null) grow(set);
+      if (set.length <= maxSeriesFor(set) && sharedChartProblem(set) === null) grow(set);
     }
   };
   for (const first of REPRESENTATIVES) grow([first]);
@@ -161,6 +161,12 @@ describe("Zeno's chart colours, over every combination make_chart allows", () =>
     const kinds = ALL.filter((s) => s.split === "kind");
     const pools = ALL.filter((s) => s.split === "pool");
     expect(sharedChartProblem([kinds[0]!, pools[0]!])).toMatch(/split the same transactions/);
+  });
+
+  it("measures the four pools together, the one set past three", () => {
+    const past = ALLOWED.filter((c) => c.length > MAX_PLOT_SERIES);
+    expect(past.length).toBeGreaterThan(0);
+    expect(past.every((c) => c.length === 4 && maxSeriesFor(c) === 4)).toBe(true);
   });
 
   it("keeps every pair apart under normal vision", () => {

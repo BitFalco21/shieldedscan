@@ -395,7 +395,7 @@ export const changeDaysNote = (t: ShownTable): string =>
 
 function modelContent(t: ShownTable, coverage: readonly string[], nowMs: number): string {
   const note = [
-    `The reader sees this table beneath your answer: ${tableTitle(t)}, ${tableCaption(t)}.`,
+    `The reader sees this table with your answer: ${tableTitle(t)}, ${tableCaption(t)}.`,
     ...tableCaveats(t),
     // The largest carry these in the table itself.
     ...(t.kind === "largest-transactions" ? [] : coverage),

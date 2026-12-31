@@ -4,6 +4,7 @@ import { agentModel, chartKey, exportKey, tableKey } from "@/domain";
 import { AgentChart } from "./AgentChart";
 import { AgentExport } from "./AgentExport";
 import { AnswerMarkdown } from "./AnswerMarkdown";
+import { splitOpening } from "./answer-blocks";
 import { AgentSources } from "./AgentSources";
 import { AgentTable } from "./AgentTable";
 import { AgentTrail } from "./AgentTrail";
@@ -46,6 +47,9 @@ export function AgentExchange({
 }: AgentExchangeProps) {
   const settled = exchange.status !== "streaming" && !live;
   const hasAnswer = exchange.answer.trim() !== "";
+  const tone = exchange.unanswered ? "dim" : "normal";
+  const split =
+    exchange.tables.length + exchange.charts.length > 0 ? splitOpening(exchange.answer) : null;
   return (
     // The strongest rule in the pane, since a turn boundary must outweigh the divider above a
     // turn's own sources.
@@ -109,15 +113,21 @@ export function AgentExchange({
             >
               zeno&gt;{exchange.unanswered ? " couldn't answer" : ""}
             </div>
-            <AnswerMarkdown text={exchange.answer} tone={exchange.unanswered ? "dim" : "normal"} />
+            <AnswerMarkdown text={split?.opening ?? exchange.answer} tone={tone} />
+            {/* The answer's tables and charts, under the sentence that introduces them and before
+                the detail. They arrive with the answer's end, so they never draw beside a
+                half-written sentence. */}
             {exchange.tables.map((table) => (
               <AgentTable key={tableKey(table)} table={table} />
             ))}
-            {/* The answer's charts, under the prose that describes them. They arrive with the
-                answer's end, so they never draw beside a half-written sentence. */}
             {exchange.charts.map((chart) => (
               <AgentChart key={chartKey(chart)} chart={chart} />
             ))}
+            {split !== null && (
+              <div className="mt-4">
+                <AnswerMarkdown text={split.rest} tone={tone} />
+              </div>
+            )}
             {/* Its data files, after the charts: the answer says what each holds. */}
             {exchange.exports.map((card) => (
               <AgentExport key={exportKey(card)} card={card} />

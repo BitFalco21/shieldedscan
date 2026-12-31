@@ -226,8 +226,8 @@ describe("the /agent budget and rate limits are sized against each other", () =>
   });
 
   it("keeps the per-IP sustained limit reachable by a script and not by a reader", () => {
-    // A turn takes ~15 s and its answer has to be read, so a person cannot reach 5/min. Well above
-    // that the limit protects nothing; at or below ~2/min a genuine reader hits it.
+    // A turn takes ~15 s and its answer has to be read, so one person cannot reach 8/min. Well
+    // above that the limit protects nothing; at or below ~2/min a genuine reader hits it.
     expect(zone("agent_ip").events).toBeGreaterThanOrEqual(3);
     expect(zone("agent_ip").events).toBeLessThanOrEqual(8);
     // Over an hour: a question a minute, every minute.
