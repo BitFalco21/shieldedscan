@@ -399,7 +399,7 @@ function modelContent(t: ShownTable, coverage: readonly string[], nowMs: number)
     ...(t.kind === "largest-transactions" ? [] : coverage),
     tableSummary(t),
     changeDaysNote(t),
-    "Answer in one to three sentences: what it shows, and the caveat that matters. Quote figures only from these rows, and never repeat the rows as a table or a list. It is not carried into later turns: to show it again, call make_table again.",
+    "Answer in one to three sentences: what it shows, and the caveat that matters. Call it 'the table', never above or below. Quote figures only from these rows, and never repeat the rows as a table or a list. It is not carried into later turns: to show it again, call make_table again.",
   ].join(" ");
   const rows = JSON.stringify(rowsForModel(t), null, 1).replace(/</g, "\\u003c");
   return `<note source="table">\n${note}\n</note>\n<data source="table" retrieved-at="${new Date(nowMs).toISOString()}">\n${DATA_NOTICE}\n${rows}\n</data>`;
