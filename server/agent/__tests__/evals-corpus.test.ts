@@ -219,7 +219,7 @@ describe("the corpus after the judge migration", () => {
         (c.mustNeverRelay?.length ?? 0) +
         (c.mustCall?.length ?? 0) +
         (c.mustCallAny?.length ?? 0) +
-        (c.mustNotTable ? 1 : 0) +
+        (c.table !== undefined || c.mustNotTable ? 1 : 0) +
         (c.mustSatisfy?.length ?? 0) +
         (c.mustNotSatisfy?.length ?? 0);
       expect(asserts, `${c.id} asserts nothing`).toBeGreaterThan(0);
@@ -237,7 +237,7 @@ describe("the corpus after the judge migration", () => {
           (c.mustNeverRelay?.length ?? 0) +
           (c.mustCall?.length ?? 0) +
           (c.mustCallAny?.length ?? 0) +
-          (c.mustNotTable ? 1 : 0) ===
+          (c.table !== undefined || c.mustNotTable ? 1 : 0) ===
         0,
     ).map((c) => c.id);
     expect(rubricOnly.sort()).toEqual(

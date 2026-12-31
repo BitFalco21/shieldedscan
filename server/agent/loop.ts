@@ -32,6 +32,7 @@ import {
   type ToolResult,
 } from "./tools";
 import { refusalResult } from "./tools/chart-refusal";
+import { tablesToShow } from "./tools/table-attach";
 import { tableRefusalResult } from "./tools/table-refusal";
 import { exportRefusalResult } from "./tools/export-refusal";
 import {
@@ -136,8 +137,8 @@ export type AgentEvent =
    */
   | { event: "chart"; data: PlottedChart }
   /**
-   * A table for the reader, emitted before the charts. Its only origin is a `make_table` result
-   * (`ToolResult.table`), read by the tool from `/v1`. An older console drops it.
+   * A table for the reader, emitted before the charts. Its only origin is a tool result
+   * (`ToolResult.table`, or `attachedTables`), read from `/v1`. An older console drops it.
    */
   | { event: "table"; data: ShownTable }
   /**
@@ -457,6 +458,8 @@ async function* turn(
   const charts: PlottedChart[] = [];
   /** Tables the turn's `make_table` calls built, held to the end like charts. */
   const tables: ShownTable[] = [];
+  /** Tables its other lookups held (`table-attach.ts`). */
+  const attached: ShownTable[] = [];
   /** Files the turn's `export_data` calls offered, held to the end like charts. */
   const exports: DataExportCard[] = [];
   /*
@@ -774,7 +777,7 @@ async function* turn(
         answeredStopReason(final, overlong),
         charts,
         exports,
-        tables,
+        tablesToShow(tables, attached),
       );
       return;
     }
@@ -934,6 +937,8 @@ async function* turn(
         result = RESULT_TOO_LARGE;
         append(result);
       }
+      // Only from a result the model read: one left out was never told of its table.
+      attached.push(...(result.attachedTables ?? []));
       endpoints.push(...result.endpoints);
     });
     toolRounds++;
@@ -961,7 +966,14 @@ async function* turn(
   }
 
   // A model that keeps demanding tools it no longer has. Stop it rather than loop.
-  yield* finishTurn(sanitizer.flush(), endpoints, "tool-limit", charts, exports, tables);
+  yield* finishTurn(
+    sanitizer.flush(),
+    endpoints,
+    "tool-limit",
+    charts,
+    exports,
+    tablesToShow(tables, attached),
+  );
 }
 
 type StopReason = Extract<AgentEvent, { event: "done" }>["data"]["stopReason"];

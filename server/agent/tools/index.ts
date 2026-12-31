@@ -7,7 +7,7 @@ import {
   type ReferenceTopicName,
   renderReferenceTopic,
 } from "../reference";
-import type { LabelledBalances } from "@/domain";
+import type { LabelledBalances, ShownTable } from "@/domain";
 import {
   asLabelledBalances,
   renderApiEndpointSection,
@@ -28,6 +28,7 @@ import { isRefusal, parseChartArgs } from "./chart-args";
 import { ChartSourceCache } from "./chart-cache";
 import { refusalResult } from "./chart-refusal";
 import { buildChart } from "./chart-tool";
+import { attachedNote, attachedTable } from "./table-attach";
 import { parseTableArgs } from "./table-args";
 import { TABLE_INSTEAD } from "./table-definition";
 import { isTableRefusal, tableRefusalResult } from "./table-refusal";
@@ -445,6 +446,7 @@ export class AgentTools {
     }
 
     const blocks: string[] = [];
+    const attached: ShownTable[] = [];
     /*
      * A note is printed once per tool call, however many payloads share it (e.g. `on:` fetching the
      * same path for eight days). Keyed on the note text rather than the path, since that is what would
@@ -477,6 +479,8 @@ export class AgentTools {
         );
         continue;
       }
+      const shown = this.tables ? attachedTable(call.path, parsed, nowMs) : null;
+      if (shown !== null) attached.push(shown);
       const data = dataBlock(
         call.path,
         retrievedAt,
@@ -492,7 +496,12 @@ export class AgentTools {
         blocks.push(`<note source="GET ${call.path}">\n${spec.note}\n</note>\n${data}`);
       }
     }
-    return { content: blocks.join("\n\n"), endpoints };
+    blocks.push(...attached.map(attachedNote));
+    return {
+      content: blocks.join("\n\n"),
+      endpoints,
+      ...(attached.length === 0 ? {} : { attachedTables: attached }),
+    };
   }
 }
 

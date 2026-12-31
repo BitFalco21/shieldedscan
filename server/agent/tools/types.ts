@@ -28,6 +28,8 @@ export interface ToolResult {
    * like `chart`.
    */
   table?: ShownTable;
+  /** Tables any other lookup's own reads hold (`table-attach.ts`), shown unless one was asked for. */
+  attachedTables?: ShownTable[];
   /**
    * A file for the reader, offered by `export_data` from what the API answered in-process. Only
    * `dispatch` sets it, so the loop's `export` events carry nothing the model wrote.

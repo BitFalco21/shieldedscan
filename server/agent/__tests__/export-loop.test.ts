@@ -178,7 +178,7 @@ describe("the off switch", () => {
 
   it("is a version bump only when on", () => {
     expect(promptVersion({ exports: true, tables: true })).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe(96);
+    expect(SYSTEM_PROMPT_VERSION).toBe(98);
     expect(systemPromptFor({ charts: true, tables: true, exports: true })).toBe(SYSTEM_PROMPT);
     expect(SYSTEM_PROMPT.match(/## Data files/g)).toHaveLength(1);
     expect(systemPromptFor({ charts: true, tables: true, exports: false })).not.toMatch(

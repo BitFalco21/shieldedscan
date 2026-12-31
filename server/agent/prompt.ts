@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 96;
+export const SYSTEM_PROMPT_VERSION = 98;
 
 /**
  * A number per text, because `AGENT_EXPORTS_ENABLED` and `AGENT_TABLES_ENABLED` change the prompt: an
@@ -71,7 +71,8 @@ export const SYSTEM_PROMPT_VERSION = 96;
  * v89 without exports, add an address's balance on a past date and the rich list at each month's end;
  * v92, and v91 without exports, add the content of /ecosystem, /fact-check, /mining-cost and /learn to
  * `site_guide`; v94, and v93 without exports, add `make_table`; v96, and
- * v95 without exports, send several exchanges or pools to it first; without it both are v92 and v91.
+ * v95 without exports, send several exchanges or pools to it first; v98, and v97 without exports,
+ * show the table a lookup held; without the table tool all are v92 and v91.
  */
 export const promptVersion = (tools: { exports: boolean; tables: boolean }): number =>
   (tools.tables ? SYSTEM_PROMPT_VERSION : 92) - (tools.exports ? 0 : 1);
@@ -114,7 +115,7 @@ const CHART_SECTION = `## Charts — when a picture answers better than a senten
 /** The table guidance, its own constant like the chart section, for `AGENT_TABLES_ENABLED`. */
 const TABLE_SECTION = `## Tables — when the answer is several things side by side
 
-When the answer is several exchanges, several mining pools or several of the largest transactions, call \`make_table\` first and alone: it shows the reader the table and hands you its rows.
+When the answer is several exchanges, several mining pools or several of the largest transactions, call \`make_table\` first and alone: it shows the reader the table and hands you its rows. When another tool read them, its reply says the same table is shown.
 
 - **It is the only table.** Never write its rows again, whatever else this prompt says about lists. One to three sentences: what it shows, over which days, and the caveat that matters.
 - **Claim only what its reply states**: no multiple, sum, count or ranking of your own.

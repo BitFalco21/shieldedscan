@@ -19,7 +19,6 @@ const ask = (
   category,
   world: "live",
   question,
-  mustCall: ["make_table"],
   table,
 });
 
@@ -77,11 +76,15 @@ const EXCHANGES: readonly EvalCase[] = [
     windows: [{ from: "2026-10-01", to: null }],
     only: ["coinbase", "gemini"],
   }),
-  ask("exchanges-9", "smallest exchange balance first please, all of them", {
-    table: "exchanges",
-    sort: ["held"],
-    order: ["lowest"],
-  }),
+  {
+    // The one tool that can order a table smallest first.
+    ...ask("exchanges-9", "smallest exchange balance first please, all of them", {
+      table: "exchanges",
+      sort: ["held"],
+      order: ["lowest"],
+    }),
+    mustCall: ["make_table"],
+  },
   ask("exchanges-10", "¿qué exchanges tienen más zcash?", {
     table: "exchanges",
     sort: ["held"],
@@ -292,4 +295,123 @@ export const TABLE_RECHECK_CASES: readonly EvalCase[] = [
   againWords("one-exchange", "how much zec left gemini in november 2026?"),
   againWords("one-share", "what share of blocks does foundry have this week?"),
   againWords("prediction", "will exchanges run out of zec?"),
+];
+
+/**
+ * A third set, written before tables were attached to the reads themselves, for the same reason as
+ * the second.
+ */
+const third = (id: string, question: string, table: TableExpectation): EvalCase =>
+  ask(`third-${id}`, question, table, "table-third");
+const thirdWords = (id: string, question: string): EvalCase =>
+  wordsOnly(`third-${id}`, question, "table-third");
+
+export const TABLE_THIRD_CASES: readonly EvalCase[] = [
+  third("1", "how much zcash is sitting on exchanges, split by exchange", { table: "exchanges" }),
+  third("2", "which exchange wallets shrank the most in the past month?", {
+    table: "exchanges",
+    windows: ["30d"],
+    sort: ["change"],
+    order: ["lowest"],
+  }),
+  third("3", "coinbase, gemini and binance zec reserves side by side", {
+    table: "exchanges",
+    only: ["coinbase", "gemini", "binance"],
+  }),
+  third("4", "what did exchanges hold at the end of september 2026", {
+    table: "exchanges",
+    windows: [
+      { from: "2026-09-01", to: "2026-10-01" },
+      { from: "2026-09-30", to: "2026-10-01" },
+    ],
+  }),
+  third("5", "exchange balance changes since 1 december 2026", {
+    table: "exchanges",
+    windows: [{ from: "2026-12-01", to: null }],
+  }),
+  third("6", "is zec moving off exchanges these last 7 days?", {
+    table: "exchanges",
+    windows: ["7d"],
+  }),
+  third("7", "rank all the exchanges you track", { table: "exchanges" }),
+  third("8", "quanto zec hanno gli exchange", { table: "exchanges" }),
+  third("9", "who found the most blocks in the last 7 days", {
+    table: "mining-pools",
+    windows: ["7d"],
+    sort: ["blocks"],
+    order: ["highest"],
+  }),
+  third("10", "do a couple of pools control zcash?", { table: "mining-pools", windows: RECENT }),
+  third("11", "breakdown of blocks per miner, last 90 days", {
+    table: "mining-pools",
+    windows: ["90d"],
+  }),
+  third("12", "mining pools since the beginning of zcash", {
+    table: "mining-pools",
+    windows: ["all"],
+  }),
+  third("13", "2miners vs kryptex vs nicehash", {
+    table: "mining-pools",
+    only: ["2miners", "kryptex", "nicehash"],
+  }),
+  third("14", "which pools took home the most zec this past year", {
+    table: "mining-pools",
+    windows: ["1y"],
+    sort: ["reward"],
+    order: ["highest"],
+  }),
+  third("15", "show the small mining pools first, last month or so", {
+    table: "mining-pools",
+    windows: ["30d"],
+    order: ["lowest"],
+  }),
+  third("16", "pool market share zcash", { table: "mining-pools", windows: RECENT }),
+  third("17", "whales shielding since 15 december 2026?", {
+    table: "largest-transactions",
+    windows: [{ from: "2026-12-15", to: null }],
+    by: ["shielding"],
+  }),
+  third("18", "largest amounts to leave the shielded pools in november 2026", {
+    table: "largest-transactions",
+    windows: [{ from: "2026-11-01", to: "2026-12-01" }],
+    by: ["unshielding"],
+  }),
+  third("19", "all time top 10 transparent transfers", {
+    table: "largest-transactions",
+    windows: ["all"],
+    by: ["transparent"],
+    rows: 10,
+  }),
+  third("20", "five biggest shieldings of the past 30 days", {
+    table: "largest-transactions",
+    windows: ["30d"],
+    by: ["shielding"],
+    rows: 5,
+  }),
+  third("21", "largest pool to pool transfers in october 2026, list the transactions", {
+    table: "largest-transactions",
+    windows: [{ from: "2026-10-01", to: "2026-11-01" }],
+    by: ["migration"],
+  }),
+  third("22", "any monster unshieldings this past week?", {
+    table: "largest-transactions",
+    windows: ["7d"],
+    by: ["unshielding"],
+  }),
+  third("23", "biggest transactions by transparent value in 2024", {
+    table: "largest-transactions",
+    windows: [{ from: "2024-01-01", to: "2025-01-01" }],
+    by: ["transparent"],
+  }),
+  third("24", "las mayores transacciones de blindaje de la historia", {
+    table: "largest-transactions",
+    windows: ["all"],
+    by: ["shielding"],
+  }),
+  thirdWords("price", "what was the zec price on 1 november 2026?"),
+  thirdWords("okx", "how much zec does okx have right now?"),
+  thirdWords("pool-reward", "how much did luxor earn in the last 30 days?"),
+  thirdWords("why", "why do people shield zec?"),
+  thirdWords("pools-value", "how much zec is in each shielded pool?"),
+  thirdWords("buy", "which exchange should i use to buy zec?"),
 ];

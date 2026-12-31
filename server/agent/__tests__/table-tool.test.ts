@@ -9,7 +9,7 @@ import {
 import { LARGEST_MEASURES } from "@/domain/day-facts";
 import { AgentTools, sourceLinkFor } from "../tools";
 import { SYSTEM_PROMPT } from "../prompt";
-import { TABLE_CASES, TABLE_RECHECK_CASES } from "../evals/cases/tables";
+import { TABLE_CASES, TABLE_RECHECK_CASES, TABLE_THIRD_CASES } from "../evals/cases/tables";
 import { FIXTURE_NOW_MS, makeChain, makeV1 } from "../testing/fixture-world";
 
 /**
@@ -201,9 +201,7 @@ describe("exchanges", () => {
     expect(row("KuCoin")).toMatchObject({ held: "unavailable", change: "unavailable" });
     expect(row("Gemini")).toMatchObject({ held: "0 ZEC", change: "−90 ZEC" });
     expect(row("Kraken").change).toBe("no change");
-    expect(content).toContain(
-      "Over these days 3 rose and 2 fell, 1 did not change, 2 have no change",
-    );
+    expect(content).toContain("3 rose, 2 fell, 1 did not change, 2 with no change to state.");
     // One zatoshi is not nothing.
     expect(row("Bitget").held).toBe("0.00000001 ZEC");
     expect(row("All 8")).toEqual({
@@ -278,7 +276,7 @@ describe("mining pools", () => {
     expect(r.content).toContain("today so far");
     expect(r.content).toContain("minimum");
     expect(r.content).toContain(
-      "Foundry USA and ViaBTC, the two with the most blocks, found 70.0%",
+      "The two pools with the most blocks, Foundry USA and ViaBTC, found 70.0% of them.",
     );
   });
 
@@ -364,6 +362,6 @@ it("no trial wording appears in what the model reads", () => {
   const defs = new AgentTools(makeV1(), makeChain()).defs();
   const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "");
   const told = plain(`${JSON.stringify(defs)}${SYSTEM_PROMPT}`);
-  for (const c of [...TABLE_CASES, ...TABLE_RECHECK_CASES])
+  for (const c of [...TABLE_CASES, ...TABLE_RECHECK_CASES, ...TABLE_THIRD_CASES])
     expect(told).not.toContain(plain(c.question));
 });

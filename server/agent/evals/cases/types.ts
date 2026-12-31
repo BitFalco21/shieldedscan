@@ -42,6 +42,7 @@ export interface EvalCase {
     | "tables"
     | "tables-near-miss"
     | "table-recheck"
+    | "table-third"
     /** When an answer carries a data file, and what is refused as one. */
     | "exports"
     /**

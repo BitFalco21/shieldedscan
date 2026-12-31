@@ -8,6 +8,7 @@ import {
   poolName,
   tableCaption,
   tableCaveats,
+  tableSummary,
   tableTitle,
   type ExchangeTable,
   type ExchangeTableRequest,
@@ -88,29 +89,44 @@ export async function buildTable(
   const res = await read(path);
   if (res.status < 200 || res.status >= 300) return UNAVAILABLE;
   const parsed = parseJson(res.body);
-  if (parsed === NOT_JSON) return UNAVAILABLE;
+  const table = parsed === NOT_JSON ? UNAVAILABLE : tableFromBody(req, parsed, path, nowMs);
+  if ("reason" in table) return table;
+  return {
+    table,
+    content: modelContent(table, coverageNotes(parsed), nowMs),
+    source: req.table === "exchanges" ? EXCHANGE_TABLE_SOURCE : `GET ${path}`,
+  };
+}
+
+/** The table a body holds for a request, or why it holds none. Never throws. */
+export function tableFromBody(
+  req: TableRequest,
+  parsed: unknown,
+  path: string,
+  nowMs: number,
+): ShownTable | TableRefusal {
   try {
     const body = obj(parsed);
     if (!echoes(body, path)) return UNAVAILABLE;
     const today = utcDayFromMs(nowMs);
-    const table =
-      req.table === "exchanges"
-        ? exchangeTable(req, body, today)
-        : req.table === "mining-pools"
-          ? poolTable(req, body, today)
-          : largestTable(req, body);
-    if ("reason" in table) return table;
-    const notes = list(obj(body.coverage).notes).map(str);
-    return {
-      table,
-      content: modelContent(table, notes, nowMs),
-      source: req.table === "exchanges" ? EXCHANGE_TABLE_SOURCE : `GET ${path}`,
-    };
+    switch (req.table) {
+      case "exchanges":
+        return exchangeTable(req, body, today);
+      case "mining-pools":
+        return poolTable(req, body, today);
+      case "largest-transactions":
+        return largestTable(req, body);
+    }
   } catch (error) {
     if (error instanceof Malformed) return UNAVAILABLE;
     throw error;
   }
 }
+
+const coverageNotes = (parsed: unknown): string[] => {
+  const notes = asRecord(asRecord(parsed)?.coverage)?.notes;
+  return Array.isArray(notes) ? notes.filter((n) => typeof n === "string") : [];
+};
 
 function pathFor(req: TableRequest): string {
   const query = new URLSearchParams();
@@ -376,46 +392,13 @@ function rowsForModel(t: ShownTable): Record<string, string>[] {
   }
 }
 
-/** The comparisons a sentence about the table reaches for, worked out here so none is guessed. */
-function finishedFacts(t: ShownTable): string[] {
-  switch (t.kind) {
-    case "exchanges": {
-      const changes = t.rows.flatMap((r) => (r.changeZat === null ? [] : [r.changeZat]));
-      const n = (keep: (z: number) => boolean) => changes.filter(keep).length;
-      const flat = n((z) => z === 0);
-      const unknown = t.rows.length - changes.length;
-      return [
-        `Over these days ${n((z) => z > 0)} rose and ${n((z) => z < 0)} fell${flat === 0 ? "" : `, ${flat} did not change`}${unknown === 0 ? "" : `, ${unknown} have no change to state`}.`,
-      ];
-    }
-    case "mining-pools": {
-      const [a, b] = ranked(t.rows, (r) => r.blocks, "highest");
-      return a === undefined || b === undefined || t.request.only !== null
-        ? []
-        : [
-            `${poolName(a.id)} and ${poolName(b.id)}, the two with the most blocks, found ${formatSharePct(a.pct + b.pct)} of them together.`,
-          ];
-    }
-    case "largest-transactions": {
-      const [a, b] = t.rows;
-      return a === undefined || b === undefined || b.zat === 0
-        ? []
-        : [
-            a.zat / b.zat < 1.05
-              ? "The first two are about the same size."
-              : `The largest is ${(a.zat / b.zat).toFixed(1)} times the second.`,
-          ];
-    }
-  }
-}
-
 function modelContent(t: ShownTable, coverage: readonly string[], nowMs: number): string {
   const note = [
     `The reader sees this table beneath your answer: ${tableTitle(t)}, ${tableCaption(t)}.`,
     ...tableCaveats(t),
     // The largest carry these in the table itself.
     ...(t.kind === "largest-transactions" ? [] : coverage),
-    ...finishedFacts(t),
+    tableSummary(t),
     "Answer in one to three sentences: what it shows, and the caveat that matters. Quote figures only from these rows, and never repeat the rows as a table or a list. It is not carried into later turns: to show it again, call make_table again.",
   ].join(" ");
   const rows = JSON.stringify(rowsForModel(t), null, 1).replace(/</g, "\\u003c");

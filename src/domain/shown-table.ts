@@ -1,3 +1,4 @@
+import { formatSharePct } from "@/lib/format";
 import type { LargestMeasure } from "./day-facts";
 import { EXCHANGE_NAMES, EXCHANGES, type ExchangeId } from "./exchange-reserves";
 import { MINING_POOLS, type MiningPoolId } from "./mining-pools";
@@ -232,3 +233,37 @@ export function tableCaveats(t: ShownTable): string[] {
 
 export const exchangeName = (id: ExchangeId): string => EXCHANGE_NAMES[id];
 export const poolName = (id: MiningPoolId): string => MINING_POOLS[id].name;
+
+/**
+ * The comparison a sentence about the table reaches for, worked out from its rows. Printed with the
+ * table, so it is right there whatever the sentence says; empty when there is nothing to compare.
+ */
+export function tableSummary(t: ShownTable): string {
+  switch (t.kind) {
+    case "exchanges": {
+      const changes = t.rows.flatMap((r) => (r.changeZat === null ? [] : [r.changeZat]));
+      const flat = changes.filter((z) => z === 0).length;
+      const unknown = t.rows.length - changes.length;
+      return `${[
+        `${changes.filter((z) => z > 0).length} rose`,
+        `${changes.filter((z) => z < 0).length} fell`,
+        ...(flat === 0 ? [] : [`${flat} did not change`]),
+        ...(unknown === 0 ? [] : [`${unknown} with no change to state`]),
+      ].join(", ")}.`;
+    }
+    case "mining-pools": {
+      const [a, b] = [...t.rows].sort((x, y) => y.blocks - x.blocks);
+      return a === undefined || b === undefined || t.request.only !== null
+        ? ""
+        : `The two pools with the most blocks, ${poolName(a.id)} and ${poolName(b.id)}, found ${formatSharePct(a.pct + b.pct)} of them.`;
+    }
+    case "largest-transactions": {
+      const [a, b] = t.rows;
+      if (a === undefined || b === undefined || b.zat === 0) return "";
+      const times = a.zat / b.zat;
+      return times < 1.05
+        ? "The first two are about the same size."
+        : `The largest is ${times.toFixed(1)} times the second.`;
+    }
+  }
+}
