@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 98;
+export const SYSTEM_PROMPT_VERSION = 100;
 
 /**
  * A number per text, because `AGENT_EXPORTS_ENABLED` and `AGENT_TABLES_ENABLED` change the prompt: an
@@ -72,7 +72,8 @@ export const SYSTEM_PROMPT_VERSION = 98;
  * v92, and v91 without exports, add the content of /ecosystem, /fact-check, /mining-cost and /learn to
  * `site_guide`; v94, and v93 without exports, add `make_table`; v96, and
  * v95 without exports, send several exchanges or pools to it first; v98, and v97 without exports,
- * show the table a lookup held; without the table tool all are v92 and v91.
+ * show the table a lookup held; v100, and v99 without exports, say from which day a table's changes
+ * count; without the table tool all are v92 and v91.
  */
 export const promptVersion = (tools: { exports: boolean; tables: boolean }): number =>
   (tools.tables ? SYSTEM_PROMPT_VERSION : 92) - (tools.exports ? 0 : 1);

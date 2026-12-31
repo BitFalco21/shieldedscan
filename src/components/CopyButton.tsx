@@ -21,8 +21,10 @@ export interface CopyButtonProps {
    * The default form assumes it follows a value — a hash, an address — which is what makes a
    * bare `⧉` self-explanatory. With no adjacent value, a lone glyph reads as debris. The word
    * goes inside the button: a label beside it would be a dead click target next to a live one.
+   *
+   * A string is the word itself, where "copy" alone would not say what is copied.
    */
-  withLabel?: boolean;
+  withLabel?: boolean | string;
 }
 
 const CONFIRM_MS = 1500;
@@ -64,7 +66,11 @@ export function CopyButton({ value, fromElementId, label, withLabel = false }: C
       }`}
     >
       {copied ? "✓" : "⧉"}
-      {withLabel && <span className="ml-1.5">{copied ? "copied" : "copy"}</span>}
+      {withLabel && (
+        <span className="ml-1.5">
+          {copied ? "copied" : withLabel === true ? "copy" : withLabel}
+        </span>
+      )}
     </button>
   );
 }

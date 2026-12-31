@@ -27,6 +27,8 @@ export interface TableColumn {
    * every row by one.
    */
   className?: string;
+  /** The rows are in this column's order, for a table whose headers reorder it. */
+  sorted?: "ascending" | "descending";
 }
 
 export interface DataTableProps {
@@ -110,6 +112,7 @@ export function DataTable({
                 key={index}
                 scope="col"
                 aria-label={column.name}
+                aria-sort={column.sorted}
                 className={`border-b border-edge-faint pb-2 font-normal ${column.align === "right" ? "text-right" : ""} ${column.className ?? ""}`}
               >
                 {column.control === undefined ? (

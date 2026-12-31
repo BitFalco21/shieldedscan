@@ -1,4 +1,4 @@
-import { formatSharePct } from "@/lib/format";
+import { formatCount, formatSharePct } from "@/lib/format";
 import type { LargestMeasure } from "./day-facts";
 import { EXCHANGE_NAMES, EXCHANGES, type ExchangeId } from "./exchange-reserves";
 import { MINING_POOLS, type MiningPoolId } from "./mining-pools";
@@ -176,14 +176,14 @@ function dayBefore(day: string): string {
 const some = (t: ExchangeTable | PoolTable, all: number, of: string): string =>
   t.request.only === null ? "" : `; ${t.rows.length} of ${all} ${of}`;
 
-/** What the table covers and how it is ordered: the exact days, never only "30d". */
-export function tableCaption(t: ShownTable): string {
+/** What the table covers: the exact days, never only "30d". */
+export function tableDays(t: ShownTable): string {
   const soFar = "unfinished" in t && t.unfinished ? ", today so far" : "";
   switch (t.kind) {
     case "exchanges":
-      return `balance at the close of ${t.closing.day} (block ${t.closing.height}${soFar}), change since the close of ${t.changeFrom.day}; ordered by ${SORT_WORDS[t.request.sort]}, ${t.request.order} first${some(t, EXCHANGES.length, "exchanges")}`;
+      return `balance at the close of ${t.closing.day} (block ${formatCount(t.closing.height)}${soFar}), change since the close of ${t.changeFrom.day}${some(t, EXCHANGES.length, "exchanges")}`;
     case "mining-pools":
-      return `${t.fromDay} to ${t.toDay}${soFar}; ordered by ${SORT_WORDS[t.request.sort]}, ${t.request.order} first${some(t, MINING_POOL_IDS.length, "pools")}`;
+      return `${t.fromDay} to ${t.toDay}${soFar}${some(t, MINING_POOL_IDS.length, "pools")}`;
     case "largest-transactions": {
       const { from, to } = t.request;
       const days =
@@ -192,9 +192,46 @@ export function tableCaption(t: ShownTable): string {
           : from === null
             ? "all of history"
             : `since ${from}`;
-      return `${days}; ${t.rows.length} of ${t.counted}`;
+      return `${days}; ${formatCount(t.rows.length)} of ${formatCount(t.counted)}`;
     }
   }
+}
+
+/** The days and the order asked for. A reader can reorder the table, so a page prints the days alone. */
+export function tableCaption(t: ShownTable): string {
+  return t.kind === "largest-transactions"
+    ? tableDays(t)
+    : `${tableDays(t)}; ordered by ${SORT_WORDS[t.request.sort]}, ${t.request.order} first`;
+}
+
+/** Rows by one figure. An unknown figure is never ranked as a small one: it goes last either way. */
+export function rankRows<T>(
+  rows: readonly T[],
+  of: (row: T) => number | null,
+  order: TableOrder,
+): T[] {
+  return [...rows].sort((a, b) => {
+    const x = of(a);
+    const y = of(b);
+    if (x === null || y === null) return Number(x === null) - Number(y === null);
+    return order === "highest" ? y - x : x - y;
+  });
+}
+
+/**
+ * The day an exchange was first seen, for each null figure that is null because it was not seen yet;
+ * null where the figure was simply not read.
+ */
+export function exchangeUnseen(
+  r: ExchangeTableRow,
+  closingDay: string,
+): { held: string | null; change: string | null } {
+  return {
+    // Seen by the closing day, a missing balance is one we have not read, whenever it was first seen.
+    held:
+      r.heldZat === null && r.firstSeen !== null && r.firstSeen > closingDay ? r.firstSeen : null,
+    change: r.changeZat === null ? r.firstSeen : null,
+  };
 }
 
 /** Only what a figure would be wrong without. */

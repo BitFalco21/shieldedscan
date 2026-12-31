@@ -1,11 +1,13 @@
 import {
   EXCHANGES,
   exchangeName,
+  exchangeUnseen,
   isOneOf,
   LARGEST_TX_KINDS,
   MINING_POOL_IDS,
   POOL_REST_LABELS,
   poolName,
+  rankRows,
   tableCaption,
   tableCaveats,
   tableSummary,
@@ -20,7 +22,6 @@ import {
   type PoolTableRequest,
   type PoolTableRow,
   type ShownTable,
-  type TableOrder,
   type TableRequest,
   utcDayFromMs,
 } from "@/domain";
@@ -154,16 +155,6 @@ function echoes(body: Json, path: string): boolean {
 }
 const DAYS = ["from", "to"];
 
-/** Rows by one figure. An unknown figure is never ranked as a small one: it goes last either way. */
-function ranked<T>(rows: readonly T[], of: (row: T) => number | null, order: TableOrder): T[] {
-  return [...rows].sort((a, b) => {
-    const x = of(a);
-    const y = of(b);
-    if (x === null || y === null) return Number(x === null) - Number(y === null);
-    return order === "highest" ? y - x : x - y;
-  });
-}
-
 function exchangeTable(
   req: ExchangeTableRequest,
   body: Json,
@@ -205,7 +196,7 @@ function exchangeTable(
   });
   if (all.length !== EXCHANGES.length) throw new Malformed();
   const only = req.only;
-  const rows = ranked(
+  const rows = rankRows(
     only === null ? all : all.filter((r) => only.includes(r.id)),
     (r) => (req.sort === "held" ? r.heldZat : r.changeZat),
     req.order,
@@ -289,7 +280,7 @@ function poolTable(req: PoolTableRequest, body: Json, today: string): PoolTable 
     unfinished: toDay === today,
     blocks,
     days,
-    rows: ranked(asked, (r) => (req.sort === "blocks" ? r.blocks : r.rewardZat), req.order),
+    rows: rankRows(asked, (r) => (req.sort === "blocks" ? r.blocks : r.rewardZat), req.order),
     rest: only === null ? unnamed.filter((r) => r.blocks > 0) : null,
   };
 }
@@ -340,13 +331,12 @@ const signed = (zats: number): string =>
 const amount = (zats: number | null): string => (zats === null ? UNKNOWN : formatZecBalance(zats));
 
 function exchangeCells(r: ExchangeTableRow, closingDay: string): Record<string, string> {
-  const unseen = r.firstSeen === null ? UNKNOWN : `first seen ${r.firstSeen}`;
-  // Seen by the closing day, a missing balance is one we have not read, whenever it was first seen.
-  const noBalance = r.firstSeen !== null && r.firstSeen > closingDay ? unseen : UNKNOWN;
+  const unseen = exchangeUnseen(r, closingDay);
+  const why = (day: string | null) => (day === null ? UNKNOWN : `first seen ${day}`);
   return {
     exchange: exchangeName(r.id),
-    held: r.heldZat === null ? noBalance : formatZecBalance(r.heldZat),
-    change: r.changeZat === null ? unseen : signed(r.changeZat),
+    held: r.heldZat === null ? why(unseen.held) : formatZecBalance(r.heldZat),
+    change: r.changeZat === null ? why(unseen.change) : signed(r.changeZat),
   };
 }
 
@@ -392,6 +382,15 @@ function rowsForModel(t: ShownTable): Record<string, string>[] {
   }
 }
 
+/**
+ * The days an exchange's change counts, in words. "The last 7 days" of another read may start a day
+ * earlier, and a movement on that day would be offered as a reason for a change it is no part of.
+ */
+export const changeDaysNote = (t: ShownTable): string =>
+  t.kind === "exchanges"
+    ? `Each change counts only what moved after the close of ${t.changeFrom.day}: never explain it by a movement of ${t.changeFrom.day} or earlier.`
+    : "";
+
 function modelContent(t: ShownTable, coverage: readonly string[], nowMs: number): string {
   const note = [
     `The reader sees this table beneath your answer: ${tableTitle(t)}, ${tableCaption(t)}.`,
@@ -399,6 +398,7 @@ function modelContent(t: ShownTable, coverage: readonly string[], nowMs: number)
     // The largest carry these in the table itself.
     ...(t.kind === "largest-transactions" ? [] : coverage),
     tableSummary(t),
+    changeDaysNote(t),
     "Answer in one to three sentences: what it shows, and the caveat that matters. Quote figures only from these rows, and never repeat the rows as a table or a list. It is not carried into later turns: to show it again, call make_table again.",
   ].join(" ");
   const rows = JSON.stringify(rowsForModel(t), null, 1).replace(/</g, "\\u003c");

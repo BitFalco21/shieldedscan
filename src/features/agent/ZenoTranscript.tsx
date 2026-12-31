@@ -2,10 +2,8 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { AgentExchange } from "./AgentExchange";
+import { showLastTurn } from "./show-last-turn";
 import type { useZenoConversation } from "./use-zeno-conversation";
-
-/** Room left above a settled turn's question, so it does not sit flush against the header. */
-const LAST_TURN_MARGIN_PX = 12;
 
 export interface ZenoTranscriptProps {
   conversation: ReturnType<typeof useZenoConversation>;
@@ -26,10 +24,8 @@ export interface ZenoTranscriptProps {
  * with the console's own `AgentExchange`, so answers, sources, the trail and anything an answer
  * learns to carry later render the same in all three places.
  *
- * While a turn runs, it follows the steps down the pane, as the console does. Once the turn
- * settles it starts the reader at the turn's question: the answer is drawn whole at the end, and
- * in a pane this narrow it is nearly always taller than the pane, so following it to its foot
- * would open the answer on its sources with the beginning scrolled out of sight above.
+ * While a turn runs, it follows the steps down the pane, and once the turn settles it starts the
+ * reader at the turn's question (`showLastTurn`), as the console does.
  */
 export function ZenoTranscript({
   conversation,
@@ -49,16 +45,7 @@ export function ZenoTranscript({
       pane.scrollTop = pane.scrollHeight;
       return;
     }
-    const turns = pane.querySelectorAll("[data-turns] > article");
-    // One turn: the top of the pane, so a `clear` above the question stays in sight.
-    if (turns.length < 2) {
-      pane.scrollTop = 0;
-      return;
-    }
-    const last = turns[turns.length - 1];
-    if (last === undefined) return;
-    const offset = last.getBoundingClientRect().top - pane.getBoundingClientRect().top;
-    pane.scrollTop += offset - LAST_TURN_MARGIN_PX;
+    showLastTurn(pane);
   }, [exchanges, busy]);
 
   return (

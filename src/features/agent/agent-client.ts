@@ -15,8 +15,10 @@ import {
   findAgentModel,
   parseDataExportCard,
   parsePlottedChart,
+  parseShownTable,
   type DataExportCard,
   type PlottedChart,
+  type ShownTable,
 } from "@/domain";
 import { capitalise } from "@/lib/format";
 import { DEFAULT_AGENT_CHOICE, type AgentChoice } from "./agent-choice";
@@ -108,6 +110,11 @@ export type AgentStreamEvent =
    * never half-drawn. An older API sends none.
    */
   | { event: "chart"; chart: PlottedChart }
+  /**
+   * A table for the answer, built server-side from this explorer's data. Parsed strictly
+   * (`parseShownTable`) and dropped whole otherwise. An older API sends none.
+   */
+  | { event: "table"; table: ShownTable }
   /**
    * A data file for the answer: a `/v1` path and what the API said about it. Parsed strictly
    * (`parseDataExportCard`): anything not exactly what the tool builds is dropped whole. An older
@@ -342,6 +349,10 @@ function parseEvent(raw: string): AgentStreamEvent | null {
     case "chart": {
       const chart = parsePlottedChart(payload);
       return chart === null ? null : { event: "chart", chart };
+    }
+    case "table": {
+      const table = parseShownTable(payload);
+      return table === null ? null : { event: "table", table };
     }
     case "export": {
       const card = parseDataExportCard(payload);

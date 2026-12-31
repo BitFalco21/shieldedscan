@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  parseShownTable,
   TABLE_RANGES,
   type ExchangeTable,
   type LargestTable,
@@ -121,7 +122,12 @@ async function table(args: Record<string, unknown>, body: unknown = {}, status =
     { request: () => new Response("", { status: 500 }) },
     () => NOW,
   );
-  return { ...(await tools.dispatch("make_table", JSON.stringify(args))), paths };
+  const result = await tools.dispatch("make_table", JSON.stringify(args));
+  // The page accepts every table the server builds, unchanged, or an answer loses its table.
+  if (result.table !== undefined) {
+    expect(parseShownTable(JSON.parse(JSON.stringify(result.table)))).toEqual(result.table);
+  }
+  return { ...result, paths };
 }
 const refused = (r: { content: string; table?: ShownTable }) => {
   expect(r.table).toBeUndefined();
@@ -214,8 +220,10 @@ describe("exchanges", () => {
   it("states the closes, the unfinished day and the labelled scope", async () => {
     const { t, content } = await shown();
     expect(t.unfinished).toBe(true);
-    expect(content).toContain("close of 2026-12-31 (block 3734411, today so far)");
+    expect(content).toContain("close of 2026-12-31 (block 3,734,411, today so far)");
     expect(content).toContain("since the close of 2026-12-01");
+    // Another read's "last 30 days" starts a day earlier; its movements are no reason for the change.
+    expect(content).toContain("never explain it by a movement of 2026-12-01 or earlier");
     expect(content).toContain("Labelled addresses only");
     expect(content).toContain("covers 6 of the 8 exchanges");
   });
@@ -319,7 +327,7 @@ describe("largest transactions", () => {
     expect(r.content).toContain("2,000.00000001 ZEC");
     expect(r.content).toContain("More transactions share the last amount");
     expect(r.content).toContain("3 more have an amount that cannot be stated");
-    expect(r.content).toContain("all of history; 3 of 27635");
+    expect(r.content).toContain("all of history; 3 of 27,635");
     expect(r.content).not.toContain('"rank"');
     // The days missing travel with the table, so the reader sees them and not only the model.
     expect(t.coverage).toEqual(["2026-12-31 is counted only up to 10:00Z."]);
