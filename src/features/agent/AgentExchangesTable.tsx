@@ -50,6 +50,11 @@ export function AgentExchangesTable({ table }: AgentExchangesTableProps) {
   const { total } = table;
   // A share needs the whole it is a share of.
   const whole = total?.heldZat ?? null;
+  // Beside a sum, the addresses that sum counts.
+  const totalAddresses = table.rows.reduce(
+    (sum, r) => sum + (whole !== null && r.heldZat === null ? 0 : r.addresses),
+    0,
+  );
   return (
     <DataTable
       caption={tableTitle(table)}
@@ -145,7 +150,7 @@ export function AgentExchangesTable({ table }: AgentExchangesTableProps) {
             {total.changeZat === null ? <Unmeasured /> : changeCell(total.changeZat)}
           </td>
           <td className={`${WIDE} text-right text-ink-dim tabular-nums`}>
-            {formatCount(table.rows.reduce((sum, r) => sum + r.addresses, 0))}
+            {formatCount(totalAddresses)}
           </td>
         </tr>
       )}

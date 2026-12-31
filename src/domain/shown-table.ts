@@ -244,19 +244,25 @@ export function exchangeUnseen(
   };
 }
 
+const NO_TOTAL = { heldZat: null, heldCovers: 0, changeZat: null, changeCovers: 0 };
+
 /** Only what a figure would be wrong without. */
 export function tableCaveats(t: ShownTable): string[] {
   switch (t.kind) {
     case "exchanges": {
       const all = t.rows.length;
-      const short = (what: string, zat: number | null | undefined, covers = all) =>
-        zat == null || covers === all
-          ? []
-          : [`The total ${what} covers ${covers} of the ${all} exchanges.`];
+      const { heldZat, heldCovers, changeZat, changeCovers } = t.total ?? NO_TOTAL;
+      const held = heldZat !== null && heldCovers < all;
+      const change = changeZat !== null && changeCovers < all;
+      const covers = (what: string, n: number) => `${what} ${n} of the ${all} exchanges.`;
       return [
         "Labelled addresses only; an exchange's other wallets are not counted.",
-        ...short("balance", t.total?.heldZat, t.total?.heldCovers),
-        ...short("change", t.total?.changeZat, t.total?.changeCovers),
+        ...(held && change && heldCovers === changeCovers
+          ? [covers("The totals cover", heldCovers)]
+          : [
+              ...(held ? [covers("The total balance covers", heldCovers)] : []),
+              ...(change ? [covers("The total change covers", changeCovers)] : []),
+            ]),
       ];
     }
     case "mining-pools":

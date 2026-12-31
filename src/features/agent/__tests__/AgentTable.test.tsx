@@ -28,6 +28,8 @@ describe("the exchanges table", () => {
     expect(rowOf("KuCoin")).not.toContain("0.0%");
     expect(rowOf("Gate")).toContain("0.00000001");
     expect(rowOf("7 of 8")).toContain("−332,744");
+    // 66 addresses in all, less the 3 of the exchange the sum leaves out.
+    expect(rowOf("7 of 8")).toMatch(/−332,74463$/);
   });
 
   it("states what its figures cover, and its own summary", () => {

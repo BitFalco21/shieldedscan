@@ -196,7 +196,7 @@ describe("exchanges", () => {
     expect((r.table as ExchangeTable).total).toMatchObject({ heldCovers: 6, changeCovers: 6 });
     expect(r.content).toContain('"exchange": "6 of 8"');
     expect(r.content).not.toContain("All 8");
-    expect(r.content).toContain("The total balance covers 6 of the 8 exchanges.");
+    expect(r.content).toContain("The totals cover 6 of the 8 exchanges.");
     expect(r.content).toContain("first seen 2026-12-10");
   });
 
