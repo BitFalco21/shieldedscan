@@ -458,8 +458,8 @@ async function* turn(
   const charts: PlottedChart[] = [];
   /** Tables the turn's `make_table` calls built, held to the end like charts. */
   const tables: ShownTable[] = [];
-  /** Tables its other lookups held (`table-attach.ts`). */
-  const attached: ShownTable[] = [];
+  /** Tables its other lookups held (`table-attach.ts`), one list per round. */
+  const attached: ShownTable[][] = [];
   /** Files the turn's `export_data` calls offered, held to the end like charts. */
   const exports: DataExportCard[] = [];
   /*
@@ -713,7 +713,7 @@ async function* turn(
           answeredStopReason(final, overlong),
           charts,
           exports,
-          tables,
+          tablesToShow(tables, attached),
         );
         return;
       }
@@ -927,6 +927,7 @@ async function* turn(
     const results = await untilAborted(Promise.all(pending), signal);
     // The turn's clock may have run out while the round was being read.
     if (results === undefined || signal.aborted) return;
+    const held: ShownTable[] = [];
     final.toolCalls.forEach((toolCall, i) => {
       const append = (result: ToolResult) =>
         messages.push({ role: "tool", tool_call_id: toolCall.id, content: result.content });
@@ -938,9 +939,10 @@ async function* turn(
         append(result);
       }
       // Only from a result the model read: one left out was never told of its table.
-      attached.push(...(result.attachedTables ?? []));
+      held.push(...(result.attachedTables ?? []));
       endpoints.push(...result.endpoints);
     });
+    attached.push(held);
     toolRounds++;
     // What a question needs shows in its lookups, not its wording: several of them, or a second
     // round, is what `auto` thinks harder about.

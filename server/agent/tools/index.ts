@@ -479,7 +479,8 @@ export class AgentTools {
         );
         continue;
       }
-      const shown = this.tables ? attachedTable(call.path, parsed, nowMs) : null;
+      const shown =
+        this.tables && call.series !== true ? attachedTable(call.path, parsed, nowMs) : null;
       if (shown !== null) attached.push(shown);
       const data = dataBlock(
         call.path,

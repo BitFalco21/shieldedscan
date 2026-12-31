@@ -1,6 +1,7 @@
 import {
   EXCHANGES,
   exchangeName,
+  exchangeTotalLabel,
   exchangeUnseen,
   isOneOf,
   LARGEST_TX_KINDS,
@@ -48,7 +49,7 @@ export interface TableOutcome {
   source: string;
 }
 
-/** The exchanges table's citation: its route has none of its own, and /exchanges prints the figures. */
+/** The exchanges table's citation: its route has none of its own, and /exchanges prints the balances. */
 export const EXCHANGE_TABLE_SOURCE = "table:exchanges";
 
 const UNAVAILABLE: TableRefusal = {
@@ -164,7 +165,7 @@ function exchangeTable(
   const last = list(data.points).at(-1);
   if (last === undefined || data.change === null) {
     const seen = list(body.exchanges).flatMap((e) => obj(e).firstActive ?? []);
-    const before = req.to !== null && seen.every((day) => str(day) >= req.to!);
+    const before = req.to !== null && seen.length > 0 && seen.every((day) => str(day) >= req.to!);
     return {
       reason: "no-data",
       message: before
@@ -213,6 +214,7 @@ function exchangeTable(
       only === null
         ? {
             heldZat: zat(point.total),
+            heldCovers: rows.filter((r) => r.heldZat !== null).length,
             changeZat: zat(change.total),
             changeCovers: rows.filter((r) => r.changeZat !== null).length,
           }
@@ -349,7 +351,7 @@ function rowsForModel(t: ShownTable): Record<string, string>[] {
           ? []
           : [
               {
-                exchange: `All ${t.rows.length}`,
+                exchange: exchangeTotalLabel(t),
                 held: amount(t.total.heldZat),
                 change:
                   t.total.changeZat === null

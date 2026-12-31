@@ -52,6 +52,7 @@ describe("a lookup that read several rows", () => {
   it.each([
     ["chain_activity", { mode: "exchange-reserves", exchange: "binance", lastDays: 7 }],
     ["chain_activity", { mode: "exchange-reserves", groupBy: "day", lastDays: 7 }],
+    ["chain_activity", { mode: "exchange-reserves", groupBy: "month", from: "2026-06-01" }],
     ["chain_activity", { mode: "mining-pools", miningPool: "viabtc", lastDays: 30 }],
     ["chain_history", { mode: "largest", by: "shielding", from: "2026-07-01", limit: 1 }],
     ["chain_status", { include: ["chain"] }],
@@ -71,26 +72,37 @@ describe("which tables an answer shows", () => {
   const outward = made({ table: "largest-transactions", by: "unshielding" });
 
   it("shows two periods, or two measures, that were both read", () => {
-    expect(tablesToShow([], [oct, nov])).toEqual([oct, nov]);
-    expect(tablesToShow([], [inward, outward])).toEqual([inward, outward]);
+    expect(tablesToShow([], [[oct, nov]])).toEqual([oct, nov]);
+    expect(tablesToShow([], [[inward], [outward]])).toEqual([inward, outward]);
   });
 
-  it("shows only the later of two reads of the same days", () => {
-    expect(tablesToShow([], [nov, sinceNov])).toEqual([sinceNov]);
-    expect(tablesToShow([], [nov, nov])).toEqual([nov]);
+  it("shows only the later of two tries at the same days", () => {
+    expect(tablesToShow([], [[nov], [sinceNov]])).toEqual([sinceNov]);
+    expect(tablesToShow([], [[nov], [], [nov]])).toEqual([nov]);
+  });
+
+  it("shows both of two windows read side by side, which the model was told are shown", () => {
+    expect(tablesToShow([], [[nov, sinceNov]])).toEqual([nov, sinceNov]);
+    expect(tablesToShow([], [[nov, nov]])).toEqual([nov]);
   });
 
   it("lets a table asked for stand for the reads of its subject", () => {
-    expect(tablesToShow([oct], [nov])).toEqual([oct]);
-    expect(tablesToShow([inward], [outward])).toEqual([inward, outward]);
+    expect(tablesToShow([oct], [[nov]])).toEqual([oct]);
+    expect(tablesToShow([inward], [[outward]])).toEqual([inward, outward]);
   });
 
   it("never shows more than two", () => {
-    expect(tablesToShow([], [oct, nov, inward, outward])).toHaveLength(2);
+    expect(tablesToShow([], [[oct, nov, inward, outward]])).toHaveLength(2);
   });
 });
 
-it("reaches the reader through a turn that never called make_table", async () => {
+it.each([
+  ["a plain answer", "Answer."],
+  [
+    "an answer that opens with its working",
+    `I have the data I need. Let me address the shares too, since the question asked about "all pools."\n\nThe table shows the pools.`,
+  ],
+])("reaches the reader through a turn that never called make_table: %s", async (_, text) => {
   const call: StreamEvent = {
     type: "done",
     finishReason: "tool_calls",
@@ -104,7 +116,7 @@ it("reaches the reader through a turn that never called make_table", async () =>
     usage: null,
   };
   const answer: StreamEvent[] = [
-    { type: "content", text: "Answer." },
+    { type: "content", text },
     { type: "done", finishReason: "stop", toolCalls: [], usage: null },
   ];
   const turns = [[call], answer];

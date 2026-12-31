@@ -183,6 +183,8 @@ export interface ToolCall {
   path: string;
   surface: "v1" | "chain";
   aggregate?: AggregateSpec;
+  /** Asked for period by period: its ends side by side would not be what it answers. */
+  series?: true;
 }
 
 /**

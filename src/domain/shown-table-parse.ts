@@ -1,6 +1,7 @@
 import { LARGEST_MEASURES } from "./day-facts";
 import { EXCHANGES } from "./exchange-reserves";
 import { isOneOf } from "./closed-set";
+import { parseUtcDayStart } from "./list";
 import {
   EXCHANGE_SORTS,
   LARGEST_TX_KINDS,
@@ -75,12 +76,17 @@ const count = (v: unknown): number => {
   must(whole(v) >= 0);
   return v as number;
 };
+/** A unix second a date can be made of. */
+const seconds = (v: unknown): number => {
+  must(count(v) < 1e11);
+  return v as number;
+};
 const pct = (v: unknown): number => {
   must(typeof v === "number" && v >= 0 && v <= 100);
   return v as number;
 };
 const day = (v: unknown): string => {
-  must(typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v));
+  must(typeof v === "string" && parseUtcDayStart(v) !== null);
   return v as string;
 };
 const among = <T extends string>(all: readonly T[], v: unknown): T => {
@@ -133,6 +139,7 @@ function exchanges(t: Json): ExchangeTable {
     rows,
     total: orNull(t.total, (v) => ({
       heldZat: orNull(obj(v).heldZat, count),
+      heldCovers: count(obj(v).heldCovers),
       changeZat: orNull(obj(v).changeZat, whole),
       changeCovers: count(obj(v).changeCovers),
     })),
@@ -199,7 +206,7 @@ function largest(t: Json): LargestTable {
       zat: count(x.zat),
       txKind: among(LARGEST_TX_KINDS, x.txKind),
       height: count(x.height),
-      timestamp: count(x.timestamp),
+      timestamp: seconds(x.timestamp),
     };
   });
   must(rows.length > 0);

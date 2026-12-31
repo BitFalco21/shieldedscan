@@ -1,6 +1,6 @@
 import { formatCount, formatSharePct } from "@/lib/format";
 import type { LargestMeasure } from "./day-facts";
-import { EXCHANGE_NAMES, EXCHANGES, type ExchangeId } from "./exchange-reserves";
+import { EXCHANGE_NAMES, type ExchangeId } from "./exchange-reserves";
 import { MINING_POOLS, type MiningPoolId } from "./mining-pools";
 
 /**
@@ -79,8 +79,16 @@ export interface ExchangeTable {
   /** The closing day is today, so its close is the newest block and not the day's last. */
   unfinished: boolean;
   rows: ExchangeTableRow[];
-  /** Null when only some exchanges are shown. The change covers fewer than the balance does. */
-  total: { heldZat: number | null; changeZat: number | null; changeCovers: number } | null;
+  /**
+   * Null when only some exchanges are shown. Each sum counts only the exchanges that have the figure:
+   * one not seen yet at a close is in neither, so how many it covers goes with it.
+   */
+  total: {
+    heldZat: number | null;
+    heldCovers: number;
+    changeZat: number | null;
+    changeCovers: number;
+  } | null;
 }
 
 export interface PoolTableRow {
@@ -172,18 +180,20 @@ function dayBefore(day: string): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 }
 
-/** "; 2 of 8 exchanges" when only the ones asked for are shown. */
-const some = (t: ExchangeTable | PoolTable, all: number, of: string): string =>
-  t.request.only === null ? "" : `; ${t.rows.length} of ${all} ${of}`;
+/** "; only the 2 pools asked for". Not "of 15": most pools of that count found no block lately. */
+const some = (t: ExchangeTable | PoolTable, one: string, many: string): string =>
+  t.request.only === null
+    ? ""
+    : `; only the ${t.rows.length === 1 ? one : `${t.rows.length} ${many}`} asked for`;
 
 /** What the table covers: the exact days, never only "30d". */
 export function tableDays(t: ShownTable): string {
   const soFar = "unfinished" in t && t.unfinished ? ", today so far" : "";
   switch (t.kind) {
     case "exchanges":
-      return `balance at the close of ${t.closing.day} (block ${formatCount(t.closing.height)}${soFar}), change since the close of ${t.changeFrom.day}${some(t, EXCHANGES.length, "exchanges")}`;
+      return `balance at the close of ${t.closing.day} (block ${formatCount(t.closing.height)}${soFar}), change since the close of ${t.changeFrom.day}${some(t, "exchange", "exchanges")}`;
     case "mining-pools":
-      return `${t.fromDay} to ${t.toDay}${soFar}${some(t, MINING_POOL_IDS.length, "pools")}`;
+      return `${t.fromDay} to ${t.toDay}${soFar}${some(t, "pool", "pools")}`;
     case "largest-transactions": {
       const { from, to } = t.request;
       const days =
@@ -238,12 +248,15 @@ export function exchangeUnseen(
 export function tableCaveats(t: ShownTable): string[] {
   switch (t.kind) {
     case "exchanges": {
-      const covers = t.total?.changeCovers;
+      const all = t.rows.length;
+      const short = (what: string, zat: number | null | undefined, covers = all) =>
+        zat == null || covers === all
+          ? []
+          : [`The total ${what} covers ${covers} of the ${all} exchanges.`];
       return [
         "Labelled addresses only; an exchange's other wallets are not counted.",
-        ...(covers !== undefined && covers < t.rows.length
-          ? [`The total change covers ${covers} of the ${t.rows.length} exchanges.`]
-          : []),
+        ...short("balance", t.total?.heldZat, t.total?.heldCovers),
+        ...short("change", t.total?.changeZat, t.total?.changeCovers),
       ];
     }
     case "mining-pools":
@@ -263,9 +276,21 @@ export function tableCaveats(t: ShownTable): string[] {
           : "The public amounts only; what moves inside a pool is encrypted.",
         ...t.coverage,
         ...(t.tiedAtEnd ? ["More transactions share the last amount shown."] : []),
-        ...(t.unmeasured > 0 ? [`${t.unmeasured} more have an amount that cannot be stated.`] : []),
+        ...(t.unmeasured > 0
+          ? [
+              `${formatCount(t.unmeasured)} more ${t.unmeasured === 1 ? "has" : "have"} an amount that cannot be stated.`,
+            ]
+          : []),
       ];
   }
+}
+
+/** The total row's name: "All 8", or "6 of 8" when its balance sums fewer. */
+export function exchangeTotalLabel(t: ExchangeTable): string {
+  const all = t.rows.length;
+  // A sum that is not known is still the sum of all of them.
+  const covers = t.total == null || t.total.heldZat === null ? all : t.total.heldCovers;
+  return covers === all ? `All ${all}` : `${covers} of ${all}`;
 }
 
 export const exchangeName = (id: ExchangeId): string => EXCHANGE_NAMES[id];

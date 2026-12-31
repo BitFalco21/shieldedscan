@@ -27,7 +27,7 @@ export function attachedTable(path: string, parsed: unknown, nowMs: number): Sho
   return "reason" in table || table.rows.length < 2 ? null : table;
 }
 
-/** What `path` asked for, as a table request; null for one exchange, one row, a series, or others. */
+/** What `path` asked for, as a table request; null for one exchange, one row, or another route. */
 function requestOf(path: string): TableRequest | null {
   const [base, search = ""] = path.split("?");
   const query = new URLSearchParams(search);
@@ -65,18 +65,23 @@ export const attachedNote = (t: ShownTable): string =>
   `<note source="table">\nThe reader sees these rows as a table beneath your answer: ${tableTitle(t)}, ${tableCaption(t)}. ${tableSummary(t)} ${changeDaysNote(t)} Never repeat the rows as a table or a list: one to three sentences on what they show, and the caveat that matters. Call it 'the table', never above or below.\n</note>`;
 
 /**
- * The tables an answer shows: those the model asked for, then those its lookups held. One asked for
- * stands for every read of its subject, and of two reads whose days overlap the later one stands,
- * so a second try never shows beside the first.
+ * The tables an answer shows: those the model asked for, then those its lookups held, given one list
+ * per round. One asked for stands for every read of its subject. A read whose days a later round read
+ * again was a first try, so the later one stands; two reads of one round were asked for side by side.
  */
 export function tablesToShow(
   asked: readonly ShownTable[],
-  attached: readonly ShownTable[],
+  attached: readonly (readonly ShownTable[])[],
 ): ShownTable[] {
-  const read = attached.filter(
-    (t, i) =>
-      !asked.some((a) => subject(a) === subject(t)) &&
-      !attached.slice(i + 1).some((later) => subject(later) === subject(t) && overlap(later, t)),
+  const read = attached.flatMap((round, i) =>
+    round.filter(
+      (t) =>
+        !asked.some((a) => subject(a) === subject(t)) &&
+        !attached
+          .slice(i + 1)
+          .flat()
+          .some((later) => subject(later) === subject(t) && overlap(later, t)),
+    ),
   );
   const seen = new Set<string>();
   return [...asked, ...read]

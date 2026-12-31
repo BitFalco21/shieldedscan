@@ -27,7 +27,7 @@ describe("the exchanges table", () => {
     expect(rowOf("KuCoin")).toContain("unavailable");
     expect(rowOf("KuCoin")).not.toContain("0.0%");
     expect(rowOf("Gate")).toContain("0.00000001");
-    expect(rowOf("All 8")).toContain("−332,744");
+    expect(rowOf("7 of 8")).toContain("−332,744");
   });
 
   it("states what its figures cover, and its own summary", () => {
@@ -36,7 +36,8 @@ describe("the exchanges table", () => {
     expect(figure.textContent).toContain("3 rose, 2 fell");
     expect(figure.textContent).toContain("Balance at the close of 2026-12-31 (block 3,734,552");
     expect(figure.textContent).toContain("change since the close of 2026-12-01.");
-    expect(figure.textContent).toContain("covers 6 of the 8 exchanges");
+    expect(figure.textContent).toContain("The total balance covers 7 of the 8 exchanges.");
+    expect(figure.textContent).toContain("The total change covers 6 of the 8 exchanges.");
   });
 
   it("reorders by a header, unknown last and the total beneath in both orders", () => {
@@ -57,14 +58,21 @@ describe("the exchanges table", () => {
       "Binance",
       "OKX",
       "KuCoin",
-      "All 8",
+      "7 of 8",
     ]);
+  });
+
+  it("calls the total all of them only when it is", () => {
+    const total = { ...EXCHANGES_TABLE.total!, heldCovers: 8, changeCovers: 8 };
+    render(<AgentTable table={{ ...EXCHANGES_TABLE, total }} />);
+    expect(firstCells()).toContain("All 8");
+    expect(screen.getByRole("figure").textContent).not.toContain("covers");
   });
 
   it("states no share when the whole is not known", () => {
     render(<AgentTable table={{ ...EXCHANGES_TABLE, total: null }} />);
     expect(screen.queryByRole("columnheader", { name: "Share of the total" })).toBeNull();
-    expect(firstCells()).not.toContain("All 8");
+    expect(firstCells()).not.toContain("7 of 8");
   });
 });
 
@@ -127,7 +135,7 @@ describe("a table's copy and links", () => {
   it("copies exact amounts, and nothing where a figure is not known", () => {
     const exchanges = tableCsv(EXCHANGES_TABLE).split("\n");
     expect(exchanges[0]).toBe(
-      "exchange,zec_at_close_of_2026-12-31,change_since_close_of_2026-12-01,addresses",
+      "exchange,zec_2026-12-31_block_3734552,change_since_2026-12-01_block_3632687,addresses",
     );
     expect(exchanges[1]).toBe("Coinbase,1448530.00000000,-56227.00000000,34");
     expect(exchanges.at(-1)).toBe("KuCoin,,,3");
@@ -144,10 +152,9 @@ describe("a table's copy and links", () => {
   });
 
   it("opens the page on the days asked for, when it has them", () => {
-    expect(tablePage(EXCHANGES_TABLE)?.href).toBe("/exchanges?window=30d");
+    // Its windows start on another day than the table's, so it is opened on its own.
+    expect(tablePage(EXCHANGES_TABLE)?.href).toBe("/exchanges");
     expect(tablePage(POOLS_TABLE)?.href).toBe("/miners?window=30d");
-    const request = { ...EXCHANGES_TABLE.request, range: null };
-    expect(tablePage({ ...EXCHANGES_TABLE, request })?.href).toBe("/exchanges");
     expect(tablePage(LARGEST_TABLE)).toBeNull();
   });
 

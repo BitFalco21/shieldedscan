@@ -182,6 +182,24 @@ describe("what may be asked", () => {
 });
 
 describe("exchanges", () => {
+  it("never calls a sum of the exchanges seen by the close the sum of all of them", async () => {
+    // Before OKX and Bitget were first seen: the API's total is the other six's.
+    const body = exchangesBody({ from: "2026-10-01", to: "2026-11-01" });
+    const point = body.data.points[0]!;
+    point.closing = { day: "2026-10-31", height: 3_537_000 };
+    body.data.change.to = { ...point.closing };
+    body.data.change.from = { day: "2026-09-30", height: 3_501_995 };
+    Object.assign(point.exchanges, { okx: null, bitget: null, kucoin: zat(5 * ZEC) });
+    Object.assign(body.data.change.exchanges, { okx: null, bitget: null, kucoin: zat(0) });
+    point.total = zat(625 * ZEC);
+    const r = await table({ table: "exchanges", from: "2026-10-01", to: "2026-11-01" }, body);
+    expect((r.table as ExchangeTable).total).toMatchObject({ heldCovers: 6, changeCovers: 6 });
+    expect(r.content).toContain('"exchange": "6 of 8"');
+    expect(r.content).not.toContain("All 8");
+    expect(r.content).toContain("The total balance covers 6 of the 8 exchanges.");
+    expect(r.content).toContain("first seen 2026-12-10");
+  });
+
   const shown = async (args: Record<string, unknown> = {}) => {
     const r = await table({ table: "exchanges", ...args }, exchangesBody());
     expect(r.table, r.content).toBeDefined();
@@ -251,7 +269,7 @@ describe("exchanges", () => {
     expect(t.rows.map((r) => r.id)).toEqual(["kraken", "okx"]);
     expect(t.total).toBeNull();
     expect(content).not.toContain("All ");
-    expect(content).toContain("2 of 8 exchanges");
+    expect(content).toContain("only the 2 exchanges asked for");
   });
 
   it("refuses a window from before any exchange was seen, without a zero", async () => {

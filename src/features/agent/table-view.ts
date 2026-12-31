@@ -54,19 +54,27 @@ export function changeCell(zat: number): string {
   return zat === 0 ? "0" : `${zat > 0 ? "+" : "−"}${zecCell(Math.abs(zat))}`;
 }
 
-/** The page of this site the table's figures are on; the largest transactions have none. */
+/**
+ * The page of this site on the table's subject; the largest transactions have none. `/miners` counts
+ * the same days for the same window. `/exchanges` counts its windows from another day, so no window
+ * is named there.
+ */
 export function tablePage(t: ShownTable): { href: string; label: string } | null {
-  if (t.kind === "largest-transactions") return null;
-  const path = t.kind === "exchanges" ? "/exchanges" : "/miners";
-  const { range } = t.request;
-  return { href: range === null ? path : `${path}?window=${range}`, label: path };
+  switch (t.kind) {
+    case "exchanges":
+      return { href: "/exchanges", label: "/exchanges" };
+    case "mining-pools":
+      return { href: `/miners?window=${t.request.range}`, label: "/miners" };
+    case "largest-transactions":
+      return null;
+  }
 }
 
 /** Exact, with a plain minus, for a spreadsheet; empty where the figure is not known. */
 const csvZec = (zat: number | null): string =>
   zat === null ? "" : (zat / ZATS_PER_ZEC).toFixed(8);
 
-/** The rows as CSV: exact amounts, and the days in the headers that need them. */
+/** The rows as CSV: exact amounts, and in the headers the days and blocks they are read at. */
 export function tableCsv(t: ShownTable): string {
   const lines = (rows: (string | number)[][]) => rows.map((r) => r.join(",")).join("\n");
   switch (t.kind) {
@@ -74,8 +82,8 @@ export function tableCsv(t: ShownTable): string {
       return lines([
         [
           "exchange",
-          `zec_at_close_of_${t.closing.day}`,
-          `change_since_close_of_${t.changeFrom.day}`,
+          `zec_${t.closing.day}_block_${t.closing.height}`,
+          `change_since_${t.changeFrom.day}_block_${t.changeFrom.height}`,
           "addresses",
         ],
         ...t.rows.map((r) => [
@@ -87,7 +95,12 @@ export function tableCsv(t: ShownTable): string {
       ]);
     case "mining-pools":
       return lines([
-        ["pool", `blocks_${t.fromDay}_to_${t.toDay}`, "share_pct", "reward_zec"],
+        [
+          "pool",
+          `blocks_${t.fromDay}_to_${t.toDay}${t.unfinished ? "_so_far" : ""}`,
+          "share_pct",
+          "reward_zec",
+        ],
         ...[
           ...t.rows.map((r) => ({ ...r, name: poolName(r.id) })),
           ...(t.rest ?? []).map((r) => ({ ...r, name: POOL_REST_LABELS[r.kind] })),

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   exchangeName,
+  exchangeTotalLabel,
   exchangeUnseen,
   rankRows,
   tableTitle,
@@ -130,7 +131,7 @@ export function AgentExchangesTable({ table }: AgentExchangesTableProps) {
       })}
       {total !== null && (
         <tr className="border-t border-edge">
-          <td className="text-ink-dim">All {table.rows.length}</td>
+          <td className="text-ink-dim">{exchangeTotalLabel(table)}</td>
           <td className="text-right font-bold text-ink-bright tabular-nums">
             {total.heldZat === null ? <Unmeasured /> : zecCell(total.heldZat)}
           </td>

@@ -57,7 +57,12 @@ export const EXCHANGES_TABLE: ExchangeTable = {
     { id: "gate", addresses: 2, heldZat: 1, changeZat: 1, firstSeen: null },
     { id: "kucoin", addresses: 3, heldZat: null, changeZat: null, firstSeen: null },
   ],
-  total: { heldZat: 3_429_416 * ZEC + 1, changeZat: -332_744 * ZEC + 2, changeCovers: 6 },
+  total: {
+    heldZat: 3_429_416 * ZEC + 1,
+    heldCovers: 7,
+    changeZat: -332_744 * ZEC + 2,
+    changeCovers: 6,
+  },
 };
 
 export const POOLS_TABLE: PoolTable = {

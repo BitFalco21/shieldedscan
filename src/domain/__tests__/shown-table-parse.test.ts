@@ -58,6 +58,14 @@ describe("a table off the wire", () => {
     t.rows[0]!.txid = "../address/x";
     expect(parseShownTable(t)).toBeNull();
   });
+
+  it("is dropped when a day or a time is not one a date can be made of", () => {
+    const t = copy(LARGEST_TABLE);
+    t.rows[0]!.timestamp = 1e14;
+    expect(parseShownTable(t)).toBeNull();
+    const closing = { ...EXCHANGES_TABLE.closing, day: "2026-13-41" };
+    expect(parseShownTable({ ...copy(EXCHANGES_TABLE), closing })).toBeNull();
+  });
 });
 
 describe("what the page works out from the rows", () => {
