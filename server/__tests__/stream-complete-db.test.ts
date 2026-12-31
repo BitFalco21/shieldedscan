@@ -86,7 +86,6 @@ describeDb("the complete stream over Postgres", () => {
         transaction: async (txid) => node.bodies.get(txid)!,
       },
       store: new PostgresMempoolStore(pool),
-      network: "mainnet",
       log: () => undefined,
     });
     await recorder.pass();

@@ -1,3 +1,4 @@
+import { CHAIN_NETWORK } from "../chain-network";
 import type { MempoolKind } from "../mempool-kind";
 import type { V1TransactionListItem, V1Transfer } from "../v1/dto";
 import type { EndReason } from "./connection";
@@ -6,6 +7,10 @@ import type { EndReason } from "./connection";
 
 export const CHANNELS = ["blocks", "mempool", "mined", "swaps"] as const;
 export type Channel = (typeof CHANNELS)[number];
+/** The channels this chain has: no protocol swaps testnet coins. */
+export const SERVED_CHANNELS: readonly Channel[] = CHANNELS.filter(
+  (channel) => channel !== "swaps" || CHAIN_NETWORK === "mainnet",
+);
 /** What a client gets that names none. The later channels are only for those who ask. */
 export const DEFAULT_CHANNELS = ["blocks", "mempool"] as const satisfies readonly Channel[];
 /** How a channel is written in an event's id. Published in every id: never change one. */
@@ -86,6 +91,8 @@ export interface ChannelState {
 }
 
 export interface HelloEvent {
+  /** The chain all of it is about. */
+  network: "mainnet" | "testnet";
   channels: Partial<Record<Channel, ChannelState & { limits: string }>>;
   resumed: boolean;
   /** With the `blocks` channel: our chain at this event's place, newest first. */
@@ -209,12 +216,25 @@ export const REREAD: Record<Channel, string> = {
   swaps: "/v1/crosschain/transfers",
 };
 
+/** How many mined transactions our node never listed as pending: counted on mainnet only. */
+const NEVER_LISTED = {
+  mainnet:
+    "About 1% of mined transactions (402 of 39,786 counted on 2026-12-30) were never listed by our node first and are never announced.",
+  testnet:
+    "Some mined transactions are never listed by our node first and are never announced; how many has not been counted on testnet.",
+}[CHAIN_NETWORK];
+
+/** Testnet forgets what left a day ago, and so announces it afresh if it comes back later. */
+const RETURNED = {
+  mainnet: "One that leaves and returns is not announced again",
+  testnet: "One that leaves and returns within a day is not announced again",
+}[CHAIN_NETWORK];
+
 /** What each channel cannot promise, said in every `hello`. */
 export const CHANNEL_LIMITS: Record<Channel, string> = {
   blocks:
     "A block can still be undone by a reorg: wait for confirmations. A reorg undone between two of our reads, a second apart, is not announced. If our node were cut off from the network, this would look like a quiet chain.",
-  mempool:
-    "Our own node's mempool. About 1% of mined transactions (402 of 39,786 counted on 2026-12-30) were never listed by our node first and are never announced. One that leaves and returns is not announced again, leaving is not announced, and an event can come after the block that holds the transaction.",
+  mempool: `Our own node's mempool. ${NEVER_LISTED} ${RETURNED}, leaving is not announced, and an event can come after the block that holds the transaction.`,
   mined:
     "Every transaction of every block we announce, up to 200 a block: past that the event says where to read them. What holds for `blocks` holds here.",
   swaps:

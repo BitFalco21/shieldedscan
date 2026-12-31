@@ -14,7 +14,7 @@ import {
   type IronwoodInflowRow,
 } from "../analytics-routes";
 import { DAY_SECONDS, utcDayFromSeconds } from "@/domain/time";
-import { MAINNET_SITE_URL as SITE } from "@/lib/network";
+import { MAINNET_SITE_URL } from "@/lib/network";
 import { amount } from "./format";
 import { orchardDrainWire } from "./orchard-drain";
 import { loadOrchardDrain } from "../orchard-drain";
@@ -489,6 +489,8 @@ export interface V1SeriesDeps {
   pool: Pool;
   /** Per network; the route answers about the chain the pool indexes. */
   ironwoodActivationHeight: number;
+  /** The site whose charts the answers point to. Mainnet's if unset. */
+  site?: string;
   now?: () => number;
 }
 
@@ -504,7 +506,7 @@ export const V1_SERIES_PATHS = [
 
 export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
   const app = new Hono();
-  const { pool } = deps;
+  const { pool, site = MAINNET_SITE_URL } = deps;
   const now = deps.now ?? Date.now;
   const nowSec = () => Math.floor(now() / 1000);
 
@@ -572,7 +574,7 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
             w.interval === "day" ? (rows.at(-1)?.ts ?? null) : null,
             nowSec(),
           ),
-          source: { name: "ShieldedScan", url: `${SITE}/charts/pool-balances` },
+          source: { name: "ShieldedScan", url: `${site}/charts/pool-balances` },
           basis:
             "closing balance of each shielded pool at the period's highest block; a level, not a flow — never sum points. The transparent and lockbox pools are at /v1/supply.",
           data: { interval: w.interval, points },
@@ -601,7 +603,7 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
         {
           query: { from: w.from, to: w.to, interval: w.interval, pool: pools },
           coverage: built.coverage,
-          source: { name: "ShieldedScan", url: `${SITE}/shielded` },
+          source: { name: "ShieldedScan", url: `${site}/shielded` },
           basis:
             "transactions that used each pool (carried a bundle in it), split by kind; a pool migration uses two pools and is counted in both, so pools do not sum. `notes.atClose` is the pool's note commitment tree size at the period's last block, as the node reports it: every note ever created in the pool, spent or not — the anonymity set a spend from it hides in. Sprout's is not reported.",
           data: built.data,
@@ -658,7 +660,7 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
         {
           query: { from: w.from, to: w.to, interval: w.interval },
           coverage: seriesCoverage(w, rows.at(-1)?.ts ?? null, nowSec()),
-          source: { name: "ShieldedScan", url: `${SITE}/charts/difficulty` },
+          source: { name: "ShieldedScan", url: `${site}/charts/difficulty` },
           basis:
             "averages weighted by block, so a month's figure equals the mean over every block in it",
           data: { interval: w.interval, points },
@@ -747,7 +749,7 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
         {
           query: { from: w.from, to: w.to, interval: w.interval },
           coverage,
-          source: { name: "ShieldedScan", url: `${SITE}/charts/median-fee` },
+          source: { name: "ShieldedScan", url: `${site}/charts/median-fee` },
           basis:
             "fee paid per transaction, coinbase excluded; percentiles are computed over the period's own transactions and must never be averaged across periods",
           data: {
@@ -790,7 +792,7 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
     return c.json({
       query: {},
       coverage: { status: "complete", notes: [] },
-      source: { name: "ShieldedScan", url: `${SITE}/shielded` },
+      source: { name: "ShieldedScan", url: `${site}/shielded` },
       basis:
         "every term is the counterparty's own published value balance, netted across every transaction since activation; nothing is apportioned. balance = fromOrchard + fromSapling + fromSprout + fromTransparent + mined − feesPaid. `orchard` follows Orchard emptying into Ironwood per complete UTC day: `migrated` is the day's migrations from Orchard alone (the rule /v1/analytics/migrations applies, as Ironwood received them), `remaining` Orchard's balance at the day's last block, and `shareMigrated` everything migrated through the day as a share of Orchard's balance at the block before activation (`beforeActivation`). Migrations drawing on two or more pools at once, not necessarily Orchard, are counted apart in `migratedFromSeveralPools`, never apportioned.",
       data: {
@@ -879,7 +881,7 @@ export function v1SeriesRoutes(deps: V1SeriesDeps): Hono {
     return c.json({
       query: {},
       coverage: { status: "complete", notes: [] },
-      source: { name: "ShieldedScan", url: `${SITE}/charts/median-fee` },
+      source: { name: "ShieldedScan", url: `${site}/charts/median-fee` },
       basis:
         "coinbase excluded throughout. A record is named only when it is unique (ties = 1). transparentValue covers transactions with a public amount only — never the largest transaction on Zcash, whose shielded amounts are encrypted. crossings are the largest single shielding (transparent value into the pools), unshielding (out of them) and pool migration, each measured by the balances the pools themselves publish.",
       data: {

@@ -118,7 +118,7 @@ their live state from it.
 ## Testnet
 
 Testnet is a separate deployment, never a parameter of one: its own node, database, services and
-frontend. Set `ZCASH_NETWORK=testnet` on the API and crawler (and `ZCASH_P2P_PORT` to the testnet
+frontend. Set `ZCASH_NETWORK=testnet` on the API, the stream and the crawler (and `ZCASH_P2P_PORT` to the testnet
 port), and `NEXT_PUBLIC_NETWORK=testnet` on the frontend. Pages that only make sense on mainnet,
 such as cross-chain and prices, are absent there.
 

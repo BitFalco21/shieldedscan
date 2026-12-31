@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LIFETIME_SEC } from "../stream/clients";
+import { V1_STREAM_LIMITS, V1_TESTNET_LIMITS } from "../v1/descriptor";
 
 /**
  * Which container answers which path on the API host. The rate-limit tests read the zones; this
@@ -104,16 +105,50 @@ describe("the API host's routing", () => {
 
   it("keeps open WebSockets through a reload for as long as the stream lets them live", () => {
     for (const file of ["server/Caddyfile", "server/Caddyfile.onion"]) {
-      const stream = readFileSync(file, "utf8").match(
-        /^\treverse_proxy @\w*v1_stream [^{\n]*\{\n([^}]*)\}/m,
-      )![1]!;
-      const minutes = Number(stream.match(/^\t\tstream_close_delay (\d+)m$/m)?.[1]);
-      expect(minutes * 60, file).toBeGreaterThan(LIFETIME_SEC[1]);
+      const streams = [
+        ...readFileSync(file, "utf8").matchAll(
+          /^\treverse_proxy @\w*v1_stream\w* [^{\n]*\{\n([^}]*)\}/gm,
+        ),
+      ];
+      expect(streams, file).toHaveLength(file.endsWith("onion") ? 1 : 2);
+      for (const [, body] of streams) {
+        const minutes = Number(/^\t\tstream_close_delay (\d+)m$/m.exec(body!)?.[1]);
+        expect(minutes * 60, file).toBeGreaterThan(LIFETIME_SEC[1]);
+      }
     }
   });
 
-  it("leaves the testnet host on its own API alone", () => {
+  it("limits /v1 on testnet as its descriptor says, in zones mainnet does not share", () => {
+    const testnet = block("api-testnet.shieldedscan.xyz");
+    const zones = (body: string) =>
+      new Map(
+        [...body.matchAll(/zone (\w+) \{\s+key \S+\s+events (\d+)\s+window (\S+)/g)].map((m) => [
+          m[1]!,
+          { events: Number(m[2]), windowSeconds: m[3] === "1s" ? 1 : 60 },
+        ]),
+      );
+    const here = zones(testnet);
+    const { blockList, ...all } = V1_TESTNET_LIMITS;
+    expect(here.get("v1_testnet_burst")).toEqual(all.perIpBurst);
+    expect(here.get("v1_testnet_ip")).toEqual(all.perIpSustained);
+    expect(here.get("v1_testnet_global")).toEqual(all.globalCeiling);
+    expect(here.get("v1_blocks_testnet_burst")).toEqual(blockList.perIpBurst);
+    expect(here.get("v1_blocks_testnet_ip")).toEqual(blockList.perIpSustained);
+    expect(here.get("v1_blocks_testnet_global")).toEqual(blockList.globalCeiling);
+    expect(here.get("v1_stream_testnet_ip")).toEqual(V1_STREAM_LIMITS.perIpSustained);
+    expect(here.get("v1_stream_testnet_global")).toEqual(V1_STREAM_LIMITS.globalCeiling);
+    const mainnet = zones(block("api.shieldedscan.xyz"));
+    for (const name of here.keys()) expect(mainnet.has(name), name).toBe(false);
+    // The stream reconnects all at once, more than the general ceiling lets through.
+    expect(testnet).toMatch(/@v1_testnet \{\s*path \/v1 \/v1\/\*\s*not path \/v1\/stream /);
+    // The 20 a minute of the private paths must not hold a public caller back, nor a refusal hide.
+    expect(testnet).toMatch(/@unauthenticated_testnet \{[^}]*not path \/v1 \/v1\/\*/);
+    expect(testnet).toMatch(/handle_errors 429 \{[^}]*Access-Control-Allow-Origin "\*"/);
+  });
+
+  it("leaves the testnet host on its own API and stream alone", () => {
     expect(proxies(block("api-testnet.shieldedscan.xyz"))).toEqual([
+      { matcher: "@v1_stream_testnet", upstream: "explorer-stream-testnet:8080" },
       { matcher: null, upstream: "explorer-api-testnet:8080" },
     ]);
   });

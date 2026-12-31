@@ -20,7 +20,7 @@ import { createPool } from "./pg-pool";
  * when it leaves, so a later read can state how long transactions waited to be mined, as our node
  * saw it. The tables and the read side's rules are in `schema.sql` (`mempool_tx`).
  *
- * Kept off every request path: the primary runs it on mainnet only, on a pool and node clients of
+ * Kept off every request path: the primary runs it, on a pool and node clients of
  * its own. A pass never throws; a failure is logged and the next pass retries.
  *
  * Three independent loops:
@@ -127,6 +127,8 @@ export interface MempoolRecorderStore {
   withoutSide(limit: number): Promise<string[]>;
   /** Drop the transparent sides of transactions that left before `goneBefore`. */
   pruneSides(goneBefore: number): Promise<void>;
+  /** Drop up to `PRUNE_BATCH` transactions that left before `goneBefore`; how many it dropped. */
+  pruneGone(goneBefore: number): Promise<number>;
   /**
    * Rows first polled since `sinceSec` whose actions are unknown, or whose kind is while they are
    * still held; newest first, at most `limit`.
@@ -137,7 +139,11 @@ export interface MempoolRecorderStore {
 export interface MempoolRecorderDeps {
   rpc: MempoolRecorderRpc;
   store: MempoolRecorderStore;
-  network: string;
+  /**
+   * How long a transaction that left is kept. Unset: for good, as mainnet's waits are read from them.
+   * Testnet sets it: its coins are free, so anybody could fill the table.
+   */
+  keepGoneSec?: number | undefined;
   log: (message: string) => void;
   /** Milliseconds; injected for tests. */
   now?: () => number;
@@ -146,6 +152,9 @@ export interface MempoolRecorderDeps {
 const TXID = /^[0-9a-f]{64}$/;
 /** How often one kind of failure is logged while it persists. */
 const LOG_EVERY_MS = 60_000;
+const PRUNE_EVERY_MS = 60_000;
+/** A pass drops at most this many, well inside the pool's statement limit however many there are. */
+export const PRUNE_BATCH = 5_000;
 
 /** The row a new listing writes, censored where its first-seen is not a measurement. */
 export function rowOf(
@@ -201,15 +210,15 @@ export class MempoolRecorder {
   #draining = false;
   #polling = false;
   #dropped = 0;
+  readonly #keepGoneSec: number | null;
   #sidesAtMs = 0;
+  #prunedAtMs = 0;
   readonly #lastLogged = new Map<string, number>();
   #pollTimer: NodeJS.Timeout | null = null;
   #actionsTimer: NodeJS.Timeout | null = null;
 
   constructor(deps: MempoolRecorderDeps) {
-    if (deps.network !== "mainnet") {
-      throw new Error(`the mempool recorder runs on mainnet only (got ${deps.network})`);
-    }
+    this.#keepGoneSec = deps.keepGoneSec ?? null;
     this.#rpc = deps.rpc;
     this.#store = deps.store;
     this.#log = deps.log;
@@ -321,6 +330,7 @@ export class MempoolRecorder {
         this.#lastLogged.delete("rpc");
         this.#lastLogged.delete("db");
         await this.#keepSides(pollMs);
+        await this.#forgetGone(pollMs);
       } catch (error) {
         this.#lastPassOk = false;
         this.#warn("db", `write failed: ${message(error)}`);
@@ -434,6 +444,18 @@ export class MempoolRecorder {
       if (room > 0) for (const txid of await this.#store.withoutSide(room)) this.#enqueue(txid);
     } catch (error) {
       this.#warn("sides", `transparent sides not kept: ${message(error)}`);
+    }
+  }
+
+  /** Where departed transactions are not kept for good: a batch a minute, or a pass while behind. */
+  async #forgetGone(pollMs: number): Promise<void> {
+    if (this.#keepGoneSec === null || pollMs - this.#prunedAtMs < PRUNE_EVERY_MS) return;
+    this.#prunedAtMs = pollMs;
+    try {
+      const dropped = await this.#store.pruneGone(Math.floor(pollMs / 1000) - this.#keepGoneSec);
+      if (dropped === PRUNE_BATCH) this.#prunedAtMs = 0;
+    } catch (error) {
+      this.#warn("prune", `departed transactions not pruned: ${message(error)}`);
     }
   }
 
@@ -712,6 +734,18 @@ export class PostgresMempoolStore implements MempoolRecorderStore {
 
   async withoutSide(limit: number): Promise<string[]> {
     return heldWithoutSide(this.pool, limit);
+  }
+
+  async pruneGone(goneBefore: number): Promise<number> {
+    // What left by then was listed before it: that walks the index on `first_polled_at`, oldest first.
+    const { rowCount } = await this.pool.query(
+      // By place, not by txid: a join on the ids scans the whole table once it is large.
+      `DELETE FROM mempool_tx WHERE ctid = ANY(ARRAY(
+         SELECT ctid FROM mempool_tx WHERE first_polled_at < $1 AND gone_at < $1
+          ORDER BY first_polled_at LIMIT ${PRUNE_BATCH})) AND gone_at < $1`,
+      [goneBefore],
+    );
+    return rowCount ?? 0;
   }
 
   async pruneSides(goneBefore: number): Promise<void> {

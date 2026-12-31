@@ -5,6 +5,7 @@ import {
   ACTIONS_PER_RUN,
   ACTIONS_QUEUE_MAX,
   MempoolRecorder,
+  PRUNE_BATCH,
   SIDES_EVERY_MS,
   SPAN_GAP_SEC,
   UPSERT_CHUNK,
@@ -137,6 +138,12 @@ class FakeStore implements MempoolRecorderStore {
   async pruneSides(goneBefore: number) {
     this.pruned.push(goneBefore);
   }
+  forgotten: number[] = [];
+  toForget: number[] = [];
+  async pruneGone(goneBefore: number) {
+    this.forgotten.push(goneBefore);
+    return this.toForget.shift() ?? 0;
+  }
 }
 
 /** A body with `n` Orchard actions and no transparent side: `n` logical actions. */
@@ -157,7 +164,7 @@ function body(n: number): RpcTransaction {
   };
 }
 
-function harness() {
+function harness(keepGoneSec?: number) {
   let clockMs = T0 * 1000;
   let mempool: Record<string, RawMempoolEntry> = {};
   let tip = { height: 100, hash: "h100" };
@@ -175,7 +182,7 @@ function harness() {
       transaction: (txid) => bodies(txid),
     },
     store,
-    network: "mainnet",
+    keepGoneSec,
     log: (m) => logs.push(m),
     now: () => clockMs,
   });
@@ -216,20 +223,20 @@ const entry = (
 });
 
 describe("mempool recorder", () => {
-  it("refuses any network but mainnet", () => {
-    expect(
-      () =>
-        new MempoolRecorder({
-          rpc: {
-            mempool: async () => ({}),
-            tip: async () => ({ height: 1, hash: "h" }),
-            transaction: async () => body(1),
-          },
-          store: new FakeStore(),
-          network: "testnet",
-          log: () => {},
-        }),
-    ).toThrow(/mainnet only/);
+  it("forgets departed transactions where told to, faster while behind, and never otherwise", async () => {
+    const forgetful = harness(86_400);
+    const keeping = harness();
+    // A full batch says there are more: the next pass goes on, and only then does a minute go by.
+    forgetful.store.toForget = [PRUNE_BATCH, 3];
+    for (const h of [forgetful, keeping]) {
+      for (const seconds of [0, 3, 3, 57]) {
+        h.advance(seconds);
+        await h.recorder.pass();
+      }
+    }
+    const now = forgetful.nowSec - 86_400;
+    expect(forgetful.store.forgotten).toEqual([now - 63, now - 60, now]);
+    expect(keeping.store.forgotten).toEqual([]);
   });
 
   it("writes a burst once, with the node's time as first seen, and nothing per poll after", async () => {
@@ -558,7 +565,6 @@ describe("mempool recorder", () => {
         transaction: async () => body(1),
       },
       store: new FakeStore(),
-      network: "mainnet",
       log: () => undefined,
     });
     await recorder.pass();

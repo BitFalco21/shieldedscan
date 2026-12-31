@@ -42,6 +42,12 @@ export const SITE_URL: Record<ZcashNetwork, string> = {
   testnet: TESTNET_SITE_URL,
 };
 
+/** The public API's origin per network. */
+export const API_URL: Record<ZcashNetwork, string> = {
+  mainnet: "https://api.shieldedscan.xyz",
+  testnet: "https://api-testnet.shieldedscan.xyz",
+};
+
 /**
  * Routes that exist on the mainnet deployment only (testnet `notFound()`s them), so the network
  * toggle never offers a testnet twin of a missing page. Each depends on a price, a market, a
@@ -104,4 +110,5 @@ export function siblingUrl(pathname: string, target: ZcashNetwork): string {
  * The coin's ticker on this deployment's network: testnet coins are TAZ, not ZEC, by the
  * ecosystem's convention. `lib/format.ts` reads this for every amount suffix.
  */
-export const coinTicker = isTestnet ? "TAZ" : "ZEC";
+export const COIN: Record<ZcashNetwork, string> = { mainnet: "ZEC", testnet: "TAZ" };
+export const coinTicker = COIN[network];

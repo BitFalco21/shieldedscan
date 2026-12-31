@@ -1,7 +1,8 @@
 import type { Context, Next } from "hono";
 import { cors } from "hono/cors";
-import { etag } from "hono/etag";
+import { etag, RETAINED_304_HEADERS } from "hono/etag";
 import { requestId } from "hono/request-id";
+import type { UpgradeNetwork } from "@/domain";
 import { NodeRpcError } from "../node-rpc";
 import type { V1Error } from "./dto";
 import { ParamError, acceptedParams, isUnknownParam } from "./params";
@@ -189,6 +190,9 @@ export function limitParam(raw: string | undefined, fallback = 25, max = 100): n
   return Math.min(Math.max(1, Math.floor(parsed)), max);
 }
 
+/** The header that names the chain an answer is about. */
+export const NETWORK_HEADER = "X-Zcash-Network";
+
 /** Whether a URL carries a control character, raw or percent-encoded. */
 function hasControlCharacter(url: string): boolean {
   if (/[\u0000-\u001f\u007f]/.test(url)) return true;
@@ -203,7 +207,7 @@ function hasControlCharacter(url: string): boolean {
  * add `Vary: Origin` and multiply every cache key by the number of origins on the
  * internet. GET/HEAD/OPTIONS only; nothing here writes.
  */
-export function v1Middleware() {
+export function v1Middleware(network: UpgradeNetwork = "mainnet") {
   return [
     requestId(),
     cors({
@@ -215,6 +219,7 @@ export function v1Middleware() {
         "ETag",
         "Retry-After",
         "X-Request-Id",
+        NETWORK_HEADER,
         "Content-Disposition",
         "Link",
         "X-Source",
@@ -227,8 +232,9 @@ export function v1Middleware() {
       maxAge: 86400,
       credentials: false,
     }),
-    etag(),
+    etag({ retainedHeaders: [...RETAINED_304_HEADERS, NETWORK_HEADER.toLowerCase()] }),
     async (c: Context, next: Next) => {
+      c.header(NETWORK_HEADER, network);
       if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
         c.header("Allow", "GET, HEAD, OPTIONS");
         return c.json(errorBody(c, "method_not_allowed", "this API is read-only"), 405);

@@ -265,7 +265,10 @@ export function toTransactionDetail(
   tx: Transaction,
   includeRaw: boolean,
   window: { inputsFrom?: number; outputsFrom?: number } = {},
-  crossings: { total: number; transfers: CrossChainTransfer[] } | null = null,
+  /** Null when the swaps could not be read; undefined where there are none to read (testnet). */
+  crossings: { total: number; transfers: CrossChainTransfer[] } | null | undefined,
+  /** What this chain's coin is called. */
+  ticker: string,
 ): V1TransactionDetail {
   const unknowns: V1Unknowns = {};
   if (crossings === null) unknowns.crosschain = "unmeasured";
@@ -314,11 +317,15 @@ export function toTransactionDetail(
         orchard: tx.orchard,
         ironwood: tx.ironwood,
       },
-      summary: txActionText(tx),
-      crosschain:
-        crossings === null
-          ? null
-          : { total: crossings.total, transfers: crossings.transfers.map(toTransfer) },
+      summary: txActionText(tx, ticker),
+      ...(crossings === undefined
+        ? {}
+        : {
+            crosschain:
+              crossings === null
+                ? null
+                : { total: crossings.total, transfers: crossings.transfers.map(toTransfer) },
+          }),
       asOf: Math.floor(Date.now() / 1000),
     },
     unknowns,

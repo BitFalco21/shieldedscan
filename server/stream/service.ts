@@ -1,6 +1,7 @@
 import type { Server } from "node:http";
 import { Clients } from "./clients";
 import { EventLog } from "./event-log";
+import { SERVED_CHANNELS } from "./events";
 import { Feed } from "./feed";
 import { MAX_MINED_LISTED } from "./mined";
 import { Movements } from "./movements";
@@ -190,7 +191,7 @@ export function createStreamService({ reader, report }: StreamServiceDeps): Stre
       void loop("addresses", readMovements);
       void loop("payments", readPayments);
       void loop("mined", readMined);
-      void loop("swaps", readSwaps, READ_SWAPS_EVERY_MS);
+      if (SERVED_CHANNELS.includes("swaps")) void loop("swaps", readSwaps, READ_SWAPS_EVERY_MS);
       timers.push(
         setInterval(() => {
           feed.tick(now());

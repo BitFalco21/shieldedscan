@@ -17,7 +17,7 @@ import { MempoolRecorder, PostgresMempoolStore, mempoolRecorderPool } from "../m
 import { MempoolWaitTracker } from "../mempool-waits-tracker";
 import { HttpNodeRpc } from "../node-rpc";
 import { createPool } from "../pg-pool";
-import { NETWORK } from "./config";
+import { IS_TESTNET, NETWORK } from "./config";
 import { PoolUsageTracker, chainDayExtent } from "../pool-usage";
 import { QuantumTracker } from "../quantum";
 import { backfillPriceHistory, refreshRecentPrices } from "../price-history";
@@ -283,7 +283,7 @@ const CHAIN_AMOUNT_INTERVAL_MS = 10 * 60_000;
 const CHAIN_AMOUNT_LOOKBACK_SEC = 3 * 86_400;
 
 /**
- * The mempool recorder (`mempool-recorder.ts`): the primary on mainnet only. Isolated from every
+ * The mempool recorder (`mempool-recorder.ts`): the primary only. Isolated from every
  * request path: one pool of two connections with a short statement bound, and two node clients of
  * its own, so a slow node or database delays only the recorder. The poll's client allows two
  * reads at once; the body client one call at a time, each cut at two seconds.
@@ -312,7 +312,7 @@ export function startMempoolRecorder(
       transaction: (txid) => bodyRpc.getRawTransaction(txid),
     },
     store: new PostgresMempoolStore(pool),
-    network: NETWORK,
+    keepGoneSec: IS_TESTNET ? 86_400 : undefined,
     log,
   });
   pool.on("error", (error) => {

@@ -384,14 +384,14 @@ export function txAction(tx: Transaction): TxAction {
 }
 
 /** How a sentence part reads in plain text — the page draws chips; an API answer has words. */
-function partText(p: ActionPart): string {
+function partText(p: ActionPart, ticker: string): string {
   switch (p.kind) {
     case "text":
     case "verb":
       return p.text;
     case "zec":
       // Encrypted on-chain: the page draws the Veil; in words it is said, never a number.
-      return p.zat === null ? "an encrypted amount" : `${formatZecAmount(p.zat)} ZEC`;
+      return p.zat === null ? "an encrypted amount" : `${formatZecAmount(p.zat)} ${ticker}`;
     case "end": {
       const name =
         p.end === "transparent"
@@ -417,7 +417,14 @@ function partText(p: ActionPart): string {
  * transaction in the site's own words — which never name an output as the payment. `notOnChain` is
  * the `limit` line.
  */
-export function txActionText(tx: Transaction): { text: string; notOnChain: string } {
+export function txActionText(
+  tx: Transaction,
+  /** What this chain's coin is called: TAZ on testnet. */
+  ticker = "ZEC",
+): { text: string; notOnChain: string } {
   const action = txAction(tx);
-  return { text: `${action.parts.map(partText).join("")}.`, notOnChain: action.limit };
+  return {
+    text: `${action.parts.map((part) => partText(part, ticker)).join("")}.`,
+    notOnChain: action.limit,
+  };
 }

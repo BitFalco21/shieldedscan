@@ -17,6 +17,7 @@ import {
   loadHalvingEvents,
   observedBlockIntervalSeconds,
   richListStanding,
+  type RichListStanding,
 } from "../network-routes";
 import {
   classifySearchQuery,
@@ -40,6 +41,7 @@ import {
   type UnifiedReceiver,
   type UpgradeNetwork,
 } from "@/domain";
+import { COIN } from "@/lib/network";
 import type {
   V1Address,
   V1PostQuantum,
@@ -81,6 +83,7 @@ import {
 import { readBlockPoolBalances } from "./block-pools";
 import { v1ReferenceRoutes } from "./reference";
 import { v1DescriptorRoutes } from "./descriptor";
+import { networkSurface, refuseOtherNetwork } from "./network-surface";
 import { v1PriceRoutes } from "./prices";
 import { v1CrossChainRoutes, venueHealthReader } from "./crosschain";
 import { exportLayer } from "./export/layer";
@@ -166,14 +169,16 @@ export interface V1Extras {
  * drift. Nullable keys are always emitted, null when unmeasured and with an `unknowns` reason;
  * an omitted key behaves differently from an explicit null under a spread.
  */
-function liveFacts(extras: V1Extras | undefined) {
+function liveFacts(extras: V1Extras | undefined, network: UpgradeNetwork) {
   const price = extras?.price?.current() ?? null;
   const stats = extras?.stats24h?.current() ?? null;
   const unknowns: V1Unknowns = {};
-  if (!price) {
+  // A testnet coin has no price to be unknown: the keys are left out there.
+  const priced = network === "mainnet";
+  if (priced && !price) {
     unknowns["priceUsd"] = "unmeasured";
     unknowns["priceChange24hPct"] = "unmeasured";
-  } else if (price.change24hPct === null) {
+  } else if (priced && price?.change24hPct === null) {
     unknowns["priceChange24hPct"] = "unmeasured";
   }
   if (!stats) {
@@ -184,8 +189,9 @@ function liveFacts(extras: V1Extras | undefined) {
     stats,
     unknowns,
     fields: {
-      priceUsd: price?.usd ?? null,
-      priceChange24hPct: price?.change24hPct ?? null,
+      ...(priced
+        ? { priceUsd: price?.usd ?? null, priceChange24hPct: price?.change24hPct ?? null }
+        : {}),
       txCount24h: stats?.txCount24h ?? null,
     },
   };
@@ -303,6 +309,10 @@ function toV1Receiver(r: UnifiedReceiver): V1UnifiedReceiver {
 /** Longer than the hundred blocks a reorg can reach, at either block spacing. */
 const REORG_WINDOW_SEC = 3 * 3_600;
 
+/** Why an address has no rank: it holds nothing, or the list was never built here (height 0). */
+const rankless = (standing: RichListStanding): "unmeasured" | "nonexistent" =>
+  standing.onList || standing.computedHeight === 0 ? "unmeasured" : "nonexistent";
+
 const PQ_WITH_ORCHARD_NOTE =
   "This address also has a shielded receiver, whose payments are private: the figures here are its post-quantum receiver's only, never the whole address's.";
 
@@ -321,10 +331,18 @@ export function v1Routes(deps: V1Deps): Hono {
   const labelsMemo = new Cached<LabelledBalances>(60_000);
   // Two passes over every balance per answer, so at most one read a minute whoever asks.
   const richListMemo = new Cached<RichListSummary>(60_000);
-  for (const middleware of v1Middleware()) app.use("/v1/*", middleware);
-  app.use("/v1", ...v1Middleware());
-  // After the stack above, so a file is written before its ETag is computed.
-  app.use("/v1/*", exportLayer());
+  const network = deps.network ?? "mainnet";
+  for (const middleware of [...v1Middleware(network), networkSurface(network)]) {
+    app.use("/v1/*", middleware);
+  }
+  app.use("/v1", ...v1Middleware(network), networkSurface(network));
+  // After the stack above, so a file is written before its ETag is computed. Without its registry
+  // (testnet) it refuses every file: one would not say which chain's coins it lists.
+  app.use("/v1/*", exportLayer(network === "mainnet" ? {} : { exports: {} }));
+  app.use("/v1/addresses/*", (c, next) => {
+    refuseOtherNetwork(c.req.path.split("/")[3] ?? "", network);
+    return next();
+  });
 
   const venueHealth = venueHealthReader(deps.store, deps.enabledProtocols);
 
@@ -388,7 +406,13 @@ export function v1Routes(deps: V1Deps): Hono {
   const mempoolMemo = new Cached<MempoolStats>(10_000);
   const monthlyMemo = new Cached<Awaited<ReturnType<typeof loadMonthlySeries>>>(600_000);
 
-  app.route("/", v1DescriptorRoutes((deps.extensions ?? []).flatMap((e) => e.endpoints)));
+  app.route(
+    "/",
+    v1DescriptorRoutes(
+      (deps.extensions ?? []).flatMap((e) => e.endpoints),
+      network,
+    ),
+  );
 
   // ---------------------------------------------------------------------------- status
 
@@ -397,7 +421,7 @@ export function v1Routes(deps: V1Deps): Hono {
     if (!deps.chain) return upstreamDown(c, "the chain source");
 
     const facts = await deps.chain.getChainFacts();
-    const { stats, unknowns, fields } = liveFacts(deps.extras);
+    const { stats, unknowns, fields } = liveFacts(deps.extras, network);
 
     setCache(c, "tip");
     return c.json({
@@ -411,13 +435,17 @@ export function v1Routes(deps: V1Deps): Hono {
               numerator: Math.round((stats.fullyShieldedPct24h / 100) * stats.txCount24h),
               denominator: stats.txCount24h,
             },
-      crosschain: {
-        venues: (await venueHealth()).map(({ protocol, enabled, live }) => ({
-          protocol,
-          enabled,
-          live,
-        })),
-      },
+      ...(network === "mainnet"
+        ? {
+            crosschain: {
+              venues: (await venueHealth()).map(({ protocol, enabled, live }) => ({
+                protocol,
+                enabled,
+                live,
+              })),
+            },
+          }
+        : {}),
       ...(Object.keys(unknowns).length ? { unknowns } : {}),
       asOf: Math.floor(Date.now() / 1000),
     } satisfies V1Status);
@@ -454,7 +482,6 @@ export function v1Routes(deps: V1Deps): Hono {
     // The value pools partition the supply; one not reported means the node withheld it and the
     // partition cannot claim to sum. The exception is NU8's FDLDF lockbox, which the node reports
     // unmonitored while empty: absent there is zero by consensus outside a ZIP 1018 stream window.
-    const network = deps.network ?? "mainnet";
     const reported = new Set(breakdown.pools.map((p) => p.pool));
     const complete =
       reported.size === breakdown.pools.length &&
@@ -474,7 +501,7 @@ export function v1Routes(deps: V1Deps): Hono {
     rejectUnknownParams(c, ["format"]);
     if (!deps.chain) return upstreamDown(c, "the chain source");
     const breakdown = await deps.chain.getSupplyBreakdown();
-    const body = toCirculating(breakdown, deps.network ?? "mainnet");
+    const body = toCirculating(breakdown, network);
     setCache(c, "tip");
     if (c.req.query("format") === "json") return c.json(body);
     return c.text(body.circulatingZec);
@@ -553,7 +580,7 @@ export function v1Routes(deps: V1Deps): Hono {
     rejectUnknownParams(c, []);
     if (!deps.chain) return noChainSource(c);
     const facts = await deps.chain.getChainFacts();
-    const { stats, unknowns, fields } = liveFacts(deps.extras);
+    const { stats, unknowns, fields } = liveFacts(deps.extras, network);
     setCache(c, "tip");
     return c.json({
       ...facts,
@@ -642,7 +669,7 @@ export function v1Routes(deps: V1Deps): Hono {
     if (!block) return c.json(errorBody(c, "not_found", "no such block"), 404);
     // A block young enough to be replaced by a reorg is kept for seconds, not minutes.
     const young = Date.now() / 1000 - block.timestamp < REORG_WINDOW_SEC;
-    const pools = await readBlockPoolBalances(deps.chainIndex, block, deps.network ?? "mainnet");
+    const pools = await readBlockPoolBalances(deps.chainIndex, block, network);
     // Balances the index could not state yet are kept briefly, never for as long as the block.
     setCache(c, young || pools.balances === null ? "listHead" : "aggregate");
     const stated = toBlock(block, "stated");
@@ -705,9 +732,12 @@ export function v1Routes(deps: V1Deps): Hono {
      */
     const [indexed, crossings] = await Promise.all([
       deps.chainIndex ? deps.chainIndex.getTransaction(txid) : undefined,
-      Promise.resolve()
-        .then(() => deps.store.byZcashTxid(txid, MAX_SWAP_LEGS))
-        .catch(() => null),
+      // No protocol swaps testnet coins, so there the field is left out rather than zero.
+      network === "mainnet"
+        ? Promise.resolve()
+            .then(() => deps.store.byZcashTxid(txid, MAX_SWAP_LEGS))
+            .catch(() => null)
+        : undefined,
     ]);
     let tx = indexed;
     if (indexed && include === "raw") {
@@ -749,6 +779,7 @@ export function v1Routes(deps: V1Deps): Hono {
           outputsFrom: offset(c.req.query("outputsFrom")),
         },
         crossings,
+        COIN[network],
       ),
     );
   });
@@ -818,7 +849,7 @@ export function v1Routes(deps: V1Deps): Hono {
       );
       const unknowns: V1Unknowns = {};
       if (standing === null) unknowns.rank = "unmeasured";
-      else if (standing.rank === null) unknowns.rank = "nonexistent";
+      else if (standing.rank === null) unknowns.rank = rankless(standing);
       // No rows yet: the address has never been paid, as of the tip, so it has no first or last.
       if (pq.firstSeen === null) unknowns.firstSeen = "nonexistent";
       if (pq.lastSeen === null) unknowns.lastSeen = "nonexistent";
@@ -877,7 +908,7 @@ export function v1Routes(deps: V1Deps): Hono {
       // No row means a zero balance, and a zero-balance address is deleted from the list by
       // construction — so it is genuinely on no rich list. That is an answer. A row always has a
       // rank (it is counted), so `onList` with none would be our gap, never a fact.
-      unknowns.rank = standing.onList ? "unmeasured" : "nonexistent";
+      unknowns.rank = rankless(standing);
     }
     if (txCount === null) unknowns.txCount = "unmeasured";
     setCache(c, "tip");
@@ -1038,6 +1069,7 @@ export function v1Routes(deps: V1Deps): Hono {
       query.type === "post-quantum-address" ||
       query.type === "shielded-address"
     ) {
+      refuseOtherNetwork(query.address, network);
       setCache(c, "aggregate");
       return c.json(
         answer({

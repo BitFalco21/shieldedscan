@@ -62,6 +62,7 @@ import {
   PUBLIC_API_ENABLED,
   USE_POSTGRES,
 } from "./config";
+import { SITE_URL } from "@/lib/network";
 import type { LivePrice, LiveStats24h } from "./live";
 
 /** What the `/v1` sub-app reads from the rest of the process. */
@@ -173,6 +174,7 @@ function v1Extensions(
       routes: v1SeriesRoutes({
         pool: seriesPool,
         ironwoodActivationHeight: IRONWOOD_ACTIVATION_HEIGHT_BY_NETWORK[NETWORK],
+        site: SITE_URL[NETWORK],
       }),
       endpoints: V1_SERIES_PATHS,
     });
@@ -252,7 +254,8 @@ function v1Extensions(
   if (PUBLIC_API_ENABLED && !IS_TESTNET) {
     out.push({ routes: v1NameRoutes(deps.znsNames), endpoints: [V1_NAMES_PATH] });
   }
-  if (deps.publicChainSource) {
+  // Its halving and price are mainnet's.
+  if (deps.publicChainSource && !IS_TESTNET) {
     out.push({
       routes: v1MiningRoutes({
         chain: deps.publicChainSource,

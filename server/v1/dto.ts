@@ -130,11 +130,12 @@ export interface V1Status {
   bestBlockHash: string;
   lastBlockTimestamp: number;
   circulatingSupplyZat: number;
-  priceUsd: number | null;
-  priceChange24hPct: number | null;
+  /** Absent on testnet, like the change and the venues: a testnet coin has no market. */
+  priceUsd?: number | null;
+  priceChange24hPct?: number | null;
   txCount24h: number | null;
   fullyShieldedPct24h: V1Share | null;
-  crosschain: { venues: { protocol: string; enabled: boolean; live: boolean }[] };
+  crosschain?: { venues: { protocol: string; enabled: boolean; live: boolean }[] };
   unknowns?: V1Unknowns;
   asOf: number;
 }
@@ -313,8 +314,9 @@ export interface V1ChainInfo {
   bestBlockHash: string;
   lastBlockTimestamp: number;
   circulatingSupplyZat: number;
-  priceUsd: number | null;
-  priceChange24hPct: number | null;
+  /** Absent on testnet, like the change. */
+  priceUsd?: number | null;
+  priceChange24hPct?: number | null;
   txCount24h: number | null;
   fullyShieldedPct24h: number | null;
   unknowns?: V1Unknowns;
@@ -493,9 +495,9 @@ export interface V1TransactionDetail {
   /**
    * The public cross-chain swaps this transaction is the Zcash leg of, on the protocols this
    * explorer indexes (NEAR Intents, Maya, THORChain). `total: 0` is an answer — not a swap leg
-   * there; null means the swap store could not be read.
+   * there; null means the swap store could not be read. Absent on testnet, which no protocol swaps.
    */
-  crosschain: { total: number; transfers: V1Transfer[] } | null;
+  crosschain?: { total: number; transfers: V1Transfer[] } | null;
   rawHex?: string;
   unknowns?: V1Unknowns;
   asOf: number;

@@ -1,3 +1,4 @@
+import type { UpgradeNetwork } from "./network-upgrade";
 import type { PqPolicy } from "./pq-spend";
 import type { Transaction } from "./transaction";
 import { decodeUnifiedAddress } from "./unified";
@@ -88,6 +89,19 @@ export function classifyZcashAddress(address: string | null | undefined): ZcashA
       : null;
   }
   return null;
+}
+
+/**
+ * The network a public address belongs to, from its prefix. Null for a shielded address and for
+ * anything that is not an address.
+ */
+export function zcashAddressNetwork(address: string): UpgradeNetwork | null {
+  const a = address.trim();
+  if (/^t[13]/.test(a) && TRANSPARENT.test(a)) return "mainnet";
+  if (TRANSPARENT.test(a)) return "testnet";
+  const kind = TRANSPARENT_UNIFIED.test(a) ? classifyZcashAddress(a) : null;
+  if (kind !== "post-quantum" && transparentTargetOfUnified(a) === null) return null;
+  return a.startsWith("tu1") ? "mainnet" : "testnet";
 }
 
 /**
