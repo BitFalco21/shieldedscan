@@ -99,9 +99,7 @@ function dayGaps(w: { fromTs: number; toTs: number }, c: Counted, nowSec: number
   }
   const open = c.days.filter((d) => !isSettled(d));
   for (const d of open.slice(-3)) {
-    gaps.push(
-      `${utcDayFromSeconds(d.day)} is counted only up to the block of ${minuteText(d.countedThrough)}.`,
-    );
+    gaps.push(`${utcDayFromSeconds(d.day)} is counted only up to ${minuteText(d.countedThrough)}.`);
   }
   if (open.length > 3) gaps.push(`${open.length} of the window's days are counted only in part.`);
   const from = Math.max(w.fromTs, GENESIS_DAY_TS);
@@ -273,7 +271,7 @@ export function buildBlocks(
   const gaps =
     "tip" in read
       ? w.toTs > read.tip
-        ? [`Counted through the newest block, mined at ${minuteText(read.tip)}.`]
+        ? [`Counted only up to ${minuteText(read.tip)}.`]
         : w.toTs - 1 > read.settledTo
           ? ["The window ended so recently that a block stamped inside it can still arrive."]
           : []

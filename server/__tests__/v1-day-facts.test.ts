@@ -128,7 +128,7 @@ describe("/v1/analytics/blocks", () => {
     );
     expect(body.data.points.at(-1).periodStart).toBe("2026-09-13T04:00Z");
     expect(body.coverage.status).toBe("partial");
-    expect(body.coverage.notes.join()).toMatch(/Counted through the newest block/);
+    expect(body.coverage.notes).toContain("Counted only up to 2026-09-13T04:59Z.");
   });
 
   it("notes a stored day that is missing, and never draws it as a day without blocks", async () => {
@@ -143,9 +143,7 @@ describe("/v1/analytics/blocks", () => {
 
   it("says a window ends today or later is counted so far", async () => {
     const { body } = await get(`${V1_ANALYTICS_BLOCKS_PATH}?from=2016-10-28&to=2026-12-01`);
-    expect(body.coverage.notes).toContain(
-      "2026-09-13 is counted only up to the block of 2026-09-13T05:00Z.",
-    );
+    expect(body.coverage.notes).toContain("2026-09-13 is counted only up to 2026-09-13T05:00Z.");
     expect(body.data.interval).toBe("month");
   });
 
@@ -157,9 +155,7 @@ describe("/v1/analytics/blocks", () => {
       { blockDays },
     );
     expect(body.coverage.status).toBe("partial");
-    expect(body.coverage.notes[0]).toBe(
-      "2026-09-12 is counted only up to the block of 2026-09-12T15:00Z.",
-    );
+    expect(body.coverage.notes[0]).toBe("2026-09-12 is counted only up to 2026-09-12T15:00Z.");
     expect(body.data.points.map((p: { complete: boolean }) => p.complete)).toEqual([
       true,
       true,
