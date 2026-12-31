@@ -3,7 +3,7 @@ import { isOneOf } from "./closed-set";
 import { parseSeriesSpec, seriesKey, type PlotSeriesSpec } from "./plot-series";
 import {
   MAX_PLOT_POINTS,
-  MAX_PLOT_SERIES,
+  maxSeriesFor,
   PLOT_GRAINS,
   plottableSeries,
   sharedChartProblem,
@@ -136,9 +136,7 @@ export function parsePlottedChart(raw: unknown): PlottedChart | null {
   if (!ts.every((t) => typeof t === "number" && Number.isInteger(t))) return null;
   if (!ts.every((t, i) => i === 0 || t > (ts[i - 1] as number))) return null;
   const series = c.series;
-  if (!Array.isArray(series) || series.length === 0 || series.length > MAX_PLOT_SERIES) {
-    return null;
-  }
+  if (!Array.isArray(series) || series.length === 0) return null;
   const parsed: PlottedSeries[] = [];
   for (const s of series as unknown[]) {
     if (typeof s !== "object" || s === null) return null;
@@ -167,7 +165,8 @@ export function parsePlottedChart(raw: unknown): PlottedChart | null {
   }
   // One axis and one split per chart (`sharedChartProblem`), checked here too: the console must
   // not draw two measures on one scale whatever arrived.
-  if (sharedChartProblem(parsed.map((p) => plottableSeries(p.spec))) !== null) return null;
+  const metas = parsed.map((p) => plottableSeries(p.spec));
+  if (metas.length > maxSeriesFor(metas) || sharedChartProblem(metas) !== null) return null;
   return {
     v: 2,
     type: c.type,

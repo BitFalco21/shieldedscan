@@ -3,6 +3,7 @@ import {
   alignMonths,
   chartCaption,
   chartCaveats,
+  closingDays,
   DAY_SECONDS,
   firstNonZero,
   lastPeriodIsPartial,
@@ -159,6 +160,8 @@ export async function buildChart(
   const rows = await readSources([...new Set(reads.map((p) => p.from.source))], read, cache, today);
 
   const series: PlottedSeries[] = [];
+  const readTo = new Map<string, (number | null)[]>();
+  const notYet: string[] = [];
   for (const { spec, meta, from, monthly } of reads) {
     const read = rows.get(from.source);
     // A source keyed by chain or venue lists only keys that ever moved: one it lacks never did.
@@ -180,6 +183,12 @@ export async function buildChart(
       ? absentBefore(resampled, window, firstNonZero(points))
       : resampled;
     const measured = values.filter((v): v is number => v !== null);
+    // A pool that opened too late to draw a line is left off beside ones that were there, and said so.
+    const opened = meta.omitLeadingZeros === true ? firstNonZero(points) : null;
+    if (reads.length > 1 && opened !== null && opened >= window.starts.at(-1)!) {
+      notYet.push(meta.label);
+      continue;
+    }
     if (measured.length < 2 || measured.every((v) => v === 0)) {
       // Read, and never above zero in all of history: a true zero, not a gap in our reading.
       const neverAny =
@@ -207,12 +216,35 @@ export async function buildChart(
       };
     }
     series.push({ spec, values, floors, ...(of === undefined ? {} : { of }) });
+    if (!monthly && grain !== "day") {
+      const running = lastPeriodIsPartial(window) ? window.starts.length - 1 : -1;
+      readTo.set(
+        meta.key,
+        meta.kind === "stock"
+          ? closingDays(points, window)
+          : window.starts.map((_, i) => (i === running ? today - DAY_SECONDS : null)),
+      );
+    }
+  }
+  const late =
+    notYet.length === 0
+      ? ""
+      : `${notYet.join(", ")} began only after that window or in its last ${grain}`;
+  if (series.length === 0) {
+    return {
+      reason: "no-data",
+      message: `${late}, so there is nothing to chart — say so in words, or chart a longer window`,
+      closest: [{ series: req.series, range: "all" }],
+      pages: pagesOf(entries),
+    };
   }
   const spread = linearSpreadRefusal(
     req,
     series.map((s) => ({ spec: s.spec, label: plottableSeries(s.spec).label, values: s.values })),
   );
-  if (spread !== null) return spread;
+  if (spread !== null) {
+    return late === "" ? spread : { ...spread, message: `${spread.message}. ${late}: say so` };
+  }
 
   // Leading periods where no series has a value are not drawn: "all" of a series that began in 2025
   // starts in 2025, and the caption names that start.
@@ -230,7 +262,11 @@ export async function buildChart(
     reachesPresent: req.toDay >= today,
     range: req.range,
   };
-  return { chart, content: modelContent(chart, nowMs) };
+  const readings = {
+    readTo: new Map([...readTo].map(([key, days]) => [key, days.slice(lead)])),
+    late,
+  };
+  return { chart, content: modelContent(chart, nowMs, readings) };
 }
 
 /** A series without its first `n` periods, its floor indices shifted to match. */
@@ -249,12 +285,23 @@ function periodName(grain: PlotGrain, t: number): string {
   return grain === "month" ? day.slice(0, 7) : grain === "week" ? `week of ${day}` : day;
 }
 
+/** What the model must know of the reading that the chart itself does not carry. */
+export interface ChartReadings {
+  /**
+   * Per series key, the day each week's or month's value reaches: the day of a closing value, and
+   * for a total only the running period's last finished day. Null where the period says it all.
+   */
+  readTo: ReadonlyMap<string, readonly (number | null)[]>;
+  /** Which series asked for began too late to be drawn, in words; empty when all are. */
+  late: string;
+}
+
 /**
  * What the model reads. The caption and caveats are the console's own; the summary gives it the few
  * figures a sentence about a shape needs (first, last, extremes, the change), already formatted, so
  * describing the chart takes no arithmetic and no number the chart does not hold.
  */
-export function modelContent(chart: PlottedChart, nowMs: number): string {
+export function modelContent(chart: PlottedChart, nowMs: number, readings: ChartReadings): string {
   const summaries = chart.series.map((s) => {
     const meta = plottableSeries(s.spec);
     const measured = s.values
@@ -264,9 +311,16 @@ export function modelContent(chart: PlottedChart, nowMs: number): string {
     const last = measured[measured.length - 1]!;
     const high = measured.reduce((a, b) => (b.v > a.v ? b : a));
     const low = measured.reduce((a, b) => (b.v < a.v ? b : a));
+    const reached = (i: number) => {
+      const day = readings.readTo.get(meta.key)?.[i];
+      if (day == null) return {};
+      const to = utcDayFromSeconds(day);
+      return meta.kind === "stock" ? { closedOn: to } : { totalSoFarThrough: to };
+    };
     // A share names its denominator, the month's blocks, beside every figure quoted.
     const text = (p: { v: number; i: number; at: string }) => ({
       period: p.at,
+      ...reached(p.i),
       value: formatPlotExact(meta.unit, p.v),
       ...(s.of?.[p.i] != null ? { ofBlocks: formatCount(s.of[p.i]!) } : {}),
     });
@@ -293,14 +347,20 @@ export function modelContent(chart: PlottedChart, nowMs: number): string {
   });
   const crosschain = chart.series.some((s) => s.spec.family === "crosschain");
   const note = [
-    `The reader sees this chart beneath your answer: ${chartCaption(chart)}.`,
+    `The reader sees this chart with your answer: ${chartCaption(chart)}.`,
     ...chartCaveats(chart),
+    ...(chart.reachesPresent
+      ? [
+          'Its last figures belong to the day or period beside them: name it, never "now" or "today".',
+        ]
+      : []),
+    ...(readings.late === "" ? [] : [`Not on it: ${readings.late}. Say so.`]),
     ...(crosschain
       ? [
           "Cross-chain series count the completed swaps this explorer indexed through public venues: a floor on real movement, never a total.",
         ]
       : []),
-    "Every number on it was read by this explorer. Say in one or two sentences what it shows, quoting figures only from the summary below; never reproduce its points as a table, a list or a drawing, and never call it an image. It is not carried into later turns: to show it again, chart it again.",
+    "Every number on it was read by this explorer. Say what it shows in one to three sentences: what changed and when, with only the figures that carry it, quoted from the summary below. Never go through the series one by one, never use a list, never reproduce its points as a table or a drawing, never call it an image, and call it 'the chart', never above or below. It is not carried into later turns: to show it again, chart it again.",
   ].join(" ");
   const retrievedAt = new Date(nowMs).toISOString();
   return `<note source="chart">\n${note}\n</note>\n<data source="chart" retrieved-at="${retrievedAt}">\n${DATA_NOTICE}\n${JSON.stringify(summaries, null, 1).replace(/</g, "\\u003c")}\n</data>`;

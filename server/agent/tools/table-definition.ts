@@ -20,7 +20,7 @@ import { MAX_ONLY } from "./table-args";
 export const MAKE_TABLE_DESCRIPTION =
   // It must say that it replaces the lookup: the tools it replaces return the same figures, and
   // reading both costs the reader a round.
-  "Show the reader a TABLE beneath your answer, read by this explorer, and get its rows for your sentence. Use it whenever the answer is SEVERAL exchanges, mining pools or largest transactions side by side — a ranking, a split, a list, a comparison of two named ones, how much each rose or fell. Call it FIRST and alone: it replaces chain_activity 'exchange-reserves' and 'mining-pools' and chain_history 'largest'. NOT for one exchange, one pool or one figure, addresses, a question you decline (advice, a forecast), or a trend over time (make_chart). You never supply a number.";
+  "Show the reader a TABLE with your answer, read by this explorer, and get its rows for your sentence. Use it whenever the answer is SEVERAL exchanges, mining pools or largest transactions side by side — a ranking, a split, a list, a comparison of two named ones, how much each rose or fell. Call it FIRST and alone: it replaces chain_activity 'exchange-reserves' and 'mining-pools' and chain_history 'largest'. NOT for one exchange, one pool or one figure, addresses, a question you decline (advice, a forecast), or a trend over time (make_chart). You never supply a number.";
 
 const word = (values: readonly string[], description: string) => ({
   type: "string",

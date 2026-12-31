@@ -27,7 +27,7 @@ import {
 export const MAKE_CHART_DESCRIPTION =
   // The words a visitor uses for wanting a picture ("chart", "graph", "plot", "trend", "over time",
   // "compare"), and the rule that keeps it from replacing a single figure.
-  "Show the reader a CHART beneath your answer, drawn from this explorer's own data — the same series its /charts pages plot. Use it when the question is about CHANGE OVER TIME, a trend, or a COMPARISON across a period ('how did Orchard drain since July', 'compare Ironwood and Orchard balances', 'fees this month vs last', 'Bitcoin to Zcash swaps this year', 'graph the price'), or whenever the reader asks for a chart, graph or plot. NOT for a single figure ('what is the shielded supply') — that is a sentence. You choose only WHAT to plot: up to 3 series of the SAME measure (one axis — two measures are two charts), a window, line or area, linear or log. You never supply a number: this explorer reads every value and returns a short summary you may quote. The grain (daily, weekly, monthly) follows the window. Per-address history is never charted. When the tool refuses, its reply names the closest chart it can draw.";
+  "Show the reader a CHART with your answer, drawn from this explorer's own data — the same series its /charts pages plot. Use it when the question is about CHANGE OVER TIME, a trend, or a COMPARISON across a period ('how have the shielded pools changed over time', 'how did Orchard drain since July', 'fees this month vs last', 'Bitcoin to Zcash swaps this year', 'graph the price'), or whenever the reader asks for a chart, graph or plot. NOT for a single figure ('what is the shielded supply') — that is a sentence. Call it FIRST and alone: its reply sums up every series. You choose only WHAT to plot: up to 3 series of the SAME measure, or all 4 shielded pools, on log unless range is all (one axis — two measures are two charts), a window, line or area, linear or log. You never supply a number: this explorer reads every value. The grain (daily, weekly, monthly) follows the window. Per-address history is never charted.";
 
 const FAMILY_GUIDE = [
   "pool: pool + metric (balance | transactions | migrated-in = ZEC migrated into that pool | notes = note tree size, not Sprout)",
@@ -50,7 +50,7 @@ const word = (values: readonly string[], description: string) => ({
 export const MAKE_CHART_PARAMETERS = {
   series: {
     type: "array",
-    description: `1 to ${MAX_PLOT_SERIES} series of ONE measure. Each is {family, …its parameters}: ${FAMILY_GUIDE}. Pool balances share an axis with the supply parts; ZEC flows (shielding, migrations, fees paid, cross-chain ZEC) share one; transaction, swap and block counts share one, but never pools beside privacy kinds.`,
+    description: `1 to ${MAX_PLOT_SERIES} series of ONE measure, or the ${POOL_NAMES.length} shielded pools together. Each is {family, …its parameters}: ${FAMILY_GUIDE}. Pool balances share an axis with the supply parts; ZEC flows (shielding, migrations, fees paid, cross-chain ZEC) share one; transaction, swap and block counts share one, but never pools beside privacy kinds.`,
     items: {
       type: "object",
       properties: {

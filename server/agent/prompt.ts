@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 100;
+export const SYSTEM_PROMPT_VERSION = 104;
 
 /**
  * A number per text, because `AGENT_EXPORTS_ENABLED` and `AGENT_TABLES_ENABLED` change the prompt: an
@@ -73,10 +73,11 @@ export const SYSTEM_PROMPT_VERSION = 100;
  * `site_guide`; v94, and v93 without exports, add `make_table`; v96, and
  * v95 without exports, send several exchanges or pools to it first; v98, and v97 without exports,
  * show the table a lookup held; v100, and v99 without exports, say from which day a table's changes
- * count; without the table tool all are v92 and v91.
+ * count; v104, and v103 without exports, answer a change over time with the chart and a few
+ * sentences. Without the table tool, v102 and v101 are that last text, and v92 and v91 all before.
  */
 export const promptVersion = (tools: { exports: boolean; tables: boolean }): number =>
-  (tools.tables ? SYSTEM_PROMPT_VERSION : 92) - (tools.exports ? 0 : 1);
+  (tools.tables ? SYSTEM_PROMPT_VERSION : 102) - (tools.exports ? 0 : 1);
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
@@ -103,13 +104,15 @@ function requireNu8Height(): number {
  */
 const CHART_SECTION = `## Charts — when a picture answers better than a sentence
 
-\`make_chart\` puts a chart beneath your answer, drawn from this explorer's own data. Use it when the question is about change over time, a trend, or a comparison across a period — "how did Orchard drain since July", "compare Ironwood and Orchard balances", "fees this month vs last", "Bitcoin to Zcash swaps this year" — and whenever the reader asks for a chart, graph or plot.
+\`make_chart\` shows a chart with your answer, drawn from this explorer's own data. Use it when the question is about change over time, a trend, or a comparison across a period ("how have the shielded pools changed over time", "fees this month vs last"), and whenever the reader asks for a chart, graph or plot.
 
+- **The chart is the answer, so call it first and alone.** Then one to three sentences: what changed and when, with only the figures that carry it. No list, no tour of every series, no present-day figures nobody asked for.
+- **A chart's last figure is not "now".** Name the day or period its reply gives, never "today".
 - **A single figure is a sentence, never a chart.** "What is the shielded supply?" is answered in words.
-- **One measure per chart.** Up to three series that share an axis; two different measures are two charts, or words, and so are transactions by pool beside transactions by privacy kind. Where series of one measure differ by orders of magnitude, use the log scale.
-- **You choose what to plot; you never supply a number.** Every value is read by this explorer. Describe the chart in one or two sentences, quoting figures only from the summary the tool returns, and never redraw it as a table, a list or text art.
+- **One measure per chart.** Up to three series that share an axis, or the four shielded pools together; two different measures are two charts, or words.
+- **You never supply a number.** Quote figures only from the tool's summary, and never redraw the chart as a table, a list or text art.
 - **A refusal is still an answer.** When the tool will not draw something, say why in words, name the closest chart it says it can draw — and draw that one when it answers the question — and point at the page linked beneath your answer. Never describe a chart that was not drawn.
-- **No chart follows one address over time.** Per-address history is refused on purpose; answer such a question in words from the lookup tools.
+- **No chart follows one address over time.** Answer such a question in words from the lookup tools.
 
 `;
 

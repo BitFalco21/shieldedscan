@@ -39,6 +39,34 @@ function columnAlign(delimiters: string[], rows: string[][], columns: number): A
   });
 }
 
+/** A chunk that cannot stand alone as an opening: a bare title, or a line that introduces the next. */
+const LEADS_ON = /^(#{1,6}\s.*|\*\*[^*]*[^*.!?]\*\*)$|:[*_]*$/;
+const LIST_ITEM = /^([-*]|\d+[.)])\s/;
+
+/**
+ * An answer cut after its opening, so what it shows can stand right under the sentence that
+ * introduces it rather than after all the detail. The opening is the first paragraph, with whatever
+ * it cannot be parted from: the sentence under a title, the list after a colon, the rest of a list.
+ * Null when nothing follows it.
+ */
+export function splitOpening(text: string): { opening: string; rest: string } | null {
+  const chunks = text
+    .replace(/\r\n/g, "\n")
+    .split(/\n[ \t]*\n/)
+    .map((c) => c.trim())
+    .filter((c) => c !== "");
+  let end = 1;
+  while (
+    end < chunks.length &&
+    (LEADS_ON.test(chunks[end - 1]!) ||
+      (LIST_ITEM.test(chunks[end - 1]!) && LIST_ITEM.test(chunks[end]!)))
+  ) {
+    end++;
+  }
+  if (end >= chunks.length) return null;
+  return { opening: chunks.slice(0, end).join("\n\n"), rest: chunks.slice(end).join("\n\n") };
+}
+
 /** The answer's text as paragraphs, lists and tables — the only block kinds it may hold. */
 export function splitBlocks(text: string): Block[] {
   const blocks: Block[] = [];

@@ -1,6 +1,6 @@
 import type { CrossChainProtocol } from "./crosschain";
 import { PLOT_CHAINS, seriesKey, type PlotSeriesSpec, type PlotTxKind } from "./plot-series";
-import type { PoolName } from "./pool";
+import { POOL_NAMES, type PoolName } from "./pool";
 
 /**
  * How each series spec reads and behaves: its label, unit, axis, page and ink. One table for the
@@ -301,6 +301,17 @@ export function sharedChartProblem(series: readonly PlottableSeries[]): string |
 
 /** At most this many series on one chart: past three, lines stop being tellable apart. */
 export const MAX_PLOT_SERIES = 3;
+
+/**
+ * How many of these series one chart may hold. The shielded pools are the exception to three:
+ * their four colours are chosen to be read together, and leaving one out would hide a pool.
+ */
+export function maxSeriesFor(series: readonly PlottableSeries[]): number {
+  const pools = series.flatMap((s) => (s.ink !== undefined && "pool" in s.ink ? [s.ink.pool] : []));
+  return pools.length === series.length && new Set(pools).size === pools.length
+    ? Math.max(MAX_PLOT_SERIES, POOL_NAMES.length)
+    : MAX_PLOT_SERIES;
+}
 
 /** Charts a single answer may carry. Two allows two measures side by side; more is a page. */
 export const MAX_CHARTS_PER_ANSWER = 2;

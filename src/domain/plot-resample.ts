@@ -179,6 +179,17 @@ export function resampleDays(
   return { values, floors };
 }
 
+/**
+ * The day each period's closing value was read on: its last reading before `dataEnd`. A period named
+ * by its start says nothing of when it closed, and the running one closed yesterday at the latest.
+ */
+export function closingDays(points: readonly PlotPoint[], window: PlotWindow): (number | null)[] {
+  return window.starts.map((start) => {
+    const stop = Math.min(nextPeriod(window.grain, start), window.dataEnd);
+    return points.findLast((p) => p.t >= start && p.t < stop)?.t ?? null;
+  });
+}
+
 /** A monthly source at month grain: each period is its own row, or unmeasured. */
 export function alignMonths(points: readonly PlotPoint[], window: PlotWindow): Resampled {
   if (window.grain !== "month") throw new Error("only a month grain reads a monthly source");

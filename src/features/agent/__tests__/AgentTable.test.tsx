@@ -193,4 +193,28 @@ describe("tables in an exchange", () => {
     );
     expect(screen.getAllByRole("figure")).toHaveLength(2);
   });
+
+  it("stands under the opening sentence, before the detail", () => {
+    render(
+      <AgentExchange
+        exchange={{
+          ...newExchange(1, "exchanges", 0),
+          answer: "Exchanges hold less.\n\nThe wallets are the labelled ones.",
+          status: "complete",
+          tables: [EXCHANGES_TABLE],
+        }}
+        live={false}
+        editable={false}
+        busy={false}
+        retryable={false}
+        separated={false}
+        onEdit={() => {}}
+        onAskAgain={() => {}}
+      />,
+    );
+    const figure = screen.getByRole("figure");
+    const at = (text: string) => figure.compareDocumentPosition(screen.getByText(text));
+    expect(at("Exchanges hold less.")).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    expect(at("The wallets are the labelled ones.")).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
 });

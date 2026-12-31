@@ -3,7 +3,9 @@ import {
   allSeriesSpecs,
   DAY_SECONDS,
   nextPeriod,
+  parsePlottedChart,
   plottableSeries,
+  POOL_NAMES,
   seriesKey,
   type PlotGrain,
   type PlotSeriesSpec,
@@ -188,6 +190,7 @@ describe("make_chart's arguments", () => {
           S.balance("sapling"),
           S.balance("orchard"),
           S.balance("ironwood"),
+          S.supply("shielded"),
         ],
       },
       "too-many-series",
@@ -762,6 +765,92 @@ describe("what make_chart refuses after reading", () => {
     expect(result.content).toContain("ZEC price (USD close) · since 2026-07-26 · daily · line");
     expect(result.content).toContain('"changeFirstToLast": "+$7.00 (+17.5%)"');
     expect(result.content).toMatch(/never reproduce its points/);
+  });
+
+  it("draws the four pools on one chart, and no other four series", async () => {
+    const four = POOL_NAMES.map((pool) => S.balance(pool));
+    const chart = await drawn({ series: four, from: "2026-07-01", scale: "log" });
+    expect(chart.series.map((s) => seriesKey(s.spec))).toEqual(four.map(seriesKey));
+    expect(parsePlottedChart(structuredClone(chart))).toEqual(chart);
+    const other = [...four.slice(0, 3), S.supply("shielded")];
+    expect((await chartFor({ series: other })).content).toContain("at most 3 series");
+    const wire = {
+      ...chart,
+      series: [...chart.series.slice(0, 3), { ...chart.series[3]!, spec: S.supply("shielded") }],
+    };
+    expect(parsePlottedChart(wire)).toBeNull();
+  });
+
+  describe("the day a figure reaches", () => {
+    /** The chart's reply at a clock of the test's choosing. */
+    const at = async (nowIso: string, args: Record<string, unknown>) => {
+      const result = await new AgentTools(makeV1(), makeChain(), () => Date.parse(nowIso)).dispatch(
+        "make_chart",
+        JSON.stringify(args),
+      );
+      expect(result.chart, result.content).toBeDefined();
+      return result.content;
+    };
+    const since = { from: "2026-03-02" };
+
+    it("names the day of a weekly close, and keeps the newest from reading as now", async () => {
+      const weekly = await at("2026-08-01T10:00:00Z", { series: [S.balance("orchard")], ...since });
+      expect(weekly).toMatch(/"period": "week of 2026-07-27",\s+"closedOn": "2026-07-31"/);
+      expect(weekly).toContain('never "now" or "today"');
+      const past = await at("2026-08-01T10:00:00Z", {
+        series: [S.balance("orchard")],
+        ...since,
+        to: "2026-07-20",
+      });
+      expect(past).toContain('"closedOn": "2026-07-19"');
+      expect(past).not.toContain('never "now" or "today"');
+    });
+
+    it("names the day really read when the source is behind the clock", async () => {
+      const late = await at("2026-08-06T00:10:00Z", { series: [S.balance("orchard")], ...since });
+      expect(late).toContain('"closedOn": "2026-08-02"');
+      expect(late).not.toContain("2026-08-05");
+    });
+
+    it("calls a running week's total a total so far, never a close", async () => {
+      const flow = await at("2026-08-01T10:00:00Z", { series: [S.poolTxs("orchard")], ...since });
+      expect(flow).toMatch(
+        /"last": \{\s+"period": "week of 2026-07-27",\s+"totalSoFarThrough": "2026-07-31"/,
+      );
+      expect(flow.match(/totalSoFarThrough/g)!.length).toBeLessThanOrEqual(3);
+      expect(flow).not.toContain("closedOn");
+    });
+
+    it("claims no day for a monthly source, which may hold some of today", async () => {
+      const monthly = await at("2026-08-03T10:00:00Z", { series: [S.fees], from: "2025-01-01" });
+      expect(monthly).not.toMatch(/closedOn|totalSoFarThrough/);
+    });
+  });
+
+  it("leaves off a pool that opened after the window, and says so", async () => {
+    const args = {
+      series: [S.balance("ironwood"), S.balance("orchard")],
+      from: "2026-05-01",
+      to: "2026-07-01",
+    };
+    const result = await chartFor(args);
+    expect(result.chart?.series.map((s) => seriesKey(s.spec))).toEqual(["pool:orchard:balance"]);
+    expect(result.content).toContain("Not on it: Ironwood balance began only after that window");
+    // So is one that opened in the window's last month, too late for a line.
+    const lastMonth = await chartFor({ ...args, from: "2024-01-01", to: "2026-08-01" });
+    expect(lastMonth.chart?.series).toHaveLength(1);
+    // Alone, or when all of them opened later, there is nothing to draw: never an empty chart.
+    const none = await chartFor({
+      series: [S.balance("ironwood"), S.balance("orchard")],
+      from: "2017-01-01",
+      to: "2017-06-01",
+    });
+    expect(none.chart).toBeUndefined();
+    expect(none.content).toMatch(
+      /reason="no-data"[\s\S]*Ironwood balance, Orchard balance began only after/,
+    );
+    const alone = await chartFor({ ...args, series: [S.balance("ironwood")] });
+    expect(alone.chart).toBeUndefined();
   });
 
   it("never throws: a requester that throws is a refusal, and the answer goes on", async () => {

@@ -46,6 +46,14 @@ export const CHART_CASES: readonly ChartCase[] = [
     args: { series: [pool("sapling"), pool("orchard"), pool("ironwood")], from: "2026-07-01" },
   },
   {
+    name: "four-pools",
+    args: {
+      series: ["ironwood", "orchard", "sapling", "sprout"].map((p) => pool(p)),
+      from: "2026-07-01",
+      scale: "log",
+    },
+  },
+  {
     name: "ironwood+shielded-supply",
     args: {
       series: [pool("ironwood"), { family: "supply", part: "shielded" }],
