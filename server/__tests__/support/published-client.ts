@@ -26,6 +26,7 @@ export interface PublishedState {
   chain: BlockRef[];
   told: number;
   reads: Set<unknown>;
+  pending: { txid: string }[] | null;
 }
 
 /** Starts it on a list of addresses, and gives a look at its variables. */
@@ -35,7 +36,10 @@ export function startPublished(addresses: string[], around: Surroundings): () =>
     `const WATCH = ${JSON.stringify(addresses)};`,
   );
   const names = Object.keys(around);
-  const program = new Function(...names, `${text}\nreturn () => ({ held, chain, told, reads });`);
+  const program = new Function(
+    ...names,
+    `${text}\nreturn () => ({ held, chain, told, reads, pending });`,
+  );
   return program(...Object.values(around)) as () => PublishedState;
 }
 

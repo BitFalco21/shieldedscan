@@ -796,6 +796,16 @@ CREATE INDEX IF NOT EXISTS mempool_tx_polled_brin ON mempool_tx USING brin (firs
 -- them only after a vacuum: until then a read of the last minutes scans everything newer than it.
 CREATE INDEX IF NOT EXISTS mempool_tx_polled ON mempool_tx (first_polled_at);
 
+-- The transparent side of each pending transaction, from the body the recorder reads for the kind; the
+-- live stream (`server/stream/`) tells watched addresses from it. A buffer, not a record: a row goes an
+-- hour after its transaction left, and the chain tables hold what was mined. Written by
+-- `server/mempool-transparent.ts`.
+CREATE TABLE IF NOT EXISTS mempool_transparent (
+  txid    TEXT  PRIMARY KEY,
+  spends  JSONB NOT NULL,   -- [[txid, output index], ...]
+  pays    JSONB NOT NULL    -- [[output index, address or post-quantum lock or null, zatoshis], ...]
+);
+
 -- Continuous runs of successful polls. No successful poll for 10 s ends a span at its last poll;
 -- nothing inside a gap is a measurement. `closed_at` is NULL while open.
 CREATE TABLE IF NOT EXISTS mempool_watch_span (

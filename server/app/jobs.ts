@@ -285,7 +285,7 @@ const CHAIN_AMOUNT_LOOKBACK_SEC = 3 * 86_400;
 /**
  * The mempool recorder (`mempool-recorder.ts`): the primary on mainnet only. Isolated from every
  * request path: one pool of two connections with a short statement bound, and two node clients of
- * its own, so a slow node or database delays only the recorder. The poll's client allows its two
+ * its own, so a slow node or database delays only the recorder. The poll's client allows two
  * reads at once; the body client one call at a time, each cut at two seconds.
  */
 export function startMempoolRecorder(

@@ -239,7 +239,8 @@ interface VolumeSeriesRow {
   out_usd_covered: number;
 }
 
-interface TransferRow {
+/** A row of `crosschain_transfer`, by `TRANSFER_COLUMNS`. */
+export interface TransferRow {
   id: string;
   protocol: string;
   direction: string;
@@ -259,7 +260,7 @@ interface TransferRow {
   usd_value_at_swap: number | null;
 }
 
-function toTransfer(row: TransferRow): CrossChainTransfer {
+export function rowToTransfer(row: TransferRow): CrossChainTransfer {
   return {
     id: row.id,
     protocol: row.protocol as CrossChainTransfer["protocol"],
@@ -281,7 +282,7 @@ function toTransfer(row: TransferRow): CrossChainTransfer {
   };
 }
 
-const SELECT_COLUMNS = `id, protocol, direction, status, timestamp, counterpart_chain,
+export const TRANSFER_COLUMNS = `id, protocol, direction, status, timestamp, counterpart_chain,
   counterpart_asset, counterpart_amount, counterpart_tx_hash, counterpart_address,
   counterpart_is_synthetic, counterpart_usd_at_swap, venue_deposit_address,
   zcash_txid, zcash_address, zec_amount_zat, usd_value_at_swap`;
@@ -550,12 +551,12 @@ export class PostgresStorePort implements CrossChainStorePort {
     params.push(limit + 1);
 
     const { rows } = await this.#pool.query<TransferRow>(
-      `SELECT ${SELECT_COLUMNS} FROM crosschain_transfer ${where}
+      `SELECT ${TRANSFER_COLUMNS} FROM crosschain_transfer ${where}
        ORDER BY ${order} LIMIT $${params.length}`,
       params,
     );
 
-    const page = keysetSlice(rows.map(toTransfer), limit, seekAt?.direction ?? null, (t) =>
+    const page = keysetSlice(rows.map(rowToTransfer), limit, seekAt?.direction ?? null, (t) =>
       encodeCursor(t.timestamp, t.id),
     );
     return { items: page.rows, nextCursor: page.nextCursor, prevCursor: page.prevCursor };
@@ -563,11 +564,11 @@ export class PostgresStorePort implements CrossChainStorePort {
 
   async get(id: string): Promise<CrossChainTransfer | undefined> {
     const { rows } = await this.#pool.query<TransferRow>(
-      `SELECT ${SELECT_COLUMNS} FROM crosschain_transfer WHERE id = $1`,
+      `SELECT ${TRANSFER_COLUMNS} FROM crosschain_transfer WHERE id = $1`,
       [id],
     );
     const row = rows[0];
-    return row ? toTransfer(row) : undefined;
+    return row ? rowToTransfer(row) : undefined;
   }
 
   /**
@@ -579,13 +580,13 @@ export class PostgresStorePort implements CrossChainStorePort {
     // `count(*) OVER ()` is evaluated before LIMIT, so every row carries the total it was cut from:
     // one query, one instant.
     const { rows } = await this.#pool.query<TransferRow & { total: string }>(
-      `SELECT ${SELECT_COLUMNS}, count(*) OVER () AS total FROM crosschain_transfer
+      `SELECT ${TRANSFER_COLUMNS}, count(*) OVER () AS total FROM crosschain_transfer
         WHERE zcash_txid = $1 AND counterpart_asset <> ALL($2)
         ORDER BY timestamp DESC, id DESC
         LIMIT $3`,
       [txid, SETTLEMENT_ASSETS, limit],
     );
-    return { transfers: rows.map(toTransfer), total: Number(rows[0]?.total ?? 0) };
+    return { transfers: rows.map(rowToTransfer), total: Number(rows[0]?.total ?? 0) };
   }
 
   /**
@@ -747,11 +748,11 @@ export class PostgresStorePort implements CrossChainStorePort {
     const order = `${column} ${dir}, id ASC`;
     params.push(Math.max(0, Math.min(limit, MAX_PAGE_SIZE)));
     const { rows } = await this.#pool.query<TransferRow>(
-      `SELECT ${SELECT_COLUMNS} FROM crosschain_transfer${where}
+      `SELECT ${TRANSFER_COLUMNS} FROM crosschain_transfer${where}
        ORDER BY ${order} LIMIT $${params.length}`,
       params,
     );
-    return rows.map(toTransfer);
+    return rows.map(rowToTransfer);
   }
 
   async volume(): Promise<CrossChainVolume> {

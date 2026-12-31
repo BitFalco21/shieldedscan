@@ -1,8 +1,10 @@
+import { VENUE_STALE_AFTER_SECONDS } from "@/data/crosschain/store";
 import { blockChanges, chainOf, HELD_BLOCKS, refOf, refsOf } from "./blocks";
 import type { EventLog } from "./event-log";
 import {
   CHANNEL_LIMITS,
   CHANNELS,
+  DEFAULT_CHANNELS,
   REREAD,
   type ChainBlock,
   type Channel,
@@ -13,11 +15,18 @@ import {
   type HelloEvent,
   type ResetEvent,
 } from "./events";
+import { MINED_GIVE_UP_SEC, minedEvent, MinedQueue, type MinedEntry } from "./mined";
 import { PendingTracker, transactionEvent, type PendingRow } from "./pending";
+import type { V1TransactionListItem } from "../v1/dto";
+import { SwapTracker, type SwapsRead } from "./swaps";
 import { SpanWatch, WATCH_STALE_SEC, type WatchSpan } from "./watch-span";
 
 /** No good read for this long is a gap, whatever the reads themselves are doing. */
 export const READ_GAP_SEC = 10;
+/** Swaps are read every few seconds and are minutes old by then. */
+export const SWAPS_READ_GAP_SEC = 30;
+/** A protocol silent for this long is no longer followed: the site's own rule. */
+export const VENUE_SILENT_SEC = VENUE_STALE_AFTER_SECONDS;
 /**
  * How long our index may trail our node, or nothing may tell whether it does, before the blocks
  * channel says so. The index stores 99% of blocks within 39 s of our node having them.
@@ -31,6 +40,11 @@ export interface BlocksRead {
   /** The newest tip the mempool recorder saw our node on. */
   nodeTip: { height: number; hash: string; seenAt: number } | null;
 }
+
+type OpenGap = ChannelState["gaps"][number];
+
+const readGapSec = (channel: Channel): number =>
+  channel === "swaps" ? SWAPS_READ_GAP_SEC : READ_GAP_SEC;
 
 export interface PendingRead {
   span: WatchSpan | null;
@@ -51,10 +65,20 @@ export class Feed {
   #behindSince: number | null = null;
   /** Reads in a row that left transactions for the next one. */
   #lateReads = 0;
-  readonly #readAt: Record<Channel, number | null> = { blocks: null, mempool: null };
-  readonly #gaps: Record<Channel, Map<GapReason, number>> = {
+  readonly #mined = new MinedQueue();
+  readonly #swaps = new SwapTracker();
+  readonly #readAt: Record<Channel, number | null> = {
+    blocks: null,
+    mempool: null,
+    mined: null,
+    swaps: null,
+  };
+  /** By reason, and by venue where one is silent. */
+  readonly #gaps: Record<Channel, Map<string, OpenGap>> = {
     blocks: new Map(),
     mempool: new Map(),
+    mined: new Map(),
+    swaps: new Map(),
   };
 
   constructor(
@@ -64,12 +88,12 @@ export class Feed {
     this.#log = log;
   }
 
-  /** Both channels have been read once: before that there is nothing true to greet a client with. */
-  get ready(): boolean {
-    return CHANNELS.every((c) => this.#readAt[c] !== null);
+  /** Each has been read once: before that there is nothing true to greet a client with. */
+  isReady(channels: readonly Channel[]): boolean {
+    return [...DEFAULT_CHANNELS, ...channels].every((c) => this.#readAt[c] !== null);
   }
 
-  /** The older of the two channels' last good reads. */
+  /** The older of the last good reads of what everyone gets. */
   get readAt(): number | null {
     const { blocks, mempool } = this.#readAt;
     return blocks === null || mempool === null ? null : Math.min(blocks, mempool);
@@ -96,6 +120,7 @@ export class Feed {
     const { reorg, added, skipped } = blockChanges(before, read);
     if (skipped) {
       const reset: ResetEvent = { reason: "blocks-skipped", blocks: refsOf(this.#chain) };
+      this.#mined.clear();
       this.#emit("blocks", "reset", reset, now, this.#chain, 0);
       return;
     }
@@ -103,6 +128,7 @@ export class Feed {
     let chain = before;
     if (reorg) {
       chain = chain.filter((b) => b.height < reorg.fromHeight);
+      this.#mined.undone(reorg.fromHeight);
       this.#emit("blocks", "reorg", reorg, now, chain, reorg.fromHeight);
     }
     for (const block of added) {
@@ -110,6 +136,7 @@ export class Feed {
       const { height, hash, prevHash, timestamp, txCount } = block;
       const data = { height, hash, prevHash, timestamp, txCount };
       this.#emit("blocks", "block", data, now, chain);
+      this.#mined.joined(block, now);
     }
   }
 
@@ -153,6 +180,52 @@ export class Feed {
     this.#closeGap("mempool", "read-failed", now, now);
   }
 
+  /** The block whose transactions are to be read next. */
+  get nextMined(): MinedEntry | null {
+    return this.#mined.next;
+  }
+
+  /** `transactions` null: more than a message holds. */
+  onMined(entry: MinedEntry, transactions: V1TransactionListItem[] | null, now: number): void {
+    // Not when its block left the chain meanwhile, even if it is back: that is another announcement.
+    if (this.#mined.take(entry)) {
+      this.#emit("mined", "mined", minedEvent(entry.block, transactions), now);
+    }
+  }
+
+  /** Its transactions could not be read. Tried again, until it has held up the blocks behind it too long. */
+  onMinedFailed(entry: MinedEntry, now: number): void {
+    if (now - entry.since >= MINED_GIVE_UP_SEC) this.onMined(entry, null, now);
+  }
+
+  /** Nothing is left to tell. */
+  onMinedDone(now: number): void {
+    this.#noticeSilence("mined", now);
+    this.#readAt.mined = now;
+    this.#closeGap("mined", "read-failed", now, now);
+  }
+
+  /** For how long the oldest block has waited for its transactions. */
+  minedBehind(now: number): number {
+    return now - (this.#mined.next?.since ?? now);
+  }
+
+  swapBounds(now: number): { from: number; writtenSince: number } {
+    return this.#swaps.bounds(now);
+  }
+
+  onSwaps({ swaps, venues }: SwapsRead, now: number): void {
+    this.#noticeSilence("swaps", now);
+    for (const swap of this.#swaps.accept(swaps, now)) this.#emit("swaps", "swap", swap, now);
+    for (const { venue, lastSuccessAt } of venues) {
+      if (now - lastSuccessAt >= VENUE_SILENT_SEC) {
+        this.#openGap("swaps", "venue-silent", lastSuccessAt, now, null, venue);
+      } else this.#closeGap("swaps", "venue-silent", now, now, venue);
+    }
+    this.#readAt.swaps = now;
+    this.#closeGap("swaps", "read-failed", now, now);
+  }
+
   /** Called every second by a timer of its own: a read that never returns must not hide itself. */
   tick(now: number): void {
     for (const channel of CHANNELS) this.#noticeSilence(channel, now);
@@ -168,7 +241,7 @@ export class Feed {
 
   #noticeSilence(channel: Channel, now: number): void {
     const readAt = this.#readAt[channel];
-    if (readAt !== null && now - readAt > READ_GAP_SEC) {
+    if (readAt !== null && now - readAt > readGapSec(channel)) {
       this.#openGap(channel, "read-failed", readAt, now);
     }
   }
@@ -180,17 +253,21 @@ export class Feed {
     from: number,
     now: number,
     to: number | null = null,
+    venue?: string,
   ): void {
-    if (this.#gaps[channel].has(reason)) return;
-    this.#gaps[channel].set(reason, from);
-    if (to === null) this.#appendGap({ channel, reason, from, to, reread: REREAD[channel] }, now);
+    const key = venue ?? reason;
+    if (this.#gaps[channel].has(key)) return;
+    const gap = { reason, ...(venue === undefined ? {} : { venue }), from };
+    this.#gaps[channel].set(key, gap);
+    if (to === null) this.#appendGap({ channel, ...gap, to, reread: REREAD[channel] }, now);
   }
 
-  #closeGap(channel: Channel, reason: GapReason, to: number, now: number): void {
-    const from = this.#gaps[channel].get(reason);
-    if (from === undefined) return;
-    this.#gaps[channel].delete(reason);
-    this.#appendGap({ channel, reason, from, to, reread: REREAD[channel] }, now);
+  #closeGap(channel: Channel, reason: GapReason, to: number, now: number, venue?: string): void {
+    const key = venue ?? reason;
+    const gap = this.#gaps[channel].get(key);
+    if (gap === undefined) return;
+    this.#gaps[channel].delete(key);
+    this.#appendGap({ channel, ...gap, to, reread: REREAD[channel] }, now);
   }
 
   #appendGap(gap: GapEvent, now: number): void {
@@ -211,20 +288,20 @@ export class Feed {
 
   #stateOf(channel: Channel, now: number): ChannelState {
     const readAt = this.#readAt[channel] ?? this.startedAt;
-    const gaps = [...this.#gaps[channel]].map(([reason, from]) => ({ reason, from }));
+    const gaps = [...this.#gaps[channel].values()];
     const heardAt = this.#watch.lastPollAt;
-    const watched = heardAt !== null && now - heardAt <= WATCH_STALE_SEC;
-    return {
-      readAt,
-      vouched:
-        gaps.length === 0 && watched && now - readAt <= READ_GAP_SEC && !this.#late(channel, now),
-      gaps,
-    };
+    // Blocks and what is in them are vouched for by our node's tip, which the recorder tells us.
+    const watched = channel === "swaps" || (heardAt !== null && now - heardAt <= WATCH_STALE_SEC);
+    const read = now - readAt <= readGapSec(channel);
+    const vouched = gaps.length === 0 && watched && read && !this.#late(channel, now);
+    return { readAt, vouched, gaps };
   }
 
   /** What we know of but have not announced yet, for longer than usual. */
   #late(channel: Channel, now: number): boolean {
     if (channel === "mempool") return this.#lateReads > 1;
+    if (channel === "swaps") return this.#swaps.backlog > 0;
+    if (channel === "mined" && this.minedBehind(now) >= BEHIND_DOUBT_SEC) return true;
     return this.#behindSince !== null && now - this.#behindSince >= BEHIND_DOUBT_SEC;
   }
 
@@ -240,17 +317,17 @@ export class Feed {
     };
   }
 
-  /** `addresses`: only for clients that watch some. */
+  /** `watching`: only for clients that watch addresses. */
   heartbeat(
     channels: readonly Channel[],
     now: number,
-    addresses?: HeartbeatEvent["addresses"],
+    watching: Pick<HeartbeatEvent, "addresses" | "pending"> = {},
   ): HeartbeatEvent {
     const tip = this.#chain.at(-1);
     return {
       channels: Object.fromEntries(channels.map((c) => [c, this.#stateOf(c, now)])),
       ...(channels.includes("blocks") && tip ? { tip: refOf(tip) } : {}),
-      ...(addresses === undefined ? {} : { addresses }),
+      ...watching,
       asOf: now,
     };
   }

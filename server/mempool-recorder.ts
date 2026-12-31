@@ -4,6 +4,14 @@ import type { RpcTransaction } from "@/data/chain/rpc-types";
 import { zip317TermsOfRpc } from "@/data/chain/zip317-terms";
 import { mempoolEntryFacts } from "./mempool-entry";
 import { mempoolKindOf, type MempoolKind } from "./mempool-kind";
+import {
+  heldWithoutSide,
+  KEEP_AFTER_GONE_SEC,
+  pruneSides,
+  storeSides,
+  transparentSideOf,
+  type TransparentSide,
+} from "./mempool-transparent";
 import type { RpcMempoolEntry } from "./node-rpc";
 import { createPool } from "./pg-pool";
 
@@ -19,7 +27,8 @@ import { createPool } from "./pg-pool";
  *  - the poll (every 3 s): one verbose `getrawmempool` and one `getblockchaininfo`, then the
  *    inserts, departures, tip and span heartbeat. It never waits on a transaction body.
  *  - the body queue: one `getrawtransaction` per new txid, bounded per run, each call short, to
- *    fill `logical_actions` and `kind` after the row exists. A slow or failing node delays only this.
+ *    fill `logical_actions`, `kind` and `mempool_transparent` after the row exists. A slow or failing
+ *    node delays only this.
  *  - spans: no successful pass for 10 s closes the span at its last poll, so a hole is a gap and
  *    never reads as "unseen".
  *
@@ -43,6 +52,11 @@ export const ACTIONS_QUEUE_MAX = 2_000;
 export const ACTIONS_MAX_ATTEMPTS = 3;
 /** How far back a boot looks for rows a restart left without actions. */
 export const ACTIONS_SWEEP_SEC = 24 * 60 * 60;
+/** How often held transactions whose transparent side is missing are queued again, and old ones dropped. */
+export const SIDES_EVERY_MS = 15_000;
+/** A pass this slow leaves that to the next, or the next poll would be late; but not for ever. */
+const SLOW_PASS_MS = 1_000;
+const SIDES_AT_LEAST_MS = 10 * 60_000;
 /**
  * Rows per upsert statement. A burst of tens of thousands in one statement could outlast the
  * statement bound on every pass; in chunks, each pass keeps what it wrote.
@@ -108,6 +122,11 @@ export interface MempoolRecorderStore {
   recordTip(hash: string, height: number, seenAt: number, spanId: number): Promise<void>;
   setActions(rows: { txid: string; actions: number }[]): Promise<void>;
   setKinds(rows: { txid: string; kind: MempoolKind }[]): Promise<void>;
+  setSides(rows: { txid: string; side: TransparentSide }[]): Promise<void>;
+  /** Held transactions whose transparent side is not stored, at most `limit`. */
+  withoutSide(limit: number): Promise<string[]>;
+  /** Drop the transparent sides of transactions that left before `goneBefore`. */
+  pruneSides(goneBefore: number): Promise<void>;
   /**
    * Rows first polled since `sinceSec` whose actions are unknown, or whose kind is while they are
    * still held; newest first, at most `limit`.
@@ -182,6 +201,7 @@ export class MempoolRecorder {
   #draining = false;
   #polling = false;
   #dropped = 0;
+  #sidesAtMs = 0;
   readonly #lastLogged = new Map<string, number>();
   #pollTimer: NodeJS.Timeout | null = null;
   #actionsTimer: NodeJS.Timeout | null = null;
@@ -201,6 +221,7 @@ export class MempoolRecorder {
     const tick = async () => {
       const startedMs = this.#now();
       await this.pass();
+      void this.drainActions();
       const wait = Math.max(0, MEMPOOL_POLL_MS - (this.#now() - startedMs));
       this.#pollTimer = setTimeout(() => void tick(), wait);
       this.#pollTimer.unref?.();
@@ -275,7 +296,10 @@ export class MempoolRecorder {
       let listing: Record<string, RawMempoolEntry>;
       let tip: { height: number; hash: string };
       try {
-        [listing, tip] = await Promise.all([this.#rpc.mempool(), this.#rpc.tip()]);
+        // The tip second: what the listing lacks because it was mined is then in a block at or below
+        // it, which `gone_tip_height` promises its readers.
+        listing = await this.#rpc.mempool();
+        tip = await this.#rpc.tip();
         // A malformed answer is a failed read, never an empty mempool.
         if (listing === null || typeof listing !== "object" || Array.isArray(listing)) {
           throw new Error("getrawmempool answered something other than an object");
@@ -296,6 +320,7 @@ export class MempoolRecorder {
         // A recovery logs the next failure at once; a full queue stays rate-limited.
         this.#lastLogged.delete("rpc");
         this.#lastLogged.delete("db");
+        await this.#keepSides(pollMs);
       } catch (error) {
         this.#lastPassOk = false;
         this.#warn("db", `write failed: ${message(error)}`);
@@ -394,6 +419,24 @@ export class MempoolRecorder {
     span.storedPolls = span.polls;
   }
 
+  /**
+   * Inside a pass, never beside it: a transaction that comes back while old rows are dropped would
+   * lose its own. A failure costs the pass no arrival.
+   */
+  async #keepSides(pollMs: number): Promise<void> {
+    const sinceLast = pollMs - this.#sidesAtMs;
+    if (sinceLast < SIDES_EVERY_MS) return;
+    if (this.#now() - pollMs > SLOW_PASS_MS && sinceLast < SIDES_AT_LEAST_MS) return;
+    this.#sidesAtMs = pollMs;
+    try {
+      await this.#store.pruneSides(Math.floor(pollMs / 1000) - KEEP_AFTER_GONE_SEC);
+      const room = ACTIONS_QUEUE_MAX - this.#queue.size;
+      if (room > 0) for (const txid of await this.#store.withoutSide(room)) this.#enqueue(txid);
+    } catch (error) {
+      this.#warn("sides", `transparent sides not kept: ${message(error)}`);
+    }
+  }
+
   #enqueue(txid: string): void {
     if (this.#queue.has(txid)) return;
     if (this.#queue.size >= ACTIONS_QUEUE_MAX) {
@@ -413,12 +456,15 @@ export class MempoolRecorder {
       for (const [txid] of batch) this.#queue.delete(txid);
       const actions: { txid: string; actions: number }[] = [];
       const kinds: { txid: string; kind: MempoolKind }[] = [];
+      const sides: { txid: string; side: TransparentSide }[] = [];
       for (const [txid, attempts] of batch) {
         try {
           const body = await this.#rpc.transaction(txid);
           // Unknowable from the body: the row keeps NULL, and asking again would answer the same.
           const kind = mempoolKindOf(body);
           if (kind !== null) kinds.push({ txid, kind });
+          const side = transparentSideOf(body);
+          if (side !== null) sides.push({ txid, side });
           const terms = zip317TermsOfRpc(body);
           if (terms !== null) actions.push({ txid, actions: zip317LogicalActions(terms) });
         } catch (error) {
@@ -426,9 +472,10 @@ export class MempoolRecorder {
           this.#warn("body", `transaction body failed: ${message(error)}`);
         }
       }
-      // Two statements, so a kind that cannot be written never costs the actions beside it.
+      // A statement each, so one that cannot be written never costs the others.
       await this.#write("actions", actions, (rows) => this.#store.setActions(rows));
       await this.#write("kinds", kinds, (rows) => this.#store.setKinds(rows));
+      await this.#write("transparent sides", sides, (rows) => this.#store.setSides(rows));
     } finally {
       this.#draining = false;
     }
@@ -446,8 +493,8 @@ export class MempoolRecorder {
     } catch (error) {
       this.#warn("db", `${what} write failed: ${message(error)}`);
       if (isConnectionLoss(error)) this.connectionLost();
-      // Fetching again cannot help a column that is not there.
-      if (isMissingColumn(error)) return;
+      // Fetching again cannot help a column or a table that is not there.
+      if (isMissingFromSchema(error)) return;
       for (const { txid } of rows) {
         if (this.#queue.size < ACTIONS_QUEUE_MAX) this.#queue.set(txid, ACTIONS_MAX_ATTEMPTS - 1);
       }
@@ -488,8 +535,9 @@ export function isConnectionLoss(error: unknown): boolean {
   );
 }
 
-/** SQLSTATE undefined_column: this process started before the column was added. */
-const isMissingColumn = (error: unknown): boolean => (error as { code?: unknown }).code === "42703";
+/** SQLSTATEs undefined_column and undefined_table: this process started before it was added. */
+const isMissingFromSchema = (error: unknown): boolean =>
+  ["42703", "42P01"].includes(String((error as { code?: unknown }).code));
 
 /**
  * The recorder's own pool. `synchronous_commit=off` is for this pool only: a small write waited on
@@ -656,5 +704,17 @@ export class PostgresMempoolStore implements MempoolRecorderStore {
         WHERE m.txid = u.txid AND m.kind IS NULL`,
       [rows.map((r) => r.txid), rows.map((r) => r.kind)],
     );
+  }
+
+  async setSides(rows: { txid: string; side: TransparentSide }[]): Promise<void> {
+    await storeSides(this.pool, rows);
+  }
+
+  async withoutSide(limit: number): Promise<string[]> {
+    return heldWithoutSide(this.pool, limit);
+  }
+
+  async pruneSides(goneBefore: number): Promise<void> {
+    await pruneSides(this.pool, goneBefore);
   }
 }

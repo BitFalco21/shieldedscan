@@ -3,13 +3,15 @@ import { API_GROUPS, curlCommand } from "@/api-catalogue";
 import { mcpToolSpecs } from "@/api-catalogue/mcp-tools";
 import { HELD_BLOCKS } from "../stream/blocks";
 import { channelSet, EventLog, KEEP_EVENTS, KEEP_SEC } from "../stream/event-log";
-import { CHANNEL_LIMITS, CHANNELS } from "../stream/events";
+import { CHANNEL_LIMITS, CHANNELS, DEFAULT_CHANNELS } from "../stream/events";
 import { BEHIND_DOUBT_SEC, Feed } from "../stream/feed";
 import { SSE } from "../stream/format";
 import { HEARTBEAT_EVERY_MS } from "../stream/service";
 import { WatchError } from "../stream/watch-command";
+import { MAX_PENDING_TOLD } from "../stream/payments";
 import { MAX_TOLD } from "../stream/watcher";
 import { V1_STREAM_LIMITS } from "../v1/descriptor";
+import type { V1TransactionListItem } from "../v1/dto";
 import { documentedExample, shapeOf } from "./support/documented-shape";
 import { FakeIndex, Server, Wallet } from "./support/watching-wallet";
 import { chain, pendingRow, watchSpan } from "./support/stream-chain";
@@ -34,8 +36,8 @@ describe("the documented stream", () => {
   };
   blocks("aa", T);
   pending(T, {}, []);
-  const hello = feed.hello(CHANNELS, 0, false, T);
-  const heartbeat = feed.heartbeat(CHANNELS, T);
+  const hello = feed.hello(DEFAULT_CHANNELS, 0, false, T);
+  const heartbeat = feed.heartbeat(DEFAULT_CHANNELS, T);
   pending(T + 1);
   blocks("aab", T + 1);
   blocks("aac", T + 2);
@@ -51,20 +53,55 @@ describe("the documented stream", () => {
   it("shows a hello of the shape and with the limits the service sends", () => {
     const example = documentedExample("/v1/stream");
     expect(shapeOf(example)).toEqual(shapeOf(JSON.parse(JSON.stringify(hello))));
-    for (const channel of CHANNELS)
+    for (const channel of DEFAULT_CHANNELS)
       expect(example.channels[channel].limits).toBe(CHANNEL_LIMITS[channel]);
   });
 
   it("shows every event type, each of the shape the service sends", () => {
     const real = [...sent, { type: "heartbeat", data: { ...heartbeat } }];
     expect(new Set(documented.map((e) => e.type))).toEqual(
-      new Set(["block", "reorg", "transaction", "gap", "heartbeat", "reset"]),
+      new Set(["block", "reorg", "transaction", "gap", "heartbeat", "reset", "mined", "swap"]),
     );
     for (const { type, data } of documented) {
-      if (type === "reset") continue;
+      if (["reset", "mined", "swap"].includes(type)) continue;
       const shapes = real.filter((e) => e.type === type).map((e) => shapeOf(e.data));
       expect(shapes, type).toContainEqual(shapeOf(data));
     }
+  });
+
+  it("shows mined transactions and swaps as their own endpoints document them", () => {
+    const shown = (type: string) => documented.find((e) => e.type === type)!.data;
+    const { block, transactions } = shown("mined") as {
+      block: Record<string, unknown>;
+      transactions: Record<string, unknown>[];
+    };
+    const announced = documented.find((e) => e.type === "block")!.data;
+    expect(Object.keys(block).every((key) => key in announced)).toBe(true);
+    const item: V1TransactionListItem = {
+      txid: "",
+      blockHeight: 0,
+      blockHash: "",
+      timestamp: 0,
+      sizeBytes: 0,
+      kind: "mixed",
+      direction: "shielded",
+      pools: ["ironwood"],
+      feeZat: 0,
+    };
+    expect(shapeOf(transactions)).toEqual(shapeOf([item]));
+    expect(transactions.every((tx) => tx.blockHash === block.hash)).toBe(true);
+    const { revised, ...transfer } = shown("swap");
+    expect(revised).toBe(false);
+    expect(transfer).toEqual(documentedExample("/v1/crosschain/transfers").items[0]);
+  });
+
+  it("names every channel and what each cannot promise", () => {
+    const { description } = endpoint.params!.find((p) => p.name === "channels")!;
+    for (const channel of CHANNELS) {
+      expect(description).toContain(`\`${channel}\``);
+      expect(CHANNEL_LIMITS[channel]).not.toBe("");
+    }
+    expect(description).toContain(`Default: \`${DEFAULT_CHANNELS.join(",")}\``);
   });
 
   it("states the service's own numbers", () => {
@@ -88,6 +125,26 @@ describe("the documented stream", () => {
     const wallet = new Wallet(index, server, ["mine"]);
     wallet.connect();
     wallet.watch(null, 1);
+    server.payments.onRead(
+      {
+        span: watchSpan(),
+        rows: [
+          {
+            txid: "p",
+            firstSeen: T,
+            goneAt: null,
+            stored: true,
+            minedHeight: null,
+            minedHash: null,
+            goneBlockAt: null,
+          },
+        ],
+      },
+      T,
+    );
+    server.payments.toLoad(1);
+    server.payments.onLoaded("p", { spends: [], pays: [[0, "mine", 5]] });
+    server.payments.roundDone(true, T);
     index.add("a101", [{ key: "mine", txid: "t", coinbase: true, receivedZat: 1, sentZat: 0 }]);
     server.readBlocks();
     server.readMovements();
@@ -104,13 +161,15 @@ describe("the documented stream", () => {
       "watching",
       "block",
       "addresses",
+      "pending",
       "error",
       "closing",
     ]);
     expect(JSON.parse(socket.exampleResponse)).toEqual(shown[0]!.data);
     expect(curlCommand(socket)).toMatch(/^npx wscat -c wss:\/\/\S+\/v1\/stream$/);
     const notes = socket.notes!.join("\n");
-    expect(notes).toContain(`Above ${MAX_TOLD} movements`);
+    expect(notes).toContain(`Above ${MAX_TOLD} movements the list`);
+    expect(notes).toContain(`Above ${MAX_PENDING_TOLD} movements the addresses`);
     expect(socket.description).toContain(
       `up to ${V1_STREAM_LIMITS.watching.addresses} transparent`,
     );

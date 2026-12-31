@@ -23,7 +23,7 @@ afterEach(() => {
 async function serve({ ready = true } = {}) {
   let now = T;
   let stopping = false;
-  let addressesBehind = 0;
+  let behind = 0;
   const log = new EventLog("run");
   const feed = new Feed(log, T);
   const clients = new Clients(log, new Movements());
@@ -37,7 +37,7 @@ async function serve({ ready = true } = {}) {
     clients,
     now: () => now,
     stopping: () => stopping,
-    addressesBehind: () => addressesBehind,
+    late: () => ({ addresses: 0, mined: behind, payments: 0 }),
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
@@ -99,7 +99,7 @@ async function serve({ ready = true } = {}) {
     transaction,
     at: (t: number) => (now = t),
     stop: () => (stopping = true),
-    fallBehind: (seconds: number) => (addressesBehind = seconds),
+    fallBehind: (seconds: number) => (behind = seconds),
   };
 }
 
@@ -190,7 +190,7 @@ describe("a connection", () => {
     expect(c.event("hello").blocks).toBeUndefined();
   });
 
-  it("gets a heartbeat with the current id, but never while events are still owed to it", async () => {
+  it("gets a heartbeat with the current id, once it has every event", async () => {
     const s = await serve();
     const c = await s.open();
     s.block("aaab");
@@ -199,12 +199,11 @@ describe("a connection", () => {
     expect(c.text()).toMatch(/id: run-bm-1\nevent: heartbeat/);
     expect(c.event("heartbeat")).toMatchObject({ tip: { height: 103, hash: "103-b" } });
 
-    // An event not handed over yet: the heartbeat's id would say that it had been.
+    // An event not handed over yet goes first: the heartbeat's id says that it was.
     s.log.append("blocks", "test", {}, chain(100, "aaa"), T);
     s.clients.heartbeat((set) => s.feed.heartbeat(set.channels, T));
-    s.clients.sendAll();
-    await c.until("event: test");
-    expect(c.text().match(/event: heartbeat/g)).toHaveLength(1);
+    await c.until(/event: test[^]+event: heartbeat/);
+    expect(c.text()).toMatch(/id: run-bm-2\nevent: heartbeat/);
   });
 });
 
@@ -441,7 +440,7 @@ describe("the health check", () => {
       ok: true,
       connections: 1,
       eventsKept: 0,
-      addressesBehindSec: 0,
+      lateSec: { addresses: 0, mined: 0, payments: 0 },
     });
     s.fallBehind(121);
     expect((await s.ask("/health")).statusCode).toBe(503);

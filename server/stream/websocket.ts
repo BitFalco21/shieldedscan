@@ -66,7 +66,10 @@ export class WebSocketConnection implements Connection {
   }
 
   write(frames: readonly Buffer[]): boolean {
+    // One write to the network for all of them, not two for each.
+    this.socket.cork();
     for (const frame of frames) this.ws.send(frame, { binary: false });
+    this.socket.uncork();
     return !this.socket.writableNeedDrain;
   }
 

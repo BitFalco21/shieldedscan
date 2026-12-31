@@ -287,10 +287,14 @@ describe("before both channels have been read", () => {
     const feed = new Feed(log, T);
     feed.onPending({ span: watchSpan(), rows: [] }, T);
     feed.onPending({ span: watchSpan({ lastPollAt: T + 1 }), rows: [pendingRow(1)] }, T + 1);
-    expect(feed.ready).toBe(false);
+    expect(feed.isReady(["blocks"])).toBe(false);
     expect(log.last).toBe(0);
     feed.onBlocks({ blocks: chain(100, "aa"), nodeTip: null }, T + 2);
-    expect(feed.ready).toBe(true);
+    expect(feed.isReady(["blocks"])).toBe(true);
     expect(feed.hello(["blocks"], log.last, false, T + 2).blocks).toHaveLength(2);
+    // Another channel that has not been read holds back only those who ask for it.
+    expect(feed.isReady(["blocks", "swaps"])).toBe(false);
+    feed.onSwaps({ swaps: [], venues: [] }, T + 2);
+    expect(feed.isReady(["blocks", "swaps"])).toBe(true);
   });
 });

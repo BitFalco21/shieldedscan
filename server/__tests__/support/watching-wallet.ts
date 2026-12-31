@@ -6,6 +6,7 @@ import type {
   BlockRef,
   ChainBlock,
   HelloEvent,
+  PendingEvent,
   ReorgEvent,
   ResetEvent,
   WatchingEvent,
@@ -13,6 +14,7 @@ import type {
 import { Feed } from "../../stream/feed";
 import { WEBSOCKET } from "../../stream/format";
 import { Movements, type MovementsRead } from "../../stream/movements";
+import { PendingPayments } from "../../stream/payments";
 import { watchSpan } from "./stream-chain";
 
 /** The stream without its sockets, and a client that does what `/api-docs` tells one to do. */
@@ -47,6 +49,7 @@ export class Server {
   readonly log: EventLog;
   readonly feed: Feed;
   readonly movements: Movements;
+  readonly payments: PendingPayments;
   readonly clients: Clients;
 
   constructor(
@@ -57,7 +60,8 @@ export class Server {
     this.log = new EventLog(run);
     this.feed = new Feed(this.log, T);
     this.movements = new Movements(mostMovements);
-    this.clients = new Clients(this.log, this.movements);
+    this.payments = new PendingPayments(T);
+    this.clients = new Clients(this.log, this.movements, this.payments, (run) => run());
     this.readBlocks();
     this.feed.onPending({ span: watchSpan(), rows: [] }, T);
   }
@@ -136,6 +140,8 @@ export class Wallet {
   lastId = "";
   rereads = 0;
   readonly messages: { event: string; data: unknown }[] = [];
+  /** The last list of what is pending; null until one has come after the last `watching`. */
+  pending: PendingEvent | null = null;
   connection!: FakeConnection;
   #client!: Client;
 
@@ -201,6 +207,7 @@ export class Wallet {
       this.chain = (data as ResetEvent).blocks!.toReversed();
       this.told = null;
     }
+    if (event === "pending") this.pending = data;
     if (event === "watching") this.#onWatching(data);
     if (event === "addresses") {
       const { block, movements } = data as AddressesEvent;
@@ -215,6 +222,7 @@ export class Wallet {
   #onWatching({ after, resumed }: WatchingEvent): void {
     for (const [hash, { height }] of this.held) if (height > after.height) this.held.delete(hash);
     this.told = after.height;
+    this.pending = null;
     if (resumed) return;
     this.rereads += 1;
     this.held.clear();
