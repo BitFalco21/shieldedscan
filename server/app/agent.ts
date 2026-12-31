@@ -9,7 +9,13 @@ import type { BearerAuth } from "../auth";
 import { PostgresFxRates } from "../fx-rates";
 import { createPool } from "../pg-pool";
 import { promptVersion } from "../agent/prompt";
-import { AGENT_CHARTS_ENABLED, AGENT_EXPORTS_ENABLED, DATABASE_URL, USE_POSTGRES } from "./config";
+import {
+  AGENT_CHARTS_ENABLED,
+  AGENT_EXPORTS_ENABLED,
+  AGENT_TABLES_ENABLED,
+  DATABASE_URL,
+  USE_POSTGRES,
+} from "./config";
 
 /** The answer to an in-process request whose path contains a `.` or `..` segment. */
 function dotSegmentRefusal(): Response {
@@ -101,10 +107,11 @@ export function mountAgent(
       apiKey: inferenceKey,
       provider: inferenceProvider,
       charts: AGENT_CHARTS_ENABLED,
+      tables: AGENT_TABLES_ENABLED,
       exports: AGENT_EXPORTS_ENABLED,
     }),
   );
   log(
-    `AGENT mounted — ${inferenceProvider.model} @ ${inferenceProvider.id}, daily budget ${dailyTokenBudget} tokens, keyless, Caddy-limited, charts ${AGENT_CHARTS_ENABLED ? "on" : "off"}, exports ${AGENT_EXPORTS_ENABLED ? "on" : "off"}, prompt v${promptVersion(AGENT_EXPORTS_ENABLED)}`,
+    `AGENT mounted — ${inferenceProvider.model} @ ${inferenceProvider.id}, daily budget ${dailyTokenBudget} tokens, keyless, Caddy-limited, charts ${AGENT_CHARTS_ENABLED ? "on" : "off"}, tables ${AGENT_TABLES_ENABLED ? "on" : "off"}, exports ${AGENT_EXPORTS_ENABLED ? "on" : "off"}, prompt v${promptVersion({ exports: AGENT_EXPORTS_ENABLED, tables: AGENT_TABLES_ENABLED })}`,
   );
 }

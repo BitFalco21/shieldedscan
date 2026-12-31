@@ -1,4 +1,4 @@
-import type { DataExportCard, PlottedChart } from "@/domain";
+import type { DataExportCard, PlottedChart, ShownTable } from "@/domain";
 import type { AgentSource } from "./agent-client";
 import type { AgentChoice } from "./agent-choice";
 import { THINKING_FIRST, type AgentStep } from "./trail-steps";
@@ -45,6 +45,8 @@ export interface Exchange {
    * never replayed as history or copied with the text.
    */
   charts: PlottedChart[];
+  /** Tables drawn for this answer, from `table` events; never part of `answer` either. */
+  tables: ShownTable[];
   /** Data files offered with this answer, from `export` events; never part of `answer` either. */
   exports: DataExportCard[];
   /**
@@ -82,6 +84,7 @@ export function newExchange(id: number, question: string, at: number): Exchange 
     sources: [],
     answeredBy: null,
     charts: [],
+    tables: [],
     exports: [],
     // Seeded, not empty: an empty trail renders nothing, and the seconds between pressing send
     // and the first byte are exactly when a reader most needs to see something happen.

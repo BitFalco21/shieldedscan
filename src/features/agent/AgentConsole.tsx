@@ -5,6 +5,7 @@ import { AgentComposer } from "./AgentComposer";
 import { clearHandoff, peekHandoff } from "./bubble/handoff";
 import { AgentEmptyState } from "./AgentEmptyState";
 import { AgentExchange } from "./AgentExchange";
+import { showLastTurn } from "./show-last-turn";
 import { useZenoConversation } from "./use-zeno-conversation";
 import { ZenoLive } from "./ZenoLive";
 import { ZenoRail } from "./ZenoRail";
@@ -49,13 +50,15 @@ export function AgentConsole({ about }: AgentConsoleProps) {
   } = useZenoConversation(undefined, { seed: seed ?? undefined });
   const paneRef = useRef<HTMLDivElement>(null);
 
-  // Follow the stream, or a long answer writes itself out of sight. `auto` rather than `smooth`:
-  // this fires on nearly every event, and an animated scroll per event fights itself. Never on
+  // Follow the steps while a turn runs, then show the settled turn (`showLastTurn`). `auto` rather
+  // than `smooth`: this fires on nearly every event, and animated scrolls fight each other. Never on
   // the empty state, which is taller than a phone's pane and starts with Zeno — scrolling it to
   // its foot would hide him.
   useEffect(() => {
     const pane = paneRef.current;
-    if (pane !== null && exchanges.length > 0) pane.scrollTop = pane.scrollHeight;
+    if (pane === null || exchanges.length === 0) return;
+    if (busy) pane.scrollTop = pane.scrollHeight;
+    else showLastTurn(pane);
   }, [exchanges, busy]);
 
   const lastIndex = exchanges.length - 1;
@@ -93,7 +96,7 @@ export function AgentConsole({ about }: AgentConsoleProps) {
           {exchanges.length === 0 ? (
             <AgentEmptyState onPick={(question) => void send(question)} disabled={busy} />
           ) : (
-            <div aria-live="polite" className="space-y-6">
+            <div data-turns aria-live="polite" className="space-y-6">
               {/* `clear` — the word, not an icon, at the top of the transcript and far from
                   `send`: the two are adjacent in intent and opposite in consequence. No
                   confirmation: a destructive step may be taken on intent, never on

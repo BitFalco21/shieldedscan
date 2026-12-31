@@ -1,4 +1,4 @@
-import type { DataExportCard, PlottedChart } from "@/domain";
+import type { DataExportCard, PlottedChart, ShownTable } from "@/domain";
 import type { ToolName } from "./names";
 
 /**
@@ -23,6 +23,13 @@ export interface ToolResult {
    * so the loop's `chart` events cannot carry anything the model wrote.
    */
   chart?: PlottedChart;
+  /**
+   * A table for the reader, built by `make_table` from what this call read. Only `dispatch` sets it,
+   * like `chart`.
+   */
+  table?: ShownTable;
+  /** Tables any other lookup's own reads hold (`table-attach.ts`), shown unless one was asked for. */
+  attachedTables?: ShownTable[];
   /**
    * A file for the reader, offered by `export_data` from what the API answered in-process. Only
    * `dispatch` sets it, so the loop's `export` events carry nothing the model wrote.
@@ -176,12 +183,14 @@ export interface ToolCall {
   path: string;
   surface: "v1" | "chain";
   aggregate?: AggregateSpec;
+  /** Asked for period by period: its ends side by side would not be what it answers. */
+  series?: true;
 }
 
 /**
  * Every tool that actually dispatches: all but `zcash_reference` (answers from a committed constant),
- * `calculate` (evaluates its own arguments), `make_chart` and `export_data` (read their own fixed
- * routes), which all return before this is reached.
+ * `calculate` (evaluates its own arguments), `make_chart`, `make_table` and `export_data` (read
+ * their own fixed routes), which all return before this is reached.
  *
  * Narrowed as a type rather than handled as a dead `case`, so the compiler enforces the exclusion at
  * both ends: this function cannot silently grow a path for them, and `dispatch` cannot stop
@@ -189,5 +198,5 @@ export interface ToolCall {
  */
 export type DispatchedToolName = Exclude<
   ToolName,
-  "zcash_reference" | "calculate" | "make_chart" | "export_data"
+  "zcash_reference" | "calculate" | "make_chart" | "make_table" | "export_data"
 >;

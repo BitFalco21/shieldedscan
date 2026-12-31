@@ -32,16 +32,21 @@ import {
   type ToolResult,
 } from "./tools";
 import { refusalResult } from "./tools/chart-refusal";
+import { tablesToShow } from "./tools/table-attach";
+import { tableRefusalResult } from "./tools/table-refusal";
 import { exportRefusalResult } from "./tools/export-refusal";
 import {
   chartKey,
   exportKey,
   MAX_CHARTS_PER_ANSWER,
   MAX_EXPORTS_PER_ANSWER,
+  MAX_TABLES_PER_ANSWER,
+  tableKey,
   type AgentEffort,
   type AgentModelId,
   type DataExportCard,
   type PlottedChart,
+  type ShownTable,
 } from "@/domain";
 
 /**
@@ -68,6 +73,8 @@ const CHARS_PER_TOKEN = 4;
  * or the site's own longest answers would 400 on the follow-up. `loop.test.ts` pins that.
  */
 export const MAX_ANSWER_CHARS = MAX_OUTPUT_TOKENS * 4;
+/** Tools whose results the reader sees, each capped per answer, so they run one after another. */
+const LANE_TOOLS: ReadonlySet<string> = new Set(["make_chart", "make_table", "export_data"]);
 /** Lookups in one round that mark a question as worth thinking about, under `auto`. */
 const MANY_LOOKUPS = 3;
 /** Model calls per turn: every useful path is ≤ tool executions + a forced-prose round. */
@@ -129,6 +136,11 @@ export type AgentEvent =
    * explorer's data, never written by the model. An older console drops it as unknown.
    */
   | { event: "chart"; data: PlottedChart }
+  /**
+   * A table for the reader, emitted before the charts. Its only origin is a tool result
+   * (`ToolResult.table`, or `attachedTables`), read from `/v1`. An older console drops it.
+   */
+  | { event: "table"; data: ShownTable }
   /**
    * A data file for the reader, emitted after the charts, before `sources`. Its only origin is an
    * `export_data` result (`ToolResult.export`): a `/v1` path from the export registry and what the
@@ -411,7 +423,7 @@ async function* turn(
     // Without a tool, the prompt has no section pointing at a tool that is not there.
     {
       role: "system",
-      content: systemPromptFor({ charts: deps.tools.charts, exports: deps.tools.exports }),
+      content: systemPromptFor(deps.tools),
     },
     // The calendar, second and separate (see `turnContext`): it changes every day, so folding it into
     // `SYSTEM_PROMPT` would break the cached prefix and put a volatile value in a constant that must
@@ -444,6 +456,10 @@ async function* turn(
    * that is not one (`unansweredEnding` emits none).
    */
   const charts: PlottedChart[] = [];
+  /** Tables the turn's `make_table` calls built, held to the end like charts. */
+  const tables: ShownTable[] = [];
+  /** Tables its other lookups held (`table-attach.ts`), one list per round. */
+  const attached: ShownTable[][] = [];
   /** Files the turn's `export_data` calls offered, held to the end like charts. */
   const exports: DataExportCard[] = [];
   /*
@@ -691,7 +707,14 @@ async function* turn(
         // observer.
         deps.onRawText?.(split.answer);
         const body = sanitizer.push(split.answer) + sanitizer.flush();
-        yield* finishTurn(body, endpoints, answeredStopReason(final, overlong), charts, exports);
+        yield* finishTurn(
+          body,
+          endpoints,
+          answeredStopReason(final, overlong),
+          charts,
+          exports,
+          tablesToShow(tables, attached),
+        );
         return;
       }
       /*
@@ -754,6 +777,7 @@ async function* turn(
         answeredStopReason(final, overlong),
         charts,
         exports,
+        tablesToShow(tables, attached),
       );
       return;
     }
@@ -804,7 +828,7 @@ async function* turn(
      * Three things stay sequential, because each depends on what came before it:
      *  - the per-turn budget, decided in order before anything runs, so the 16th call of a turn is
      *    refused exactly as it was;
-     *  - `make_chart` and `export_data`, run one after another in their own lane, because their caps
+     *  - `make_chart`, `make_table` and `export_data`, run one after another in their own lane, because their caps
      *    count what was actually drawn and a refused chart draws nothing;
      *  - and an identical call repeated in the same round is read once and its answer given to both
      *    ids (each still spends its share of the budget, as before).
@@ -845,7 +869,7 @@ async function* turn(
           : timer.tool(toolCall.name, () =>
               deps.tools.dispatch(toolCall.name, toolCall.arguments, userText),
             );
-      if (toolCall.name === "make_chart" || toolCall.name === "export_data") {
+      if (LANE_TOOLS.has(toolCall.name)) {
         const next = lane.then(async (): Promise<ToolResult> => {
           // An answer carries at most two charts; a third is refused before anything is read, and
           // said so, rather than drawn and silently dropped.
@@ -853,6 +877,12 @@ async function* turn(
             return refusalResult({
               reason: "chart-limit",
               message: `this answer already shows ${MAX_CHARTS_PER_ANSWER} charts, the most one answer carries — answer with them`,
+            });
+          }
+          if (toolCall.name === "make_table" && tables.length >= MAX_TABLES_PER_ANSWER) {
+            return tableRefusalResult({
+              reason: "table-limit",
+              message: `this answer already shows ${MAX_TABLES_PER_ANSWER} tables, the most one answer carries — answer with them`,
             });
           }
           // The same for files: two per answer, the third refused before anything is read.
@@ -867,6 +897,10 @@ async function* turn(
           const drawn = result.chart;
           if (drawn !== undefined && !charts.some((c) => chartKey(c) === chartKey(drawn))) {
             charts.push(drawn);
+          }
+          const shown = result.table;
+          if (shown !== undefined && !tables.some((t) => tableKey(t) === tableKey(shown))) {
+            tables.push(shown);
           }
           // And the same file: one card per call it names.
           const offered = result.export;
@@ -893,6 +927,7 @@ async function* turn(
     const results = await untilAborted(Promise.all(pending), signal);
     // The turn's clock may have run out while the round was being read.
     if (results === undefined || signal.aborted) return;
+    const held: ShownTable[] = [];
     final.toolCalls.forEach((toolCall, i) => {
       const append = (result: ToolResult) =>
         messages.push({ role: "tool", tool_call_id: toolCall.id, content: result.content });
@@ -903,8 +938,11 @@ async function* turn(
         result = RESULT_TOO_LARGE;
         append(result);
       }
+      // Only from a result the model read: one left out was never told of its table.
+      held.push(...(result.attachedTables ?? []));
       endpoints.push(...result.endpoints);
     });
+    attached.push(held);
     toolRounds++;
     // What a question needs shows in its lookups, not its wording: several of them, or a second
     // round, is what `auto` thinks harder about.
@@ -930,7 +968,14 @@ async function* turn(
   }
 
   // A model that keeps demanding tools it no longer has. Stop it rather than loop.
-  yield* finishTurn(sanitizer.flush(), endpoints, "tool-limit", charts, exports);
+  yield* finishTurn(
+    sanitizer.flush(),
+    endpoints,
+    "tool-limit",
+    charts,
+    exports,
+    tablesToShow(tables, attached),
+  );
 }
 
 type StopReason = Extract<AgentEvent, { event: "done" }>["data"]["stopReason"];
@@ -953,7 +998,7 @@ function answeredStopReason(
 }
 
 /**
- * The end of every answered turn: the answer's last text, its charts, its files, its sources, then
+ * The end of every answered turn: the answer's last text, its tables, its charts, its files, its sources, then
  * `done`.
  */
 function* finishTurn(
@@ -962,8 +1007,10 @@ function* finishTurn(
   stopReason: StopReason,
   charts: readonly PlottedChart[],
   exports: readonly DataExportCard[],
+  tables: readonly ShownTable[],
 ): Generator<AgentEvent> {
   if (tail !== "") yield { event: "delta", data: { text: tail } };
+  for (const table of tables) yield { event: "table", data: table };
   for (const chart of charts) yield { event: "chart", data: chart };
   for (const file of exports) yield { event: "export", data: file };
   yield { event: "sources", data: { sources: dedupeSources(endpoints) } };

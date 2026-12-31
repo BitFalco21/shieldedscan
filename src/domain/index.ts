@@ -61,6 +61,8 @@ export * from "./plot-series";
 export * from "./plottable";
 export * from "./plot-resample";
 export * from "./plot-chart";
+export * from "./shown-table";
+export * from "./shown-table-parse";
 export * from "./mining-pools";
 export * from "./miners";
 export * from "./block-arrival";

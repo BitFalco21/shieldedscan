@@ -19,6 +19,7 @@ export const TOOL_NAMES = [
   "calculate",
   "zip_index",
   "make_chart",
+  "make_table",
   "export_data",
 ] as const;
 

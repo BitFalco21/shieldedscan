@@ -7,6 +7,7 @@ import { askAgent, endOfStream, historyFor } from "./agent-client";
 import { useAgentChoice } from "./agent-choice";
 import { withChart } from "./chart-view";
 import { withExport } from "./export-view";
+import { withTable } from "./table-view";
 import type { AgentPage } from "./agent-client";
 import { COMPUTING, THINKING_AGAIN, THINKING_FIRST, WORKING } from "./trail-steps";
 import { closeLastStep, newExchange, openStep, zenoTurnOf, type Exchange } from "./exchange";
@@ -232,6 +233,9 @@ export function useZenoConversation(
           case "chart":
             patchLive((e) => ({ charts: withChart(e.charts, event.chart) }));
             break;
+          case "table":
+            patchLive((e) => ({ tables: withTable(e.tables, event.table) }));
+            break;
           case "export":
             patchLive((e) => ({ exports: withExport(e.exports, event.card) }));
             break;
@@ -420,6 +424,8 @@ function describeTool(tool: string | undefined): string {
       return "this explorer's own pages and API";
     case "make_chart":
       return "the series to chart";
+    case "make_table":
+      return "the rows for a table";
     case "export_data":
       return "the data for a file";
     case "calculate":

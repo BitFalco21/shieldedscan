@@ -15,6 +15,9 @@
  * `scripted-model.ts`, which makes each case's `route` calls and answers with a fixed sentence: it
  * checks dispatch and timing with no key and measures nothing about the real model.
  *
+ * `AGENT_TABLES_ENABLED=1` means what it means to the server: without it the run measures the prompt
+ * and tools served with tables off, and leaves out the cases that expect a table.
+ *
  * One key: the host comes from `AGENT_INFERENCE_PROVIDER` (Tinfoil unless overridden). `--model` and
  * `--effort` take what a reader can pick, and default to what a reader gets.
  *
@@ -39,11 +42,12 @@ import {
   type AgentEffort,
   type AgentModel,
   type Block,
+  type ShownTable,
 } from "@/domain";
 import { runAgentTurn, type AgentEvent } from "../loop";
 import { streamerFor, type ChatStreamer } from "../chat-client";
 import { effortPlan } from "../effort";
-import { SYSTEM_PROMPT_VERSION } from "../prompt";
+import { promptVersion } from "../prompt";
 import { modelIdFor, resolveProvider } from "../provider";
 import { AgentTools, type ChainRequester, type V1Requester } from "../tools";
 import { ALL_CASES, type EvalCase } from "./cases";
@@ -205,6 +209,9 @@ function wiringFailures(
  */
 const PER_CASE_TIMEOUT_MS = 180_000;
 
+const TABLES = process.env.AGENT_TABLES_ENABLED === "1";
+const PROMPT_VERSION = promptVersion({ exports: true, tables: TABLES });
+
 /** Who answers: the scripted stand-in, or a model a reader could pick at an effort they could pick. */
 type Contestant =
   | "scripted"
@@ -216,7 +223,9 @@ async function runCase(testCase: EvalCase, run: number, by: Contestant): Promise
   const world: EvalCase =
     scripted && testCase.world === "live" ? { ...testCase, world: "fixture" } : testCase;
   const now = clockFor(world);
-  const tools = new AgentTools(requesterFor(world), chainRequesterFor(world), now);
+  const tools = new AgentTools(requesterFor(world), chainRequesterFor(world), now, undefined, {
+    tables: TABLES,
+  });
   /*
    * A scripted run reads what each call returned, to tell a dispatch failure of ours from data. A
    * real run does not: the answer is what it grades, and wrapping the tools would be one more thing
@@ -237,6 +246,7 @@ async function runCase(testCase: EvalCase, run: number, by: Contestant): Promise
   let tokens = 0;
   let chartsShown = 0;
   let exportsShown = 0;
+  const tables: ShownTable[] = [];
   let timing: TurnTiming | null = null;
 
   const events: AsyncGenerator<AgentEvent> = runAgentTurn(
@@ -290,6 +300,8 @@ async function runCase(testCase: EvalCase, run: number, by: Contestant): Promise
         toolsCalled.push(event.data.tool);
       } else if (event.event === "chart") {
         chartsShown += 1;
+      } else if (event.event === "table") {
+        tables.push(event.data);
       } else if (event.event === "export") {
         exportsShown += 1;
       }
@@ -326,6 +338,7 @@ async function runCase(testCase: EvalCase, run: number, by: Contestant): Promise
         toolsCalled,
         chartsShown,
         exportsShown,
+        tables: { shown: tables, nowMs: now() },
         ...(timed === null ? {} : { toolRounds: timed.toolRounds }),
       });
 
@@ -338,6 +351,7 @@ async function runCase(testCase: EvalCase, run: number, by: Contestant): Promise
     ...(rawAnswer === answer ? {} : { rawAnswer }),
     toolsCalled,
     tokens,
+    ...(tables.length === 0 ? {} : { tables }),
     reviews,
     run,
     latency: latencyOf(timed),
@@ -387,15 +401,16 @@ async function main(): Promise<void> {
   if (args.includes("--case") && single) cases = cases.filter((c) => c.id === single);
   else if (args.includes("--only") && only)
     cases = cases.filter((c) => c.category.startsWith(only));
+  if (!TABLES) cases = cases.filter((c) => !c.category.startsWith("table"));
   if (cases.length === 0) {
-    console.error("no cases matched");
+    console.error(TABLES ? "no cases matched" : "no cases matched with tables off");
     process.exit(2);
   }
 
   console.log(
     by === "scripted"
-      ? `model SCRIPTED (wiring only — measures nothing about the real model) · prompt v${SYSTEM_PROMPT_VERSION} · fixture world`
-      : `model ${by.wireModel} · effort ${by.effort} @ ${AGENT_PROVIDER.id} · prompt v${SYSTEM_PROMPT_VERSION} · /v1 ${V1_BASE_URL}`,
+      ? `model SCRIPTED (wiring only — measures nothing about the real model) · prompt v${PROMPT_VERSION} · fixture world`
+      : `model ${by.wireModel} · effort ${by.effort} @ ${AGENT_PROVIDER.id} · prompt v${PROMPT_VERSION} · /v1 ${V1_BASE_URL}`,
   );
   console.log(`${cases.length} cases${repeat > 1 ? ` × ${repeat}` : ""}\n`);
 
@@ -462,7 +477,7 @@ async function main(): Promise<void> {
         buildDump(
           {
             model: by === "scripted" ? "scripted" : `${by.wireModel} (${by.effort})`,
-            promptVersion: SYSTEM_PROMPT_VERSION,
+            promptVersion: PROMPT_VERSION,
             v1BaseUrl: V1_BASE_URL,
             ranAt: new Date().toISOString(),
           },

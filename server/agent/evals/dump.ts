@@ -5,6 +5,7 @@
  * which makes it useless as a judge fixture.
  */
 
+import type { ShownTable } from "@/domain";
 import type { CaseLatency } from "./latency";
 
 export interface DumpCase {
@@ -22,6 +23,8 @@ export interface DumpCase {
   rawAnswer?: string;
   toolsCalled: string[];
   tokens: number;
+  /** The tables shown, so every figure in the answer can be held against their rows. */
+  tables?: ShownTable[];
   /** Which repetition of the case this was, from 1, when the run repeated cases (`--repeat`). */
   run?: number;
   /** Where the turn's time went (`latency.ts`); null when the turn produced no timing record. */

@@ -696,6 +696,7 @@ export function chainActivityCalls(
         {
           path: `${V1_EXCHANGE_RESERVES_PATH}?${query.toString()}`,
           surface: "v1",
+          ...(groupBy === "none" ? {} : { series: true as const }),
           aggregate: {
             note: EXCHANGE_RESERVES_NOTE,
             emptyIsAnAnswer: true,

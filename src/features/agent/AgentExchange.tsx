@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { CopyButton } from "@/components/CopyButton";
-import { agentModel, chartKey, exportKey } from "@/domain";
+import { agentModel, chartKey, exportKey, tableKey } from "@/domain";
 import { AgentChart } from "./AgentChart";
 import { AgentExport } from "./AgentExport";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 import { AgentSources } from "./AgentSources";
+import { AgentTable } from "./AgentTable";
 import { AgentTrail } from "./AgentTrail";
 import type { Exchange } from "./exchange";
 import { ModelLogo } from "./ModelLogo";
@@ -105,6 +106,9 @@ export function AgentExchange({
               zeno&gt;{exchange.unanswered ? " couldn't answer" : ""}
             </div>
             <AnswerMarkdown text={exchange.answer} tone={exchange.unanswered ? "dim" : "normal"} />
+            {exchange.tables.map((table) => (
+              <AgentTable key={tableKey(table)} table={table} />
+            ))}
             {/* The answer's charts, under the prose that describes them. They arrive with the
                 answer's end, so they never draw beside a half-written sentence. */}
             {exchange.charts.map((chart) => (

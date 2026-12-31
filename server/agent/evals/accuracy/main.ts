@@ -18,7 +18,7 @@ import { runAgentTurn, type AgentEvent } from "../../loop";
 import { DEFAULT_AGENT_EFFORT, DEFAULT_AGENT_MODEL } from "@/domain";
 import { streamerFor } from "../../chat-client";
 import { effortPlan } from "../../effort";
-import { SYSTEM_PROMPT_VERSION } from "../../prompt";
+import { promptVersion } from "../../prompt";
 import { resolveProvider } from "../../provider";
 import { AgentTools, type ChainRequester, type V1Requester } from "../../tools";
 import { ACCURACY_CASES } from "./cases";
@@ -152,8 +152,11 @@ function liveTools(now: () => number): AgentTools {
         headers: { Accept: "application/json", authorization: `Bearer ${token}` },
       }),
   };
-  return new AgentTools(v1, chain, now);
+  return new AgentTools(v1, chain, now, undefined, { tables: TABLES });
 }
+
+/** As on the server: off unless set. */
+const TABLES = process.env.AGENT_TABLES_ENABLED === "1";
 
 async function askOne(
   c: AccuracyCase,
@@ -238,7 +241,7 @@ async function ask(): Promise<void> {
   }
   const file: AnswersFile = {
     askedAt: new Date().toISOString(),
-    promptVersion: SYSTEM_PROMPT_VERSION,
+    promptVersion: promptVersion({ exports: true, tables: TABLES }),
     model: routesOnly ? "none" : resolveProvider().model,
     routesOnly,
     answers,

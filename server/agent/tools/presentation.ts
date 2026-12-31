@@ -32,6 +32,7 @@ import { V1_MEMPOOL_WAITS_PATH } from "../../v1/mempool-waits";
 import { ZIP_INDEX_PATH } from "../../zips-routes";
 import { referenceSource } from "../reference";
 import { CHART_PAGE_SOURCE } from "./chart-refusal";
+import { EXCHANGE_TABLE_SOURCE } from "./table-tool";
 import { OPEN_DATASET_SOURCE } from "./export-refusal";
 import { OPEN_DATASET_URL } from "../../v1/export/open-dataset";
 import { asRecord } from "./json";
@@ -148,6 +149,15 @@ export const SUBJECT_PARTS: Record<ToolName, readonly SubjectPart[]> = {
     { key: "from" },
     { key: "to", prefix: "to" },
     { key: "scale" },
+  ],
+  // Which table, over which days.
+  make_table: [
+    { key: "table" },
+    { key: "by" },
+    { key: "only" },
+    { key: "range" },
+    { key: "from" },
+    { key: "to", prefix: "to" },
   ],
   // What is about to be offered as a file: the family, its first parameter and the window.
   export_data: [
@@ -319,6 +329,7 @@ export function sourceLinkFor(endpoint: string): SourceLink | null {
    * the link beneath the answer, so the model never writes one.
    */
   if (endpoint === OPEN_DATASET_SOURCE) return { label: "open dataset", href: OPEN_DATASET_URL };
+  if (endpoint === EXCHANGE_TABLE_SOURCE) return { label: "exchanges", href: "/exchanges" };
   // A page's own content cites that page.
   if (Object.hasOwn(PAGE_CONTENT_SOURCES, endpoint)) {
     return PAGE_CONTENT_SOURCES[endpoint as keyof typeof PAGE_CONTENT_SOURCES];
