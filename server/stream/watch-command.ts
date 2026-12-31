@@ -1,6 +1,7 @@
+import { API_URL } from "@/lib/network";
 import { V1_STREAM_LIMITS } from "../v1/descriptor";
 import type { BlockRef, WatchErrorCode, WatchErrorEvent } from "./events";
-import { isUnified, needsDecoding, watchKeyOf } from "./watch-address";
+import { isUnified, needsDecoding, otherNetworkOf, WATCHABLE, watchKeyOf } from "./watch-address";
 
 /** `{"watch": […], "after": {height, hash}, "ref": n}`: the whole list, each time. */
 export interface WatchCommand {
@@ -91,7 +92,7 @@ function namesOf(
     throw fail("too_many_addresses", `at most ${most} addresses can be watched on a connection`);
   }
   if (addresses.filter(isUnified).length > postQuantum) {
-    throw fail("too_many_addresses", `at most ${postQuantum} of them can be post-quantum (tu1)`);
+    throw fail("too_many_addresses", `at most ${postQuantum} of them can be post-quantum`);
   }
   const keys = new Map([...known].map(([key, name]) => [name, key]));
   if (!budget.take(addresses.filter((a) => needsDecoding(a) && !keys.has(a)).length)) {
@@ -102,8 +103,9 @@ function namesOf(
   addresses.forEach((address, i) => {
     const key = keys.get(address) ?? watchKeyOf(address);
     if (key === null) {
-      const what = "a transparent mainnet address (t1, t3) or a post-quantum one (tu1)";
-      throw fail("invalid_address", `entry ${i + 1} of the list is not ${what}`);
+      const other = otherNetworkOf(address);
+      const why = other === null ? "" : `: it is a ${other} one, for ${API_URL[other]}`;
+      throw fail("invalid_address", `entry ${i + 1} of the list is not ${WATCHABLE}${why}`);
     }
     const first = places.get(key);
     if (first !== undefined) {

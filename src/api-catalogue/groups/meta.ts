@@ -15,6 +15,7 @@ export const META_GROUP: ApiGroup = {
       exampleResponse: `{
   "name": "shieldedscan public API",
   "version": "1.0.0-beta",
+  "network": "mainnet",
   "keyless": true,
   "conventions": {
     "amounts": "integer zatoshis in *_Zat fields; 1 ZEC = 100,000,000 zat",

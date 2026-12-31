@@ -147,6 +147,7 @@ export const STREAM_GROUP: ApiGroup = {
         "One connection that stays open (server-sent events) and tells you within seconds of a new block, a reorg or a transaction our node lists as pending. On request also of every mined transaction, and of swaps in and out of Zcash. When we could not watch, it says so.",
       params: PARAMS,
       exampleResponse: `{
+  "network": "mainnet",
   "channels": {
     "blocks": {
       "readAt": 1798647470,

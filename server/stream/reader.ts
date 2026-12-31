@@ -135,6 +135,14 @@ export class StreamReader {
     this.#index = new ChainIndexStore(pool);
   }
 
+  /** The hash of block 1, which tells one chain from another. Null while there is none. */
+  async firstBlock(): Promise<string | null> {
+    const { rows } = await this.pool.query<{ hash: string }>(
+      "SELECT hash FROM block WHERE height = 1",
+    );
+    return rows[0]?.hash ?? null;
+  }
+
   async blocks(): Promise<BlocksRead> {
     const { rows } = await this.pool.query<{
       blocks: BlocksRead["blocks"] | null;

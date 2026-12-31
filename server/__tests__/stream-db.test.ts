@@ -85,7 +85,6 @@ describeDb("the live stream over Postgres", () => {
         },
       },
       store: new PostgresMempoolStore(pool),
-      network: "mainnet",
       log: () => undefined,
     });
     node.mempool["c".repeat(64)] = { size: 300, fee: 0.0001, time: now(), height: BASE + 4 };

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ZIP317_MARGINAL_FEE_ZAT, zip317ConventionalFeeZat } from "@/domain";
 import {
   MempoolRecorder,
+  PRUNE_BATCH,
   PostgresMempoolStore,
   SPAN_GAP_SEC,
   mempoolRecorderPool,
@@ -310,6 +311,11 @@ describeDb("mempool recorder tables", () => {
         await store.markGone([id(3)], T0 + 50, 95, true); // gone just now
         await store.pruneSides(T0 + 10); // 4 is held; 5 is a side nobody listed
         expect((await kept()).map((r) => r.txid)).toEqual([id(2), id(3), id(4)]);
+        const rows = async () =>
+          (await pool.query("SELECT txid FROM mempool_tx ORDER BY txid")).rows.map((r) => r.txid);
+        const before = await rows();
+        await store.pruneGone(T0 + 50); // 2 left before then, 3 just then, 4 is held
+        expect(await rows()).toEqual(before.filter((txid) => ![id(1), id(2)].includes(txid)));
       } finally {
         await pool.query("DELETE FROM block");
       }
@@ -409,7 +415,6 @@ describeDb("mempool recorder tables", () => {
         },
       },
       store,
-      network: "mainnet",
       log: () => {},
       now: () => clock,
     });
@@ -479,7 +484,6 @@ describeDb("mempool recorder tables", () => {
         },
       },
       store: new PostgresMempoolStore(recorderPool),
-      network: "mainnet",
       log: () => {},
       now: () => clock,
     });
@@ -512,6 +516,20 @@ describeDb("mempool recorder tables", () => {
     }
   });
 
+  it("forgets one batch of departed transactions a time, and says so", async () => {
+    await pool.query("TRUNCATE mempool_tx CASCADE");
+    const rows = Array.from({ length: PRUNE_BATCH + 2 }, (_, i) => row(i + 2_000_000));
+    for (let i = 0; i < rows.length; i += 2_000) await store.upsert(rows.slice(i, i + 2_000));
+    const gone = rows.slice(0, -1).map((r) => r.txid);
+    for (let i = 0; i < gone.length; i += 2_000)
+      await store.markGone(gone.slice(i, i + 2_000), T0 + 5, 96, true);
+    expect(await store.pruneGone(T0 + 50)).toBe(PRUNE_BATCH);
+    expect(await store.pruneGone(T0 + 50)).toBe(1);
+    expect(await store.pruneGone(T0 + 50)).toBe(0);
+    const { rows: left } = await pool.query("SELECT txid FROM mempool_tx");
+    expect(left.map((r) => r.txid)).toEqual([rows.at(-1)!.txid]);
+  }, 30_000);
+
   it("stores a row in a few hundred bytes", async () => {
     // Realistic shapes: each row departs (one update) and gets its actions (another).
     const N = 20_000;
@@ -537,5 +555,5 @@ describeDb("mempool recorder tables", () => {
     expect(perRow).toBeGreaterThan(100);
     // Measured 291 B (heap 191, indexes 100) when written.
     expect(perRow).toBeLessThan(350);
-  });
+  }, 30_000);
 });

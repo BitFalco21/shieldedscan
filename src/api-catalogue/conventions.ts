@@ -1,4 +1,5 @@
 import { API_BASE_URL, CURL } from "./base-url";
+import { API_URL } from "@/lib/network";
 import { ONION_API_URL } from "@/lib/onion";
 
 /** The rules every endpoint follows, rendered once at the top of the reference. */
@@ -52,6 +53,11 @@ export const API_CONVENTIONS = [
     id: "tor",
     title: "The same API over Tor",
     body: `The API also answers inside Tor at \`${ONION_API_URL}\`, so a wallet or a script can ask without showing its IP address. This server still receives what is asked. The paths, the answers and the limits per caller are the same, counted per Tor circuit instead of per IP; the ceilings over everyone are smaller there (below). A program needs a Tor proxy: \`curl --proxy socks5h://127.0.0.1:9050 ${ONION_API_URL}/v1/supply\``,
+  },
+  {
+    id: "testnet",
+    title: "The same API for testnet",
+    body: `Testnet has an API of its own at \`${API_URL.testnet}\`, keyless too, with the same answers for blocks, transactions, addresses, supply, the mempool and the live stream, and the same limits per IP; all callers together have 1,200 requests a minute there. \`GET /v1\` there lists what it serves: prices, swaps, labels and files are mainnet's alone. Every answer the API itself gives names its chain in \`X-Zcash-Network\` (a 429 comes from the proxy in front and does not), and an address of the other network is a 400 that says which host to ask. Testnet coins are worth nothing, and the chain can be reset.`,
   },
   {
     id: "caching",

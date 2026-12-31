@@ -1,4 +1,5 @@
 import { VENUE_STALE_AFTER_SECONDS } from "@/data/crosschain/store";
+import { CHAIN_NETWORK } from "../chain-network";
 import { blockChanges, chainOf, HELD_BLOCKS, refOf, refsOf } from "./blocks";
 import type { EventLog } from "./event-log";
 import {
@@ -308,6 +309,7 @@ export class Feed {
   /** The greeting of a client that continues from `position`. */
   hello(channels: readonly Channel[], position: number, resumed: boolean, now: number): HelloEvent {
     return {
+      network: CHAIN_NETWORK,
       channels: Object.fromEntries(
         channels.map((c) => [c, { ...this.#stateOf(c, now), limits: CHANNEL_LIMITS[c] }]),
       ),

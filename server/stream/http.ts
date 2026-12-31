@@ -8,11 +8,13 @@ import {
 } from "node:http";
 import type { Duplex } from "node:stream";
 import { isOneOf } from "@/domain";
+import { CHAIN_NETWORK } from "../chain-network";
 import { forwardedClient } from "../mcp-limits";
+import { NETWORK_HEADER } from "../v1/http";
 import type { Clients } from "./clients";
 import { retryLine, SseConnection } from "./connection";
 import { channelSet, type ChannelSet, type EventLog } from "./event-log";
-import { CHANNELS, DEFAULT_CHANNELS, type ResetEvent } from "./events";
+import { DEFAULT_CHANNELS, SERVED_CHANNELS, type ResetEvent } from "./events";
 import type { Feed } from "./feed";
 import type { Format } from "./format";
 import { DecodeBudget, parseWatch, WatchError } from "./watch-command";
@@ -39,7 +41,8 @@ export interface StreamServerDeps {
 /** The headers of every answer: readable from any page, kept by no cache. */
 const COMMON_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Expose-Headers": "Retry-After, X-Request-Id",
+  "Access-Control-Expose-Headers": `Retry-After, X-Request-Id, ${NETWORK_HEADER}`,
+  [NETWORK_HEADER]: CHAIN_NETWORK,
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
 };
@@ -79,12 +82,12 @@ export function parseQuery(query: URLSearchParams): { set: ChannelSet; lastEvent
   const raw = query.get("channels");
   if (raw === null) return { set: channelSet(DEFAULT_CHANNELS), lastEventId };
   const names = raw.split(",");
-  const known = names.flatMap((name) => (isOneOf(CHANNELS, name) ? [name] : []));
+  const known = names.flatMap((name) => (isOneOf(SERVED_CHANNELS, name) ? [name] : []));
   if (known.length !== names.length) {
     throw new Refusal(
       400,
       "invalid_parameter",
-      `channels: ${CHANNELS.join(", ")}, separated by commas`,
+      `channels: ${SERVED_CHANNELS.join(", ")}, separated by commas`,
     );
   }
   if (known.includes("mined") && !known.includes("blocks")) {

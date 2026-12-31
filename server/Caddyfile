@@ -500,8 +500,8 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 # cannot reach each other's data. Its rate-limit zones are separate too: a shared zone would
 # let testnet traffic consume mainnet's budget.
 #
-# No /v1 zone: testnet runs without PUBLIC_API_ENABLED, so /v1 answers 404. If that changes,
-# copy the /v1 zones from the mainnet block with a `_testnet` suffix — never reuse mainnet's.
+# `/v1` has zones of its own here too, a third of mainnet's over all callers: one small process answers
+# it beside the testnet site's own reads.
 api-testnet.shieldedscan.xyz {
 	import one_reading_of_the_path
 	encode zstd gzip
@@ -517,8 +517,77 @@ api-testnet.shieldedscan.xyz {
 	# Authenticated /chain/* stays unthrottled (see the mainnet block). Because a header-keyed
 	# matcher is escaped by any junk Authorization header, the probe paths also get a path-keyed
 	# zone, so a future prefix added here does not inherit that hole.
+	# Not the stream: everyone reconnecting after its restart would use up the ceiling below.
+	@v1_testnet {
+		path /v1 /v1/*
+		not path /v1/stream /v1/stream/
+	}
+	rate_limit @v1_testnet {
+		import no_key_metrics
+		zone v1_testnet_ip {
+			key {remote_host}
+			events 300
+			window 1m
+		}
+		zone v1_testnet_burst {
+			key {remote_host}
+			events 20
+			window 1s
+		}
+	}
+	rate_limit @v1_testnet {
+		import no_key_metrics
+		zone v1_testnet_global {
+			key v1_testnet
+			events 1200
+			window 1m
+		}
+	}
+	@v1_block_list_testnet path /v1/blocks
+	rate_limit @v1_block_list_testnet {
+		import no_key_metrics
+		zone v1_blocks_testnet_ip {
+			key {remote_host}
+			events 60
+			window 1m
+		}
+		zone v1_blocks_testnet_burst {
+			key {remote_host}
+			events 5
+			window 1s
+		}
+	}
+	rate_limit @v1_block_list_testnet {
+		import no_key_metrics
+		zone v1_blocks_testnet_global {
+			key v1_blocks_testnet
+			events 200
+			window 1m
+		}
+	}
+
+	# The live stream, as on mainnet: its ceiling is above the connections its process holds.
+	@v1_stream_testnet path /v1/stream /v1/stream/
+	rate_limit @v1_stream_testnet {
+		import no_key_metrics
+		zone v1_stream_testnet_ip {
+			key {remote_host}
+			events 30
+			window 1m
+		}
+	}
+	rate_limit @v1_stream_testnet {
+		import no_key_metrics
+		zone v1_stream_testnet_global {
+			key v1_stream_testnet
+			events 1500
+			window 1m
+		}
+	}
+
 	@unauthenticated_testnet {
 		not header Authorization *
+		not path /v1 /v1/*
 	}
 	@probe_testnet path /health /metrics /debug /status /admin /internal /_health /stats
 	rate_limit @probe_testnet {
@@ -540,7 +609,14 @@ api-testnet.shieldedscan.xyz {
 
 	handle_errors 429 {
 		header Content-Type "application/json"
-		respond `{"error":{"code":"rate_limited","message":"too many requests — budgets are per-IP; see Retry-After"},"requestId":"{http.request.uuid}","asOf":{time.now.unix}}` 429
+		header Access-Control-Allow-Origin "*"
+		header Access-Control-Expose-Headers "Retry-After"
+		respond `{"error":{"code":"rate_limited","message":"too many requests — budgets are per-IP plus a global ceiling; see Retry-After"},"requestId":"{http.request.uuid}","asOf":{time.now.unix}}` 429
+	}
+
+	reverse_proxy @v1_stream_testnet explorer-stream-testnet:8080 {
+		import wait_for_upstream
+		stream_close_delay 70m
 	}
 
 	reverse_proxy explorer-api-testnet:8080 {

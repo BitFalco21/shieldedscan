@@ -1,7 +1,10 @@
 import { Hono } from "hono";
+import type { UpgradeNetwork } from "@/domain";
+import { COIN, SITE_URL } from "@/lib/network";
 import { ONION_API_URL } from "@/lib/onion";
 import { coreRouteErrors, rejectUnknownParams, setCache } from "./http";
 import { exportsDescriptor } from "./export/describe";
+import { servedOn } from "./network-surface";
 
 export const V1_VERSION = "1.0.0-beta";
 
@@ -65,6 +68,25 @@ export const V1_EXPENSIVE_LIMITS = {
   },
 } as const;
 
+const V1_LIMITS = {
+  perIpBurst: { events: 20, windowSeconds: 1 },
+  perIpSustained: { events: 300, windowSeconds: 60 },
+  globalCeiling: { events: 3600, windowSeconds: 60 },
+} as const;
+
+/**
+ * Testnet's own limits: the same per caller, and a third over everyone, for one small process and its
+ * own database. Of the tighter groups only the block list is served there.
+ */
+export const V1_TESTNET_LIMITS = {
+  ...V1_LIMITS,
+  globalCeiling: { events: 1200, windowSeconds: 60 },
+  blockList: {
+    ...V1_EXPENSIVE_LIMITS.blockList,
+    globalCeiling: { events: 200, windowSeconds: 60 },
+  },
+} as const;
+
 /**
  * `GET /v1/stream` is one long answer, so besides how often a caller may connect (Caddy's part) it
  * bounds how many connections stay open, which the stream's own process counts (`server/stream/`).
@@ -79,6 +101,11 @@ export const V1_STREAM_LIMITS = {
   openAtOnce: { perIp: 10, perIpv6Network: 50, allCallers: 1000, allOverTor: 100 },
   /** Over a WebSocket, per connection. Past the messages it is closed. */
   watching: { addresses: 100, postQuantum: 10, messages: 10, windowSeconds: 60 },
+} as const;
+
+const STREAMED = {
+  mainnet: "blocks, reorgs, pending and mined transactions, and swaps in and out of Zcash",
+  testnet: "blocks, reorgs, and pending and mined transactions",
 } as const;
 
 /**
@@ -103,7 +130,10 @@ export const V1_TOR_CEILINGS = {
  * refuses to serve. `extensionEndpoints` are the route groups mounted beside the core, so the list
  * names exactly what is mounted.
  */
-export function v1DescriptorRoutes(extensionEndpoints: readonly string[]): Hono {
+export function v1DescriptorRoutes(
+  extensionEndpoints: readonly string[],
+  network: UpgradeNetwork = "mainnet",
+): Hono {
   const app = new Hono();
   app.onError(coreRouteErrors);
   const endpoints = [
@@ -139,33 +169,36 @@ export function v1DescriptorRoutes(extensionEndpoints: readonly string[]): Hono 
     "GET /v1/analytics/monthly",
     "GET /v1/reference",
     ...extensionEndpoints.map((p) => `GET ${p}`),
-  ];
+  ].filter((endpoint) => servedOn(network, endpoint.slice("GET ".length)));
   app.get("/v1", (c) => {
     rejectUnknownParams(c, []);
     setCache(c, "descriptor");
     return c.json({
       name: "shieldedscan public API",
       version: V1_VERSION,
+      network,
       keyless: true,
       rateLimit: {
-        perIpBurst: { events: 20, windowSeconds: 1 },
-        perIpSustained: { events: 300, windowSeconds: 60 },
-        globalCeiling: { events: 3600, windowSeconds: 60 },
-        ...V1_EXPENSIVE_LIMITS,
-        stream: V1_STREAM_LIMITS,
-        overTor: {
-          note: "at the onion address the limits per IP apply per Tor circuit, and these ceilings over everyone on Tor replace the ones above",
-          baseUrl: ONION_API_URL,
-          globalCeilings: V1_TOR_CEILINGS,
-          windowSeconds: 60,
-        },
+        ...(network === "testnet"
+          ? { ...V1_TESTNET_LIMITS, stream: V1_STREAM_LIMITS }
+          : {
+              ...V1_LIMITS,
+              ...V1_EXPENSIVE_LIMITS,
+              stream: V1_STREAM_LIMITS,
+              overTor: {
+                note: "at the onion address the limits per IP apply per Tor circuit, and these ceilings over everyone on Tor replace the ones above",
+                baseUrl: ONION_API_URL,
+                globalCeilings: V1_TOR_CEILINGS,
+                windowSeconds: 60,
+              },
+            }),
         perDay: null,
         perDayReason:
           "a daily per-IP counter means remembering an IP for 24 hours; counters live in memory with 60-second windows and no identity is ever stored. The arithmetic bound is ~432,000/day per IP",
         on429: "Retry-After header plus the standard JSON error envelope",
       },
       conventions: {
-        amounts: "integer zatoshis in *_Zat fields; 1 ZEC = 100,000,000 zat",
+        amounts: `integer zatoshis in *_Zat fields; 1 ${COIN[network]} = 100,000,000 zat`,
         nulls:
           "nullable keys are always present; ambiguous nulls carry a reason in the sibling `unknowns` map",
         unknownReasons: [
@@ -186,9 +219,14 @@ export function v1DescriptorRoutes(extensionEndpoints: readonly string[]): Hono 
         type: "text/event-stream",
         webSocket:
           "the same address with an Upgrade: websocket request, where a client can also watch transparent addresses, for what is pending and what is mined",
-        note: "blocks, reorgs, pending and mined transactions, and swaps in and out of Zcash as they happen; served beside this API by a process of its own, which a self-hosted copy may not run",
+        note: `${STREAMED[network]} as they happen; served beside this API by a process of its own, which a self-hosted copy may not run`,
       },
-      exports: exportsDescriptor(endpoints),
+      ...(network === "testnet"
+        ? {
+            testnet:
+              "testnet coins are worth nothing, and the chain can be reset; prices, swaps, labels, files and the other endpoints missing here are on mainnet's API",
+          }
+        : { exports: exportsDescriptor(endpoints) }),
       refused: [
         {
           path: "viewing-key anything",
@@ -218,7 +256,7 @@ export function v1DescriptorRoutes(extensionEndpoints: readonly string[]): Hono 
           reason: "a COUNT(*) per page view does not survive a real chain",
         },
       ],
-      docs: "https://shieldedscan.xyz/api-docs",
+      docs: `${SITE_URL[network]}/api-docs`,
       asOf: Math.floor(Date.now() / 1000),
     });
   });

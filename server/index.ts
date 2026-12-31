@@ -366,9 +366,9 @@ if (live) {
   log("NODE_RPC_URL unset — chain routes not mounted, those pages stay on fixtures");
 }
 
-// The primary's day-grained chain trackers and the mempool recorder (`app/jobs.ts`). Mainnet only.
-if (IS_PRIMARY && USE_POSTGRES && NODE_RPC_URL && !IS_TESTNET) {
-  startChainTrackers(DATABASE_URL, NODE_RPC_URL, log);
+// The primary's mempool recorder and, on mainnet, its day-grained chain trackers (`app/jobs.ts`).
+if (IS_PRIMARY && USE_POSTGRES && NODE_RPC_URL) {
+  if (!IS_TESTNET) startChainTrackers(DATABASE_URL, NODE_RPC_URL, log);
   startMempoolRecorder(DATABASE_URL, NODE_RPC_URL, log);
 }
 
