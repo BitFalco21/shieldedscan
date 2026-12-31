@@ -121,7 +121,7 @@ export function PickerMenu<T extends string>({
         onClick={(event) => {
           if (event.target === event.currentTarget) setOpen(false);
         }}
-        className="z-30 m-0 max-w-none overflow-y-auto border-edge-strong bg-(--bg-solid) p-0 text-ink shadow-2xl backdrop:bg-(--scrim) max-sm:fixed max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:max-h-[80dvh] max-sm:w-full max-sm:rounded-t-xl max-sm:border-t sm:absolute sm:inset-x-0 sm:top-auto sm:bottom-[calc(100%+8px)] sm:max-h-[min(24rem,60dvh)] sm:w-auto sm:rounded-md sm:border sm:@md:right-auto sm:@md:w-[22rem]"
+        className="z-30 m-0 max-w-none overflow-y-auto border-edge-strong bg-(--bg-solid) p-0 text-ink shadow-2xl backdrop:bg-(--scrim) max-sm:fixed max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:max-h-[80dvh] max-sm:w-full max-sm:rounded-t-xl max-sm:border-t sm:absolute sm:inset-x-0 sm:top-auto sm:bottom-[calc(100%+8px)] sm:max-h-[min(24rem,60dvh)] sm:w-auto sm:rounded-md sm:border sm:@md:right-auto sm:@md:w-[22rem] sm:@2xl:right-0 sm:@2xl:left-auto"
       >
         <div className="max-sm:pb-5">
           <div className="flex items-center justify-between pt-2 pr-1.5 pl-4 sm:px-3">

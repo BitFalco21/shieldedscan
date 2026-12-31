@@ -242,43 +242,362 @@
     }
   }
 
-  /* The rail is the frame's left column from `lg`, and on a phone it dissolves
-     (`display: contents`) so its head can be the bar above the conversation and its foot can
-     sit below it — one `<h1>` and one set of disclosures in both layouts (see ZenoRail.tsx).
-     Utilities beat this layer, so the aside's `lg:flex` is what restores the box. */
+  /* The console: one frame that fills the window below the nav (63px), the rail at its left and the
+     conversation at its right. On a phone it bleeds to the screen's edges and stacks: the rail
+     dissolves (`display: contents`), so its head is the bar on top and its foot sits below the fold.
+     Lengths live here rather than in utilities because three layouts and two short-window steps
+     share them. */
+  .zeno-frame {
+    display: flex;
+    flex-direction: column;
+    margin-inline: -1.5rem;
+  }
   .zeno-rail {
     display: contents;
   }
-
-  /* A short desktop window cannot hold the whole rail: the figure gives a little first, then the
-     "how Zeno answers" list goes, then the figure shrinks further, so the wordmark and the
-     disclosures never scroll out of a rail that is meant to be read at a glance. Display and
-     width live HERE rather than in utilities, because a utility would beat these media queries
-     (the layer order above). */
-  .zeno-rail-about {
+  .zeno-rail-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.625rem;
+    height: 3rem;
+    padding-inline: 1rem;
+    border-bottom: 1px solid var(--edge-faint);
+  }
+  .zeno-rail-tagline,
+  .zeno-rail-middle,
+  .zeno-rail-privacy {
     display: none;
   }
-  .zeno-rail-figure {
-    width: 15rem;
+  .zeno-rail-foot {
+    order: 9;
+    padding: 1.5rem 1rem 0;
   }
-  @media (min-width: 64rem) {
-    .zeno-rail-about {
+  .zeno-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: calc(100dvh - 111px);
+    min-height: 26rem;
+  }
+  /* A size container: the start cards follow its width, and the last turn its height. */
+  .zeno-pane {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    container-type: size;
+    padding-inline: 1rem;
+    scrollbar-width: thin;
+    scrollbar-color: var(--edge) transparent;
+  }
+  .zeno-turn {
+    padding-block: 1.125rem 1.5rem;
+  }
+  .zeno-turn + .zeno-turn {
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    border-top: 1px solid var(--edge);
+  }
+  /* A pane scrolls only as far as its content: this is what lets a short answer's question reach
+     the top. */
+  .zeno-turn-last {
+    min-height: 100cqh;
+  }
+  .zeno-dock {
+    flex: none;
+    padding-top: 0.625rem;
+    border-top: 1px solid var(--edge-faint);
+  }
+
+  /* The start screen. Narrow, a card is a row with a small preview; wide, a tile under a tall one. */
+  .zeno-start {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+    min-height: 100%;
+    padding-block: 1rem;
+  }
+  .zeno-cards {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .zeno-card {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    width: 100%;
+    min-width: 0;
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+    cursor: pointer;
+    border: 1px solid var(--edge-faint);
+    border-radius: 6px;
+    transition:
+      border-color 150ms ease,
+      background-color 150ms ease;
+  }
+  .zeno-card:hover:not(:disabled) {
+    border-color: var(--edge-strong);
+    background: var(--green-wash);
+  }
+  .zeno-card:disabled {
+    cursor: not-allowed;
+  }
+  .zeno-card-preview {
+    display: flex;
+    flex: none;
+    width: 7rem;
+    height: 3rem;
+  }
+  .zeno-card-text {
+    display: block;
+    flex: 1;
+    min-width: 0;
+  }
+  .zeno-card-kind {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    column-gap: 0.5rem;
+    margin-bottom: 0.125rem;
+    font-size: 0.6875rem;
+    line-height: 1.4;
+  }
+  .zeno-bigfig {
+    font-size: 0.875rem;
+    line-height: 1;
+  }
+  /* A ranking's rows. Exact amounts are long: on a phone they set the preview's width. */
+  .zeno-rows {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.125rem;
+    width: 100%;
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .zeno-wide,
+  .zeno-start-lede {
+    display: none;
+  }
+  @container (min-width: 36rem) {
+    .zeno-start-lede {
       display: block;
     }
-  }
-  @media (min-width: 64rem) and (max-height: 58rem) {
-    .zeno-rail-figure {
-      width: 13.5rem;
+    .zeno-start {
+      gap: 1.25rem;
+      padding-block: 1.5rem;
     }
-  }
-  @media (min-width: 64rem) and (max-height: 55.5rem) {
-    .zeno-rail-about {
+    .zeno-cards {
+      flex: 1 0 auto;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-auto-rows: minmax(11.5rem, 1fr);
+      gap: 0.75rem;
+      max-height: 31rem;
+    }
+    .zeno-card {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+      padding: 0;
+      overflow: hidden;
+    }
+    .zeno-card-preview {
+      flex: 1;
+      width: auto;
+      height: auto;
+      min-height: 0;
+      padding: 1rem 1rem 0.75rem;
+      border-bottom: 1px solid var(--edge-faint);
+    }
+    /* Room for three lines, so the rules in a row of cards line up. */
+    .zeno-card-text {
+      flex: none;
+      min-height: 6.5rem;
+      padding: 0.625rem 1rem 0.75rem;
+    }
+    .zeno-card-kind {
+      margin-bottom: 0.375rem;
+    }
+    .zeno-bigfig {
+      font-size: 1.75rem;
+    }
+    .zeno-wide {
+      display: inline;
+    }
+    .zeno-narrow {
       display: none;
     }
+    .zeno-rows {
+      gap: 0.4375rem;
+    }
   }
-  @media (min-width: 64rem) and (max-height: 47rem) {
+  /* A short window: the same six cards, flatter. */
+  @container (min-width: 36rem) and (max-height: 40rem) {
+    .zeno-start {
+      gap: 0.625rem;
+      padding-block: 0.75rem;
+    }
+    .zeno-start-lede {
+      display: none;
+    }
+    .zeno-cards {
+      gap: 0.625rem;
+      grid-auto-rows: minmax(10.5rem, 1fr);
+      max-height: none;
+    }
+    .zeno-card-preview {
+      padding: 0.5rem 0.875rem;
+    }
+    .zeno-card-text {
+      min-height: 5.75rem;
+      padding: 0.5rem 0.875rem;
+    }
+    .zeno-card-kind {
+      margin-bottom: 0.125rem;
+    }
+    .zeno-bigfig {
+      font-size: 1.375rem;
+    }
+    .zeno-rows {
+      gap: 0.1875rem;
+    }
+  }
+
+  /* A tablet: the same bar and console, held in a frame like every other page's panels. */
+  @media (min-width: 40rem) {
+    .zeno-frame {
+      margin-inline: 0;
+      padding-top: 1.25rem;
+    }
+    .zeno-rail-head {
+      height: 3.25rem;
+      border: 1px solid var(--edge);
+      border-radius: 6px 6px 0 0;
+      background: var(--panel);
+    }
+    .zeno-main {
+      height: calc(100dvh - 63px - 5.75rem);
+      border: 1px solid var(--edge);
+      border-top: 0;
+      border-radius: 0 0 6px 6px;
+      background: var(--panel);
+    }
+    .zeno-pane {
+      padding-inline: 1.5rem;
+    }
+    .zeno-turn + .zeno-turn {
+      margin-inline: -1.5rem;
+      padding-inline: 1.5rem;
+    }
+    .zeno-dock {
+      padding-inline: 0.5rem;
+    }
+    .zeno-rail-foot {
+      padding-inline: 0;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .zeno-frame {
+      flex-direction: row;
+      height: calc(100dvh - 63px - 2.5rem);
+      min-height: 34rem;
+      margin-top: 1.25rem;
+      padding-top: 0;
+      overflow: hidden;
+      border: 1px solid var(--edge);
+      border-radius: 6px;
+      background: var(--panel);
+      box-shadow: var(--glow-border);
+    }
+    .zeno-rail {
+      display: flex;
+      flex: none;
+      flex-direction: column;
+      width: 15rem;
+      overflow: hidden;
+      padding: 1.125rem 1.25rem 0.625rem;
+      border-right: 1px solid var(--edge-faint);
+      background: radial-gradient(
+        140% 18rem at 50% 0%,
+        oklch(0.874 0.252 var(--h) / 0.08),
+        transparent 75%
+      );
+    }
+    .zeno-rail-head {
+      display: block;
+      height: auto;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: none;
+    }
     .zeno-rail-figure {
-      width: 10rem;
+      width: 9.5rem;
+    }
+    .zeno-rail-name {
+      font-size: 3.5rem;
+    }
+    .zeno-rail-tagline {
+      display: block;
+      margin-top: 0.75rem;
+    }
+    /* The list of questions scrolls in what the figure and the disclosures leave. */
+    .zeno-rail-middle {
+      display: block;
+      flex: 1 1 0;
+      min-height: 5rem;
+      margin-top: 1rem;
+      padding-top: 1rem;
+      overflow-y: auto;
+      border-top: 1px solid var(--edge-faint);
+      scrollbar-width: thin;
+      scrollbar-color: var(--edge) transparent;
+    }
+    .zeno-rail-foot {
+      order: 0;
+      flex: 0 1 auto;
+      min-height: 0;
+      padding: 0.875rem 0 0;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--edge) transparent;
+    }
+    .zeno-rail-privacy {
+      display: block;
+    }
+    .zeno-main {
+      flex: 1;
+      height: auto;
+      min-height: 0;
+      border: 0;
+      border-radius: 0;
+      background: none;
+    }
+    .zeno-pane {
+      padding-inline: 1.75rem;
+    }
+    .zeno-turn + .zeno-turn {
+      margin-inline: -1.75rem;
+      padding-inline: 1.75rem;
+    }
+    .zeno-dock {
+      padding: 0.75rem 1.75rem 1.125rem;
+    }
+  }
+  /* A short desktop window: Zeno and his name shrink, so the disclosures stay in sight. */
+  @media (min-width: 64rem) and (max-height: 56rem) {
+    .zeno-rail-figure {
+      width: 6rem;
+    }
+    .zeno-rail-name {
+      font-size: 2.5rem;
+    }
+    .zeno-rail-tagline {
+      display: none;
     }
   }
 

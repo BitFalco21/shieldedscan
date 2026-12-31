@@ -82,9 +82,7 @@ describe("LearnZeno", () => {
       await screen.findByText("It moves ZEC into a pool where amounts are encrypted."),
     ).toBeTruthy();
     // The transcript shows the question exactly as it was sent.
-    expect(
-      screen.getByText("What does shielding do?", { selector: "article p *, article p" }),
-    ).toBeTruthy();
+    expect(screen.getByText("What does shielding do?", { selector: "article h2" })).toBeTruthy();
     // Asked, not typed: the composer is left empty for the reader's own follow-up.
     expect(screen.getByRole("textbox")).toHaveProperty("value", "");
   });

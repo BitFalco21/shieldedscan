@@ -5,9 +5,9 @@ import Link from "@/components/Link";
 import type { AgentSource } from "./agent-client";
 
 /**
- * The links an answer was built from, closed until the reader asks for them: the answer is what
- * they came for, and the sources are evidence to open. Same `+`/`−` grammar as the fact-check
- * page's sources.
+ * The links an answer was built from, in the footer of its turn, closed until the reader asks for
+ * them: the answer is what they came for, and the sources are evidence to open. Same `+`/`−`
+ * grammar as the fact-check page's sources.
  *
  * A button with `aria-expanded` rather than a `<details>`, so the open state is announced and
  * the toggle reads the same in every screen reader. The list stays mounted under `hidden` so
@@ -24,7 +24,7 @@ export function AgentSources({ sources }: AgentSourcesProps) {
   const listId = useId();
 
   return (
-    <div className="mt-4 border-t border-edge-faint pt-3">
+    <>
       <button
         type="button"
         aria-expanded={open}
@@ -42,7 +42,12 @@ export function AgentSources({ sources }: AgentSourcesProps) {
           {open ? "−" : "+"}
         </span>
       </button>
-      <ul id={listId} hidden={!open} className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+      {/* A row of its own below the footer's controls (`order-last`), which stay where they are. */}
+      <ul
+        id={listId}
+        hidden={!open}
+        className="order-last flex basis-full flex-wrap gap-x-4 gap-y-1 [&[hidden]]:hidden"
+      >
         {sources.map((source) => (
           <li key={source.href}>
             {/* A new tab — the one place on the site where an internal link gets one. The
@@ -65,6 +70,6 @@ export function AgentSources({ sources }: AgentSourcesProps) {
           </li>
         ))}
       </ul>
-    </div>
+    </>
   );
 }

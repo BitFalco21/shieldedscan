@@ -1,4 +1,5 @@
 import type { OldCoinsSpent } from "@/domain/awakenings";
+import type { LargestTx } from "@/domain/day-facts";
 import type { HubQueueStatus } from "@/domain/hub-queue";
 import type {
   EnclaveAttestationReport,
@@ -383,6 +384,11 @@ export interface ExplorerDataSource {
    * days (all of history when null), by age band, with what has sat unspent for a year or more.
    */
   getOldCoinsSpent(windowDays: number | null): Promise<OldCoinsSpent>;
+  /**
+   * The largest transactions of the last `days` UTC days, today counted, by what they paid to
+   * transparent outputs. Coinbases are left out.
+   */
+  getLargestTransactions(days: number, limit: number): Promise<LargestTx[] | null>;
   /**
    * The largest single movements in the same window, for one exchange or all of them, through
    * `through` (unix seconds, the last day the flows counted).

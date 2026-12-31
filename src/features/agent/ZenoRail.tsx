@@ -1,21 +1,21 @@
 import type { ReactNode } from "react";
+import type { Exchange } from "./exchange";
 import { ZenoLive } from "./ZenoLive";
 import { ZenoPrivacy } from "./ZenoPrivacy";
 import type { ZenoTurn } from "./zeno-mood";
 
 /**
- * Zeno's rail: the console's left column on a wide screen, and the slim bar above the
- * conversation on a phone. One element serves both, because it carries the page's only `<h1>`
- * and the disclosures, and rendering either twice is a defect.
+ * Zeno's rail: the frame's left column on a wide screen, and the slim bar above the conversation
+ * on a phone. One element serves both, because it carries the page's only `<h1>` and the
+ * disclosures, and rendering either twice is a defect.
  *
- * On a phone the `<aside>` is `display: contents` (`.zeno-rail`), so its three parts become
- * items of the frame's column and can be ordered: the head is the bar at the top, the about list
- * is hidden, and the disclosures move below the conversation. From `lg` the aside is a real box
- * again.
+ * Below `lg` the `<aside>` is `display: contents` (`.zeno-rail`), so its parts become items of the
+ * frame's column: the head is the bar at the top, the middle is hidden, and the disclosures move
+ * below the conversation.
  *
- * Zeno persists through the whole conversation: working while a turn runs, celebrating an
- * answer, shrugging at a non-answer. There is no status pill beside it — the trail already says
- * in words what the turn is doing.
+ * The middle says how Zeno answers until there is a conversation, then lists its questions: a long
+ * transcript is otherwise only a scrollbar. Zeno persists throughout, acting out the turn; there
+ * is no status pill beside it, because the trail already says in words what the turn is doing.
  */
 
 const HOW_IT_ANSWERS: readonly { text: string; icon: string }[] = [
@@ -35,63 +35,132 @@ const HOW_IT_ANSWERS: readonly { text: string; icon: string }[] = [
 export interface ZenoRailProps {
   /** The turn Zeno acts out: the last exchange, or null with nothing asked. */
   turn: ZenoTurn | null;
-  /** Turns are on screen, so the phone's opening card is gone. `turn` is null during an edit. */
-  conversing: boolean;
+  exchanges: readonly Exchange[];
+  /** The turn being read, marked in the list. */
+  reading: number;
+  busy: boolean;
+  onJump: (index: number) => void;
+  /** Discards the conversation. Not offered while a turn runs, which would abandon a paid answer. */
+  onNew: () => void;
   /** The disclosures, rendered once — at the foot of the rail, or below the console on a phone. */
   children?: ReactNode;
 }
 
-export function ZenoRail({ turn, conversing, children }: ZenoRailProps) {
+const NEW_TITLE = "Clears this conversation. It is not stored anywhere, so this cannot be undone";
+
+export function ZenoRail({
+  turn,
+  exchanges,
+  reading,
+  busy,
+  onJump,
+  onNew,
+  children,
+}: ZenoRailProps) {
+  const conversing = exchanges.length > 0;
   return (
-    <aside
-      aria-label="Zeno"
-      className="zeno-rail zeno-wash lg:flex lg:w-[300px] lg:flex-none lg:flex-col lg:overflow-y-auto lg:rounded-md lg:border lg:border-edge-faint lg:px-[22px] lg:pt-[22px] lg:pb-2.5"
-    >
-      <div className="flex h-12 flex-none items-center gap-2.5 border-b border-edge-faint px-4 lg:block lg:h-auto lg:border-0 lg:px-0">
+    <aside aria-label="Zeno" className="zeno-rail">
+      <div className="zeno-rail-head">
         <ZenoLive turn={turn} variant="head" className="w-[34px] lg:hidden" />
         <div className="hidden justify-center lg:flex">
           <ZenoLive turn={turn} stage className="zeno-rail-figure" />
         </div>
-        <div className="microlabel mt-1.5 hidden lg:block">AI AGENT</div>
-        <h1 translate="no" className="zeno-wordmark w-fit text-sm lg:mt-1 lg:text-[80px]">
+        <h1
+          translate="no"
+          className="zeno-wordmark zeno-rail-name w-fit text-sm lg:mx-auto lg:mt-2"
+        >
           ZENO
         </h1>
-        <p className="mt-3.5 hidden text-[17px] font-bold text-ink-bright lg:block">
+        <p className="zeno-rail-tagline text-center text-sm font-bold text-ink-bright">
           ask the chain.
         </p>
-        <ZenoPrivacy variant="card" className="mt-3 hidden lg:block" />
-        {/* On a phone the first screen carries the card; once a conversation has replaced it, the
-            bar keeps the fact in sight. */}
-        {conversing && <ZenoPrivacy variant="pill" className="ml-auto lg:hidden" />}
+        <ZenoPrivacy variant="pill" className="ml-auto lg:hidden" />
+        {conversing && !busy && (
+          <button
+            type="button"
+            onClick={onNew}
+            aria-label="new conversation"
+            title={NEW_TITLE}
+            className="btn btn-secondary min-h-9 px-2.5 py-1 lg:hidden"
+          >
+            <span aria-hidden className="text-green">
+              +{" "}
+            </span>
+            new
+          </button>
+        )}
       </div>
 
-      <div className="zeno-rail-about">
-        <div className="mt-4 mb-3.5 h-px bg-edge-faint" />
-        <div className="microlabel">HOW ZENO ANSWERS</div>
-        <ul className="mt-2.5 space-y-1.5 text-[12.5px] text-ink-dim">
-          {HOW_IT_ANSWERS.map((item) => (
-            <li key={item.text} className="flex items-center gap-2.5">
-              <svg
-                aria-hidden
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="shrink-0 text-green-dim"
-              >
-                <path d={item.icon} />
-              </svg>
-              <span>{item.text}</span>
-            </li>
-          ))}
-        </ul>
+      <div className="zeno-rail-middle">
+        {conversing ? (
+          <>
+            {/* Kept in place while a turn runs, so the list below never jumps. */}
+            <button
+              type="button"
+              onClick={onNew}
+              disabled={busy}
+              title={NEW_TITLE}
+              className="btn btn-secondary w-full px-3 py-2 text-left"
+            >
+              <span aria-hidden className="text-green">
+                +{" "}
+              </span>
+              new conversation
+            </button>
+            <nav aria-label="Questions in this conversation" className="mt-4">
+              <div className="microlabel">THIS CONVERSATION</div>
+              <ol className="mt-2">
+                {exchanges.map((exchange, i) => (
+                  <li key={exchange.id}>
+                    <button
+                      type="button"
+                      aria-current={i === reading ? "true" : undefined}
+                      onClick={() => onJump(i)}
+                      className={`block w-full cursor-pointer border-l-2 py-1.5 pl-3 text-left text-xs leading-snug ${
+                        i === reading
+                          ? "border-green text-ink-bright"
+                          : "border-edge-faint text-ink-dim hover:border-edge-strong hover:text-ink"
+                      }`}
+                    >
+                      <span className="line-clamp-2 break-words">{exchange.question}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </nav>
+          </>
+        ) : (
+          <>
+            <div className="microlabel">HOW ZENO ANSWERS</div>
+            <ul className="mt-2.5 space-y-2 text-xs text-ink-dim">
+              {HOW_IT_ANSWERS.map((item) => (
+                <li key={item.text} className="flex items-center gap-2.5">
+                  <svg
+                    aria-hidden
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="shrink-0 text-green-dim"
+                  >
+                    <path d={item.icon} />
+                  </svg>
+                  <span>{item.text}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
 
-      <div className="order-last px-4 pt-6 lg:mt-auto lg:px-0 lg:pt-3">{children}</div>
+      <div className="zeno-rail-foot">
+        <ZenoPrivacy variant="card" className="zeno-rail-privacy mb-3" />
+        {children}
+      </div>
     </aside>
   );
 }

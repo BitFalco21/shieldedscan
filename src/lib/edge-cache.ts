@@ -96,6 +96,8 @@ export const EDGE_CACHE_POLICIES: readonly EdgeCachePolicy[] = [
     "/stats",
     "/stats/shielded",
   ].map((source) => ({ source, freshSeconds: 60, staleSeconds: DAY, query: [] })),
+  // The agent's console: its start cards each print the block or the period they cover.
+  { source: "/ai-agent", freshSeconds: 60, staleSeconds: 300, query: [] },
   // The proxy serves `/shielded?view=shielded` from `/shielded/pools`; the two must agree.
   ...["/shielded", "/shielded/pools"].map((source) => ({
     source,
@@ -119,7 +121,6 @@ export const EDGE_CACHE_POLICIES: readonly EdgeCachePolicy[] = [
 /** Pages with no data to read, prerendered by the build and shared for as long as a release lives. */
 export const STATIC_PAGES: readonly string[] = [
   "/about",
-  "/ai-agent",
   "/api-docs",
   "/brand",
   "/donate",

@@ -222,7 +222,9 @@ test.describe("Zeno's bubble", () => {
     await panel(page).getByRole("link", { name: "Continue in the full Zeno page" }).click();
     await expect(page).toHaveURL(/\/ai-agent$/);
     await expect(panel(page)).toHaveCount(0);
-    await expect(page.getByText("what happened in the latest block?")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /what happened in the latest block\?/ }),
+    ).toBeVisible();
     await expect(page.getByText("Two transactions.")).toBeVisible();
   });
 

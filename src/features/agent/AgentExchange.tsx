@@ -25,7 +25,7 @@ export interface AgentExchangeProps {
   busy: boolean;
   /** Whether `ask again` belongs here: the last turn, settled, and worth retrying. */
   retryable: boolean;
-  /** Draw a rule above this turn: every turn but the first. */
+  /** Draw a rule above this turn: every turn but the first, where the panel draws none itself. */
   separated: boolean;
   onEdit: () => void;
   onAskAgain: () => void;
@@ -47,8 +47,8 @@ export function AgentExchange({
   const settled = exchange.status !== "streaming" && !live;
   const hasAnswer = exchange.answer.trim() !== "";
   return (
-    // A rule above every turn but the first, and the strongest rule in the pane, since a turn
-    // boundary must outweigh the divider above a turn's own sources.
+    // The strongest rule in the pane, since a turn boundary must outweigh the divider above a
+    // turn's own sources.
     <article className={separated ? "border-t border-edge pt-6" : undefined}>
       {/* The question is the brightest ink in the turn: it is the reader's own words and what
           they scan for once turns stack up. It carries the prompt it was typed at — `you>` —
@@ -59,9 +59,13 @@ export function AgentExchange({
           acts on. It shows for the last turn whether or not an answer arrived — a failed or
           cut-off question is the one you most want to change. */}
       <div className="flex items-start gap-3">
-        <p className="min-w-0 flex-1 text-sm break-words text-ink-bright">
-          <span className="text-green">you&gt;</span> {exchange.question}
-        </p>
+        {/* Focusable by script: the console's list of questions moves the reader here. */}
+        <h2
+          tabIndex={-1}
+          className="min-w-0 flex-1 text-sm leading-snug font-bold break-words text-ink-bright @2xl:text-base"
+        >
+          <span className="font-normal text-green">you&gt;</span> {exchange.question}
+        </h2>
         {editable && (
           <button
             type="button"
@@ -130,35 +134,36 @@ export function AgentExchange({
         </p>
       )}
 
-      {exchange.sources.length > 0 && <AgentSources sources={exchange.sources} />}
-
-      {hasAnswer && exchange.answeredBy !== null && (
-        <p className="mt-3 flex items-center gap-1.5 text-[11px] text-ink-faint">
-          <ModelLogo model={exchange.answeredBy.model} className="h-3.5 w-3.5" />
-          {agentModel(exchange.answeredBy.model).name} TEE · {exchange.answeredBy.effort}
-        </p>
-      )}
-
-      {/* Copy, at the foot of the turn below its sources, once the turn has settled: beside a
-          half-written answer it would copy half an answer. It is handed `exchange.answer`,
+      {/* The turn's footer, once it has settled: its sources, copy, and who answered. Beside a
+          half-written answer, copy would copy half an answer. It is handed `exchange.answer`,
           the markdown source in full — never the rendered DOM — and withheld from the
           unanswered closing.
 
           `ask again` sends the same question in place of this turn, for an ending a retry can
           fix (`Exchange.retryable`). Words rather than a ↻, which is not in the self-hosted
           JetBrains Mono. */}
-      {settled && ((hasAnswer && !exchange.unanswered) || retryable) && (
-        <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-ink-faint">
-          {hasAnswer && !exchange.unanswered && (
-            <CopyButton value={exchange.answer} label="answer" withLabel />
-          )}
-          {retryable && (
-            <button type="button" onClick={onAskAgain} className="btn btn-primary px-2.5 py-1">
-              <span aria-hidden>&gt; </span>ask again
-            </button>
-          )}
-        </div>
-      )}
+      {settled &&
+        (exchange.sources.length > 0 ||
+          retryable ||
+          (hasAnswer && (!exchange.unanswered || exchange.answeredBy !== null))) && (
+          <footer className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-edge-faint pt-3 text-xs text-ink-faint">
+            {retryable && (
+              <button type="button" onClick={onAskAgain} className="btn btn-primary px-2.5 py-1">
+                <span aria-hidden>&gt; </span>ask again
+              </button>
+            )}
+            {exchange.sources.length > 0 && <AgentSources sources={exchange.sources} />}
+            {hasAnswer && !exchange.unanswered && (
+              <CopyButton value={exchange.answer} label="answer" withLabel />
+            )}
+            {hasAnswer && exchange.answeredBy !== null && (
+              <span className="flex items-center gap-1.5 text-[11px] whitespace-nowrap @2xl:ml-auto">
+                <ModelLogo model={exchange.answeredBy.model} className="h-3.5 w-3.5" />
+                {agentModel(exchange.answeredBy.model).name} TEE · {exchange.answeredBy.effort}
+              </span>
+            )}
+          </footer>
+        )}
     </article>
   );
 }

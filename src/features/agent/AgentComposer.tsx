@@ -10,8 +10,7 @@ import { AgentPickers } from "./AgentPickers";
  *  - the prompt-and-cursor: `you>` (answered by `zeno>` above each answer) and a blinking block
  *    where the first character will land — `.cursor-block`, not `.logo-cursor`, whose glow is
  *    reserved for one mark per view;
- *  - a footer strip inside the panel, which gives the control a bottom edge and a visible
- *    extent, and holds what the question is asked with;
+ *  - its controls inside the panel: what the question is asked with, and `send`;
  *  - the send button as the primary action, tinted rather than outlined;
  *  - the CRT corner ticks (`corner-frame`), the one framed control per view.
  */
@@ -58,24 +57,31 @@ export function AgentComposer({
   /** Only to decide whether the composer shows its "type here" cursor. */
   const [focused, setFocused] = useState(false);
 
+  const left = MAX_CHARS - draft.length;
+
   return (
     <div className="flex flex-none flex-col gap-2 px-4 pb-3.5 lg:px-0 lg:pb-0">
       {/* The standing notice stays above the input: the question leaves for a third party,
           and the key warning is useless if read after typing. A dim comment line rather than
           a warning panel (a paragraph-sized amber box is the shape people skip), with the
           shell's `#` inline so it never wraps onto its own line. The vendors are named in the
-          "what leaves this site" disclosure. */}
-      <p className="text-[11px] leading-normal text-ink-faint lg:text-xs">
+          "what leaves this site" disclosure.
+
+          "nothing you type is saved", not "nothing is saved": the API keeps a per-UTC-day count of
+          requests and tokens (`agent_budget`) — a number, never a who — so the stronger sentence
+          would be slightly false. */}
+      <p className="text-[11px] leading-normal text-ink-faint">
         <span aria-hidden className="text-green-dim">
           #{" "}
         </span>
-        answers are ai generated and can be wrong ·{" "}
+        answers are ai generated and can be wrong · nothing you type is saved ·{" "}
         <span className="text-warn">never paste a viewing key or seed phrase</span>
+        {left < 300 && <span className="text-warn"> · {left} characters left</span>}
       </p>
 
-      {/* A size container, so the footer hint follows the composer's own width rather than
-          the viewport: the same composer sits in the console's wide column and in the
-          learning page's 26rem drawer. */}
+      {/* A size container, so the controls follow the composer's own width rather than the
+          viewport: beside the question in the console's wide column, on a strip under it on a
+          phone, in the bubble and in the learning page's drawer. */}
       <form
         className="@container"
         onSubmit={(e) => {
@@ -88,9 +94,9 @@ export function AgentComposer({
           utilities beat the layered `.panel` rule, which is what that layering is for. The ends
           span carries the bottom pair of ticks (an element has only two pseudo-elements).
         */}
-        <div className="panel prompt-focus corner-frame rounded-none">
+        <div className="panel prompt-focus corner-frame rounded-none @2xl:flex @2xl:items-end">
           <span aria-hidden className="corner-frame-ends" />
-          <div className="flex items-start gap-2 px-3 pt-2.5 pb-2">
+          <div className="flex min-w-0 flex-1 items-start gap-2 px-3 pt-2.5 pb-2 @2xl:py-3">
             <span aria-hidden className="text-sm leading-relaxed text-green">
               you&gt;
             </span>
@@ -153,19 +159,14 @@ export function AgentComposer({
                 // The placeholder is the next-step affordance, so it must not still be advertising
                 // the question just asked. It names what can be asked before a conversation, and
                 // the follow-up once one exists.
-                placeholder={
-                  placeholder ??
-                  (conversing
-                    ? "ask a follow-up, or start something new"
-                    : "ask about a block, a pool, a swap, a price, a ZIP…")
-                }
+                placeholder={placeholder ?? (conversing ? "ask a follow-up…" : "ask about Zcash…")}
                 className="w-full bg-transparent p-0 text-ink placeholder:text-ink-faint disabled:opacity-60"
               />
             </div>
           </div>
 
           {/* Wraps only while an edit adds `cancel` to a phone's row. */}
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-edge-faint px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-edge-faint px-3 py-2 @2xl:flex-nowrap @2xl:border-0 @2xl:pl-1">
             <AgentPickers />
             {/* `cancel` appears only while an edit is pending, so `edit` is never a one-way
                 door. Neutral ink, like `stop`: two green buttons side by side would make the
@@ -201,6 +202,7 @@ export function AgentComposer({
               <button
                 type="submit"
                 disabled={draft.trim() === ""}
+                title="Enter sends, Shift+Enter starts a new line"
                 // `ml-auto` belongs to whichever button is first in the row; with it on both, the
                 // two would be pushed apart instead of sitting together.
                 className={[
@@ -213,28 +215,6 @@ export function AgentComposer({
             )}
           </div>
         </div>
-
-        {/* "nothing you type is saved", not "nothing is saved": the API keeps a per-UTC-day count of
-            requests and tokens (`agent_budget`) — a number, never a who — so the stronger sentence
-            would be slightly false. The key hints are keyed to the composer's width: a phone has
-            no shift key beside return, and in a narrow composer the clause wrapped mid-phrase. No
-            "↑ edits your last question" clause: the shortcut fires only in an empty box, so
-            `edit`'s own `title` names it instead. */}
-        <p className="mt-1.5 flex flex-wrap gap-x-2 text-[11px] text-ink-faint">
-          <span className="hidden @md:inline">enter sends · shift+enter for a new line</span>
-          <span aria-hidden className="hidden text-green/40 @md:inline">
-            ·
-          </span>
-          <span>nothing you type is saved</span>
-          {MAX_CHARS - draft.length < 300 && (
-            <>
-              <span aria-hidden className="text-green/40">
-                ·
-              </span>
-              <span className="text-warn">{MAX_CHARS - draft.length} characters left</span>
-            </>
-          )}
-        </p>
       </form>
     </div>
   );

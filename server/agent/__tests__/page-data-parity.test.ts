@@ -189,6 +189,11 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
   "/crosschain/volume": crosschain("aggregate"),
   "/crosschain/volume-series": insight("crosschain-volume"),
   "/v1/analytics/coin-age/spent": activity("old-coins-spent"),
+  "/v1/analytics/largest": {
+    tool: "chain_history",
+    args: { mode: "largest", by: "transparent", lastDays: 30 },
+    same: true,
+  },
   "/v1/crosschain/transfers/top": crosschain("transfers", { sort: "largest" }),
   // Each exchange's labelled addresses and what they hold, as /exchanges lists them.
   "/v1/labels/exchanges": { ...activity("exchange-reserves", { withAddresses: true }), same: true },
