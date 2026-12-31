@@ -162,28 +162,46 @@ describe("the off switch", () => {
   const off = (charts = true) =>
     new AgentTools(makeV1(), makeChain(), () => FIXTURE_NOW_MS, undefined, {
       charts,
+      tables: false,
       exports: false,
     });
 
   it("leaves the prompt and the tool list exactly v91's", () => {
-    expect(sha(systemPromptFor({ charts: true, exports: false }))).toBe(V75.prompt);
-    expect(sha(systemPromptFor({ charts: false, exports: false }))).toBe(V75.promptWithoutCharts);
+    expect(sha(systemPromptFor({ charts: true, tables: false, exports: false }))).toBe(V75.prompt);
+    expect(sha(systemPromptFor({ charts: false, tables: false, exports: false }))).toBe(
+      V75.promptWithoutCharts,
+    );
     expect(sha(JSON.stringify(off().defs()))).toBe(V75.defs);
     expect(sha(JSON.stringify(off(false).defs()))).toBe(V75.defsWithoutCharts);
-    expect(promptVersion(false)).toBe(91);
+    expect(promptVersion({ exports: false, tables: false })).toBe(91);
   });
 
   it("is a version bump only when on", () => {
-    expect(promptVersion(true)).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe(92);
-    expect(systemPromptFor({ charts: true, exports: true })).toBe(SYSTEM_PROMPT);
+    expect(promptVersion({ exports: true, tables: true })).toBe(SYSTEM_PROMPT_VERSION);
+    expect(SYSTEM_PROMPT_VERSION).toBe(94);
+    expect(systemPromptFor({ charts: true, tables: true, exports: true })).toBe(SYSTEM_PROMPT);
     expect(SYSTEM_PROMPT.match(/## Data files/g)).toHaveLength(1);
-    expect(systemPromptFor({ charts: true, exports: false })).not.toMatch(
+    expect(systemPromptFor({ charts: true, tables: true, exports: false })).not.toMatch(
       /export_data|## Data files/,
     );
+    // Without `make_table`, exactly what an agent with every other tool sent before it existed.
+    expect(promptVersion({ exports: true, tables: false })).toBe(92);
+    expect(sha(systemPromptFor({ charts: true, tables: false, exports: true }))).toBe(
+      "21ca85be207dfc3746a0a2aae06ccfb4b0764594a4471dd9d8b4b87d3dc11361",
+    );
+    const withoutTables = new AgentTools(makeV1(), makeChain(), undefined, undefined, {
+      tables: false,
+    });
+    expect(sha(JSON.stringify(withoutTables.defs()))).toBe(
+      "d2f1722579068bc07e2d43d8771dd69b160d717f4219ee49c65a75a830224626",
+    );
     // Each section comes out whole, whichever else is there.
-    expect(systemPromptFor({ charts: false, exports: true })).toContain("## Data files");
-    expect(systemPromptFor({ charts: false, exports: true })).not.toContain("## Charts");
+    expect(systemPromptFor({ charts: false, tables: true, exports: true })).toContain(
+      "## Data files",
+    );
+    expect(systemPromptFor({ charts: false, tables: true, exports: true })).not.toContain(
+      "## Charts",
+    );
   });
 
   it("removes the tool and its dispatch", async () => {

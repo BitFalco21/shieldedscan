@@ -39,6 +39,7 @@ import {
   type AgentEffort,
   type AgentModel,
   type Block,
+  type ShownTable,
 } from "@/domain";
 import { runAgentTurn, type AgentEvent } from "../loop";
 import { streamerFor, type ChatStreamer } from "../chat-client";
@@ -237,6 +238,7 @@ async function runCase(testCase: EvalCase, run: number, by: Contestant): Promise
   let tokens = 0;
   let chartsShown = 0;
   let exportsShown = 0;
+  const tables: ShownTable[] = [];
   let timing: TurnTiming | null = null;
 
   const events: AsyncGenerator<AgentEvent> = runAgentTurn(
@@ -290,6 +292,8 @@ async function runCase(testCase: EvalCase, run: number, by: Contestant): Promise
         toolsCalled.push(event.data.tool);
       } else if (event.event === "chart") {
         chartsShown += 1;
+      } else if (event.event === "table") {
+        tables.push(event.data);
       } else if (event.event === "export") {
         exportsShown += 1;
       }
@@ -326,6 +330,7 @@ async function runCase(testCase: EvalCase, run: number, by: Contestant): Promise
         toolsCalled,
         chartsShown,
         exportsShown,
+        tables: { shown: tables, nowMs: now() },
         ...(timed === null ? {} : { toolRounds: timed.toolRounds }),
       });
 
@@ -338,6 +343,7 @@ async function runCase(testCase: EvalCase, run: number, by: Contestant): Promise
     ...(rawAnswer === answer ? {} : { rawAnswer }),
     toolsCalled,
     tokens,
+    ...(tables.length === 0 ? {} : { tables }),
     reviews,
     run,
     latency: latencyOf(timed),

@@ -311,7 +311,7 @@ export const CHAIN_ACTIVITY: EvalCase[] = [
      */
     question:
       "which mining pool mined the most Zcash blocks over the last 30 days, and what share?",
-    mustCall: ["chain_activity"],
+    mustCallAny: ["chain_activity", "make_table"],
     mustContain: [/ViaBTC/, /32\.8/],
   },
   {

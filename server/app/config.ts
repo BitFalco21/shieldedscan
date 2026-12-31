@@ -60,8 +60,13 @@ export const AGENT_ENABLED = process.env.AGENT_ENABLED === "1";
  */
 export const AGENT_CHARTS_ENABLED = process.env.AGENT_CHARTS_ENABLED !== "0";
 /**
+ * The agent's table tool. Off unless `AGENT_TABLES_ENABLED=1`: without it `make_table` is not in the
+ * tool list and its section is not in the prompt.
+ */
+export const AGENT_TABLES_ENABLED = process.env.AGENT_TABLES_ENABLED === "1";
+/**
  * The agent's data-file tool. On unless `AGENT_EXPORTS_ENABLED=0`, which removes `export_data` from
- * the tool list and its section from the prompt (leaving the prompt `promptVersion(false)` names):
+ * the tool list and its section from the prompt (`promptVersion` names what is left):
  * the switch to turn files off without a deploy.
  */
 export const AGENT_EXPORTS_ENABLED = process.env.AGENT_EXPORTS_ENABLED !== "0";

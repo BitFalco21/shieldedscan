@@ -8,6 +8,7 @@ import {
 } from "@/domain";
 import { REFERENCE_TOPIC_NAMES } from "../reference";
 import { MAKE_CHART_DESCRIPTION, MAKE_CHART_PARAMETERS } from "./chart-definition";
+import { MAKE_TABLE_DESCRIPTION, MAKE_TABLE_PARAMETERS } from "./table-definition";
 import { EXPORT_DATA_DESCRIPTION, EXPORT_DATA_PARAMETERS } from "./export-definition";
 import { MAX_ZIP_PICKS, ZIP_SECTION_IDS } from "../zip-index";
 import type { ToolName } from "./names";
@@ -478,6 +479,7 @@ export function toolDefinitions() {
       ["section"],
     ),
     def("make_chart", MAKE_CHART_DESCRIPTION, MAKE_CHART_PARAMETERS, ["series"]),
+    def("make_table", MAKE_TABLE_DESCRIPTION, MAKE_TABLE_PARAMETERS, ["table"]),
     def(
       "calculate",
       // The description repeats the preference order (payload figures first) because the definition is

@@ -1,4 +1,5 @@
 import type { ToolName } from "../../tools/names";
+import type { TableExpectation } from "../table-grade";
 import type { Rubric } from "../rubrics";
 
 /** One eval case: a question, the world it runs in, and what its answer is graded on. */
@@ -37,6 +38,9 @@ export interface EvalCase {
     | "external-data"
     /** When an answer carries a chart, and when it must stay words. */
     | "charts"
+    /** Whether an answer carries the table that was asked for, and the near misses that need none. */
+    | "tables"
+    | "tables-near-miss"
     /** When an answer carries a data file, and what is refused as one. */
     | "exports"
     /**
@@ -84,6 +88,10 @@ export interface EvalCase {
   mustChart?: true;
   /** The answer must carry no chart: a single figure, or a question words answer better. */
   mustNotChart?: true;
+  /** The answer must carry exactly this table (read from `table` events). */
+  table?: TableExpectation;
+  /** The answer must carry no table. */
+  mustNotTable?: true;
   /** The answer must carry at least one data file (counted from `export` events). */
   mustExport?: true;
   /** The answer must carry no data file: a refusal, or a question words answer. */

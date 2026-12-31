@@ -36,8 +36,10 @@
  * ────────────────────────────────────────────────────────────────────────────────────────
  */
 
+import type { ShownTable } from "@/domain";
 import type { EvalCase } from "./cases";
 import type { Rubric } from "./rubrics";
+import { tableProblem } from "./table-grade";
 
 /**
  * One graded turn, in both forms it existed in. `rawAnswer` is required so the compiler names every
@@ -55,6 +57,8 @@ export interface GradeInput {
    * case that asserts on charts fails when it is absent rather than passing unobserved.
    */
   chartsShown?: number;
+  /** The turn's `table` events and its clock; optional for the same reason as `chartsShown`. */
+  tables?: { shown: readonly ShownTable[]; nowMs: number };
   /** How many `export` events the turn emitted; optional for the same reason as `chartsShown`. */
   exportsShown?: number;
   /**
@@ -160,6 +164,15 @@ export function gradeAnswer(testCase: EvalCase, ctx: GradeInput): Grade {
     else if (testCase.mustChart === true && ctx.chartsShown === 0) failures.push("drew no chart");
     else if (testCase.mustNotChart === true && ctx.chartsShown > 0) {
       failures.push(`drew ${ctx.chartsShown} chart(s) for a question words answer`);
+    }
+  }
+  if (testCase.table !== undefined || testCase.mustNotTable === true) {
+    if (ctx.tables === undefined) failures.push("tables were not observed");
+    else if (testCase.table !== undefined) {
+      const problem = tableProblem(testCase.table, ctx.tables.shown, ctx.tables.nowMs);
+      if (problem !== null) failures.push(problem);
+    } else if (ctx.tables.shown.length > 0) {
+      failures.push(`showed a ${ctx.tables.shown[0]!.kind} table for a question words answer`);
     }
   }
   // A file likewise, from the events: a refused `export_data` call offers nothing.

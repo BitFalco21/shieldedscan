@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAKE_CHART_PARAMETERS } from "../tools/chart-definition";
+import { MAKE_TABLE_PARAMETERS } from "../tools/table-definition";
 import { EXPORT_DATA_PARAMETERS } from "../tools/export-definition";
 import { AgentTools, TOOL_NAMES, type ToolName } from "../tools";
 import { ALL_CASES } from "../evals/cases";
@@ -272,6 +273,9 @@ const CALLS: { tool: ToolName; args: Record<string, unknown> }[] = [
       range: "30d",
     },
   },
+  { tool: "make_table", args: { table: "exchanges" } },
+  { tool: "make_table", args: { table: "mining-pools" } },
+  { tool: "make_table", args: { table: "largest-transactions", by: "shielding", range: "all" } },
 ];
 
 /**
@@ -548,6 +552,9 @@ describe("a tool description names the quantities its payload carries", () => {
       // last, extremes, change), none of them a quantity a description must name; the series
       // themselves are each drawn by the catalogue sweep in `chart-tool.test.ts`.
       ...enumValuesOf(MAKE_CHART_PARAMETERS).map((v) => `make_chart:${v}`),
+      // make_table: each table is dispatched above; its ids, orders and windows only choose among the
+      // same rows, and `table-tool.test.ts` holds each to what was read.
+      ...enumValuesOf(MAKE_TABLE_PARAMETERS).map((v) => `make_table:${v}`),
       // export_data: the model reads the file's columns as the export layer declares them, not a
       // payload of quantities; every family and window is swept by `export-tool.test.ts`.
       ...enumValuesOf(EXPORT_DATA_PARAMETERS).map((v) => `export_data:${v}`),

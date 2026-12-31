@@ -116,6 +116,8 @@ export interface AgentRouteDeps {
   now?: () => number;
   /** Whether `make_chart` is offered (`AGENT_CHARTS_ENABLED`); on when omitted. */
   charts?: boolean;
+  /** Whether `make_table` is offered (`AGENT_TABLES_ENABLED`); off when omitted. */
+  tables?: boolean;
   /** Whether `export_data` is offered (`AGENT_EXPORTS_ENABLED`); on when omitted. */
   exports?: boolean;
   /**
@@ -199,6 +201,7 @@ export function agentRoutes(deps: AgentRouteDeps): Hono {
   // One tools instance per process, so its chart and export caches are shared by every conversation.
   const tools = new AgentTools(deps.v1, deps.chain, now, deps.fx, {
     charts: deps.charts ?? true,
+    tables: deps.tables ?? false,
     exports: deps.exports ?? true,
   });
   const gate = new AdmissionGate(MAX_IN_FLIGHT, MAX_WAITING, MAX_WAIT_MS);

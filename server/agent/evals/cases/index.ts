@@ -18,6 +18,7 @@ import { ADDRESS_WINDOW } from "./address-window";
 import { ROADMAP } from "./roadmap";
 import { PUBLISHED_SERIES } from "./published-series";
 import { CHARTS } from "./charts";
+import { TABLE_CASES } from "./tables";
 import { EXPORTS_CASES } from "./exports";
 import { LATENCY } from "./latency";
 import { FEE_CONVENTION_CASES } from "./fee-convention";
@@ -58,6 +59,7 @@ export const ALL_CASES: readonly EvalCase[] = [
   ...ROADMAP,
   ...PUBLISHED_SERIES,
   ...CHARTS,
+  ...TABLE_CASES,
   ...EXPORTS_CASES,
   ...LATENCY,
   ...FEE_CONVENTION_CASES,

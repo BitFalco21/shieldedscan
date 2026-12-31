@@ -538,7 +538,7 @@ describe("AgentTools.dispatch", () => {
 });
 
 describe("tool definitions", () => {
-  it("declares exactly the seventeen read-only tools", () => {
+  it("declares exactly the eighteen read-only tools", () => {
     expect(TOOL_NAMES).toEqual([
       "lookup_transaction",
       "lookup_block",
@@ -556,6 +556,7 @@ describe("tool definitions", () => {
       "calculate",
       "zip_index",
       "make_chart",
+      "make_table",
       "export_data",
     ]);
   });

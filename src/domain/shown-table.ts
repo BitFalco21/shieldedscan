@@ -1,0 +1,234 @@
+import type { LargestMeasure } from "./day-facts";
+import { EXCHANGE_NAMES, EXCHANGES, type ExchangeId } from "./exchange-reserves";
+import { MINING_POOLS, type MiningPoolId } from "./mining-pools";
+
+/**
+ * A table the agent shows beneath an answer. The model chooses only which table, over which days and
+ * in which order; every row is read by the server. It carries ids, numbers, days and txids, and no
+ * text but the API's own coverage sentences, so whatever draws it writes every other word from here.
+ */
+
+export const TABLE_KINDS = ["exchanges", "mining-pools", "largest-transactions"] as const;
+export type TableKind = (typeof TABLE_KINDS)[number];
+
+/** Trailing windows of whole UTC days counting today, the lengths the mining pools are kept for. */
+export const TABLE_RANGES = ["7d", "30d", "90d", "1y", "all"] as const;
+export type TableRange = (typeof TABLE_RANGES)[number];
+
+export const EXCHANGE_SORTS = ["held", "change"] as const;
+export type ExchangeSort = (typeof EXCHANGE_SORTS)[number];
+export const POOL_SORTS = ["blocks", "reward"] as const;
+export type PoolSort = (typeof POOL_SORTS)[number];
+export const TABLE_ORDERS = ["highest", "lowest"] as const;
+export type TableOrder = (typeof TABLE_ORDERS)[number];
+
+export const MINING_POOL_IDS = Object.keys(MINING_POOLS) as readonly MiningPoolId[];
+
+export const MAX_TABLES_PER_ANSWER = 2;
+
+/** The days asked for: `from` inclusive, `to` exclusive, each a UTC day or null for open. */
+export interface TableWindow {
+  /** The trailing window asked for, or null for days given outright. */
+  range: TableRange | null;
+  from: string | null;
+  to: string | null;
+}
+
+export interface ExchangeTableRequest extends TableWindow {
+  table: "exchanges";
+  sort: ExchangeSort;
+  order: TableOrder;
+  only: ExchangeId[] | null;
+}
+export interface PoolTableRequest extends TableWindow {
+  table: "mining-pools";
+  range: TableRange;
+  sort: PoolSort;
+  order: TableOrder;
+  only: MiningPoolId[] | null;
+}
+export interface LargestTableRequest extends TableWindow {
+  table: "largest-transactions";
+  by: LargestMeasure;
+  rows: number;
+}
+export type TableRequest = ExchangeTableRequest | PoolTableRequest | LargestTableRequest;
+
+export interface ExchangeTableRow {
+  id: ExchangeId;
+  /** How many labelled addresses the balance sums. */
+  addresses: number;
+  /** Null when not known, never when it is none. */
+  heldZat: number | null;
+  changeZat: number | null;
+  /**
+   * The first day an address of theirs was used, when that is why a figure is null: before it the
+   * exchange cannot be seen, which is neither zero nor a failed read.
+   */
+  firstSeen: string | null;
+}
+
+export interface ExchangeTable {
+  v: 1;
+  kind: "exchanges";
+  request: ExchangeTableRequest;
+  closing: { day: string; height: number };
+  /** The close the change is measured from. */
+  changeFrom: { day: string; height: number };
+  /** The closing day is today, so its close is the newest block and not the day's last. */
+  unfinished: boolean;
+  rows: ExchangeTableRow[];
+  /** Null when only some exchanges are shown. The change covers fewer than the balance does. */
+  total: { heldZat: number | null; changeZat: number | null; changeCovers: number } | null;
+}
+
+export interface PoolTableRow {
+  id: MiningPoolId;
+  blocks: number;
+  /** Share of every block in the window, 0 to 100. */
+  pct: number;
+  rewardZat: number | null;
+}
+
+/** Blocks no pool is named for, by why. */
+export const POOL_REST_KINDS = [
+  "unattributed",
+  "unnamed-shielded",
+  "no-address",
+  "unrecorded",
+] as const;
+export type PoolRestKind = (typeof POOL_REST_KINDS)[number];
+
+export interface PoolTable {
+  v: 1;
+  kind: "mining-pools";
+  request: PoolTableRequest;
+  fromDay: string;
+  toDay: string;
+  unfinished: boolean;
+  /** Every block in the window, the denominator of every share. */
+  blocks: number;
+  /** Fewer computed than expected means blocks are missing from every row. */
+  days: { computed: number; expected: number };
+  rows: PoolTableRow[];
+  /** Null when only some pools are shown. */
+  rest: { kind: PoolRestKind; blocks: number; pct: number; rewardZat: number | null }[] | null;
+}
+
+export const LARGEST_TX_KINDS = ["transparent", "mixed", "fullyShielded"] as const;
+export type LargestTxKind = (typeof LARGEST_TX_KINDS)[number];
+
+export interface LargestTable {
+  v: 1;
+  kind: "largest-transactions";
+  request: LargestTableRequest;
+  /** The API's own sentences on which days are missing or counted only in part. */
+  coverage: string[];
+  rows: { txid: string; zat: number; txKind: LargestTxKind; height: number; timestamp: number }[];
+  /** More transactions carry the last row's amount than are shown. */
+  tiedAtEnd: boolean;
+  /** How many transactions in the window have such an amount. */
+  counted: number;
+  /** How many have one that cannot be stated. */
+  unmeasured: number;
+}
+
+export type ShownTable = ExchangeTable | PoolTable | LargestTable;
+
+/** One key per distinct table: a range and the same days written out are one table. */
+export const tableKey = (t: ShownTable): string =>
+  JSON.stringify({ ...t.request, range: undefined });
+
+const LARGEST_TITLES: Readonly<Record<LargestMeasure, string>> = {
+  transparent: "Largest transactions by transparent amount",
+  shielding: "Largest shieldings",
+  unshielding: "Largest unshieldings",
+  migration: "Largest moves between shielded pools",
+};
+
+export const POOL_REST_LABELS: Readonly<Record<PoolRestKind, string>> = {
+  unattributed: "Addresses no pool is named for",
+  "unnamed-shielded": "Shielded coinbases naming no pool",
+  "no-address": "Paid to a bare public key",
+  unrecorded: "Coinbase not recorded",
+};
+
+export function tableTitle(t: ShownTable): string {
+  switch (t.kind) {
+    case "exchanges":
+      return "ZEC on exchanges' labelled addresses";
+    case "mining-pools":
+      return "Blocks by mining pool";
+    case "largest-transactions":
+      return LARGEST_TITLES[t.request.by];
+  }
+}
+
+const SORT_WORDS = { held: "balance", change: "change", blocks: "blocks", reward: "reward" };
+
+/** The day before a UTC day, for an exclusive end written as the last day it covers. */
+function dayBefore(day: string): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+}
+
+/** "; 2 of 8 exchanges" when only the ones asked for are shown. */
+const some = (t: ExchangeTable | PoolTable, all: number, of: string): string =>
+  t.request.only === null ? "" : `; ${t.rows.length} of ${all} ${of}`;
+
+/** What the table covers and how it is ordered: the exact days, never only "30d". */
+export function tableCaption(t: ShownTable): string {
+  const soFar = "unfinished" in t && t.unfinished ? ", today so far" : "";
+  switch (t.kind) {
+    case "exchanges":
+      return `balance at the close of ${t.closing.day} (block ${t.closing.height}${soFar}), change since the close of ${t.changeFrom.day}; ordered by ${SORT_WORDS[t.request.sort]}, ${t.request.order} first${some(t, EXCHANGES.length, "exchanges")}`;
+    case "mining-pools":
+      return `${t.fromDay} to ${t.toDay}${soFar}; ordered by ${SORT_WORDS[t.request.sort]}, ${t.request.order} first${some(t, MINING_POOL_IDS.length, "pools")}`;
+    case "largest-transactions": {
+      const { from, to } = t.request;
+      const days =
+        to !== null
+          ? `${from ?? "launch"} to ${dayBefore(to)}`
+          : from === null
+            ? "all of history"
+            : `since ${from}`;
+      return `${days}; ${t.rows.length} of ${t.counted}`;
+    }
+  }
+}
+
+/** Only what a figure would be wrong without. */
+export function tableCaveats(t: ShownTable): string[] {
+  switch (t.kind) {
+    case "exchanges": {
+      const covers = t.total?.changeCovers;
+      return [
+        "Labelled addresses only; an exchange's other wallets are not counted.",
+        ...(covers !== undefined && covers < t.rows.length
+          ? [`The total change covers ${covers} of the ${t.rows.length} exchanges.`]
+          : []),
+      ];
+    }
+    case "mining-pools":
+      return [
+        "A pool's share is a minimum: some of the unnamed blocks may be its own.",
+        ...(t.request.only === null && t.request.order === "lowest"
+          ? ["A pool that found no block in these days is not listed."]
+          : []),
+        ...(t.days.computed < t.days.expected
+          ? [`Only ${t.days.computed} of the ${t.days.expected} days are counted.`]
+          : []),
+      ];
+    case "largest-transactions":
+      return [
+        t.request.by === "transparent"
+          ? "What a transaction paid to transparent outputs, its change included, or what it spent from them when it paid none; coinbases left out."
+          : "The public amounts only; what moves inside a pool is encrypted.",
+        ...t.coverage,
+        ...(t.tiedAtEnd ? ["More transactions share the last amount shown."] : []),
+        ...(t.unmeasured > 0 ? [`${t.unmeasured} more have an amount that cannot be stated.`] : []),
+      ];
+  }
+}
+
+export const exchangeName = (id: ExchangeId): string => EXCHANGE_NAMES[id];
+export const poolName = (id: MiningPoolId): string => MINING_POOLS[id].name;

@@ -28,6 +28,9 @@ import { isRefusal, parseChartArgs } from "./chart-args";
 import { ChartSourceCache } from "./chart-cache";
 import { refusalResult } from "./chart-refusal";
 import { buildChart } from "./chart-tool";
+import { parseTableArgs } from "./table-args";
+import { isTableRefusal, tableRefusalResult } from "./table-refusal";
+import { buildTable } from "./table-tool";
 import { parseExportArgs } from "./export-args";
 import { ExportPreviewCache } from "./export-cache";
 import { exportRefusalResult, isExportRefusal } from "./export-refusal";
@@ -87,6 +90,8 @@ export class AgentTools {
   /** Whether `make_chart` is offered at all (`AGENT_CHARTS_ENABLED`). */
   readonly charts: boolean;
   readonly #chartCache: ChartSourceCache;
+  /** Whether `make_table` is offered at all (`AGENT_TABLES_ENABLED`). */
+  readonly tables: boolean;
   /** Whether `export_data` is offered at all (`AGENT_EXPORTS_ENABLED`). */
   readonly exports: boolean;
   readonly #exportCaches: ExportCaches;
@@ -102,6 +107,7 @@ export class AgentTools {
     fx: FxPort = new MemoryFxRates([USD], {}, {}),
     opts: {
       charts?: boolean;
+      tables?: boolean;
       chartCache?: ChartSourceCache;
       exports?: boolean;
       exportCaches?: ExportCaches;
@@ -113,6 +119,7 @@ export class AgentTools {
     this.#fx = fx;
     this.charts = opts.charts ?? true;
     this.#chartCache = opts.chartCache ?? new ChartSourceCache();
+    this.tables = opts.tables ?? true;
     this.exports = opts.exports ?? true;
     this.#exportCaches = opts.exportCaches ?? {
       previews: new ExportPreviewCache(),
@@ -120,10 +127,13 @@ export class AgentTools {
     };
   }
 
-  /** The tools this instance offers: every one, less the chart and export tools when off. */
+  /** The tools this instance offers: every one, less the chart, table and export tools when off. */
   #toolNames(): readonly string[] {
     return TOOL_NAMES.filter(
-      (n) => (this.charts || n !== "make_chart") && (this.exports || n !== "export_data"),
+      (n) =>
+        (this.charts || n !== "make_chart") &&
+        (this.tables || n !== "make_table") &&
+        (this.exports || n !== "export_data"),
     );
   }
 
@@ -156,6 +166,33 @@ export class AgentTools {
       return refusalResult({
         reason: "unavailable",
         message: "the chart could not be built just now — say so, and give no figure in its place",
+      });
+    }
+  }
+
+  /** `make_table`: validate, read one public route, build. Never throws, like `#chart`. */
+  async #table(args: Record<string, unknown>): Promise<ToolResult> {
+    try {
+      const request = parseTableArgs(args, this.#now());
+      if (isTableRefusal(request)) return tableRefusalResult(request);
+      const outcome = await buildTable(
+        request,
+        async (path) => {
+          const res = await this.#v1.request(path);
+          return { status: res.status, body: await res.text() };
+        },
+        this.#now(),
+      );
+      if (isTableRefusal(outcome)) return tableRefusalResult(outcome);
+      return {
+        content: outcome.content,
+        endpoints: [outcome.source],
+        table: outcome.table,
+      };
+    } catch {
+      return tableRefusalResult({
+        reason: "unavailable",
+        message: "the table could not be built just now — say so, and give no figure in its place",
       });
     }
   }
@@ -311,6 +348,8 @@ export class AgentTools {
      * No endpoints are cited: the chart links its own `/charts` page, the evidence a reader can open.
      */
     if (name === "make_chart") return this.#chart(args);
+    // `make_table` too: one fixed public route per table, cited as the lookup it replaces.
+    if (name === "make_table") return this.#table(args);
     /*
      * `export_data` also returns here: its paths come from the export registry, never from the
      * arguments, and its result carries a card beside the text. The card is its own citation.
