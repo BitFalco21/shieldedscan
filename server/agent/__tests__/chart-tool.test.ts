@@ -438,17 +438,34 @@ describe("what make_chart reads, and that every plotted number is one it read", 
         "Gebühren pro Monat",
         "每个月的费用",
         "월별 수수료",
+        "fees for each of the last 12 months",
+        "fees by calendar month",
+        "taxas mensais",
+        "comisiones mes a mes",
+        "opłaty miesięcznie",
+        "aylık ücretler",
       ]) {
         expect(await grain(said), said).toBe("month");
       }
       // "This month" and "last month" name a window, not a grain.
       expect(await grain("fees last month against this month")).toBe("week");
+      expect(await grain("fees over the year, by month end")).toBe("week");
     });
 
     it("keep the grain named last in the conversation", async () => {
       expect(await grain("fees each month\nand the ones of Orchard?")).toBe("month");
       expect(await grain("fees each month\nnow week by week")).toBe("week");
       expect(await grain("daily fees\nactually make it monthly")).toBe("month");
+      for (const said of [
+        "in weeks please",
+        "pro Woche",
+        "semanal",
+        "по неделям",
+        "按周",
+        "주별",
+      ]) {
+        expect(await grain(`monthly fees\n${said}`), said).toBe("week");
+      }
     });
 
     it("read the monthly source, so each figure is the month's own", async () => {
@@ -475,7 +492,7 @@ describe("what make_chart reads, and that every plotted number is one it read", 
       expect(await grain("fees per month", { range: "30d" })).toBe("day");
     });
 
-    it("never call the month still running the lowest or the highest", async () => {
+    it("never call the month still running the lowest, though it may be the highest already", async () => {
       const r = await tools().dispatch(
         "make_chart",
         JSON.stringify({ series: [S.fees], range: "1y" }),
@@ -495,11 +512,11 @@ describe("what make_chart reads, and that every plotted number is one it read", 
         ...chart,
         series: [{ ...chart.series[0]!, values: [...chart.series[0]!.values.slice(0, -1), v] }],
       });
-      for (const v of [1, 9e15]) {
-        const { last, highest, lowest } = summary(ends(v));
-        expect([highest.period, lowest.period]).not.toContain(last.period);
-      }
-      expect(r.content).toContain("The highest and lowest are of finished months");
+      const low = summary(ends(1));
+      expect([low.highest.period, low.lowest.period]).not.toContain(low.last.period);
+      const record = summary(ends(9e15));
+      expect(record.highest.period).toBe(record.last.period);
+      expect(r.content).toContain("The lowest is of the finished months");
     });
   });
 

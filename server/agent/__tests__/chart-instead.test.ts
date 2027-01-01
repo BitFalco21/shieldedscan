@@ -171,6 +171,15 @@ describe("a series written out row by row", () => {
     expect(charted(r.events)).toBe(1);
   });
 
+  it("is left alone under a chart of another period: the rows are then nowhere else", async () => {
+    const months = Array.from({ length: 12 }, (_, i) =>
+      text(`| 2025-${String(i + 1).padStart(2, "0")} | 4,201.12 |\n`),
+    );
+    const r = await run([[done([CHART])], [...months, done()]]);
+    expect(r.sent).toHaveLength(2);
+    expect(r.answer).toContain("2025-12");
+  });
+
   it("is left alone when asked for, when short, or with charts off", async () => {
     const plain = [[done([LOOKUP])], listing(20)];
     const asked = await run(structuredClone(plain), "give me a table of Orchard's balance per day");

@@ -13,6 +13,7 @@ import {
   resampleDays,
   utcDayFromSeconds,
   type PlotGrain,
+  type PlotKind,
   type PlottedChart,
   type PlottedSeries,
   type PlotScale,
@@ -336,12 +337,13 @@ export function modelContent(chart: PlottedChart, nowMs: number, readings: Chart
       .filter((p): p is { v: number; i: number; at: string } => p.v !== null);
     const first = measured[0]!;
     const last = measured[measured.length - 1]!;
-    // A total still running is no record: on the 2nd, this month would be the lowest of the year.
-    const finished = measured.filter(
-      (p) => meta.kind === "stock" || !chart.partialLast || p.i < s.values.length - 1,
-    );
-    const high = finished.reduce((a, b) => (b.v > a.v ? b : a), finished[0] ?? last);
-    const low = finished.reduce((a, b) => (b.v < a.v ? b : a), finished[0] ?? last);
+    // A total still running only grows: it may already be the highest, but on the 2nd of a month it
+    // is not the lowest. A share of an unfinished month may still move both ways.
+    const finished = measured.filter((p) => !chart.partialLast || p.i < s.values.length - 1);
+    const among = (kinds: readonly PlotKind[]) =>
+      kinds.includes(meta.kind) || finished.length === 0 ? measured : finished;
+    const high = among(["stock", "flow"]).reduce((a, b) => (b.v > a.v ? b : a));
+    const low = among(["stock"]).reduce((a, b) => (b.v < a.v ? b : a));
     const reached = (i: number) => {
       const day = readings.readTo.get(meta.key)?.[i];
       if (day == null) return {};
@@ -395,7 +397,7 @@ export function modelContent(chart: PlottedChart, nowMs: number, readings: Chart
         ]
       : []),
     ...(chart.partialLast && chart.series.some((s) => plottableSeries(s.spec).kind !== "stock")
-      ? [`The highest and lowest are of finished ${chart.grain}s, not the one still running.`]
+      ? [`The lowest is of the finished ${chart.grain}s, not the one still running.`]
       : []),
     ...(readings.late === "" ? [] : [`Not on it: ${readings.late}. Say so.`]),
     ...(crosschain
