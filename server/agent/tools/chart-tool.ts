@@ -386,6 +386,7 @@ export function modelContent(chart: PlottedChart, nowMs: number, readings: Chart
     };
   });
   const crosschain = chart.series.some((s) => s.spec.family === "crosschain");
+  const kinds = new Set(chart.series.map((s) => plottableSeries(s.spec).kind));
   const note = [
     `The reader sees this chart with your answer: ${chartCaption(chart)}${
       chart.scale === "linear" ? ", on a linear scale" : ""
@@ -396,8 +397,10 @@ export function modelContent(chart: PlottedChart, nowMs: number, readings: Chart
           'Its last figures belong to the day or period beside them: name it, never "now" or "today".',
         ]
       : []),
-    ...(chart.partialLast && chart.series.some((s) => plottableSeries(s.spec).kind !== "stock")
-      ? [`The lowest is of the finished ${chart.grain}s, not the one still running.`]
+    ...(chart.partialLast && (kinds.has("flow") || kinds.has("level"))
+      ? [
+          `${kinds.has("level") ? "The highest and lowest are" : "The lowest is"} of the finished ${chart.grain}s, not the one still running.`,
+        ]
       : []),
     ...(readings.late === "" ? [] : [`Not on it: ${readings.late}. Say so.`]),
     ...(crosschain

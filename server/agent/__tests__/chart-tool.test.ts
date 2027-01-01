@@ -449,7 +449,10 @@ describe("what make_chart reads, and that every plotted number is one it read", 
       }
       // "This month" and "last month" name a window, not a grain.
       expect(await grain("fees last month against this month")).toBe("week");
-      expect(await grain("fees over the year, by month end")).toBe("week");
+      for (const said of ["by month end", "by month's end", "by month-end", "رسوم آخر شهرين"]) {
+        expect(await grain(`fees over the year, ${said}`), said).toBe("week");
+      }
+      expect(await grain("رسوم شهرية")).toBe("month");
     });
 
     it("keep the grain named last in the conversation", async () => {
@@ -517,6 +520,11 @@ describe("what make_chart reads, and that every plotted number is one it read", 
       const record = summary(ends(9e15));
       expect(record.highest.period).toBe(record.last.period);
       expect(r.content).toContain("The lowest is of the finished months");
+      // A share of a month half done may still fall, so it is neither.
+      const share = { family: "mining", metric: "top1-share" };
+      const shares = await chartFor({ series: [share], range: "all" });
+      expect(shares.chart!.partialLast).toBe(true);
+      expect(shares.content).toContain("The highest and lowest are of the finished months");
     });
   });
 

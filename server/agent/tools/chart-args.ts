@@ -69,13 +69,13 @@ const NAMES_A_SCALE = new RegExp(
  */
 const NAMES_MONTHS = new RegExp(
   [
-    String.raw`\b(?:each|every|per|by)\s+(?:calendar\s+)?months?\b(?!\s+end)|\bmonthly\b`,
+    String.raw`\b(?:each|every|per|by)\s+(?:calendar\s+)?months?\b(?!['’]s\b|[\s-]+end)|\bmonthly\b`,
     String.raw`\beach\s+of\s+the\s+(?:last|past)\s+\w+\s+months\b|\bmonth[- ](?:by|over|on|to)[- ]month\b`,
     String.raw`\b(?:par|chaque)\s+mois\b|\bmois\s+par\s+mois\b|\bmens(?:uel|u?al|u?ais|il)`,
     String.raw`\b(?:por|cada)\s+m[eê]s(?![a-z])|\bm[eê]s\s+a\s+m[eê]s(?![a-z])|\b(?:al|ogni|per)\s+mese\b`,
     String.raw`\b(?:pro|jeden)\s+monat\b|\bmonatlich|\b(?:per|elke)\s+maand\b|\bmaandelijks`,
     String.raw`\bmiesięczn|\bco\s+miesiąc|\baylık|\bher\s+ay(?![a-zığüşöç])|\bbulanan\b|\b(?:per|setiap)\s+bulan\b`,
-    "помесячн|ежемесячн|каждый месяц|по месяцам|щомісяц|по місяцях|شهري|كل شهر|मासिक|हर महीने",
+    "помесячн|ежемесячн|каждый месяц|по месяцам|щомісяц|по місяцях|شهري(?!ن)|كل شهر|मासिक|हर महीने",
     "每个?月|每個月|按月|毎月|月ごと|月別|매월|매달|월별",
   ].join("|"),
   "gi",
@@ -88,7 +88,7 @@ const NAMES_DAYS_OR_WEEKS = new RegExp(
     String.raw`\b(?:por|cada)\s+(?:d[ií]a|semana)|\bdi[aá]ri|\bseman(?:al|ais)|\b(?:al|ogni)\s+giorno\b|\bsettiman(?:al|e\b)`,
     String.raw`\b(?:pro|jeden)\s+tag\b|\btäglich|\b(?:pro|jede)\s+woche\b|\bwöchentlich|\b(?:per|elke)\s+(?:dag|week)\b|\bdagelijks|\bwekelijks`,
     String.raw`\bdzienn|\btygodniow|\bgünlük|\bhaftalık|\bharian\b|\bmingguan\b`,
-    "ежедневн|по дням|еженедельн|по неделям|щоденн|щотижн|يومي|أسبوعي|दैनिक|साप्ताहिक",
+    "ежедневн|по дням|еженедельн|по неделям|щоденн|щотижн|يومي(?!ن)|أسبوعي(?!ن)|दैनिक|साप्ताहिक",
     "每天|每日|每周|每週|按天|按日|按周|按週|毎日|毎週|日ごと|週ごと|日別|週別|매일|매주|일별|주별",
   ].join("|"),
   "gi",
