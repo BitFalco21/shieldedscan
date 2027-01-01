@@ -75,9 +75,11 @@ export const CONFIRMATIONS = 100;
 const CHUNK = 100_000;
 /**
  * Heights per transaction read. A file's rows are kept as columns, never as row objects: a busy
- * 100,000 heights holds 1.4 million transactions, too many objects for the memory we run in.
+ * 100,000 heights holds 1.4 million transactions, too many objects for the memory we run in. Small,
+ * too, because a read holds the disk from everything else for as long as it lasts. A file gathers
+ * its reads first, so this number never changes a byte of it.
  */
-const TX_CHUNK = 10_000;
+const TX_CHUNK = 2_500;
 /** Follower silence that, seen twice in a row, stops the export. */
 const MAX_FOLLOWER_LAG_S = 600;
 /** Days the daily trackers keep recomputing; a day is final once it is this far behind block N. */
@@ -134,6 +136,11 @@ export interface ReadOptions {
   /** Seconds since the epoch, for "yesterday" in the node table. */
   now?: () => number;
   log?: (line: string) => void;
+  /**
+   * Waits this long after each transaction read: as long as the read took, so the export leaves the
+   * disk free half of the time and slows down further when the disk is busy. Omitted, it never rests.
+   */
+  rest?: (ms: number) => Promise<void>;
   /**
    * The transparent ledger (`ledger-release.ts`), read last, on the snapshot connection, each
    * range in its own snapshot below N like the transactions.
@@ -489,15 +496,18 @@ export async function readRelease(opts: ReadOptions): Promise<Release> {
     const dailyCoinbase = new DailyShieldedCoinbase();
     const txCols = TRANSACTION_COLUMNS.map((c) => c.name).join(", ");
     await snap.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    let readMs = 0;
     for (let start = 0; start <= height; start += HEIGHTS_PER_TX_FILE) {
       const end = Math.min(height, start + HEIGHTS_PER_TX_FILE - 1);
       const values: ColumnValues[] = TRANSACTION_COLUMNS.map(() => []);
       for (let a = start; a <= end; a += TX_CHUNK) {
+        const readFrom = performance.now();
         const { rows } = await snap.query<Record<string, unknown>>(
           `SELECT ${txCols} FROM opendata.transactions WHERE block_height BETWEEN $1 AND $2
             ORDER BY block_height, txid COLLATE "C"`,
           [a, Math.min(end, a + TX_CHUNK - 1)],
         );
+        const took = performance.now() - readFrom;
         for (const r of rows) {
           txChecker.push(r as unknown as TxRow);
           dailyVersions.push(r as unknown as MetricTx);
@@ -506,6 +516,8 @@ export async function readRelease(opts: ReadOptions): Promise<Release> {
           site.pushTx(r as unknown as BoundaryTx);
           TRANSACTION_COLUMNS.forEach((c, i) => (values[i] as unknown[]).push(r[c.name] ?? null));
         }
+        readMs += took;
+        await opts.rest?.(took);
       }
       const written = file(transactionsFile(start), TRANSACTION_COLUMNS, values);
       files.push(written);
@@ -513,6 +525,9 @@ export async function readRelease(opts: ReadOptions): Promise<Release> {
       await watchFollower();
     }
     await snap.query("COMMIT");
+    log(
+      `transactions: ${Math.round(readMs / 1000)} s of reads${opts.rest ? ", as much rest" : ""}`,
+    );
     txChecker.finish();
     failures.push(...txChecker.failures.list());
     writeTables([

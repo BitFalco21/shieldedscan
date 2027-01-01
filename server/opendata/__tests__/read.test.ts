@@ -46,13 +46,17 @@ describe.skipIf(!ADMIN_URL)("open data export", () => {
 
   // Each run writes into its own directory, remembered so `read` can find the files.
   const outDirs = new Map<Release, string>();
-  const run = async (withLedger = false): Promise<Release> => {
+  const run = async (
+    withLedger = false,
+    rest?: (ms: number) => Promise<void>,
+  ): Promise<Release> => {
     const outDir = mkdtempSync(join(tmpdir(), "opendata-test-"));
     const cacheDir = join(outDir, "ledger-cache");
     const r = await readRelease({
       connection,
       outDir,
       now: () => START + (TIP + 8) * SPACING,
+      ...(rest ? { rest } : {}),
       ...(withLedger
         ? { ledger: (ctx) => releaseLedger(ctx, { cacheDir, outDir, trusted: () => false }) }
         : {}),
@@ -294,6 +298,14 @@ describe.skipIf(!ADMIN_URL)("open data export", () => {
   it("writes the same bytes twice", async () => {
     const [a, b] = [await run(), await run()];
     expect(a.files.map((f) => f.sha256)).toEqual(b.files.map((f) => f.sha256));
+  });
+
+  it("rests after a transaction read, and writes the same bytes", async () => {
+    const rests: number[] = [];
+    const rested = await run(false, async (ms) => void rests.push(ms));
+    expect(rests.length).toBeGreaterThan(0);
+    for (const ms of rests) expect(ms).toBeGreaterThan(0);
+    expect(rested.files.map((f) => f.sha256)).toEqual((await run()).files.map((f) => f.sha256));
   });
 
   it("publishes every block's age on arrival, never a pool's, and no unrecorded day", async () => {
