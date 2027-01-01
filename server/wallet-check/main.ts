@@ -13,6 +13,7 @@ import { WalletCheckStore } from "./store";
  */
 const NODE_RPC_URL = process.env.NODE_RPC_URL ?? "http://zakura:8232";
 const INTERVAL_MS = envNumber("CHECK_INTERVAL_MS") ?? 3_600_000;
+const START_DELAY_MS = envNumber("START_DELAY_MS") ?? 300_000;
 const NODE_TIMEOUT_MS = 30_000;
 /** A full block with its transactions is a few megabytes of JSON. */
 const MAX_NODE_ANSWER_BYTES = 32 * 1024 * 1024;
@@ -54,9 +55,10 @@ async function cycle(): Promise<void> {
   );
 }
 
-// A restart does not ask everybody again: the next run is due an hour after the last one began.
+// A restart does not ask everybody again: the next run is due an hour after the last one began. And never at
+// once: a run that ends the process leaves no record, and would start again in a loop.
 const last = await store.lastStartedAt();
-let due = last === null ? 0 : last * 1000 + INTERVAL_MS;
+let due = Math.max(last === null ? 0 : last * 1000 + INTERVAL_MS, Date.now() + START_DELAY_MS);
 log(`checking ${CHECKED_SERVERS.length} wallet servers every ${INTERVAL_MS / 60_000} minutes`);
 for (;;) {
   await sleep(Math.max(0, due - Date.now()));

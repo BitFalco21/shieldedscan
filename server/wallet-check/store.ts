@@ -29,11 +29,11 @@ export class WalletCheckStore implements RunStore {
     private readonly nowSeconds: () => number = () => Math.floor(Date.now() / 1000),
   ) {}
 
-  async lastCheckedHeight(): Promise<number | null> {
-    const { rows } = await this.pool.query<{ to_height: number | null }>(
-      "SELECT max(to_height) AS to_height FROM wallet_check_run WHERE void_reason IS NULL",
+  async lastCheckedHeights(): Promise<ReadonlyMap<string, number>> {
+    const { rows } = await this.pool.query<{ host: string; height: number }>(
+      "SELECT host, max(compared_to) AS height FROM wallet_check_result WHERE compared_to IS NOT NULL GROUP BY host",
     );
-    return rows[0]?.to_height ?? null;
+    return new Map(rows.map((r) => [r.host, r.height]));
   }
 
   /** When the newest run began, void or not. */
@@ -68,9 +68,9 @@ export class WalletCheckStore implements RunStore {
     try {
       await client.query("BEGIN");
       const { rows } = await client.query<{ id: string }>(
-        `INSERT INTO wallet_check_run (started_at, from_height, to_height, to_hash, shielded_txs, void_reason)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-        [run.startedAt, run.from, run.to, run.toHash, run.shieldedTxs, run.void],
+        `INSERT INTO wallet_check_run (started_at, finished_at, from_height, to_height, to_hash, shielded_txs, void_reason)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+        [run.startedAt, run.finishedAt, run.from, run.to, run.toHash, run.shieldedTxs, run.void],
       );
       for (const result of run.results)
         await client.query(INSERT_RESULT, values(rows[0]!.id, result, run));
@@ -88,7 +88,7 @@ export class WalletCheckStore implements RunStore {
 const INSERT_RESULT = `
   INSERT INTO wallet_check_result
     (run_id, host, state, reason, confirmed_kinds, tries, software, version, tip, first_byte_ms,
-     fault_count, faults, unknown_fields)
+     fault_count, faults, unknown_fields, compared_from, compared_to, node_tip)
   SELECT $1, $2, $3, $4,
          CASE WHEN $3 = 'warning' AND $14::text[] <@ (
            SELECT array_agg(DISTINCT k)
@@ -97,7 +97,7 @@ const INSERT_RESULT = `
              CROSS JOIN unnest(p.confirmed_kinds) k
             WHERE p.host = $2 AND w.started_at > $13
          ) THEN $14::text[] END,
-         $5, $6, $7, $8, $9, $10, $11::jsonb, $12`;
+         $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $15, $16, $17`;
 
 const values = (runId: string, r: ServerResult, run: RunRecord): unknown[] => [
   runId,
@@ -105,8 +105,8 @@ const values = (runId: string, r: ServerResult, run: RunRecord): unknown[] => [
   r.verdict.state,
   r.verdict.reason,
   r.tries,
-  r.info?.software ?? null,
-  r.info?.version ?? null,
+  r.info?.software || null,
+  r.info?.version || null,
   r.info?.tip ?? null,
   r.firstByteMs,
   r.verdict.faults.length,
@@ -114,4 +114,7 @@ const values = (runId: string, r: ServerResult, run: RunRecord): unknown[] => [
   r.unknownFields,
   run.startedAt - CONFIRM_WITHIN_SECONDS,
   kindsOf(r.verdict.faults).sort(),
+  r.range?.from ?? null,
+  r.range?.to ?? null,
+  r.nodeTip,
 ];

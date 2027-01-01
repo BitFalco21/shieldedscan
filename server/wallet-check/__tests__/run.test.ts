@@ -24,12 +24,13 @@ const fault = (height: number, kind: FaultKind = "tx-missing"): Fault => ({
 const answered = (faults: Fault[] = []): Attempt => ({
   kind: "answer",
   behind: false,
-  comparison: { faults, blocks: 1, shieldedTxs: 0 },
+  comparison: { faults, range: { from: 1, to: TIP }, shieldedTxs: 0 },
 });
 const silence: Attempt = { kind: "no_answer", reason: "timeout" };
 
 interface World {
-  last?: number;
+  /** The last block every host was held against, or each host's own. */
+  last?: number | Record<string, number>;
   unconfirmed?: Unconfirmed[];
   /** What each host answers, in turn; the last one repeats. */
   hosts: Record<string, Attempt[]>;
@@ -37,9 +38,22 @@ interface World {
   badTruth?: boolean;
   /** Our node changes chain while the servers are asked. */
   moves?: boolean;
+  /** How many reads our node fails before it answers again. */
+  nodeFails?: number;
+  /** What one question costs. */
+  checkMs?: number;
 }
 
-function world({ last, unconfirmed = [], hosts, badTruth, moves }: World) {
+function world({
+  last,
+  unconfirmed = [],
+  hosts,
+  badTruth,
+  moves,
+  nodeFails = 0,
+  checkMs = 0,
+}: World) {
+  let failures = nodeFails;
   const saved: RunRecord[] = [];
   const settled: [string, string, FaultKind[]][] = [];
   const waits: number[] = [];
@@ -49,18 +63,27 @@ function world({ last, unconfirmed = [], hosts, badTruth, moves }: World) {
   const deps: RunDeps = {
     node: {
       getTipHeight: () => Promise.resolve(TIP),
-      getBlock: (height) =>
-        Promise.resolve({
+      getBlock: (height) => {
+        if (failures-- > 0) return Promise.reject(new Error("busy"));
+        return Promise.resolve({
           height,
           hash: hashOf(height, moves === true && servers > 0 ? 1 : 0),
           previousblockhash: hashOf(height - 1, moves === true && servers > 0 ? 1 : 0),
           time: 1,
           tx: [],
           trees: badTruth === true ? { sapling: { size: height } } : {},
-        } as unknown as RpcBlock),
+        } as unknown as RpcBlock);
+      },
     },
     store: {
-      lastCheckedHeight: () => Promise.resolve(last ?? null),
+      lastCheckedHeights: () =>
+        Promise.resolve(
+          new Map(
+            typeof last === "number"
+              ? Object.keys(hosts).map((host) => [host, last] as const)
+              : Object.entries(last ?? {}),
+          ),
+        ),
       unconfirmed: () => Promise.resolve(unconfirmed),
       settle: (w, kinds) => Promise.resolve(void settled.push([w.runId, w.host, kinds])),
       save: (run) => Promise.resolve(void saved.push(run)),
@@ -68,6 +91,7 @@ function world({ last, unconfirmed = [], hosts, badTruth, moves }: World) {
     servers: Object.keys(hosts).map((host) => ({ host, port: 443 })),
     check: ({ host }, truth) => {
       servers += 1;
+      clock += checkMs;
       const turn = (asked[host] ??= []).push(truth.map((b) => b.height)) - 1;
       const attempt = hosts[host]![Math.min(turn, hosts[host]!.length - 1)]!;
       return Promise.resolve<ServerAnswer>({
@@ -124,6 +148,43 @@ describe("one run", () => {
     const run = await runOnce(w.deps);
     expect(w.asked.shaky).toHaveLength(2);
     expect(run!.results.at(-1)!.verdict.state).toBe("complete");
+  });
+
+  it("asks a server that was silent or behind for what it missed", async () => {
+    const w = world({
+      last: { a: 1_980, b: 1_900, c: 10 },
+      hosts: { ...good, fresh: [answered()] },
+    });
+    const run = await runOnce(w.deps);
+    const firsts = Object.fromEntries(
+      Object.entries(w.asked).map(([host, [first]]) => [host, first![0]]),
+    );
+    const oldest = TIP - SETTLED_DEPTH - MAX_BLOCKS + 1;
+    expect(firsts).toEqual({ a: 1_981, b: 1_901, c: oldest, fresh: oldest });
+    expect(run!.from).toBe(oldest);
+  });
+
+  it("keeps no range for a server it could not judge, so that the next run asks again", async () => {
+    const hosts = { ...good, quiet: [silence], lost: [answered([fault(1_950)]), silence] };
+    const run = await runOnce(world({ last: 1_900, hosts }).deps);
+    const ranges = Object.fromEntries(run!.results.map((r) => [r.host, r.range]));
+    expect(ranges).toMatchObject({ a: { to: TIP }, quiet: null, lost: null });
+  });
+
+  it("starts no new try when the next run is near", async () => {
+    const w = world({ last: 1_900, hosts: { ...good, quiet: [silence] }, checkMs: 11 * 60_000 });
+    await runOnce(w.deps);
+    expect(w.waits).toEqual([5_000].slice(0, w.waits.length));
+    expect(w.asked.quiet!.length).toBeLessThan(4);
+  });
+
+  it("waits for a busy node, and puts a failed run on record", async () => {
+    expect(await runOnce(world({ last: 1_900, hosts: good, nodeFails: 2 }).deps)).toMatchObject({
+      void: null,
+    });
+    const w = world({ last: 1_900, hosts: good, nodeFails: 99 });
+    expect(await runOnce(w.deps)).toMatchObject({ void: "our_side", results: [] });
+    expect(w.saved).toHaveLength(1);
   });
 
   it.each<[string, Partial<World>, RunRecord["void"]]>([

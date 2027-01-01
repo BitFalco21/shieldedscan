@@ -115,10 +115,15 @@ describe("one call to a server we do not trust", () => {
       expect(isPublicAddress(outside), outside).toBe(true);
   });
 
+  it("gives no answer when it does not say how far it is", async () => {
+    answer = (s) => reply(s, frame(Buffer.alloc(0)));
+    await expect(askInfo(here(), options())).rejects.toMatchObject({ reason: "unreadable" });
+  });
+
   it("keeps a stranger's text short and plain", async () => {
     answer = (s) => reply(s, info(5, `A\u0007\u001b[31m\u00e9${"b".repeat(80)}`));
     const { software, tip } = await askInfo(here(), options());
-    expect(software).toBe(`A[31m${"b".repeat(55)}`);
+    expect(software).toBe(`A31m${"b".repeat(56)}`);
     expect(tip).toBe(5);
   });
 });
@@ -134,7 +139,11 @@ describe("one server, asked for real blocks", () => {
     answer = withTip(block.height, good);
     expect(await check()).toMatchObject({
       info: { software: "Test", tip: block.height },
-      attempt: { kind: "answer", behind: false, comparison: { faults: [], blocks: 1 } },
+      attempt: {
+        kind: "answer",
+        behind: false,
+        comparison: { faults: [], range: { from: block.height, to: block.height } },
+      },
       unknownFields: [],
     });
   });
@@ -143,7 +152,7 @@ describe("one server, asked for real blocks", () => {
     answer = withTip(block.height - 1, Buffer.alloc(0));
     expect((await check()).attempt).toMatchObject({
       behind: true,
-      comparison: { faults: [], blocks: 0 },
+      comparison: { faults: [], range: null },
     });
   });
 

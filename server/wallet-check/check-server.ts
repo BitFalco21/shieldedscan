@@ -51,13 +51,16 @@ export function pieces(blocks: readonly BlockShape[]): BlockShape[][] {
 const middle = (values: readonly number[]): number =>
   [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 
-type Overrides = Partial<CallOptions>;
+type Overrides = Partial<CallOptions> & {
+  /** Measure the answer time too: once a run is enough, and spares the server five connections. */
+  timed?: boolean;
+};
 
 /** Asks for `truth`'s blocks as far as the server says it goes, and holds them against it. */
 export async function checkServer(
   server: ServerAddress,
   truth: readonly BlockShape[],
-  overrides: Overrides = {},
+  { timed = false, ...overrides }: Overrides = {},
 ): Promise<ServerAnswer> {
   const small = { timeoutMs: INFO_TIMEOUT_MS, maxBytes: 0, ...overrides };
   const large = { timeoutMs: BLOCKS_TIMEOUT_MS, maxBytes: MAX_ANSWER_BYTES, ...overrides };
@@ -67,8 +70,10 @@ export async function checkServer(
     const { firstByteMs: first, ...said } = await askInfo(server, small);
     info = said;
     const times = [first];
-    while (times.length < TIMED_CALLS) times.push((await askInfo(server, small)).firstByteMs);
-    firstByteMs = middle(times);
+    if (timed) {
+      while (times.length < TIMED_CALLS) times.push((await askInfo(server, small)).firstByteMs);
+      firstByteMs = middle(times);
+    }
     const asked = truth.filter((block) => block.height <= said.tip);
     const received: BlockShape[] = [];
     const unknown = new Set<string>();

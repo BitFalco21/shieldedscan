@@ -17,6 +17,7 @@ const NAME = "wallet_check_test";
 const fault = (kind: FaultKind): Fault => ({ height: 10, kind, txid: "a" });
 const run = (startedAt: number, faults: Fault[], over: Partial<RunRecord> = {}): RunRecord => ({
   startedAt,
+  finishedAt: startedAt + 60,
   from: 1,
   to: 100,
   toHash: "ab",
@@ -29,7 +30,9 @@ const run = (startedAt: number, faults: Fault[], over: Partial<RunRecord> = {}):
       tries: 4,
       info: { software: "S", version: "1", chain: "main", tip: 110 },
       firstByteMs: 12,
-      unknownFields: ["transaction.10"],
+      unknownFields: ["transaction.20"],
+      range: { from: 1, to: 100 },
+      nodeTip: 112,
     },
     {
       host: "b",
@@ -38,6 +41,8 @@ const run = (startedAt: number, faults: Fault[], over: Partial<RunRecord> = {}):
       info: null,
       firstByteMs: null,
       unknownFields: [],
+      range: null,
+      nodeTip: 112,
     },
   ],
   ...over,
@@ -98,12 +103,13 @@ describe.skipIf(DATABASE_URL === undefined)("the store on a real Postgres", () =
       await expect(writer.query(sql), sql).rejects.toThrow(/permission denied/);
   });
 
-  it("goes on after the last run that counts", async () => {
-    expect(await store.lastCheckedHeight()).toBeNull();
+  it("goes on, for each server, after the last block it was held against", async () => {
+    expect(await store.lastCheckedHeights()).toEqual(new Map());
     expect(await store.lastStartedAt()).toBeNull();
     await store.save(run(NOW - 7200, []));
     await store.save(run(NOW - 3600, [], { to: 200, void: "our_side", results: [], toHash: null }));
-    expect(await store.lastCheckedHeight()).toBe(100);
+    // `b` never answered, and the void run took nobody further.
+    expect(await store.lastCheckedHeights()).toEqual(new Map([["a", 100]]));
     expect(await store.lastStartedAt()).toBe(NOW - 3600);
   });
 

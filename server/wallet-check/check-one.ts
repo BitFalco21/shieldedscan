@@ -1,3 +1,5 @@
+import { lookup } from "node:dns";
+
 import { HttpNodeRpc } from "../node-rpc";
 import { checkServer } from "./check-server";
 import { readTruth } from "./node-truth";
@@ -32,15 +34,21 @@ if (
 
 const truth = await readTruth(node, from, to);
 console.log(`your node: blocks ${from} to ${to}, the last is ${truth.at(-1)!.hash}`);
-const { info, attempt } = await checkServer({ host, port: Number(port ?? 443) }, truth);
+// Your own server may well be on your own network, which the hourly check refuses.
+const { info, attempt } = await checkServer({ host, port: Number(port ?? 443) }, truth, {
+  lookup,
+});
 if (info !== null) console.log(`${host}: ${info.software} ${info.version}, at block ${info.tip}`);
 if (attempt.kind === "no_answer") {
   console.log(`no answer: ${attempt.reason}`);
   process.exit(1);
 }
-const { blocks, shieldedTxs, faults } = attempt.comparison;
-console.log(
-  `compared ${blocks} blocks with ${shieldedTxs} shielded transactions: ${faults.length} faults`,
-);
+const { range, shieldedTxs, faults } = attempt.comparison;
+if (range === null) console.log("it has none of these blocks yet: nothing was compared");
+else
+  console.log(
+    `compared blocks ${range.from} to ${range.to} with ${shieldedTxs} shielded transactions: ${faults.length} faults`,
+  );
+if (attempt.behind) console.log(`it is behind: its newest block is ${info?.tip}`);
 for (const fault of faults) console.log(JSON.stringify(fault));
-process.exit(faults.length > 0 ? 1 : 0);
+process.exit(faults.length > 0 || attempt.behind ? 1 : 0);

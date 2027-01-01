@@ -37,6 +37,8 @@ export interface BlockShape {
   height: number;
   hash: string;
   prevHash: string;
+  /** The hash of the full header, where one is sent; compact blocks need none. */
+  headerHash: string | null;
   time: number;
   txs: readonly BlockTx[];
   /** After this block. Null where the source does not say. */

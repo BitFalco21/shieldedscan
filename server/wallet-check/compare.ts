@@ -8,10 +8,11 @@ import {
 } from "./block-shape";
 
 /**
- * What differs, never why. Two kinds are less than obvious. The Rust wallet library (0.26.0, tried
- * with its own database) refuses a block that does not say how large each pool's tree is (`no-tree-size`),
- * and adds notes to its tree in the order they arrive: in another `order` it ends with a wrong tree and
- * does not notice. Transactions may change places when no pool's notes do.
+ * What differs, never why. Two kinds are less than obvious, and were tried on the Rust wallet library
+ * (0.26.0) with its own database. Without the size of each pool's tree (`no-tree-size`) it cannot start
+ * at such a block, and it refuses any block that gives a size of 0. It adds notes to its tree in the
+ * order they arrive: in another `order` it ends with a wrong tree and does not notice. Transactions may
+ * change places when no pool's notes do.
  */
 export type FaultKind =
   | "block-missing"
@@ -20,6 +21,7 @@ export type FaultKind =
   | "block-order"
   | "hash"
   | "prev-hash"
+  | "header"
   | "time"
   | "tree-size"
   | "no-tree-size"
@@ -41,10 +43,14 @@ export interface Fault {
   received?: string;
 }
 
+/** More than this says nothing new, and a hostile answer could hold a hundred thousand. */
+const MAX_FAULTS = 3_000;
+
 export interface Comparison {
+  /** At most `MAX_FAULTS`. */
   faults: Fault[];
-  /** Blocks compared. */
-  blocks: number;
+  /** Heights compared, both included; null when there was none. */
+  range: { from: number; to: number } | null;
   /** Transactions with a shielded part that the blocks hold. */
   shieldedTxs: number;
 }
@@ -136,6 +142,8 @@ function compareBlock(want: BlockShape, got: BlockShape): Fault[] {
   const faults: Fault[] = [];
   if (got.prevHash !== want.prevHash)
     faults.push({ height, kind: "prev-hash", expected: want.prevHash, received: got.prevHash });
+  if (got.headerHash !== null && got.headerHash !== want.hash)
+    faults.push({ height, kind: "header", expected: want.hash, received: got.headerHash });
   if (got.time !== want.time)
     faults.push({ height, kind: "time", expected: `${want.time}`, received: `${got.time}` });
   for (const pool of COMPACT_POOL_NAMES) {
@@ -179,8 +187,9 @@ export function compareBlocks(
   for (const { height } of expected)
     if (!sent.has(height)) faults.push({ height, kind: "block-missing" });
   return {
-    faults,
-    blocks: expected.length,
+    faults: faults.slice(0, MAX_FAULTS),
+    range:
+      expected.length === 0 ? null : { from: expected[0]!.height, to: expected.at(-1)!.height },
     shieldedTxs: expected.reduce((n, b) => n + b.txs.filter(hasShieldedPart).length, 0),
   };
 }

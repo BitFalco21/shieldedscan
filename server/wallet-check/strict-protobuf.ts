@@ -19,6 +19,34 @@ export interface ReadFields {
   messages(field: number): Buffer[];
 }
 
+/**
+ * How many fields one whole answer may hold. The cap on its bytes does not bound memory: two bytes make
+ * an empty spend, and each costs a hundred here. Several times what the fullest request can bring.
+ */
+const MAX_FIELDS = 200_000;
+/** Fields we do not know come with a new version of the format: a few, never hundreds. */
+const MAX_UNKNOWN = 16;
+
+/** Shared by every message of one answer. */
+export class AnswerBudget {
+  #fields = 0;
+  readonly unknown = new Set<string>();
+
+  constructor(private readonly maxUnknown = MAX_UNKNOWN) {}
+
+  spend(): void {
+    this.#fields += 1;
+    if (this.#fields > MAX_FIELDS) throw new Unreadable("too many fields");
+  }
+
+  note(field: string): void {
+    this.unknown.add(field);
+    if (this.unknown.size > this.maxUnknown) throw new Unreadable("too many unknown fields");
+  }
+}
+
+/** Protobuf's own limit on a field number. */
+const MAX_FIELD_NUMBER = 2 ** 29 - 1;
 const MAX_VARINT_BYTES = 10;
 const VARINT = 0;
 const FIXED64 = 1;
@@ -39,12 +67,14 @@ function readVarint(buf: Buffer, start: number): { value: number; next: number }
   throw new Unreadable("number too long");
 }
 
-/** Reads one message. Fields that `schema` does not name are reported to `onUnknown`, not judged. */
+/** Reads one message. Fields that `schema` does not name are noted as `where.number`, not judged. */
 export function readMessage(
   buf: Buffer,
   schema: Schema,
-  onUnknown: (field: number) => void = () => {},
+  budget: AnswerBudget = new AnswerBudget(),
+  where = "message",
 ): ReadFields {
+  const onUnknown = (field: number): void => budget.note(`${where}.${field}`);
   const numbers = new Map<number, number>();
   const blobs = new Map<number, Buffer[]>();
   let at = 0;
@@ -55,12 +85,13 @@ export function readMessage(
     return part;
   };
   while (at < buf.length) {
+    budget.spend();
     const key = readVarint(buf, at);
     at = key.next;
     const field = Math.floor(key.value / 8);
     const wire = key.value % 8;
     const rule = schema[field];
-    if (field === 0) throw new Unreadable("field 0");
+    if (field === 0 || field > MAX_FIELD_NUMBER) throw new Unreadable(`field ${field}`);
     if (wire === VARINT) {
       const v = readVarint(buf, at);
       at = v.next;

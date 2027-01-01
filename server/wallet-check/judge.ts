@@ -17,10 +17,13 @@ export type Attempt =
       behind: boolean;
     };
 
+/** `unsteady`: it answered, but no two answers agree on what is wrong. */
+export type SilentReason = NoAnswerReason | "unsteady";
+
 export interface Verdict {
   state: ServerState;
   /** Only for `no_answer`. */
-  reason: NoAnswerReason | null;
+  reason: SilentReason | null;
   /** The faults that two answers share, none unless the state is `warning`. */
   faults: Fault[];
 }
@@ -31,20 +34,34 @@ const ANSWERS_TO_AGREE = 2;
 const key = (f: Fault): string =>
   JSON.stringify([f.height, f.kind, f.txid, f.field, f.expected, f.received]);
 
-/** Whether to ask again: everything but a clean answer is worth another look before we say it. */
-export function isSettled(attempt: Attempt): boolean {
-  return attempt.kind === "answer" && attempt.comparison.faults.length === 0;
-}
+type Answer = Extract<Attempt, { kind: "answer" }>;
 
 /**
- * From all attempts of one run, oldest first. A clean answer wins over faults before it, because a
- * fault we cannot repeat is not one we can state; a fault seen once, then silence, is no answer.
+ * The clean answer that settles the matter, if there is one. It wins over faults before it, because a
+ * fault we cannot repeat is not one we can state. But it has to cover the blocks they were in: a server
+ * that now says it has not got so far has taken nothing back.
  */
-export function judge(attempts: readonly Attempt[]): Verdict {
+export function settledBy(attempts: readonly Attempt[]): Answer | null {
   const answers = attempts.filter((a) => a.kind === "answer");
-  const clean = answers.find(isSettled);
-  if (clean !== undefined)
+  const highest = Math.max(
+    -1,
+    ...answers.map(({ comparison }) =>
+      comparison.faults.reduce((top, f) => Math.max(top, f.height), -1),
+    ),
+  );
+  return (
+    answers.find(
+      ({ comparison }) => comparison.faults.length === 0 && (comparison.range?.to ?? -1) >= highest,
+    ) ?? null
+  );
+}
+
+/** From all attempts of one run. A fault seen once, then silence, is no answer. */
+export function judge(attempts: readonly Attempt[]): Verdict {
+  const clean = settledBy(attempts);
+  if (clean !== null)
     return { state: clean.behind ? "behind" : "complete", reason: null, faults: [] };
+  const answers = attempts.filter((a) => a.kind === "answer");
   const seen = new Map<string, { fault: Fault; times: number }>();
   for (const { comparison } of answers)
     for (const fault of comparison.faults) {
@@ -55,7 +72,7 @@ export function judge(attempts: readonly Attempt[]): Verdict {
   const faults = [...seen.values()].filter((s) => s.times >= ANSWERS_TO_AGREE).map((s) => s.fault);
   if (faults.length > 0) return { state: "warning", reason: null, faults };
   const silent = attempts.findLast((a) => a.kind === "no_answer");
-  return { state: "no_answer", reason: silent?.reason ?? "unreadable", faults: [] };
+  return { state: "no_answer", reason: silent?.reason ?? "unsteady", faults: [] };
 }
 
 export type VoidReason = "servers_agree_against_us" | "most_unreachable";

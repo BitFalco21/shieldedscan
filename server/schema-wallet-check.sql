@@ -7,6 +7,7 @@
 CREATE TABLE IF NOT EXISTS wallet_check_run (
   id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   started_at    BIGINT  NOT NULL,
+  finished_at   BIGINT  NOT NULL,
   from_height   INTEGER NOT NULL,
   to_height     INTEGER NOT NULL CHECK (to_height >= from_height),
   to_hash       TEXT,
@@ -31,6 +32,11 @@ CREATE TABLE IF NOT EXISTS wallet_check_result (
   version        TEXT,
   tip            BIGINT,
   first_byte_ms  INTEGER,
+  -- Our own newest block at the moment the server told us its own: what "behind" is measured against.
+  node_tip       INTEGER NOT NULL,
+  -- The blocks it was held against; NULL when there was none. The next run goes on from there.
+  compared_from  INTEGER,
+  compared_to    INTEGER,
   fault_count    INTEGER NOT NULL,
   -- The first of them; fault_count is the true number.
   faults         JSONB   NOT NULL,

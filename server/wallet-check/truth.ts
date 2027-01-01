@@ -105,6 +105,7 @@ export function expectedBlock(raw: unknown): BlockShape {
     height: whole(raw.height, "height"),
     hash: hash(raw.hash, "hash"),
     prevHash: hash(raw.previousblockhash, "previousblockhash"),
+    headerHash: null,
     time: whole(raw.time, "time"),
     txs: objects(raw.tx, "tx").map(expectedTx),
     treeSizes: treeSizes(raw.trees),

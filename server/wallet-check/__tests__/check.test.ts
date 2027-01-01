@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { COMPACT_POOL_NAMES, type BlockShape, type TreeSizes } from "../block-shape";
 import { readCompactBlock } from "../compact-block";
 import { compareBlocks, type FaultKind } from "../compare";
-import { readFrames, readMessage, Unreadable } from "../strict-protobuf";
+import { AnswerBudget, readFrames, readMessage, Unreadable } from "../strict-protobuf";
 import { assertAddsUp, expectedBlock, TruthError } from "../truth";
 import real from "./real-blocks.json";
 
@@ -14,8 +14,8 @@ import real from "./real-blocks.json";
  */
 const truth = real.map((r) => expectedBlock(r.node));
 const answers = real.map((r) => Buffer.from(r.compact, "base64"));
-const read = (answer: Buffer, unknown = new Set<string>()): BlockShape[] =>
-  readFrames(answer).map((frame) => readCompactBlock(frame, unknown));
+const read = (answer: Buffer, budget = new AnswerBudget()): BlockShape[] =>
+  readFrames(answer).map((frame) => readCompactBlock(frame, budget));
 const sent = read(Buffer.concat(answers));
 
 const kinds = (received: readonly BlockShape[]): FaultKind[] => [
@@ -30,7 +30,7 @@ describe("the check on real blocks", () => {
   it("finds nothing wrong in what a good server sent, and had something of every pool to look at", () => {
     const result = compareBlocks(truth, sent);
     expect(result.faults).toEqual([]);
-    expect(result.blocks).toBe(4);
+    expect(result.range).toEqual({ from: truth[0]!.height, to: truth.at(-1)!.height });
     for (const part of ["saplingSpends", "sapling", "orchard", "ironwood"] as const)
       expect(
         truth.some((b) => b.txs.some((tx) => tx[part].length > 0)),
@@ -38,28 +38,28 @@ describe("the check on real blocks", () => {
       ).toBe(true);
   });
 
-  it("notices every byte a server could change in a block", () => {
+  it("notices every other value of every byte in a block", () => {
     const unnoticed: string[] = [];
     answers.forEach((answer, i) => {
+      const altered = Buffer.from(answer);
       for (let at = 0; at < answer.length; at++) {
-        const altered = Buffer.from(answer);
-        altered[at] = altered[at]! ^ 1;
-        const unknown = new Set<string>();
-        let received: BlockShape[];
-        try {
-          received = read(altered, unknown);
-        } catch (error) {
-          expect(error).toBeInstanceOf(Unreadable);
-          continue;
+        for (let change = 1; change < 256; change++) {
+          altered[at] = answer[at]! ^ change;
+          let received: BlockShape[];
+          try {
+            received = read(altered);
+          } catch (error) {
+            if (!(error instanceof Unreadable)) throw error;
+            continue;
+          }
+          if (compareBlocks([truth[i]!], received).faults.length === 0)
+            unnoticed.push(`${truth[i]!.height} byte ${at} changed by ${change}`);
         }
-        const clean = compareBlocks([truth[i]!], received).faults.length === 0;
-        // A field we do not know is reported to us; it changes nothing a wallet reads.
-        const allowed = unknown.size > 0;
-        if (clean && !allowed) unnoticed.push(`${truth[i]!.height} byte ${at}`);
+        altered[at] = answer[at]!;
       }
     });
     expect(unnoticed).toEqual([]);
-  });
+  }, 60_000);
 
   it.each<[string, BlockShape[], FaultKind[]]>([
     ["a block left out", sent.slice(1), ["block-missing"]],
@@ -68,6 +68,11 @@ describe("the check on real blocks", () => {
     ["a block nobody asked for", [...sent, { ...sent[0]!, height: 1 }], ["block-not-asked"]],
     ["another chain", withBlock(1, (b) => ({ ...b, hash: "00".repeat(32) })), ["hash"]],
     ["another block before", withBlock(1, (b) => ({ ...b, prevHash: "00" })), ["prev-hash"]],
+    [
+      "a full header of another block",
+      withBlock(1, (b) => ({ ...b, headerHash: "00".repeat(32) })),
+      ["header"],
+    ],
     ["another time", withBlock(1, (b) => ({ ...b, time: b.time + 1 })), ["time"]],
     [
       "a wrong tree size",
@@ -149,6 +154,62 @@ describe("the check on real blocks", () => {
   });
 });
 
+/** A frame that holds the block of `answer` and `more` after it. */
+const withMore = (answer: Buffer, more: Buffer): Buffer => {
+  const body = Buffer.concat([answer.subarray(5), more]);
+  const head = Buffer.alloc(5);
+  head.writeUInt32BE(body.length, 1);
+  return Buffer.concat([head, body]);
+};
+const varint = (n: number): number[] =>
+  n < 128 ? [n] : [(n % 128) + 128, ...varint(Math.floor(n / 128))];
+
+describe("what a server adds to a block", () => {
+  const answer = answers[ironwood]!;
+
+  it("is a fault when it is a header that belongs to another block: wallets believe it first", () => {
+    const header = Buffer.from([0x32, 4, 1, 2, 3, 4]);
+    const { faults } = compareBlocks([truth[ironwood]!], read(withMore(answer, header)));
+    expect(faults.map((f) => f.kind)).toEqual(["header"]);
+    const empty = read(withMore(answer, Buffer.from([0x32, 0])));
+    expect(compareBlocks([truth[ironwood]!], empty).faults).toEqual([]);
+  });
+
+  it("is noted and no fault when it is a field we do not know", () => {
+    const budget = new AnswerBudget();
+    const received = read(withMore(answer, Buffer.from([...varint(20 * 8), 1])), budget);
+    expect(compareBlocks([truth[ironwood]!], received).faults).toEqual([]);
+    expect([...budget.unknown]).toEqual(["block.20"]);
+  });
+
+  it.each<[string, Buffer]>([
+    [
+      "thousands of fields nobody knows",
+      Buffer.from(Array.from({ length: 5_000 }, (_, i) => [...varint((i + 20) * 8), 1]).flat()),
+    ],
+    [
+      "a transaction of two million empty spends",
+      Buffer.concat([
+        Buffer.from([0x3a, ...varint(4_000_000)]),
+        Buffer.alloc(4_000_000, "2200", "hex"),
+      ]),
+    ],
+  ])("is unreadable when it is %s", (_, flood) => {
+    const before = process.memoryUsage().heapUsed;
+    expect(() => read(withMore(answer, flood))).toThrow(/too many/);
+    expect(process.memoryUsage().heapUsed - before).toBeLessThan(100 * 1024 * 1024);
+  });
+
+  it("is cut when it is a hundred thousand faults", () => {
+    const strange = Array.from({ length: 100_000 }, (_, i) => ({
+      ...sent[0]!.txs[0]!,
+      txid: `${i}`,
+    }));
+    const received = withBlock(0, (b) => ({ ...b, txs: [...b.txs, ...strange] }));
+    expect(compareBlocks(truth, received).faults).toHaveLength(3_000);
+  });
+});
+
 describe("our own side", () => {
   const parentOf = (i: number): TreeSizes => {
     const trees = real[i]!.parentTrees as Partial<Record<string, { size: number }>>;
@@ -190,6 +251,7 @@ describe("the strict reader", () => {
     ["an endless number", [0x08, ...Array<number>(11).fill(0xff)]],
     ["a group", [0x0b]],
     ["field 0", [0x00, 1]],
+    ["a field number no message can have", [...varint(2 ** 32), 1]],
   ])("refuses %s", (_, bytes) => {
     expect(() => readMessage(Buffer.from(bytes), schema)).toThrow(Unreadable);
   });
