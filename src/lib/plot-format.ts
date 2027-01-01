@@ -13,12 +13,13 @@ import {
   formatZec,
   formatZecCompact,
   formatZecTick,
+  formatZecWhole,
 } from "./format";
 
 /**
  * How a plotted value reads, by unit: the hover readout, the axis ticks, and the exact form for a
  * table or a sentence. One table, used by the console and by the summary the agent is handed, so
- * the figure Zeno quotes is spelled the way the chart beside it spells it.
+ * the figure Zeno quotes and the chart beside it come from the same formatters.
  */
 
 const wholeDifficulty = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 0 });
@@ -74,7 +75,19 @@ export function formatPlotLogTick(unit: PlotUnit, v: number): string {
   return formatPlotTick(unit, v);
 }
 
-/** The exact figure, for the table view and the sentence the agent writes. */
+/**
+ * The figure as a sentence quotes it: from 1,000 ZEC up, whole ZEC, since eight decimals of a pool's
+ * balance hide its size. The table view keeps the exact one.
+ */
+export function formatPlotQuoted(unit: PlotUnit, v: number): string {
+  return quotesExactly(unit, v) ? formatPlotExact(unit, v) : formatZecWhole(v);
+}
+
+/** Whether a sentence quotes this figure exactly, rather than in whole ZEC. */
+export const quotesExactly = (unit: PlotUnit, v: number): boolean =>
+  unit !== "zat" || Math.abs(v) < 1_000 * ZATS_PER_ZEC;
+
+/** The exact figure, for the table view. */
 export function formatPlotExact(unit: PlotUnit, v: number): string {
   switch (unit) {
     case "zat":

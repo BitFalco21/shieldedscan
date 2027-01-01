@@ -18,7 +18,12 @@ import { MemoryStorePort } from "../../crosschain-store";
 import { AgentTools, type ChainRequester } from "../tools";
 import { isRefusal, parseChartArgs, type ChartRequest } from "../tools/chart-args";
 import { CHART_SOURCES, seriesSource } from "../tools/chart-sources";
-import { linearSpreadRefusal, MAX_LINEAR_SPREAD } from "../tools/chart-tool";
+import {
+  linearSpreadRefusal,
+  MAX_LINEAR_SPREAD,
+  modelContent,
+  readableScale,
+} from "../tools/chart-tool";
 import {
   BLOCKS_DAILY,
   DAY_SERIES,
@@ -49,6 +54,7 @@ import {
   makeV1,
   SHIELDING_FLOW_DAYS,
 } from "../testing/fixture-world";
+import { formatPlotQuoted } from "@/lib/plot-format";
 import { v1PriceRoutes } from "../../v1/prices";
 
 /**
@@ -102,7 +108,7 @@ describe("make_chart's arguments", () => {
     expect(parse({ series: [S.balance("orchard")] })).toEqual({
       series: [S.balance("orchard")],
       type: "line",
-      scale: "linear",
+      scale: "auto",
       fromDay: day("2016-10-28"),
       toDay: TODAY + DAY_SECONDS,
       range: "all",
@@ -726,6 +732,7 @@ describe("what make_chart refuses after reading", () => {
     const linear = await chartFor({
       series: [S.balance("sprout"), S.balance("sapling")],
       from: "2026-07-01",
+      scale: "linear",
     });
     expect(linear.chart).toBeUndefined();
     expect(linear.content).toMatch(
@@ -738,6 +745,130 @@ describe("what make_chart refuses after reading", () => {
       scale: "log",
     });
     expect(log.chart!.scale).toBe("log");
+  });
+
+  it("picks the readable scale itself, unless the reader named one", async () => {
+    const draw = async (pools: ("sprout" | "sapling" | "orchard")[], scale?: string, said = "") =>
+      (
+        await tools().dispatch(
+          "make_chart",
+          JSON.stringify({ series: pools.map(S.balance), from: "2026-07-01", scale }),
+          said,
+        )
+      ).chart?.scale;
+    // One line would lie flat: log, whatever the model guessed.
+    expect(await draw(["sprout", "sapling"])).toBe("log");
+    expect(await draw(["sprout", "sapling"], "linear")).toBe("log");
+    // Every line can be read: linear, and a log axis only for a reader who asked for it.
+    expect(await draw(["orchard", "sapling"])).toBe("linear");
+    expect(await draw(["orchard", "sapling"], "log", "show the pools over time")).toBe("linear");
+    expect(await draw(["orchard", "sapling"], "log", "a blog post on the pools")).toBe("linear");
+    expect(await draw(["orchard", "sapling"], "log", "the pools on a log scale")).toBe("log");
+    expect(await draw(["orchard", "sapling"], "log", "en échelle logarithmique")).toBe("log");
+    expect(await draw(["orchard", "sapling"], "log", "用对数坐标显示")).toBe("log");
+    for (const said of [
+      "pools, semilog please",
+      "skala logarytmiczna",
+      "ログスケールで",
+      "лог шкала",
+      "show it in log",
+      "log10 axis",
+      "make it log instead",
+    ]) {
+      expect(await draw(["orchard", "sapling"], "log", said), said).toBe("log");
+    }
+    for (const said of [
+      "what is in the reorg log?",
+      "I can't log in",
+      "the transaction logs",
+      "ブログ",
+      "로그인",
+    ]) {
+      expect(await draw(["orchard", "sapling"], "log", said), said).toBe("linear");
+    }
+    // A reader who asked for linear gets the reason it cannot be drawn, never a silent switch.
+    expect(await draw(["sprout", "sapling"], "linear", "en échelle linéaire")).toBeUndefined();
+  });
+
+  it("names the scale it drew, so a guessed one is never described", async () => {
+    const reply = async (pools: ("sprout" | "sapling" | "orchard")[]) =>
+      (
+        await tools().dispatch(
+          "make_chart",
+          JSON.stringify({ series: pools.map(S.balance), from: "2026-07-01", scale: "log" }),
+          "show the pools",
+        )
+      ).content;
+    expect(await reply(["orchard", "sapling"])).toContain("line, on a linear scale.");
+    expect(await reply(["sprout", "sapling"])).toContain("line, log scale.");
+  });
+
+  it("fills an area on its own scale when the log one was only guessed", async () => {
+    const area = (said: string) =>
+      tools().dispatch(
+        "make_chart",
+        JSON.stringify({
+          series: [S.balance("orchard")],
+          from: "2026-07-01",
+          type: "area",
+          scale: "log",
+        }),
+        said,
+      );
+    expect((await area("fill it in")).chart).toMatchObject({ type: "area", scale: "linear" });
+    expect((await area("an area on a log scale")).content).toMatch(/an area needs a zero/);
+  });
+
+  it("never draws a measured zero as a gap on a scale it chose, nor offers that scale", () => {
+    const spec = S.balance("sprout");
+    const big = { spec, label: "Orchard transactions", values: [900, 800, 700] };
+    const zeros = { spec, label: "Sprout transactions", values: [2, 1, 0] };
+    expect(readableScale("line", [big, zeros])).toBe("linear");
+    expect(readableScale("line", [big, { ...zeros, values: [2, null, 1, 1] }])).toBe("log");
+    expect(linearSpreadRefusal({ type: "line", scale: "auto" }, [big, zeros])!.message).toMatch(
+      /flat line — chart them separately$/,
+    );
+    expect(linearSpreadRefusal({ type: "line", scale: "linear" }, [big, zeros])!.message).toMatch(
+      /chart again with scale log/,
+    );
+  });
+
+  it("keeps the decimals of a balance that barely moved, so its change agrees with its ends", () => {
+    const quoted = (from: number, to: number) =>
+      modelContent(
+        {
+          v: 2,
+          type: "line",
+          scale: "linear",
+          grain: "day",
+          timestamps: [1_767_225_600, 1_767_312_000],
+          series: [{ spec: S.balance("sprout"), values: [from * 1e8, to * 1e8], floors: [] }],
+          reachesPresent: false,
+          partialLast: false,
+          range: null,
+        },
+        FIXTURE_NOW_MS,
+        { readTo: new Map(), late: "" },
+      );
+    const still = quoted(1_234_567.5, 1_234_567.49);
+    expect(still).toContain("1,234,567.50 ZEC");
+    expect(still).toContain("1,234,567.49 ZEC");
+    expect(still).toContain("−0.01 ZEC");
+    expect(quoted(1_234_567.5, 1_234_567.5)).toContain('"1,234,568 ZEC"');
+    expect(quoted(1_000_000.5, 1_200_000.25)).toContain('"1,200,000 ZEC"');
+  });
+
+  it("quotes a pool's balance in whole ZEC, and the chart keeps the exact one", async () => {
+    const result = await chartFor({ series: [S.balance("orchard")], from: "2026-07-01" });
+    const last = result.chart!.series[0]!.values.findLast((v) => v !== null)!;
+    expect(result.content).toContain(
+      `"value": "${Math.round(last / 1e8).toLocaleString("en-US")} ZEC"`,
+    );
+    expect(result.content).not.toMatch(/"value": "[\d,]{5,}\.\d+ ZEC"/);
+    // A small amount is never rounded to nothing.
+    expect(formatPlotQuoted("zat", 1)).toBe("0.00000001 ZEC");
+    expect(formatPlotQuoted("zat", 99_999_999_999)).toBe("999.99999999 ZEC");
+    expect(formatPlotQuoted("zat", 100_000_000_000)).toBe("1,000 ZEC");
   });
 
   it("offers only separate charts when a log axis cannot draw every series", async () => {

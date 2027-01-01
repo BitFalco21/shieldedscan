@@ -53,7 +53,15 @@ describe("chain_activity 'mining-pools' and 'nsm'", () => {
     );
     expect(
       await dispatch("chain_activity", { mode: "nsm", from: "2026-01-01", to: "2026-02-01" }),
-    ).toMatch(/use 'miners'/);
+    ).toMatch(/'nsm' takes lastDays .* not from\/to$/);
+    // A calendar month is there by named pool, so it never sends the reader to payout addresses.
+    const calendar = await dispatch("chain_activity", {
+      mode: "mining-pools",
+      from: "2026-12-01",
+      to: "2027-01-01",
+    });
+    expect(calendar).toMatch(/same from\/to with groupBy 'month'/);
+    expect(calendar).not.toMatch(/payout address/);
     expect(await dispatch("chain_activity", { mode: "mining-pools", groupBy: "day" })).toMatch(
       /pass miningPool/,
     );
@@ -70,6 +78,44 @@ describe("chain_activity 'mining-pools' and 'nsm'", () => {
     });
     expect(series).toContain('"sharePct"');
     expect(series).not.toContain('"reward"');
+  });
+
+  it("gives the whole months asked for by named pool, of any year", async () => {
+    const months = (from?: string, to?: string, more = {}) =>
+      dispatch("chain_activity", { mode: "mining-pools", groupBy: "month", from, to, ...more });
+    const periodsOf = (content: string) =>
+      [...content.matchAll(/"period": "([^"]+)"/g)].map((m) => m[1]!.slice(0, 7));
+    const all = periodsOf(await months());
+    expect(all.length).toBeGreaterThan(2);
+    const old = all[0]!;
+    const next = all[1]!;
+    const one = await months(`${old}-01`, `${next}-01`);
+    expect(periodsOf(one)).toEqual([old]);
+    expect(one).toContain(`"toExclusive": "${next}"`);
+    expect(one).toContain('"sharePct"');
+    // The pools it names are those that mined in that month.
+    const named = [...one.matchAll(/"id": "([^"]+)"/g)].map((m) => m[1]!).sort();
+    const mined = [...one.matchAll(/"group": "([^"]+)"/g)].map((m) => m[1]!).sort();
+    expect(named).toEqual(mined);
+    expect(periodsOf(await months(`${next}-01`))).toEqual(all.slice(1));
+    expect(await months("2099-01-01", "2099-02-01")).toContain("none of the months asked for");
+
+    expect(await months("2026-07-03", "2026-08-01")).toMatch(/must each be the 1st of a month/);
+    expect(await months("2026-08-01", "2026-07-01")).toMatch(/to must be after from/);
+    expect(
+      await dispatch("chain_activity", {
+        mode: "mining-pools",
+        groupBy: "day",
+        miningPool: "foundry",
+        from: "2026-07-01",
+      }),
+    ).toMatch(/takes no from\/to/);
+  });
+
+  it("sends a named month to its own pools, never to payout addresses", async () => {
+    const content = await dispatch("chain_activity", { mode: "mining-pools", lastDays: 30 });
+    expect(content).toMatch(/named month call again with groupBy 'month'/);
+    expect(content).not.toMatch(/calendar month by payout address/);
   });
 
   it("splits the NSM balance into what it carried in and what fees added", async () => {

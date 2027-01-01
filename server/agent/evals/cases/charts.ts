@@ -56,7 +56,7 @@ export const CHARTS: EvalCase[] = [
   },
   {
     // One measure, two scales: Sprout (~25K ZEC) is a flat line beside Sapling (~4M ZEC) on a
-    // linear axis, so the tool refuses it. A good answer recovers with a log axis or two charts.
+    // linear axis, so the tool draws them on a log one. Two charts answer it as well.
     id: "charts-dynamic-range",
     category: "charts",
     world: "fixture",

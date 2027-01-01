@@ -159,9 +159,9 @@ export class AgentTools {
    * `make_chart`: validate, read through the shared cache, build. Never throws: whatever goes wrong
    * past validation is a refusal in words, so a chart can fail without taking the answer with it.
    */
-  async #chart(args: Record<string, unknown>): Promise<ToolResult> {
+  async #chart(args: Record<string, unknown>, userText?: string): Promise<ToolResult> {
     try {
-      const request = parseChartArgs(args, this.#now());
+      const request = parseChartArgs(args, this.#now(), userText);
       if (isRefusal(request)) return refusalResult(request);
       const outcome = await buildChart(
         request,
@@ -279,10 +279,10 @@ export class AgentTools {
    * bad input — a malformed call is an error message for the model, so it can correct itself; only a
    * transport-level failure of /v1 itself propagates.
    *
-   * `userText` is what the reader typed in this conversation, for the one tool that must know an
-   * argument came from the reader rather than from data (an address's history as a file).
+   * `userText` is what the reader typed in this conversation, for the tools that must know an
+   * argument came from the reader: an address whose history is exported, a chart's scale.
    */
-  async dispatch(name: string, rawArgs: string, userText = ""): Promise<ToolResult> {
+  async dispatch(name: string, rawArgs: string, userText?: string): Promise<ToolResult> {
     const offered = this.#toolNames();
     if (!offered.includes(name)) {
       return {
@@ -359,14 +359,14 @@ export class AgentTools {
      *
      * No endpoints are cited: the chart links its own `/charts` page, the evidence a reader can open.
      */
-    if (name === "make_chart") return this.#chart(args);
+    if (name === "make_chart") return this.#chart(args, userText);
     // `make_table` too: one fixed public route per table, cited as the lookup it replaces.
     if (name === "make_table") return this.#table(args);
     /*
      * `export_data` also returns here: its paths come from the export registry, never from the
      * arguments, and its result carries a card beside the text. The card is its own citation.
      */
-    if (name === "export_data") return this.#export(args, userText);
+    if (name === "export_data") return this.#export(args, userText ?? "");
 
     /*
      * `site_guide`'s committed sections return here: they read constants in this repo (the docs

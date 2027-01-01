@@ -34,7 +34,8 @@ export const CHART_ARG_KEYS = ["series", "range", "from", "to", "type", "scale"]
 export interface ChartRequest {
   series: PlotSeriesSpec[];
   type: PlotType;
-  scale: PlotScale;
+  /** `auto`: linear where every line can be read on it, log where one would lie flat. */
+  scale: PlotScale | "auto";
   /** Unix seconds at a UTC day start, inclusive. */
   fromDay: number;
   /** Unix seconds at a UTC day start, exclusive. */
@@ -42,6 +43,23 @@ export interface ChartRequest {
   /** The trailing preset asked for, or null for an absolute window. */
   range: ChartRange | null;
 }
+
+/**
+ * A reader naming a scale: the word most European languages share, then the other scripts. A bare
+ * "log" counts unless it is the other kind ("the reorg log", "log in"). It may stand in any turn, so
+ * a follow-up keeps the scale asked for earlier.
+ */
+const NAMES_A_SCALE = new RegExp(
+  [
+    String.raw`(?<!\b(?:reorg|change|transaction|error|event|server|audit)\s+)\blog\b(?!(?:\s+(?:in|out|into|file|book|entry|entries)|-in)\b)`,
+    String.raw`\b(?:semi-?log|log-?(?:scale|10|log)|logar[iyí])`,
+    String.raw`\blin[eé]a[irl]`,
+    String.raw`\b(?:normal|regular|arithmetic)\s+(?:scale|axis)`,
+    "логариф|лінійн|линейн|лог\\S*\\s+шкал",
+    "对数|對數|対数|(?<![ァ-ヶー])ログ(?!イン|アウト)|线性|線性|線形|リニア|(?<!블)로그(?!인|아웃)|선형",
+  ].join("|"),
+  "i",
+);
 
 const refuse = (
   reason: ChartRefusal["reason"],
@@ -56,6 +74,8 @@ export const isRefusal = (v: unknown): v is ChartRefusal =>
 export function parseChartArgs(
   args: Record<string, unknown>,
   nowMs: number,
+  /** What the reader typed. A scale they never named is the model's guess, and is dropped. */
+  userText?: string,
 ): ChartRequest | ChartRefusal {
   const unknown = Object.keys(args).filter((k) => !isOneOf(CHART_ARG_KEYS, k));
   if (unknown.length > 0) {
@@ -78,7 +98,9 @@ export function parseChartArgs(
   if (typeof scale !== "string" || !isOneOf(PLOT_SCALES, scale)) {
     return refuse("bad-parameter", `scale must be one of ${PLOT_SCALES.join(", ")}`);
   }
-  if (type === "area" && scale === "log") {
+  const named =
+    args.scale !== undefined && (userText === undefined || NAMES_A_SCALE.test(userText));
+  if (type === "area" && scale === "log" && named) {
     return refuse(
       "bad-parameter",
       "an area needs a zero to fill down to, and a log axis has none — use a line on a log scale",
@@ -89,7 +111,7 @@ export function parseChartArgs(
   const window = parseDayWindow(args, nowMs, (patch) => ({ series, ...patch }));
   if (isRefusal(window)) return window;
 
-  return { series, type, scale, ...window };
+  return { series, type, scale: named ? scale : "auto", ...window };
 }
 
 function parseSeries(raw: unknown): PlotSeriesSpec[] | ChartRefusal {

@@ -568,11 +568,9 @@ export function chainActivityCalls(
     }
     case "mining-pools": {
       // The public `/v1/analytics/mining-pools` routes: the `/miners` page by reviewed pool. Their
-      // windows are the page's trailing 7, 30, 90 or 365 days or all of history, so a from/to period is refused with the
-      // mode that answers it rather than silently narrowed.
-      const asked = miningWindow(args);
-      if (typeof asked === "string") return asked;
-      const { window } = asked;
+      // windows are the page's trailing 7, 30, 90 or 365 days or all of history, and its monthly
+      // series; from/to picks whole months of that series, and is refused anywhere else with the
+      // call that answers it rather than silently narrowed.
       const id = str("miningPool");
       if (id !== null && !Object.hasOwn(MINING_POOLS, id)) {
         return `miningPool must be one of ${Object.keys(MINING_POOLS).join(", ")}`;
@@ -586,6 +584,11 @@ export function chainActivityCalls(
         if (groupBy === "day" && id === null) {
           return `a daily series takes one pool: pass miningPool, and call again for another`;
         }
+        const months = groupBy === "month" ? wholeMonths(args, nowMs) : null;
+        if (typeof months === "string") return months;
+        if (groupBy === "day" && hasDays(args)) {
+          return `the daily series is one pool's trailing year and takes no from/to; for named months use groupBy 'month' with them`;
+        }
         const query = new URLSearchParams({ interval: groupBy });
         if (id !== null) query.set("pool", id);
         return [
@@ -595,12 +598,15 @@ export function chainActivityCalls(
             aggregate: {
               note: MINING_POOLS_NOTE,
               emptyIsAnAnswer: true,
-              enrich: compactMiningSeries,
+              enrich: (payload) => compactMiningSeries(payload, months),
               verify: (payload) => verifyMiningEcho(payload, { interval: groupBy, pool: id }),
             },
           },
         ];
       }
+      const asked = miningWindow(args, "mining-pools");
+      if (typeof asked === "string") return asked;
+      const { window } = asked;
       if (id === null) {
         return [
           {
@@ -633,7 +639,7 @@ export function chainActivityCalls(
       ];
     }
     case "nsm": {
-      const asked = miningWindow(args);
+      const asked = miningWindow(args, "nsm");
       if (typeof asked === "string") return asked;
       const { window } = asked;
       return [
@@ -799,14 +805,37 @@ export function chainActivityCalls(
   }
 }
 
+const hasDays = (args: ToolArgs) => args.raw.from !== undefined || args.raw.to !== undefined;
+
+/**
+ * The months a 'mining-pools' series is asked for, as `YYYY-MM` with `to` exclusive, or null for all
+ * of them. Days inside a month are refused: the series holds whole months, and the days of the
+ * payout addresses are 'miners'.
+ */
+function wholeMonths(
+  args: ToolArgs,
+  nowMs: number,
+): { from: string | null; to: string | null } | string | null {
+  if (!hasDays(args)) return null;
+  const days = windowDays(args, nowMs);
+  if (typeof days === "string") return days;
+  if ([days.from, days.to].some((d) => d !== null && !d.endsWith("-01"))) {
+    return `groupBy 'month' takes whole months: from and to must each be the 1st of a month, to EXCLUSIVE; for other days use 'miners', which groups by payout address and names no pool`;
+  }
+  return { from: days.from?.slice(0, 7) ?? null, to: days.to?.slice(0, 7) ?? null };
+}
+
 /**
  * The `/miners` window a 'mining-pools' or 'nsm' call asks for, as the page's own key: `lastDays`
  * of 7, 30, 90 or 365 (30 by default), or `allTime` for all of history. Anything else is an error
  * naming the mode that answers it.
  */
-function miningWindow(args: ToolArgs): { window: string } | string {
-  if (args.raw.from !== undefined || args.raw.to !== undefined) {
-    return `'mining-pools' and 'nsm' take lastDays (${orList(MINING_WINDOW_DAYS.map(String))}) or allTime, not from/to; for a calendar period use 'miners', which groups by payout address`;
+function miningWindow(args: ToolArgs, mode: "mining-pools" | "nsm"): { window: string } | string {
+  if (hasDays(args)) {
+    const windows = `takes lastDays (${orList(MINING_WINDOW_DAYS.map(String))}) or allTime, not from/to`;
+    return mode === "nsm"
+      ? `'nsm' ${windows}`
+      : `'mining-pools' ${windows}; for calendar months pass the same from/to with groupBy 'month', which gives each NAMED pool's blocks and share in those months, back to October 2016`;
   }
   if (args.flag("allTime")) {
     if (args.raw.lastDays !== undefined) return "pass lastDays or allTime, not both";
