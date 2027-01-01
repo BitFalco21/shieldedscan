@@ -463,7 +463,7 @@ async function* turn(
   /** Files the turn's `export_data` calls offered, held to the end like charts. */
   const exports: DataExportCard[] = [];
   /*
-   * What the reader typed, for the one tool that must tell an argument the reader gave from one the
+   * What the reader typed, for the tools that must tell an argument the reader gave from one the
    * model found in data. The raw turns, before `prepareHistory` adds anything of ours.
    */
   const userText = history.flatMap((m) => (m.role === "user" ? [m.content] : [])).join("\n");

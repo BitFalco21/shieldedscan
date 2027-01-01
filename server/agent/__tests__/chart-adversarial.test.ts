@@ -215,6 +215,7 @@ describe("arguments a model or a prompt injection can send", () => {
           { family: "pool", pool: "sapling", metric: "balance" },
         ],
         from: "2026-07-01",
+        scale: "linear",
       },
       "spread",
     ],
@@ -239,6 +240,7 @@ describe("arguments a model or a prompt injection can send", () => {
           { family: "pool", pool: "sapling", metric: "balance" },
         ],
         from: "2026-07-01",
+        scale: "linear",
       },
       { series: [{ family: "fees", stat: "median", kind: "mixed" }], from: "2024-06-01" },
     ];

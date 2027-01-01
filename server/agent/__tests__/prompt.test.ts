@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SYSTEM_PROMPT, SYSTEM_PROMPT_VERSION, turnContext } from "../prompt";
+import { promptVersion, SYSTEM_PROMPT, SYSTEM_PROMPT_VERSION, turnContext } from "../prompt";
 import { modelIdFor, PROVIDERS, resolveProvider } from "../provider";
 import { AGENT_MODELS, agentModel, DEFAULT_AGENT_MODEL, SHIELDED_UPGRADES } from "@/domain";
 import { NEXT_HALVING_HEIGHT, NU7_HEIGHT, NU8 } from "@/domain";
@@ -458,7 +458,8 @@ describe("versioning", () => {
     // Bump the version on any change to the prompt or the tool definitions (a definition sits in
     // the fixed prefix on every turn). The corpus records this number, so a change that leaves it
     // alone makes past runs unattributable to the prompt that produced them.
-    expect(SYSTEM_PROMPT_VERSION).toBe(104);
+    expect(SYSTEM_PROMPT_VERSION).toBe(108);
+    expect(promptVersion({ tables: true, exports: false })).toBe(107);
   });
 });
 

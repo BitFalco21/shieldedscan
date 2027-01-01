@@ -15,10 +15,12 @@ import {
   type PlotGrain,
   type PlottedChart,
   type PlottedSeries,
+  type PlotScale,
   type PlotSeriesSpec,
+  type PlotType,
 } from "@/domain";
 import { formatCount } from "@/lib/format";
-import { formatPlotExact } from "@/lib/plot-format";
+import { formatPlotExact, formatPlotQuoted, quotesExactly } from "@/lib/plot-format";
 import type { ChartRequest } from "./chart-args";
 import type { ChartSourceCache } from "./chart-cache";
 import { chartPlan, entriesOf, MIN_MONTHLY_SPAN_DAYS, pagesOf, shortWindow } from "./chart-plan";
@@ -48,8 +50,8 @@ export interface ChartOutcome {
 
 /**
  * Same-measure series this far apart in size leave the smaller a flat line on a linear axis: at
- * 1/50 of a desktop plot (~270px) it moves within ~5px. The model chose the scale, so the call is
- * refused with the way out, rather than the scale being switched under it.
+ * 1/50 of a desktop plot (~270px) it moves within ~5px. A reader who asked for linear is told why
+ * not and given the way out; one who named no scale gets a log axis (`readableScale`).
  */
 export const MAX_LINEAR_SPREAD = 50;
 
@@ -59,16 +61,37 @@ const KEYED_SOURCES: ReadonlySet<ChartSourceName> = new Set(["ccInflow", "ccOutf
 /** "Orchard balance's", "Orchard transactions'". */
 const possessive = (label: string) => (label.endsWith("s") ? `${label}'` : `${label}'s`);
 
+interface LabelledSeries {
+  spec: PlotSeriesSpec;
+  label: string;
+  values: readonly (number | null)[];
+}
+
+/**
+ * The scale of a chart whose reader named none: linear, where a move is as large as it looks, unless
+ * one line would lie flat on it and every line can be drawn whole on a log axis. A log axis has no
+ * zero, so a measured zero would show as a gap, as an unread period does: then the series are
+ * refused together rather than drawn.
+ */
+export function readableScale(type: PlotType, series: readonly LabelledSeries[]): PlotScale {
+  const flat = linearSpreadRefusal({ type, scale: "linear" }, series) !== null;
+  const whole = series.every(
+    (s) => drawsOnLog(s.values) && s.values.every((v) => v === null || v > 0),
+  );
+  return flat && type === "line" && whole ? "log" : "linear";
+}
+
 /**
  * Why these series cannot share a linear axis, or null when they can: one's peak is more than
- * `MAX_LINEAR_SPREAD` times another's. A log axis is offered only when every series can draw on
- * one, and only for a line, since an area needs a zero to fill to.
+ * `MAX_LINEAR_SPREAD` times another's. A log axis is offered only to a reader who asked for linear
+ * (`auto` has already tried it), when every series can draw on one, and only for a line, since an
+ * area needs a zero to fill to.
  */
 export function linearSpreadRefusal(
   req: Pick<ChartRequest, "scale" | "type">,
-  series: readonly { spec: PlotSeriesSpec; label: string; values: readonly (number | null)[] }[],
+  series: readonly LabelledSeries[],
 ): ChartRefusal | null {
-  if (req.scale !== "linear" || series.length < 2) return null;
+  if (req.scale === "log" || series.length < 2) return null;
   const peaks = series.map((s) => ({
     label: s.label,
     peak: Math.max(0, ...s.values.filter((v): v is number => v !== null)),
@@ -76,7 +99,8 @@ export function linearSpreadRefusal(
   const big = peaks.reduce((a, b) => (b.peak > a.peak ? b : a));
   const small = peaks.reduce((a, b) => (b.peak < a.peak ? b : a));
   if (small.peak * MAX_LINEAR_SPREAD >= big.peak) return null;
-  const logWorks = req.type === "line" && series.every((s) => drawsOnLog(s.values));
+  const logWorks =
+    req.scale === "linear" && req.type === "line" && series.every((s) => drawsOnLog(s.values));
   const why =
     small.peak === 0
       ? `${small.label} is zero throughout that window`
@@ -238,10 +262,13 @@ export async function buildChart(
       pages: pagesOf(entries),
     };
   }
-  const spread = linearSpreadRefusal(
-    req,
-    series.map((s) => ({ spec: s.spec, label: plottableSeries(s.spec).label, values: s.values })),
-  );
+  const labelled = series.map((s) => ({
+    spec: s.spec,
+    label: plottableSeries(s.spec).label,
+    values: s.values,
+  }));
+  const scale = req.scale === "auto" ? readableScale(req.type, labelled) : req.scale;
+  const spread = scale === "log" ? null : linearSpreadRefusal(req, labelled);
   if (spread !== null) {
     return late === "" ? spread : { ...spread, message: `${spread.message}. ${late}: say so` };
   }
@@ -254,7 +281,7 @@ export async function buildChart(
   const chart: PlottedChart = {
     v: 2,
     type: req.type,
-    scale: req.scale,
+    scale,
     grain,
     timestamps: window.starts.slice(lead),
     series: trimmed,
@@ -317,11 +344,18 @@ export function modelContent(chart: PlottedChart, nowMs: number, readings: Chart
       const to = utcDayFromSeconds(day);
       return meta.kind === "stock" ? { closedOn: to } : { totalSoFarThrough: to };
     };
+    /*
+     * One precision for the whole series. A balance that moved by less than 1,000 ZEC keeps its
+     * decimals: whole ZEC would show a move its own change denies.
+     */
+    const change = Math.abs(last.v - first.v);
+    const exact = meta.kind === "stock" && change > 0 && quotesExactly(meta.unit, change);
+    const quote = exact ? formatPlotExact : formatPlotQuoted;
     // A share names its denominator, the month's blocks, beside every figure quoted.
     const text = (p: { v: number; i: number; at: string }) => ({
       period: p.at,
       ...reached(p.i),
-      value: formatPlotExact(meta.unit, p.v),
+      value: quote(meta.unit, p.v),
       ...(s.of?.[p.i] != null ? { ofBlocks: formatCount(s.of[p.i]!) } : {}),
     });
     return {
@@ -335,7 +369,7 @@ export function modelContent(chart: PlottedChart, nowMs: number, readings: Chart
       // A closing value's change across the window is ours to state; a flow's has no meaning.
       ...(meta.kind === "stock"
         ? {
-            changeFirstToLast: `${last.v - first.v >= 0 ? "+" : "−"}${formatPlotExact(meta.unit, Math.abs(last.v - first.v))}${
+            changeFirstToLast: `${last.v - first.v >= 0 ? "+" : "−"}${quote(meta.unit, change)}${
               first.v === 0
                 ? ""
                 : ` (${last.v >= first.v ? "+" : "−"}${(Math.abs((last.v - first.v) / first.v) * 100).toFixed(1)}%)`
@@ -347,7 +381,9 @@ export function modelContent(chart: PlottedChart, nowMs: number, readings: Chart
   });
   const crosschain = chart.series.some((s) => s.spec.family === "crosschain");
   const note = [
-    `The reader sees this chart with your answer: ${chartCaption(chart)}.`,
+    `The reader sees this chart with your answer: ${chartCaption(chart)}${
+      chart.scale === "linear" ? ", on a linear scale" : ""
+    }.`,
     ...chartCaveats(chart),
     ...(chart.reachesPresent
       ? [
@@ -360,7 +396,7 @@ export function modelContent(chart: PlottedChart, nowMs: number, readings: Chart
           "Cross-chain series count the completed swaps this explorer indexed through public venues: a floor on real movement, never a total.",
         ]
       : []),
-    "Every number on it was read by this explorer. Say what it shows in one to three sentences: what changed and when, with only the figures that carry it, quoted from the summary below. Never go through the series one by one, never use a list, never reproduce its points as a table or a drawing, never call it an image, and call it 'the chart', never above or below. It is not carried into later turns: to show it again, chart it again.",
+    "Every number on it was read by this explorer. Open with what changed and when, never with what the chart plots or its scale. One to three sentences, with only the figures that carry it, quoted from the summary below. Never go through the series one by one, never use a list, never reproduce its points as a table or a drawing, never call it an image, and call it 'the chart', never above or below. It is not carried into later turns: to show it again, chart it again.",
   ].join(" ");
   const retrievedAt = new Date(nowMs).toISOString();
   return `<note source="chart">\n${note}\n</note>\n<data source="chart" retrieved-at="${retrievedAt}">\n${DATA_NOTICE}\n${JSON.stringify(summaries, null, 1).replace(/</g, "\\u003c")}\n</data>`;

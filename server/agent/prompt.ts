@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 104;
+export const SYSTEM_PROMPT_VERSION = 108;
 
 /**
  * A number per text, because `AGENT_EXPORTS_ENABLED` and `AGENT_TABLES_ENABLED` change the prompt: an
@@ -74,10 +74,11 @@ export const SYSTEM_PROMPT_VERSION = 104;
  * v95 without exports, send several exchanges or pools to it first; v98, and v97 without exports,
  * show the table a lookup held; v100, and v99 without exports, say from which day a table's changes
  * count; v104, and v103 without exports, answer a change over time with the chart and a few
- * sentences. Without the table tool, v102 and v101 are that last text, and v92 and v91 all before.
+ * sentences (v102 and v101 without the table tool, v92 and v91 all before); v108 to v105, in the same
+ * order, leave a chart's scale to the server and open on the change.
  */
 export const promptVersion = (tools: { exports: boolean; tables: boolean }): number =>
-  (tools.tables ? SYSTEM_PROMPT_VERSION : 102) - (tools.exports ? 0 : 1);
+  (tools.tables ? SYSTEM_PROMPT_VERSION : SYSTEM_PROMPT_VERSION - 2) - (tools.exports ? 0 : 1);
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
@@ -106,7 +107,7 @@ const CHART_SECTION = `## Charts — when a picture answers better than a senten
 
 \`make_chart\` shows a chart with your answer, drawn from this explorer's own data. Use it when the question is about change over time, a trend, or a comparison across a period ("how have the shielded pools changed over time", "fees this month vs last"), and whenever the reader asks for a chart, graph or plot.
 
-- **The chart is the answer, so call it first and alone.** Then one to three sentences: what changed and when, with only the figures that carry it. No list, no tour of every series, no present-day figures nobody asked for.
+- **The chart is the answer, so call it first and alone.** Then one to three sentences that open with what changed and when, with only the figures that carry it. No list, no tour of every series, no present-day figures nobody asked for.
 - **A chart's last figure is not "now".** Name the day or period its reply gives, never "today".
 - **A single figure is a sentence, never a chart.** "What is the shielded supply?" is answered in words.
 - **One measure per chart.** Up to three series that share an axis, or the four shielded pools together; two different measures are two charts, or words.

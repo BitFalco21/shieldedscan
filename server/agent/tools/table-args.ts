@@ -60,7 +60,7 @@ export function parseTableArgs(
     return refuse(
       "bad-parameter",
       calendar
-        ? `mining-pools takes range (${orList(TABLE_RANGES)}), not from or to: for a calendar month use chain_activity 'mining-pools' with groupBy 'month', and answer in words`
+        ? `mining-pools takes range (${orList(TABLE_RANGES)}), not from or to: for a calendar month use chain_activity 'mining-pools' with groupBy 'month' and the same from/to, and answer in words`
         : `${table} does not take ${orList(extra)}: it takes ${orList(KEYS[table])}`,
     );
   }

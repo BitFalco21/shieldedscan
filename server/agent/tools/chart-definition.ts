@@ -27,7 +27,7 @@ import {
 export const MAKE_CHART_DESCRIPTION =
   // The words a visitor uses for wanting a picture ("chart", "graph", "plot", "trend", "over time",
   // "compare"), and the rule that keeps it from replacing a single figure.
-  "Show the reader a CHART with your answer, drawn from this explorer's own data — the same series its /charts pages plot. Use it when the question is about CHANGE OVER TIME, a trend, or a COMPARISON across a period ('how have the shielded pools changed over time', 'how did Orchard drain since July', 'fees this month vs last', 'Bitcoin to Zcash swaps this year', 'graph the price'), or whenever the reader asks for a chart, graph or plot. NOT for a single figure ('what is the shielded supply') — that is a sentence. Call it FIRST and alone: its reply sums up every series. You choose only WHAT to plot: up to 3 series of the SAME measure, or all 4 shielded pools, on log unless range is all (one axis — two measures are two charts), a window, line or area, linear or log. You never supply a number: this explorer reads every value. The grain (daily, weekly, monthly) follows the window. Per-address history is never charted.";
+  "Show the reader a CHART with your answer, drawn from this explorer's own data — the same series its /charts pages plot. Use it when the question is about CHANGE OVER TIME, a trend, or a COMPARISON across a period ('how have the shielded pools changed over time', 'how did Orchard drain since July', 'fees this month vs last', 'Bitcoin to Zcash swaps this year', 'graph the price'), or whenever the reader asks for a chart, graph or plot. NOT for a single figure ('what is the shielded supply') — that is a sentence. Call it FIRST and alone: its reply sums up every series. You choose only WHAT to plot: up to 3 series of the SAME measure, or all 4 shielded pools (one axis — two measures are two charts), a window, line or area. You never supply a number: this explorer reads every value. The grain (daily, weekly, monthly) follows the window. Per-address history is never charted.";
 
 const FAMILY_GUIDE = [
   "pool: pool + metric (balance | transactions | migrated-in = ZEC migrated into that pool | notes = note tree size, not Sprout)",
@@ -96,6 +96,6 @@ export const MAKE_CHART_PARAMETERS = {
     type: "string",
     enum: [...PLOT_SCALES],
     description:
-      "'linear' (default) or 'log', for series of one measure that differ by orders of magnitude (Sprout beside Orchard).",
+      "Only when the reader asks for one: left out, this explorer picks the scale on which every line can be read.",
   },
 } as const;

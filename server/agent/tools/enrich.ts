@@ -922,19 +922,40 @@ function compactMajority(raw: unknown, blocks: unknown): unknown {
  * share percentage, its reward and fees dropped (the window view carries a pool's reward), and the
  * periods lifted to the top level so a long daily series is windowed with its true length beside
  * it. Four nested objects per cell, a year of days, read twice per turn, otherwise.
+ *
+ * `months` keeps only those asked for, before the series is windowed to its newest periods, so a
+ * month of any year can be read.
  */
-export function compactMiningSeries(payload: unknown): unknown {
+export function compactMiningSeries(
+  payload: unknown,
+  months: { from: string | null; to: string | null } | null = null,
+): unknown {
   const body = asRecord(payload);
   const data = asRecord(body?.data);
   if (body === null || data === null || !Array.isArray(data.periods)) return payload;
+  const asked = data.periods.filter((raw: unknown) => {
+    const month = String(asRecord(raw)?.period).slice(0, 7);
+    return months === null || ((months.from ?? "") <= month && month < (months.to ?? "9999"));
+  });
+  // The names listed are of the pools that mined in those months, or a young pool reads as an old one.
+  const present = new Set(
+    asked.flatMap((raw: unknown) => {
+      const groups = asRecord(raw)?.groups;
+      return Array.isArray(groups) ? groups.map((cell: unknown) => asRecord(cell)?.group) : [];
+    }),
+  );
+  const mined = (group: unknown) => present.has(asRecord(group)?.id);
   return {
     query: body.query,
     coverage: body.coverage,
     interval: data.interval,
-    fromDay: data.fromDay,
-    toDay: data.toDay,
-    groups: data.groups,
-    periods: data.periods.map((raw: unknown) => {
+    ...(months === null
+      ? { fromDay: data.fromDay, toDay: data.toDay }
+      : { monthsAsked: { from: months.from, toExclusive: months.to } }),
+    ...(asked.length === 0 ? { noPeriods: "none of the months asked for is in this index" } : {}),
+    groups:
+      months === null || !Array.isArray(data.groups) ? data.groups : data.groups.filter(mined),
+    periods: asked.map((raw: unknown) => {
       const p = asRecord(raw) ?? {};
       return {
         period: p.period,

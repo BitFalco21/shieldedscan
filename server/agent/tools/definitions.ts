@@ -363,7 +363,7 @@ export function toolDefinitions() {
           type: "string",
           enum: [...WINDOW_GROUP_BY],
           description:
-            "'window', 'transparent', 'pools', 'pool-balances', 'exchange-reserves', 'exchange-flows', 'old-coins-spent', 'fee-convention', 'mempool-waits', 'fees' and 'mining-pools'. Defaults to 'none', which returns the totals alone ('transparent' then lists months; 'pool-balances' always lists months unless 'day'). 'day' needs a window of at most 366 days for every mode except 'window'. 'mining-pools': each pool's share per period instead of the window.",
+            "'window', 'transparent', 'pools', 'pool-balances', 'exchange-reserves', 'exchange-flows', 'old-coins-spent', 'fee-convention', 'mempool-waits', 'fees' and 'mining-pools'. Defaults to 'none', which returns the totals alone ('transparent' then lists months; 'pool-balances' always lists months unless 'day'). 'day' needs a window of at most 366 days for every mode except 'window'. 'mining-pools': each pool's share per period; 'month' takes from/to, whole months of any year.",
         },
         sort: {
           type: "string",

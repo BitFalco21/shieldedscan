@@ -196,7 +196,7 @@ describe("a chart in a turn", () => {
     ]);
     const result = toolMessages(params)[0]!;
     expect(result).toContain(
-      "The reader sees this chart with your answer: Orchard balance, Ironwood balance · since 2026-07-01 · daily · line.",
+      "The reader sees this chart with your answer: Orchard balance, Ironwood balance · since 2026-07-01 · daily · line, on a linear scale.",
     );
     expect(result).toMatch(/"changeFirstToLast"/);
   });
