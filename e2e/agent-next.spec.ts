@@ -94,9 +94,11 @@ test.describe("the questions offered next", () => {
     // The next answer never comes, so the turn stays in flight.
     await page.unroute("**/agent/ask");
     await page.route("**/agent/ask", () => undefined);
-    await next.getByRole("button").first().press("Enter");
+    const first = next.getByRole("button").first();
+    const question = (await first.innerText()).replace(/^>\s*/, "");
+    await first.press("Enter");
     const newest = panel.locator("[data-turns] article h2").last();
-    await expect(newest).toContainText("largest transactions");
+    await expect(newest).toContainText(question);
     await expect(newest).toBeFocused();
     await expect(next).toHaveCount(0);
 
