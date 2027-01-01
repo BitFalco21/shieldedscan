@@ -531,8 +531,12 @@ async function* turn(
     toolBudget > 0 &&
     messages.at(-1)!.role === "tool" &&
     deps.tools.defs().some((d) => d.function.name === "make_chart") &&
-    // The notice is in all three calls to come; its characters are more than its tokens three times.
-    roomToLookUp(cost.promptTokens + cost.completionTokens + CHART_INSTEAD_NOTICE.length);
+    // The notice is in all three calls to come.
+    roomToLookUp(
+      cost.promptTokens +
+        cost.completionTokens +
+        3 * Math.ceil(CHART_INSTEAD_NOTICE.length * tokensPerChar),
+    );
 
   yield { event: "status", data: { state: "thinking" } };
 
@@ -568,6 +572,8 @@ async function* turn(
     /** The answer passed `MAX_ANSWER_CHARS`: the rest is read for its usage and not shown. */
     let overlong = false;
     let listing = false;
+    /** Asked once a round: the answer cannot turn to yes, and asking measures the whole prompt. */
+    let mayChart = true;
     /** Characters received, thinking included: the bill for a call whose usage never came. */
     let received = 0;
     let reasoned = false;
@@ -598,9 +604,10 @@ async function* turn(
             if (text.length < event.text.length) overlong = true;
             if (text === "") continue;
             roundText += text;
-            if (listsASeries(roundText, userText) && chartWouldDo(estimate())) {
-              listing = true;
-              break;
+            if (mayChart && listsASeries(roundText, userText)) {
+              mayChart = chartWouldDo(estimate());
+              listing = mayChart;
+              if (listing) break;
             }
             if (!deliberating && readsAsDeliberation(roundText)) deliberating = true;
             const safe = sanitizer.push(text);

@@ -738,7 +738,7 @@ const DATED_ROW =
 
 /** A reader who asks for the rows, or for no chart, gets the rows. A word missed here costs one chart. */
 const ASKS_FOR_ROWS =
-  /\b(?:tabl\w*|tabel\w*|lists?|lista\w*|liste\w*|lijst\w*|rows?|csv|spreadsheet|exact\w*|no (?:chart|graph)s?|just the (?:numbers|figures))\b|таблиц|список|表|一覧|목록|표|جدول|قائمة/i;
+  /\b(?:tabl\w*|tabel\w*|lists?|lista\w*|liste\w*|lijst\w*|rows?|csv|spreadsheet|exact (?:numbers?|figures?|amounts?|values?)|no (?:chart|graph)s?|just the (?:numbers|figures))\b|таблиц|список|表|一覧|목록|표|جدول|قائمة/i;
 
 /** The distance between two rows, where it is one a series has: a day, a week or a month. */
 function seriesStep(ms: number): string | null {

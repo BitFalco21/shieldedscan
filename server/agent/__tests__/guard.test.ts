@@ -1119,6 +1119,7 @@ describe("listsASeries", () => {
     ]) {
       expect(listsASeries(table(30), q), q).toBe(false);
     }
+    expect(listsASeries(table(30), "exactly how much ZEC was shielded each day?")).toBe(true);
     expect(listsASeries(table(30), "was the exchange listing good for shielding?")).toBe(true);
   });
 });
