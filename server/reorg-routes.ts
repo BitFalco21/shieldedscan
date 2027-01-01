@@ -10,7 +10,7 @@ import type {
   ReorgWeekSeries,
   UpgradeNetwork,
 } from "@/domain";
-import { NU7, ORPHAN_RATE_DAYS } from "@/domain";
+import { NU7, ORPHAN_RATE_DAYS, OWN_NODE_ROLLBACKS } from "@/domain";
 import type { CursorPage, CursorQuery } from "@/data/source";
 import { decodeCursorForColumn, encodeCursor, INT8_SORT_KEY_MAX } from "@/data/cursor";
 import { Cached } from "./cached";
@@ -26,6 +26,10 @@ import "./pg-types";
  * history. The follower is the only witness of what it rolled back, and `reorg_event` records
  * it: one node's view, which is how the page frames it.
  */
+
+/** The log every read here goes through: without the rollbacks that were our node's own. */
+const OBSERVED_REORGS = `(SELECT * FROM reorg_event
+  WHERE orphaned_hash NOT IN (${OWN_NODE_ROLLBACKS.map((r) => `'${r.orphanedHash}'`).join(", ")}))`;
 
 const clampLimit = (raw: string | undefined, fallback: number): number =>
   clampPageSize(Number(raw), fallback);
@@ -78,20 +82,20 @@ export async function listReorgEvents(
   let rows: ReorgRow[];
   if (before) {
     ({ rows } = await pool.query<ReorgRow>(
-      `SELECT * FROM reorg_event WHERE (detected_at, id) < ($1, $2)
+      `SELECT * FROM ${OBSERVED_REORGS} e WHERE (detected_at, id) < ($1, $2)
         ORDER BY detected_at DESC, id DESC LIMIT $3`,
       [before.sortKey, before.id, limit],
     ));
   } else if (after) {
     const ascending = await pool.query<ReorgRow>(
-      `SELECT * FROM reorg_event WHERE (detected_at, id) > ($1, $2)
+      `SELECT * FROM ${OBSERVED_REORGS} e WHERE (detected_at, id) > ($1, $2)
         ORDER BY detected_at ASC, id ASC LIMIT $3`,
       [after.sortKey, after.id, limit],
     );
     rows = ascending.rows.reverse();
   } else {
     ({ rows } = await pool.query<ReorgRow>(
-      `SELECT * FROM reorg_event ORDER BY detected_at DESC, id DESC LIMIT $1`,
+      `SELECT * FROM ${OBSERVED_REORGS} e ORDER BY detected_at DESC, id DESC LIMIT $1`,
       [limit],
     ));
   }
@@ -113,7 +117,7 @@ export async function listReorgEvents(
 export async function getReorgSummary(pool: Pool): Promise<ReorgSummary> {
   const [aggregate, meta] = await Promise.all([
     pool.query<{ observed: number; deepest: number | null }>(
-      `SELECT COUNT(*)::bigint AS observed, MAX(depth)::int AS deepest FROM reorg_event`,
+      `SELECT COUNT(*)::bigint AS observed, MAX(depth)::int AS deepest FROM ${OBSERVED_REORGS} e`,
     ),
     pool.query<{ observing_since: number }>(`SELECT observing_since FROM reorg_observation`),
   ]);
@@ -150,7 +154,7 @@ export async function loadReorgWeeks(pool: Pool): Promise<ReorgWeekSeries> {
               date_trunc('week', to_timestamp($1) AT TIME ZONE 'UTC'),
               date_trunc('week', now() AT TIME ZONE 'UTC'),
               interval '1 week') AS w
-       LEFT JOIN reorg_event e
+       LEFT JOIN ${OBSERVED_REORGS} e
               ON e.detected_at >= EXTRACT(EPOCH FROM w)
              AND e.detected_at <  EXTRACT(EPOCH FROM w + interval '1 week')
       GROUP BY w
@@ -182,7 +186,7 @@ export function orphanRateUpgrade(
 const ORPHAN_HEIGHTS_CTE = `
   orphan_heights AS (
     SELECT h, count(*)::int AS n
-      FROM reorg_event e
+      FROM ${OBSERVED_REORGS} e
      CROSS JOIN LATERAL generate_series(e.height, e.height + e.depth - 1) AS h
      WHERE e.detected_at >= $1
      GROUP BY h

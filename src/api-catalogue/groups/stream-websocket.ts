@@ -1,3 +1,4 @@
+import { isTestnet } from "@/lib/network";
 import { API_BASE_URL, WEBSOCKET_BASE_URL } from "../base-url";
 import type { ApiEndpoint, ApiParam } from "../types";
 
@@ -14,8 +15,12 @@ const EVENTS = `{"event":"watching","data":{"ref":1,"addresses":1,"after":{"heig
 
 {"event":"closing","data":{"reason":"lifetime","retryMs":3120}}`;
 
+const WATCHED = isTestnet
+  ? "t2RnBRiqrN1nW4ecZs1Fj3WWjNdnSs4kiX8"
+  : "t1SqwRAAdSig6dE4EBPLonAait219VmkUjP";
+
 const CLIENT = `const API = "${API_BASE_URL}";
-const WATCH = ["t1SqwRAAdSig6dE4EBPLonAait219VmkUjP"];
+const WATCH = ["${WATCHED}"];
 let chain = []; // our newest blocks, newest first
 let told = 0; // we know what every block up to this height did
 const held = new Map(); // block hash -> { height, movements }

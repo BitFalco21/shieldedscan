@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReorgEvent, ReorgSummary } from "@/domain";
 import { ReorgsPage } from "../ReorgsPage";
 
@@ -67,5 +67,30 @@ describe("ReorgsPage", () => {
     expect(screen.getByText("OBSERVED ORPHAN RATE")).toBeDefined();
     expect(screen.getByText(/TEMPORARILY UNAVAILABLE/)).toBeDefined();
     expect(screen.getByRole("link", { name: /b2b2b2b2…b2b2b2b2/ })).toBeDefined();
+  });
+});
+
+describe("the rollback that was our own node's", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it.each([
+    ["testnet", 1],
+    ["mainnet", 0],
+  ])("is said to be left out on %s: %i", async (network, count) => {
+    vi.stubEnv("NEXT_PUBLIC_NETWORK", network);
+    vi.resetModules();
+    const { ReorgsPage: Page } = await import("../ReorgsPage");
+    const href = { newerHref: null, olderHref: null, newestHref: null, oldestHref: null };
+    render(<Page events={[event]} summary={summary} orphanRate={null} now={1} {...href} />);
+    expect(screen.queryAllByText(/One rollback is left out/)).toHaveLength(count);
+    // The two charts drawn from the same log say it too.
+    const { CHARTS } = await import("@/features/charts/catalog");
+    for (const slug of ["reorgs", "orphan-rate"]) {
+      const notes = CHARTS.find((c) => c.slug === slug)!.description;
+      expect(notes.filter((n) => /One rollback is left out/.test(n))).toHaveLength(count);
+    }
   });
 });

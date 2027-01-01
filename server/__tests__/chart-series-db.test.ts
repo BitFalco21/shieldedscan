@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
 import type { Hono } from "hono";
-import type {
-  BlocksDayPoint,
-  MinerShareMonth,
-  NoteTreeDayPoint,
-  SupplyDayPoint,
-  TransparentDayPoint,
+import {
+  type BlocksDayPoint,
+  type MinerShareMonth,
+  type NoteTreeDayPoint,
+  OWN_NODE_ROLLBACKS,
+  type SupplyDayPoint,
+  type TransparentDayPoint,
 } from "@/domain";
 import {
   BLOCKS_DAILY_PATH,
@@ -107,7 +108,8 @@ describeDb("the chart library's newer series", () => {
       ('2026-09-02', 690, 100, 210, 5, NULL, 12)`);
 
     await pool.query(`CREATE TABLE reorg_observation (observing_since BIGINT)`);
-    await pool.query(`CREATE TABLE reorg_event (id BIGSERIAL, detected_at BIGINT, depth INT)`);
+    await pool.query(`CREATE TABLE reorg_event (
+      id BIGSERIAL, detected_at BIGINT, depth INT, orphaned_hash TEXT NOT NULL DEFAULT '')`);
     app = chartSeriesRoutes(undefined, pool);
   });
 
@@ -172,6 +174,10 @@ describeDb("the chart library's newer series", () => {
       wednesday + DAY,
       wednesday + 8 * DAY,
     ]);
+    await pool.query(
+      "INSERT INTO reorg_event (detected_at, depth, orphaned_hash) VALUES ($1, 9, $2)",
+      [wednesday + DAY, OWN_NODE_ROLLBACKS[0].orphanedHash],
+    );
     const body = await loadReorgWeeks(pool);
     expect(body.observingSince).toBe(wednesday);
     expect(body.weeks[0]).toEqual({ timestamp: monday, reorgs: 1, deepest: 1 });

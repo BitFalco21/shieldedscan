@@ -116,7 +116,7 @@ export const PRIVACY_CLOUDFLARE: readonly PrivacyClaim[] = [
   {
     id: "cloudflare-not-api",
     label: "The data API has none of this.",
-    body: `Requests to \`${isOnion ? PUBLIC_API_URL : apiBaseUrl}\` go straight to this project’s own server: no Cloudflare in between, no cookie set, no check. At shieldedscan.xyz, what you ask Zeno and what you try on the API reference page go there. Cloudflare’s cookies belong to the whole shieldedscan.xyz domain, so a browser that opens an API address on it directly may send them along; the API ignores them.`,
+    body: `Requests to \`${isOnion ? PUBLIC_API_URL : apiBaseUrl}\` go straight to this project’s own server: no Cloudflare in between, no cookie set, no check. ${isTestnet ? "What you try on this site’s API reference page goes there." : "At shieldedscan.xyz, what you ask Zeno and what you try on the API reference page go there."} Cloudflare’s cookies belong to the whole shieldedscan.xyz domain, so a browser that opens an API address on it directly may send them along; the API ignores them.`,
   },
   {
     id: "cloudflare-policy",

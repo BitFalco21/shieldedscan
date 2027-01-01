@@ -1,7 +1,8 @@
-import { API_GROUPS, curlCommand } from "@/api-catalogue";
+import { curlCommand } from "@/api-catalogue";
+import { REFERENCE } from "@/api-catalogue/reference";
 import type { ChartEntry } from "./catalog";
 
-const ENDPOINTS = new Map(API_GROUPS.flatMap((g) => g.endpoints).map((e) => [e.id, e]));
+const ENDPOINTS = new Map(REFERENCE.groups.flatMap((g) => g.endpoints).map((e) => [e.id, e]));
 
 /**
  * The curl a chart page offers to copy. It is built by the same function as the API reference,

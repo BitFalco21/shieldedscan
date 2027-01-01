@@ -1,6 +1,7 @@
 import Link from "@/components/Link";
 import { CopyButton } from "@/components/CopyButton";
 import { API_RATE_LIMITS } from "@/api-catalogue";
+import { isTestnet } from "@/lib/network";
 import { isOnion } from "@/lib/site";
 import { mcpClients } from "./mcp-clients";
 import { McpConnect } from "./McpConnect";
@@ -9,6 +10,7 @@ import { McpDemo } from "./McpDemo";
 import { ONION_MCP_URL } from "@/api-catalogue/base-url";
 import { MCP_URL, mcpToolGroups } from "@/api-catalogue/mcp-tools";
 import { McpToolList } from "./McpToolList";
+import { TOOL_DOCS } from "./tool-docs";
 
 /**
  * `/mcp`: how to connect an AI assistant to this explorer's MCP server.
@@ -47,6 +49,7 @@ export function McpPage() {
             </code>
             <CopyButton value={MCP_URL} label="MCP server URL" withLabel />
           </div>
+          {isTestnet && <p className="mt-2 text-xs text-warn">The tools read mainnet.</p>}
           {isOnion && (
             <p className="mt-2 text-xs text-warn">
               This address is outside Tor. An app on your own computer that connects to it shows its
@@ -101,7 +104,7 @@ export function McpPage() {
         </h2>
         <p className="mt-2 max-w-2xl text-sm text-ink-dim">
           Each returns exactly what the matching{" "}
-          <Link href="/api-docs" className="text-green hover:underline">
+          <Link href={TOOL_DOCS} className="text-green hover:underline">
             API endpoint
           </Link>{" "}
           returns.

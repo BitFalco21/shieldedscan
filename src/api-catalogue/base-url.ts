@@ -1,4 +1,5 @@
 import { ONION_API_URL } from "@/lib/onion";
+import { isTestnet } from "@/lib/network";
 import { apiBaseUrl, isOnion, PUBLIC_API_URL } from "@/lib/site";
 
 /** The public API host every documented path, curl line and code example is built on. */
@@ -19,9 +20,9 @@ export const WEBSOCKET_CLIENT = isOnion ? "websocat --socks5 127.0.0.1:9050" : "
 /**
  * The MCP server's address to paste into an assistant: never the onion one, because assistants
  * connect from their own servers or without a Tor proxy, and neither can reach it. `/mcp` on the
- * onion copy says that this address is outside Tor.
+ * onion copy says that this address is outside Tor. Nor a testnet one: that server reads mainnet.
  */
-export const MCP_URL = `${isOnion ? PUBLIC_API_URL : API_BASE_URL}/mcp`;
+export const MCP_URL = `${isOnion || isTestnet ? PUBLIC_API_URL : API_BASE_URL}/mcp`;
 
 /** The same server inside Tor, for a client that can use a Tor proxy. */
 export const ONION_MCP_URL = `${ONION_API_URL}/mcp`;

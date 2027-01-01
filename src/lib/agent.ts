@@ -11,9 +11,7 @@ import { isTestnet } from "./network";
  * independent `AGENT_ENABLED`, so page and endpoint are switched on separately.
  *
  * Mainnet only: the testnet site builds in the same production context, so the flag alone
- * would turn the agent on there too, and the agent answers from `apiBaseUrl`, which is the
- * mainnet API on both deployments. Testnet would then serve mainnet figures under testnet
- * chrome.
+ * would turn the agent on there too, and testnet's API has no agent to answer.
  */
 export const isAgentEnabled = process.env.NEXT_PUBLIC_AGENT_ENABLED === "1" && !isTestnet;
 

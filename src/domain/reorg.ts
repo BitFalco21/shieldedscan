@@ -20,6 +20,21 @@ export interface ReorgEvent {
   replacedBy: string;
 }
 
+/**
+ * Rollbacks of blocks the network's rules refuse, which our node had followed. They stay in the audit
+ * table and out of every list, count and rate, which are about the network. Named one by one, by the
+ * hash we held, because depth alone proves nothing: testnet has truly reorganised 320 blocks deep.
+ */
+export const OWN_NODE_ROLLBACKS = [
+  {
+    network: "testnet",
+    upgrade: "NU8",
+    height: 4_726_000,
+    depth: 667,
+    orphanedHash: "0002d4846fe163815e8e5093c8bce2b32665b53ae6fac6a14cbaa686a6a228a2",
+  },
+] as const;
+
 export interface ReorgSummary {
   /** Reorgs observed since `observingSince`. */
   observedCount: number;

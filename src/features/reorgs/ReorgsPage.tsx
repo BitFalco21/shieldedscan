@@ -1,4 +1,5 @@
 import type { OrphanRateSeries, ReorgEvent, ReorgSummary } from "@/domain";
+import { OWN_NODE_ROLLBACK_NOTES } from "@/content/own-node-rollbacks";
 import { utcDayFromSeconds } from "@/domain";
 import { CopyButton } from "@/components/CopyButton";
 import { CursorPagination } from "@/components/CursorPagination";
@@ -187,6 +188,9 @@ export function ReorgsPage({
             sparse because recording started then, and nothing here is backdated or collected from
             third parties.
           </p>
+          {OWN_NODE_ROLLBACK_NOTES.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
         </div>
       </Panel>
     </>
