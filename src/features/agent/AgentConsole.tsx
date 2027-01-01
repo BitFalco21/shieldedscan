@@ -5,7 +5,8 @@ import { AgentComposer } from "./AgentComposer";
 import { clearHandoff, peekHandoff } from "./bubble/handoff";
 import { AgentEmptyState } from "./AgentEmptyState";
 import { AgentExchange } from "./AgentExchange";
-import { showTurn, turnInView } from "./show-turn";
+import { nextQuestions } from "./next-questions";
+import { focusNewestTurn, showTurn, turnInView } from "./show-turn";
 import type { StartPreviews } from "./start-previews";
 import { useZenoConversation } from "./use-zeno-conversation";
 import { ZenoLive } from "./ZenoLive";
@@ -55,7 +56,15 @@ export function AgentConsole({ previews, about }: AgentConsoleProps) {
   const [reading, setReading] = useState(0);
 
   const lastIndex = exchanges.length - 1;
-  const lastId = exchanges[lastIndex]?.id;
+  const lastExchange = exchanges[lastIndex];
+  const lastId = lastExchange?.id;
+  const next =
+    lastExchange === undefined
+      ? []
+      : nextQuestions(
+          lastExchange,
+          exchanges.map((e) => e.question),
+        );
 
   /** The scroll it causes is what marks the turn in the rail's list. */
   const jump = useCallback((index: number) => {
@@ -124,6 +133,11 @@ export function AgentConsole({ previews, about }: AgentConsoleProps) {
                     separated={false}
                     onEdit={beginEdit}
                     onAskAgain={askAgain}
+                    next={i === lastIndex && !busy && heldForEdit === null ? next : undefined}
+                    onAskNext={(question) => {
+                      void send(question);
+                      focusNewestTurn(paneRef.current);
+                    }}
                     stage={
                       // A phone has no rail figure to watch, so the working Zeno comes into the
                       // turn itself while it runs. Decorative: the trail above says it in words.
