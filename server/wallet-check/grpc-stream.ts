@@ -42,6 +42,13 @@ export interface CallOptions extends CallLimits {
   ca?: string;
 }
 
+/**
+ * For each address of a server that has several. Node allows 250 ms, which a server on another
+ * continent does not meet: it would be called unreachable for being far away. Short enough that two
+ * dead addresses still leave time for a third.
+ */
+export const CONNECT_ATTEMPT_MS = 2_500;
+
 export function callServer(
   { host, port }: ServerAddress,
   method: string,
@@ -55,12 +62,15 @@ export function callServer(
     let firstByteMs: number | null = null;
     let httpStatus = 0;
     let grpcStatus: string | null = null;
-    const session = connect(`https://${host}:${port}`, {
+    // A variable, because the HTTP/2 types do not list `autoSelectFamilyAttemptTimeout`, which Node passes on.
+    const toServer = {
       servername: host,
       lookup,
+      autoSelectFamilyAttemptTimeout: CONNECT_ATTEMPT_MS,
       settings: { enablePush: false },
       ...(ca === undefined ? {} : { ca }),
-    });
+    };
+    const session = connect(`https://${host}:${port}`, toServer);
     const finish = (settle: () => void): void => {
       clearTimeout(timer);
       // Not `close()`, which waits for a server that may never hang up.

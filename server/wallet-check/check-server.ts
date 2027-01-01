@@ -5,7 +5,7 @@ import { NoAnswer, type CallOptions, type ServerAddress } from "./grpc-stream";
 import type { Attempt } from "./judge";
 
 /** One time of asking one server: who it is, how fast it answers, and the blocks it says it has. */
-const INFO_TIMEOUT_MS = 10_000;
+export const INFO_TIMEOUT_MS = 10_000;
 const BLOCKS_TIMEOUT_MS = 40_000;
 const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 /** What one request may be expected to return, well under the cap: a full block must not look like a fault. */
