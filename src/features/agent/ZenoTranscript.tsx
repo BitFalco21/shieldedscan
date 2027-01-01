@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { AgentExchange } from "./AgentExchange";
-import { showLastTurn } from "./show-turn";
+import { nextQuestions } from "./next-questions";
+import { focusNewestTurn, showLastTurn } from "./show-turn";
 import type { useZenoConversation } from "./use-zeno-conversation";
 
 export interface ZenoTranscriptProps {
@@ -33,7 +34,7 @@ export function ZenoTranscript({
   footer,
   className,
 }: ZenoTranscriptProps) {
-  const { exchanges, busy, heldForEdit, beginEdit, askAgain } = conversation;
+  const { exchanges, busy, heldForEdit, beginEdit, askAgain, send } = conversation;
   const paneRef = useRef<HTMLDivElement>(null);
   const lastIndex = exchanges.length - 1;
 
@@ -80,6 +81,18 @@ export function ZenoTranscript({
                 separated={i > 0}
                 onEdit={beginEdit}
                 onAskAgain={askAgain}
+                next={
+                  i === lastIndex && !busy && heldForEdit === null
+                    ? nextQuestions(
+                        exchange,
+                        exchanges.map((e) => e.question),
+                      )
+                    : undefined
+                }
+                onAskNext={(question) => {
+                  void send(question);
+                  focusNewestTurn(paneRef.current);
+                }}
               />
             ))}
           </div>

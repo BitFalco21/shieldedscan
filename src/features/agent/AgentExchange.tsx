@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { agentModel, chartKey, exportKey, tableKey } from "@/domain";
 import { AgentChart } from "./AgentChart";
+import { AgentNextQuestions } from "./AgentNextQuestions";
 import { AgentExport } from "./AgentExport";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 import { splitOpening } from "./answer-blocks";
@@ -30,6 +31,9 @@ export interface AgentExchangeProps {
   separated: boolean;
   onEdit: () => void;
   onAskAgain: () => void;
+  /** Questions to offer next: the last turn's, once it has settled. None draws nothing. */
+  next?: readonly string[];
+  onAskNext?: (question: string) => void;
   /** Zeno at work, for a phone — where the rail is only a bar. Shown while `live`. */
   stage?: ReactNode;
 }
@@ -43,6 +47,8 @@ export function AgentExchange({
   separated,
   onEdit,
   onAskAgain,
+  next = [],
+  onAskNext,
   stage,
 }: AgentExchangeProps) {
   const settled = exchange.status !== "streaming" && !live;
@@ -174,6 +180,10 @@ export function AgentExchange({
             )}
           </footer>
         )}
+
+      {settled && next.length > 0 && onAskNext !== undefined && (
+        <AgentNextQuestions questions={next} onAsk={onAskNext} />
+      )}
     </article>
   );
 }

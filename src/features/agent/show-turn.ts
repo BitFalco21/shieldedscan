@@ -25,6 +25,19 @@ export function showTurn(pane: HTMLElement, index: number): void {
  */
 export const showLastTurn = (pane: HTMLElement): void => showTurn(pane, turnsOf(pane).length - 1);
 
+/**
+ * Move the keyboard to the newest question: the button that asked it is gone with its list. Waits a
+ * frame, for the turn to be on the page.
+ */
+export function focusNewestTurn(pane: HTMLElement | null): void {
+  requestAnimationFrame(() =>
+    turnsOf(pane ?? document.body)
+      .at(-1)
+      ?.querySelector<HTMLElement>("h2")
+      ?.focus({ preventScroll: true }),
+  );
+}
+
 /** The turn a reader is on: the last one whose question has reached the top of the pane. */
 export function turnInView(pane: HTMLElement): number {
   const line = pane.getBoundingClientRect().top + READING_LINE_PX;
