@@ -390,7 +390,7 @@ function rowsForModel(t: ShownTable): Record<string, string>[] {
  */
 export const changeDaysNote = (t: ShownTable): string =>
   t.kind === "exchanges"
-    ? `Each change counts only what moved after the close of ${t.changeFrom.day}: never explain it by a movement of ${t.changeFrom.day} or earlier.`
+    ? `Each change counts only what moved after the close of ${t.changeFrom.day}: never explain it by a movement of ${t.changeFrom.day} or earlier. A change goes up or down, so it is never "at least" or a floor. The counts of the ${t.rows.length} exchanges that rose and fell are given here: copy them, never count rows.`
     : "";
 
 function modelContent(t: ShownTable, coverage: readonly string[], nowMs: number): string {
@@ -401,7 +401,7 @@ function modelContent(t: ShownTable, coverage: readonly string[], nowMs: number)
     ...(t.kind === "largest-transactions" ? [] : coverage),
     tableSummary(t),
     changeDaysNote(t),
-    "Answer in one to three sentences: what it shows, and the caveat that matters. Call it 'the table', never above or below. Quote figures only from these rows, and never repeat the rows as a table or a list. It is not carried into later turns: to show it again, call make_table again.",
+    "Answer in one to three sentences, opening with the finding itself, never with 'The table shows', then the caveat that matters. Call it 'the table', never above or below. Quote figures only from these rows, and never repeat the rows as a table or a list. It is not carried into later turns: to show it again, call make_table again.",
   ].join(" ");
   const rows = JSON.stringify(rowsForModel(t), null, 1).replace(/</g, "\\u003c");
   return `<note source="table">\n${note}\n</note>\n<data source="table" retrieved-at="${new Date(nowMs).toISOString()}">\n${DATA_NOTICE}\n${rows}\n</data>`;

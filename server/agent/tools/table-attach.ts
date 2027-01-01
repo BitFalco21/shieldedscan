@@ -62,7 +62,7 @@ function requestOf(path: string): TableRequest | null {
 
 /** What the model is told beside the lookup's own data. */
 export const attachedNote = (t: ShownTable): string =>
-  `<note source="table">\nThe reader sees these rows as a table with your answer: ${tableTitle(t)}, ${tableCaption(t)}. ${tableSummary(t)} ${changeDaysNote(t)} Never repeat the rows as a table or a list: one to three sentences on what they show, and the caveat that matters. Call it 'the table', never above or below.\n</note>`;
+  `<note source="table">\nThe reader sees these rows as a table with your answer: ${tableTitle(t)}, ${tableCaption(t)}. ${tableSummary(t)} ${changeDaysNote(t)} Never repeat the rows as a table or a list: one to three sentences, opening with the finding itself, never with 'The table shows', then the caveat that matters. Call it 'the table', never above or below.\n</note>`;
 
 /**
  * The tables an answer shows: those the model asked for, then those its lookups held, given one list

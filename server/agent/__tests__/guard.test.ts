@@ -3,6 +3,7 @@ import { agentModel, DEFAULT_AGENT_EFFORT, DEFAULT_AGENT_MODEL } from "@/domain"
 import {
   FORMAT_DIRECTIVE_NOTICE,
   hasOutputFormatDirective,
+  listsASeries,
   looksLikeToolCallMarkup,
   MAX_HISTORY_MESSAGES,
   MAX_NARRATION_CHARS,
@@ -1002,6 +1003,80 @@ The difference between the two is the NU6 lockbox: **58,016.625`,
 That is **61.4%** of all transparent ZEC — the transparent total being 12,441,956.69151607 ZEC (≈ $8.30B). I computed that share as 7,640,185.4617942 / 12,441,956.69151607, both `,
   ],
 ];
+
+describe("listsASeries", () => {
+  const ASKED = "how much ZEC was shielded each day over the last 90 days?";
+  const day = (n: number) => new Date(Date.UTC(2026, 9, 1 + n)).toISOString().slice(0, 10);
+  const rows = (n: number, of: (i: number) => string) =>
+    Array.from({ length: n }, (_, i) => of(i)).join("\n");
+  const table = (n: number) =>
+    `Each day:\n\n| Day | ZEC |\n|---|---|\n${rows(n, (i) => `| ${day(i)} | 1,204.5 |`)}`;
+
+  it("knows a day-by-day or month-by-month listing, either way round", () => {
+    expect(listsASeries(table(11), ASKED)).toBe(true);
+    expect(
+      listsASeries(
+        rows(11, (i) => `- **${day(40 - i)}**: 12 ZEC`),
+        ASKED,
+      ),
+    ).toBe(true);
+    const month = (i: number) => new Date(Date.UTC(2026, i, 1));
+    expect(
+      listsASeries(
+        rows(12, (i) => `| ${month(i).toISOString().slice(0, 7)} | 9 |`),
+        ASKED,
+      ),
+    ).toBe(true);
+    const named = (i: number) =>
+      month(i).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+    expect(
+      listsASeries(
+        rows(12, (i) => `| ${named(i)} | 9 |`),
+        ASKED,
+      ),
+    ).toBe(true);
+  });
+
+  it("is settled while the eleventh row is still being written", () => {
+    expect(listsASeries(`${table(10)}\n| ${day(10)} |`, ASKED)).toBe(true);
+  });
+
+  it("leaves a short list, a ranking, rows without dates and prose alone", () => {
+    expect(listsASeries(table(10), ASKED)).toBe(false);
+    // The largest days first: their dates jump about.
+    expect(
+      listsASeries(
+        rows(20, (i) => `| ${day((i * 7) % 20)} | 9 |`),
+        ASKED,
+      ),
+    ).toBe(false);
+    expect(
+      listsASeries(
+        rows(20, (i) => `| Pool ${i} | ${day(i)} |`),
+        ASKED,
+      ),
+    ).toBe(false);
+    expect(
+      listsASeries(
+        rows(20, (i) => `It rose on ${day(i)}.`),
+        ASKED,
+      ),
+    ).toBe(false);
+  });
+
+  it("gives the rows to a reader who asks for them", () => {
+    for (const q of [
+      "show me a table of shielding per day",
+      "list the last 30 days",
+      "donne-moi un tableau par jour",
+      "una tabla por día",
+      "每天的表格",
+    ]) {
+      expect(listsASeries(table(30), q), q).toBe(false);
+    }
+    expect(listsASeries(table(30), "was the exchange listing good for shielding?")).toBe(true);
+  });
+});
 
 describe("namesOurMachinery", () => {
   /*

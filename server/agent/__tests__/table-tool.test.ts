@@ -226,6 +226,8 @@ describe("exchanges", () => {
     expect(row("Gemini")).toMatchObject({ held: "0 ZEC", change: "−90 ZEC" });
     expect(row("Kraken").change).toBe("no change");
     expect(content).toContain("3 rose, 2 fell, 1 did not change, 2 with no change to state.");
+    expect(content).toContain("The counts of the 8 exchanges that rose and fell are given here");
+    expect(content).toContain('it is never "at least" or a floor');
     // One zatoshi is not nothing.
     expect(row("Bitget").held).toBe("0.00000001 ZEC");
     expect(row("All 8")).toEqual({

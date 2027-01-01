@@ -1,6 +1,8 @@
 import {
+  CHART_INSTEAD_NOTICE,
   DELIBERATION_RETRY_NOTICE,
   MACHINERY_RETRY_NOTICE,
+  listsASeries,
   looksLikeToolCallMarkup,
   namesOurMachinery,
   narrationText,
@@ -354,6 +356,8 @@ async function* callModelOnce(
       retryState.used = true;
     } finally {
       outerSignal.removeEventListener("abort", onAbort);
+      // A round left early must stop at the host too: it would go on writing, and billing, unread.
+      attempt.abort();
     }
   }
 }
@@ -490,6 +494,9 @@ async function* turn(
     promptTokens(tools) + plan.replyTokens;
   /** Whether that many calls without tools still fit: the answer is one, its retry another. */
   const roomFor = (answers: number): boolean => spent + answers * nextCall([]) <= plan.turnTokens;
+  /** Whether a call that may look something up still fits, with the answer and its retry after it. */
+  const roomToLookUp = (): boolean =>
+    spent + nextCall(deps.tools.defs()) + 2 * nextCall([]) <= plan.turnTokens;
   /** Counts one call's tokens against the turn and the budget. */
   const charge = (usage: Usage): void => {
     deps.onUsage?.(usage);
@@ -506,15 +513,23 @@ async function* turn(
   let deliberationRetryUsed = false;
   /** One more, for a final round that ends with no text at all — see the answering branch. */
   let emptyRoundRetryUsed = false;
+  /** An answer writing a series out row by row is stopped once, for a chart (`listsASeries`). */
+  let chartRetryUsed = false;
+  const question = history.findLast((m) => m.role === "user")?.content ?? "";
+
+  /** Whether a chart can still take the place of the rows being written. */
+  const chartWouldDo = (): boolean =>
+    !chartRetryUsed &&
+    charts.length === 0 &&
+    toolBudget > 0 &&
+    messages.at(-1)!.role === "tool" &&
+    deps.tools.defs().some((d) => d.function.name === "make_chart") &&
+    roomToLookUp();
 
   yield { event: "status", data: { state: "thinking" } };
 
   for (let call = 0; call < MAX_MODEL_CALLS; call++) {
-    if (
-      call > 0 &&
-      toolBudget > 0 &&
-      spent + nextCall(deps.tools.defs()) + 2 * nextCall([]) > plan.turnTokens
-    ) {
+    if (call > 0 && toolBudget > 0 && !roomToLookUp()) {
       toolBudget = 0;
       const last = messages.at(-1)!;
       // In the result, not a message after it: the model continues a trailing instruction's prose.
@@ -544,6 +559,7 @@ async function* turn(
     let deliberating = false;
     /** The answer passed `MAX_ANSWER_CHARS`: the rest is read for its usage and not shown. */
     let overlong = false;
+    let listing = false;
     /** Characters received, thinking included: the bill for a call whose usage never came. */
     let received = 0;
     let reasoned = false;
@@ -574,6 +590,10 @@ async function* turn(
             if (text.length < event.text.length) overlong = true;
             if (text === "") continue;
             roundText += text;
+            if (listsASeries(roundText, question) && chartWouldDo()) {
+              listing = true;
+              break;
+            }
             if (!deliberating && readsAsDeliberation(roundText)) deliberating = true;
             const safe = sanitizer.push(text);
             if (safe !== "") {
@@ -633,6 +653,15 @@ async function* turn(
       }
     }
     charge(final?.usage ?? estimate());
+    if (listing) {
+      chartRetryUsed = true;
+      sanitizer = new StreamSanitizer();
+      if (emittedText) yield { event: "reset", data: {} };
+      // In the result, for the reason `NO_MORE_LOOKUPS` is.
+      messages.at(-1)!.content += CHART_INSTEAD_NOTICE;
+      yield { event: "status", data: { state: "thinking" } };
+      continue;
+    }
     if (final?.usage != null && final.usage.promptTokens > 0) {
       tokensPerChar *= final.usage.promptTokens / sent;
     }

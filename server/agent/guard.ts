@@ -729,6 +729,36 @@ export const MACHINERY_RETRY_NOTICE =
   "thing about the EXPLORER: what it measures, publishes, or does not compute, and what the figure " +
   "means. Never which call produced it or what a field was called.";
 
+/** Dated rows an answer may list before the series is a chart's job. */
+const MAX_LISTED_PERIODS = 10;
+
+/** A line that opens on a day or a month: a table's row or a list's item. */
+const DATED_ROW =
+  /^[ \t]*(?:[|*+-][ \t]*)?\**(\d{4}-\d{2}(?:-\d{2})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,4}(?:, \d{4})?)\b/gm;
+
+/** A reader who asks for the rows gets them. */
+const ASKS_FOR_ROWS =
+  /\b(?:tabl\w*|tabel\w*|lists?|lista\w*|liste\w*|rows?|csv|spreadsheet)\b|таблиц|список|表|一覧|목록/i;
+
+/**
+ * Whether an answer is writing a series out period by period, which a reader has to study like a
+ * spreadsheet and a chart shows at once. The periods must follow one another: a ranking whose rows
+ * happen to open on a date is not a series.
+ */
+export function listsASeries(answer: string, question: string): boolean {
+  if (ASKS_FOR_ROWS.test(question)) return false;
+  const at = [...answer.matchAll(DATED_ROW)].map((m) => Date.parse(m[1]!));
+  if (at.length <= MAX_LISTED_PERIODS) return false;
+  const steps = at.slice(1).map((t, i) => t - at[i]!);
+  return steps.every((d) => d > 0) || steps.every((d) => d < 0);
+}
+
+/** Said with the lookup's own result, once, when an answer was stopped for `listsASeries`. */
+export const CHART_INSTEAD_NOTICE =
+  "\n\nYour answer was stopped and the reader has seen none of it: it was writing this series out row " +
+  "by row. Call make_chart once for the same series over the days asked, then answer in one to three " +
+  "sentences. Only if make_chart refuses, answer in words from the figures you have, with at most ten rows.";
+
 /**
  * The nudge pushed for the one retry, as a THIRD system message.
  *
