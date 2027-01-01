@@ -78,6 +78,8 @@ jobs:
         run: docker build -q -f server/Dockerfile.opendata -t ci-opendata .
       - name: Live stream
         run: docker build -q -f server/Dockerfile.stream -t ci-stream .
+      - name: Wallet server check
+        run: docker build -q -f server/Dockerfile.wallet-check -t ci-wallet-check .
       - name: Tor service
         run: |
           docker build -q -f server/Dockerfile.tor -t ci-tor .
