@@ -27,11 +27,11 @@ const CHART = {
 const BAD_CHART = { ...CHART, arguments: JSON.stringify({ series: [], range: "7d" }) };
 
 const text = (t: string): StreamEvent => ({ type: "content", text: t });
-const done = (toolCalls: (typeof LOOKUP)[] = []): StreamEvent => ({
+const done = (toolCalls: (typeof LOOKUP)[] = [], promptTokens = 1_000): StreamEvent => ({
   type: "done",
   finishReason: toolCalls.length > 0 ? "tool_calls" : "stop",
   toolCalls,
-  usage: { promptTokens: 1_000, completionTokens: 50 },
+  usage: { promptTokens, completionTokens: 50 },
 });
 const day = (n: number) => new Date(Date.UTC(2026, 6, 1 + n)).toISOString().slice(0, 10);
 /** One event a row, as a stream arrives, so a stop is seen in how many were read. */
@@ -124,6 +124,44 @@ describe("a series written out row by row", () => {
     ]);
     expect(r.answer).toBe("It fell from July to September.");
     expect(charted(r.events)).toBe(0);
+  });
+
+  it("clears rows that were taken for working", async () => {
+    const r = await run([
+      [done([LOOKUP])],
+      [text("Let me check the days first.\n\n"), ...listing(20)],
+      [done([CHART])],
+      [text("It fell."), done()],
+    ]);
+    const kinds = r.events.map((e) => e.event);
+    expect(kinds).toContain("working");
+    expect(kinds.lastIndexOf("reset")).toBeGreaterThan(kinds.lastIndexOf("working"));
+    expect(r.answer).toBe("It fell.");
+  });
+
+  it("is left alone once a chart was refused, for no other chart may exist", async () => {
+    const r = await run([[done([BAD_CHART])], listing(20)]);
+    expect(r.sent).toHaveLength(2);
+    expect(r.answer).toContain(day(19));
+  });
+
+  it("is stopped only while the chart still fits in the turn", async () => {
+    const outcomes = new Set<string>();
+    // The lookup's bill walks up to the turn's allowance, across the point where a chart stops fitting.
+    for (let spent = 0; spent <= 400_000; spent += 4_000) {
+      const r = await run([
+        [done([LOOKUP], spent)],
+        listing(20),
+        [done([CHART])],
+        [text("It fell."), done()],
+      ]);
+      const told = r.params.filter((p) =>
+        String(p.messages.at(-1)!.content).includes(CHART_INSTEAD_NOTICE),
+      );
+      for (const p of told) expect(p.tools.length, `${spent} spent`).toBeGreaterThan(0);
+      outcomes.add(told.length > 0 ? "charted" : "listed");
+    }
+    expect([...outcomes]).toEqual(["charted", "listed"]);
   });
 
   it("is left alone when asked for, when short, with a chart drawn, or with charts off", async () => {

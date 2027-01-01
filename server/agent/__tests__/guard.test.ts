@@ -1064,6 +1064,47 @@ describe("listsASeries", () => {
     ).toBe(false);
   });
 
+  it("leaves a timeline alone: in date order, but not evenly spaced", () => {
+    const upgrades = [
+      "2016-10-28",
+      "2018-06-26",
+      "2018-10-29",
+      "2019-12-11",
+      "2020-07-16",
+      "2020-11-18",
+      "2022-05-31",
+      "2024-11-23",
+      "2025-11-24",
+      "2026-07-28",
+      "2026-10-01",
+      "2026-12-01",
+    ];
+    expect(listsASeries(upgrades.map((d) => `| ${d} | x |`).join("\n"), ASKED)).toBe(false);
+    // An address's payments, on distinct days.
+    expect(
+      listsASeries(
+        rows(15, (i) => `| ${day(i * 2 + (i % 3))} | 1 ZEC |`),
+        ASKED,
+      ),
+    ).toBe(false);
+  });
+
+  it("is not put off by a dated line before the rows, or by New Year", () => {
+    expect(listsASeries(`- 2026-12-25: the highest\n\n${table(11)}`, ASKED)).toBe(true);
+    const short = (i: number) =>
+      new Date(Date.UTC(2027, 0, 2 - i)).toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+    expect(
+      listsASeries(
+        rows(30, (i) => `| ${short(i)} | 9 |`),
+        ASKED,
+      ),
+    ).toBe(true);
+  });
+
   it("gives the rows to a reader who asks for them", () => {
     for (const q of [
       "show me a table of shielding per day",
@@ -1071,6 +1112,10 @@ describe("listsASeries", () => {
       "donne-moi un tableau par jour",
       "una tabla por día",
       "每天的表格",
+      "geef me een lijst per dag",
+      "no chart please, each day's shielding",
+      "the exact amount shielded every day",
+      "show me a table of Orchard per day\nand the same for Sapling?",
     ]) {
       expect(listsASeries(table(30), q), q).toBe(false);
     }

@@ -390,7 +390,7 @@ function rowsForModel(t: ShownTable): Record<string, string>[] {
  */
 export const changeDaysNote = (t: ShownTable): string =>
   t.kind === "exchanges"
-    ? `Each change counts only what moved after the close of ${t.changeFrom.day}: never explain it by a movement of ${t.changeFrom.day} or earlier. A change goes up or down, so it is never "at least" or a floor. The counts of the ${t.rows.length} exchanges that rose and fell are given here: copy them, never count rows.`
+    ? `Each change counts only what moved after the close of ${t.changeFrom.day}: never explain it by a movement of ${t.changeFrom.day} or earlier. A change goes up or down, so it is never "at least" or a floor. How many exchanges rose and how many fell is stated just before this: copy those counts, never count rows.`
     : "";
 
 function modelContent(t: ShownTable, coverage: readonly string[], nowMs: number): string {

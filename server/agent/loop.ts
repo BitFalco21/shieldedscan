@@ -494,9 +494,12 @@ async function* turn(
     promptTokens(tools) + plan.replyTokens;
   /** Whether that many calls without tools still fit: the answer is one, its retry another. */
   const roomFor = (answers: number): boolean => spent + answers * nextCall([]) <= plan.turnTokens;
-  /** Whether a call that may look something up still fits, with the answer and its retry after it. */
-  const roomToLookUp = (): boolean =>
-    spent + nextCall(deps.tools.defs()) + 2 * nextCall([]) <= plan.turnTokens;
+  /**
+   * Whether a call that may look something up still fits, with the answer and its retry after it.
+   * `unbilled` is what the turn is about to be charged on top of `spent`.
+   */
+  const roomToLookUp = (unbilled = 0): boolean =>
+    spent + unbilled + nextCall(deps.tools.defs()) + 2 * nextCall([]) <= plan.turnTokens;
   /** Counts one call's tokens against the turn and the budget. */
   const charge = (usage: Usage): void => {
     deps.onUsage?.(usage);
@@ -515,16 +518,21 @@ async function* turn(
   let emptyRoundRetryUsed = false;
   /** An answer writing a series out row by row is stopped once, for a chart (`listsASeries`). */
   let chartRetryUsed = false;
-  const question = history.findLast((m) => m.role === "user")?.content ?? "";
+  let chartRefused = false;
 
-  /** Whether a chart can still take the place of the rows being written. */
-  const chartWouldDo = (): boolean =>
+  /**
+   * Whether a chart can still take the place of the rows being written, once the stopped call's
+   * `cost` is paid: asked for with no room left to draw it, the reader would get neither.
+   */
+  const chartWouldDo = (cost: Usage): boolean =>
     !chartRetryUsed &&
+    !chartRefused &&
     charts.length === 0 &&
     toolBudget > 0 &&
     messages.at(-1)!.role === "tool" &&
     deps.tools.defs().some((d) => d.function.name === "make_chart") &&
-    roomToLookUp();
+    // The notice is in all three calls to come; its characters are more than its tokens three times.
+    roomToLookUp(cost.promptTokens + cost.completionTokens + CHART_INSTEAD_NOTICE.length);
 
   yield { event: "status", data: { state: "thinking" } };
 
@@ -590,7 +598,7 @@ async function* turn(
             if (text.length < event.text.length) overlong = true;
             if (text === "") continue;
             roundText += text;
-            if (listsASeries(roundText, question) && chartWouldDo()) {
+            if (listsASeries(roundText, userText) && chartWouldDo(estimate())) {
               listing = true;
               break;
             }
@@ -656,7 +664,8 @@ async function* turn(
     if (listing) {
       chartRetryUsed = true;
       sanitizer = new StreamSanitizer();
-      if (emittedText) yield { event: "reset", data: {} };
+      // Whatever was drawn: rows taken for working are on the trail's live line, not in the answer.
+      yield { event: "reset", data: {} };
       // In the result, for the reason `NO_MORE_LOOKUPS` is.
       messages.at(-1)!.content += CHART_INSTEAD_NOTICE;
       yield { event: "status", data: { state: "thinking" } };
@@ -924,6 +933,7 @@ async function* turn(
           const result = await limit(read);
           // The same chart asked twice, however it was spelled, is shown once.
           const drawn = result.chart;
+          if (toolCall.name === "make_chart" && drawn === undefined) chartRefused = true;
           if (drawn !== undefined && !charts.some((c) => chartKey(c) === chartKey(drawn))) {
             charts.push(drawn);
           }
