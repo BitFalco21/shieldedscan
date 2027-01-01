@@ -55,6 +55,8 @@ export const MCP_EXCLUDED_ENDPOINTS: Readonly<Record<string, string>> = {
     "a bare decimal for price aggregators; `supply` carries the same figure with its context",
   "address-export":
     "a file for a person to save; the address tool's transactions view pages the same history",
+  "address-unspent":
+    "ids and scripts for a program that builds a transaction; the address tool states the balance they add up to",
   "attestation-document":
     "a file for a person to verify with their own tools; the nodes tool's attestations view states every verdict",
   stream:

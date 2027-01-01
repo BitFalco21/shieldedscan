@@ -3,6 +3,7 @@ import {
   loadPostQuantumSummary,
   loadPqAddress,
   PqAddressTooLargeError,
+  PQ_WITH_SHIELDED_NOTE,
   pqLockOf,
 } from "../pq-address";
 import type { Pool } from "pg";
@@ -312,9 +313,6 @@ const REORG_WINDOW_SEC = 3 * 3_600;
 /** Why an address has no rank: it holds nothing, or the list was never built here (height 0). */
 const rankless = (standing: RichListStanding): "unmeasured" | "nonexistent" =>
   standing.onList || standing.computedHeight === 0 ? "unmeasured" : "nonexistent";
-
-const PQ_WITH_ORCHARD_NOTE =
-  "This address also has a shielded receiver, whose payments are private: the figures here are its post-quantum receiver's only, never the whole address's.";
 
 export function v1Routes(deps: V1Deps): Hono {
   const app = new Hono();
@@ -865,7 +863,7 @@ export function v1Routes(deps: V1Deps): Hono {
         spendCount: pq.spendCount,
         rank: standing?.rank ?? null,
         rankAsOfHeight: standing && standing.computedHeight > 0 ? standing.computedHeight : null,
-        ...(shielded ? { note: PQ_WITH_ORCHARD_NOTE } : {}),
+        ...(shielded ? { note: PQ_WITH_SHIELDED_NOTE } : {}),
         firstSeen: pq.firstSeen,
         lastSeen: pq.lastSeen,
         ...(Object.keys(unknowns).length > 0 ? { unknowns } : {}),

@@ -23,6 +23,7 @@ const TESTNET_ENDPOINTS: readonly string[] = [
   "/v1/blocks/{heightOrHash}/transactions",
   "/v1/addresses/{address}",
   "/v1/addresses/{address}/transactions",
+  "/v1/addresses/{address}/unspent",
   "/v1/search",
   "/v1/transactions",
   "/v1/transactions/{txid}",

@@ -287,6 +287,29 @@ http://api.shield2h2hjg7jlwn3qip7rbwbw5kvbkz7j4jndb65etbxmmnbfu26yd.onion {
 		}
 	}
 
+	@tor_v1_address_unspent path_regexp ^/v1/addresses/[^/]+/unspent$
+	rate_limit @tor_v1_address_unspent {
+		import no_key_metrics
+		zone tor_v1_address_unspent_circuit {
+			key {remote_host}
+			events 60
+			window 1m
+		}
+		zone tor_v1_address_unspent_burst {
+			key {remote_host}
+			events 5
+			window 1s
+		}
+	}
+	rate_limit @tor_v1_address_unspent {
+		import no_key_metrics
+		zone tor_v1_address_unspent_global {
+			key tor_v1_address_unspent
+			events 60
+			window 1m
+		}
+	}
+
 	@tor_v1_names path /v1/names/*
 	rate_limit @tor_v1_names {
 		import no_key_metrics

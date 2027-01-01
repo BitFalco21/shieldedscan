@@ -60,6 +60,13 @@ export const V1_EXPENSIVE_LIMITS = {
     perIpSustained: { events: 5, windowSeconds: 60 },
     globalCeiling: { events: 60, windowSeconds: 60 },
   },
+  // An address's unspent outputs, which the node lists whole: two reads at a time in the app.
+  unspentOutputs: {
+    appliesTo: ["/v1/addresses/{address}/unspent"],
+    perIpBurst: { events: 5, windowSeconds: 1 },
+    perIpSustained: { events: 60, windowSeconds: 60 },
+    globalCeiling: { events: 300, windowSeconds: 60 },
+  },
   nameLookups: {
     appliesTo: ["/v1/names/{name}"],
     perIpBurst: { events: 5, windowSeconds: 1 },
@@ -76,7 +83,7 @@ const V1_LIMITS = {
 
 /**
  * Testnet's own limits: the same per caller, and a third over everyone, for one small process and its
- * own database. Of the tighter groups only the block list is served there.
+ * own database. Of the tighter groups only the block list and the unspent outputs are served there.
  */
 export const V1_TESTNET_LIMITS = {
   ...V1_LIMITS,
@@ -84,6 +91,10 @@ export const V1_TESTNET_LIMITS = {
   blockList: {
     ...V1_EXPENSIVE_LIMITS.blockList,
     globalCeiling: { events: 200, windowSeconds: 60 },
+  },
+  unspentOutputs: {
+    ...V1_EXPENSIVE_LIMITS.unspentOutputs,
+    globalCeiling: { events: 100, windowSeconds: 60 },
   },
 } as const;
 
@@ -120,6 +131,7 @@ export const V1_TOR_CEILINGS = {
   blockList: 120,
   addressWindows: 20,
   addressExport: 6,
+  unspentOutputs: 60,
   nameLookups: 120,
   mcp: 450,
   stream: 150,

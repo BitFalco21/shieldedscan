@@ -46,6 +46,7 @@ import {
   V1_MEMPOOL_TRANSACTIONS_PATH,
   v1MempoolTransactionsRoutes,
 } from "../v1/mempool-transactions";
+import { V1_UNSPENT_PATH, unspentIndex, v1UnspentRoutes } from "../v1/unspent";
 import { V1_RICH_LIST_MONTHS_PATHS, v1RichListMonthsRoutes } from "../v1/rich-list-months";
 import { V1_DAY_FACTS_PATHS, v1DayFactsRoutes } from "../v1/day-facts";
 import { V1_MEMPOOL_WAITS_PATH, v1MempoolWaitsRoutes } from "../v1/mempool-waits";
@@ -152,6 +153,28 @@ function mempoolReader(log: V1AppDeps["log"]): MempoolReader | undefined {
 }
 
 /**
+ * An address's unspent outputs. A node client of its own, whose size cap is above the longest list
+ * the endpoint may ask for (10,000 outputs are 2.3 MB), and two connections for the count.
+ */
+function unspentRoutes(): Hono {
+  return v1UnspentRoutes({
+    network: NETWORK,
+    node: NODE_RPC_URL
+      ? new HttpNodeRpc(NODE_RPC_URL, { timeoutMs: 10_000, maxResponseBytes: 8 * 1024 * 1024 })
+      : undefined,
+    index: USE_POSTGRES
+      ? unspentIndex(
+          createPool(DATABASE_URL, {
+            max: 2,
+            statement_timeout: 5_000,
+            connectionTimeoutMillis: 3_000,
+          }),
+        )
+      : undefined,
+  });
+}
+
+/**
  * The route groups published under `/v1` beyond its core. Each that reads Postgres beyond a memo
  * has its own small pool, so no public crowd can hold a connection the site or the follower needs.
  */
@@ -169,6 +192,8 @@ function v1Extensions(
       endpoints: [V1_MEMPOOL_TRANSACTIONS_PATH],
     },
   ];
+  // An agent alone does not mount it: a list of outputs answers no question Zeno is asked.
+  if (PUBLIC_API_ENABLED) out.push({ routes: unspentRoutes(), endpoints: [V1_UNSPENT_PATH] });
   if (seriesPool) {
     out.push({
       routes: v1SeriesRoutes({

@@ -246,6 +246,33 @@ api.shieldedscan.xyz, shieldedscan-api.duckdns.org {
 		}
 	}
 
+	# An address's unspent outputs (`server/v1/unspent.ts`), read from the node. Also inside @v1. The
+	# app runs two reads at a time and refuses a busy address before asking, which bounds the node;
+	# these bound what one IP can take of that, and the bytes served (a list can be 2 MB). The route
+	# carries the same pattern and a test holds the two together.
+	@v1_address_unspent path_regexp ^/v1/addresses/[^/]+/unspent$
+	rate_limit @v1_address_unspent {
+		import no_key_metrics
+		zone v1_address_unspent_ip {
+			key {remote_host}
+			events 60
+			window 1m
+		}
+		zone v1_address_unspent_burst {
+			key {remote_host}
+			events 5
+			window 1s
+		}
+	}
+	rate_limit @v1_address_unspent {
+		import no_key_metrics
+		zone v1_address_unspent_global {
+			key v1_address_unspent
+			events 300
+			window 1m
+		}
+	}
+
 	# Where a Zcash name points. Also inside @v1. A lookup is answered from memory, so these bound
 	# not its cost but how fast one caller can try names: the API gives no list of them.
 	@v1_names path /v1/names/*
@@ -563,6 +590,30 @@ api-testnet.shieldedscan.xyz {
 		zone v1_blocks_testnet_global {
 			key v1_blocks_testnet
 			events 200
+			window 1m
+		}
+	}
+
+	# An address's unspent outputs, as on mainnet with a third of its ceiling.
+	@v1_address_unspent_testnet path_regexp ^/v1/addresses/[^/]+/unspent$
+	rate_limit @v1_address_unspent_testnet {
+		import no_key_metrics
+		zone v1_address_unspent_testnet_ip {
+			key {remote_host}
+			events 60
+			window 1m
+		}
+		zone v1_address_unspent_testnet_burst {
+			key {remote_host}
+			events 5
+			window 1s
+		}
+	}
+	rate_limit @v1_address_unspent_testnet {
+		import no_key_metrics
+		zone v1_address_unspent_testnet_global {
+			key v1_address_unspent_testnet
+			events 100
 			window 1m
 		}
 	}

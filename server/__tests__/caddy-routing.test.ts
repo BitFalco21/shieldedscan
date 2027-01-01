@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LIFETIME_SEC } from "../stream/clients";
 import { V1_STREAM_LIMITS, V1_TESTNET_LIMITS } from "../v1/descriptor";
+import { V1_UNSPENT_REGEXP } from "../v1/unspent";
 
 /**
  * Which container answers which path on the API host. The rate-limit tests read the zones; this
@@ -128,13 +129,17 @@ describe("the API host's routing", () => {
         ]),
       );
     const here = zones(testnet);
-    const { blockList, ...all } = V1_TESTNET_LIMITS;
+    const { blockList, unspentOutputs, ...all } = V1_TESTNET_LIMITS;
     expect(here.get("v1_testnet_burst")).toEqual(all.perIpBurst);
     expect(here.get("v1_testnet_ip")).toEqual(all.perIpSustained);
     expect(here.get("v1_testnet_global")).toEqual(all.globalCeiling);
     expect(here.get("v1_blocks_testnet_burst")).toEqual(blockList.perIpBurst);
     expect(here.get("v1_blocks_testnet_ip")).toEqual(blockList.perIpSustained);
     expect(here.get("v1_blocks_testnet_global")).toEqual(blockList.globalCeiling);
+    expect(here.get("v1_address_unspent_testnet_burst")).toEqual(unspentOutputs.perIpBurst);
+    expect(here.get("v1_address_unspent_testnet_ip")).toEqual(unspentOutputs.perIpSustained);
+    expect(here.get("v1_address_unspent_testnet_global")).toEqual(unspentOutputs.globalCeiling);
+    expect(testnet).toContain(`@v1_address_unspent_testnet path_regexp ${V1_UNSPENT_REGEXP}\n`);
     expect(here.get("v1_stream_testnet_ip")).toEqual(V1_STREAM_LIMITS.perIpSustained);
     expect(here.get("v1_stream_testnet_global")).toEqual(V1_STREAM_LIMITS.globalCeiling);
     const mainnet = zones(block("api.shieldedscan.xyz"));

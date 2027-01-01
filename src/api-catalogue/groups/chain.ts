@@ -475,6 +475,49 @@ export const CHAIN_GROUP: ApiGroup = {
 }`,
     },
     {
+      id: "address-unspent",
+      method: "GET",
+      path: "/v1/addresses/{address}/unspent",
+      title: "An address's unspent outputs",
+      description:
+        "Every coin a public address holds, as of one block: what a program needs to build a transaction. The list is always whole, oldest first. An address that holds nothing answers 200 with `count: 0`. Past 10,000 entries of history, payments in and out together, the answer is a 422, never a shortened list.",
+      params: [
+        {
+          name: "address",
+          kind: "path",
+          type: "t1… | t3… | tu1…",
+          required: true,
+          description: "A transparent or post-quantum address. A shielded one has no public coins.",
+          example: "t3ev37Q2uL1sfTsiJQJiWJoFzQpDhmnUwYo",
+        },
+      ],
+      exampleResponse: `{
+  "address": "t3ev37Q2uL1s…",
+  "pqLock": null,
+  "block": { "height": 3738782, "hash": "0000000000a46f1f…" },
+  "count": 11,
+  "totalZat": 7086287295000,
+  "unspent": [
+    {
+      "txid": "525f440283b4…",
+      "outputIndex": 4,
+      "valueZat": 787500000000,
+      "scriptHex": "a914df3f053f…8087",
+      "blockHeight": 3146400
+    }
+  ],
+  "asOf": 1798823045
+}`,
+      notes: [
+        "The example shows the first of the address's eleven coins; the answer holds them all.",
+        "A `u1…` address is refused: if it has a transparent receiver, the refusal names the `t1…` or `t3…` address to ask with.",
+        "For a post-quantum address, `address` is the `tu1…` of its lock alone: it differs from the one you sent when that also has a shielded receiver.",
+        "Confirmed coins only, and `totalZat` is not always spendable: a pending transaction may already spend one (watch the address over the WebSocket), and a mining reward has rules of its own, 100 confirmations among them. The list does not mark rewards: a transaction whose `kind` is `coinbase` is one.",
+        "`scriptHex` is null on a post-quantum coin, which has a lock (`pqLock`) and no script.",
+        "`txid` is written as everywhere on this API. A transaction's raw bytes hold it reversed.",
+      ],
+    },
+    {
       id: "address-export",
       method: "GET",
       path: "/v1/addresses/{address}/export",

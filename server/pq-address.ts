@@ -18,6 +18,10 @@ const BONSAI_SCHEME = 1;
  */
 export const PQ_ADDRESS_MAX_ROWS = 100_000;
 
+/** Said beside any figure of a post-quantum address that also has a shielded receiver. */
+export const PQ_WITH_SHIELDED_NOTE =
+  "This address also has a shielded receiver, whose payments are private: the figures here are its post-quantum receiver's only, never the whole address's.";
+
 /** An address with more rows than one read may total: refused in words, never summed in part. */
 export class PqAddressTooLargeError extends Error {
   constructor() {

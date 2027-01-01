@@ -312,6 +312,16 @@ export class HttpNodeRpc implements NodeRpcPort {
   }
 
   /**
+   * Every unspent output of one address, oldest first, with the tip the list was read at. No pages
+   * and no limit: an address holding 193,000 of them answers 45 MB, so callers bound it first.
+   */
+  getAddressUtxos(address: string): Promise<RpcAddressUtxos> {
+    return this.#call<RpcAddressUtxos>("getaddressutxos", [
+      { addresses: [address], chainInfo: true },
+    ]);
+  }
+
+  /**
    * Every txid touching an address, newest last. Unbounded: the node offers no pagination, so a
    * very active address returns a large array; callers cache the list and page in memory.
    */
@@ -378,6 +388,20 @@ export class HttpNodeRpc implements NodeRpcPort {
   getRawMempoolVerbose(): Promise<Record<string, RpcMempoolEntry>> {
     return this.#call<Record<string, RpcMempoolEntry>>("getrawmempool", [true]);
   }
+}
+
+/** `getaddressutxos` with `chainInfo`. A post-quantum output's `script` is empty: it has none. */
+export interface RpcAddressUtxos {
+  utxos: {
+    address: string;
+    txid: string;
+    outputIndex: number;
+    script: string;
+    satoshis: number;
+    height: number;
+  }[];
+  hash: string;
+  height: number;
 }
 
 /**
