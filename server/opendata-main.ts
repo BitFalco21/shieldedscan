@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { readAddresses } from "./opendata/addresses";
 import { datasetCard } from "./opendata/card";
@@ -123,6 +124,7 @@ try {
     connection: {},
     log,
     outDir: STAGING,
+    rest: (ms) => sleep(ms),
     ledger: (ctx) =>
       releaseLedger(ctx, {
         cacheDir: CACHE,
