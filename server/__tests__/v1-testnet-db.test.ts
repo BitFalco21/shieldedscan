@@ -99,7 +99,7 @@ describeDb("the testnet API over a real chain", () => {
     const { endpoints } = (await read("/v1")) as { endpoints: string[] };
     const paths = endpoints
       .map((line) => line.replace("GET ", ""))
-      .filter((path) => !path.startsWith("/v1/mempool/"))
+      .filter((path) => !path.startsWith("/v1/mempool/") && !path.endsWith("/unspent"))
       .map((path) =>
         path
           .replace("{address}", STRANGER)

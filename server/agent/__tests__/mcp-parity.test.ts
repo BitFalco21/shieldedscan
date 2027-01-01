@@ -33,6 +33,8 @@ const REACHED_BY: Readonly<Record<string, Reach>> = {
   "address-transactions": { tool: "lookup_address" },
   // The same history as a file, offered for a transparent address the reader typed.
   "address-export": { tool: "export_data", via: "address-history" },
+  // What a question about its coins needs is their total, which is the balance.
+  "address-unspent": { tool: "lookup_address" },
   "address-activity": { tool: "lookup_address" },
   "address-extremes": { tool: "lookup_address" },
   "address-balance": { tool: "lookup_address" },

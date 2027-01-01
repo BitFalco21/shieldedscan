@@ -13,6 +13,7 @@ import type { ChainIndexStore } from "../chain-index-store";
 import { MemoryStorePort } from "../crosschain-store";
 import { V1_ADDRESS_WINDOW_REGEXP } from "../v1/address-windows";
 import { V1_ADDRESS_EXPORT_REGEXP } from "../v1/export/address-route";
+import { V1_UNSPENT_REGEXP } from "../v1/unspent";
 import { type V1ChainPort, v1Routes } from "../v1/routes";
 import { ByteBudget } from "../v1/byte-budget";
 import { LABELS_NOTICE, toSubsidyBreakdown } from "../v1/map";
@@ -1820,6 +1821,17 @@ describe("the descriptor's rate limits match the Caddyfile", () => {
     expect(ex.test(ae.appliesTo[0].replace("{address}", "t1abc"))).toBe(true);
     expect(ex.test("/v1/addresses/t1abc/transactions")).toBe(false);
     expect(rx.test("/v1/addresses/t1abc/export")).toBe(false);
+    // The unspent outputs, read from the node: the same two ties.
+    const uo = rl.unspentOutputs;
+    expect(uo.perIpBurst.events).toBe(zone("v1_address_unspent_burst").events);
+    expect(zone("v1_address_unspent_burst").window).toBe("1s");
+    expect(uo.perIpSustained.events).toBe(zone("v1_address_unspent_ip").events);
+    expect(zone("v1_address_unspent_ip").window).toBe("1m");
+    expect(uo.globalCeiling.events).toBe(zone("v1_address_unspent_global").events);
+    expect(zone("v1_address_unspent_global").window).toBe("1m");
+    const unspentRe = caddyfile.match(/@v1_address_unspent path_regexp (\S+)/)?.[1];
+    expect(unspentRe).toBe(V1_UNSPENT_REGEXP);
+    expect(new RegExp(unspentRe!).test(uo.appliesTo[0].replace("{address}", "t1abc"))).toBe(true);
     const nl = rl.nameLookups;
     expect(nl.perIpBurst.events).toBe(zone("v1_names_burst").events);
     expect(zone("v1_names_burst").window).toBe("1s");

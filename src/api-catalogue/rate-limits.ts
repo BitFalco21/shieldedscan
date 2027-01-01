@@ -93,6 +93,24 @@ export const API_RATE_LIMITS: ApiRateLimitRow[] = [
     note: "One export runs at a time; past that the answer is a 503 with a retry hint.",
   },
   {
+    scope: "Unspent outputs, per IP, burst",
+    limit: "5 requests",
+    window: "1 second",
+    note: "On top of the general limits, for /v1/addresses/{address}/unspent.",
+  },
+  {
+    scope: "Unspent outputs, per IP, sustained",
+    limit: "60 requests",
+    window: "1 minute",
+    note: "The list changes at most once a block. To learn when it does, watch the address over the WebSocket instead of asking again.",
+  },
+  {
+    scope: "Unspent outputs, all callers",
+    limit: "300 requests",
+    window: "1 minute",
+    note: "A few lists are read at a time; past a short wait the answer is a 503 with a retry hint.",
+  },
+  {
     scope: "Name lookups, per IP, burst",
     limit: "5 requests",
     window: "1 second",
@@ -180,7 +198,7 @@ export const API_RATE_LIMITS: ApiRateLimitRow[] = [
     scope: "Over Tor, all callers",
     limit: "900 requests",
     window: "1 minute",
-    note: "At the onion address every limit per IP above applies per Tor circuit instead, and the ceilings shared by everyone on Tor are smaller, for each minute: 60 windowed analytics, 120 block-list pages, 20 address windows, 6 address exports, 120 name lookups, 450 MCP requests and 150 streams opened.",
+    note: "At the onion address every limit per IP above applies per Tor circuit instead, and the ceilings shared by everyone on Tor are smaller, for each minute: 60 windowed analytics, 120 block-list pages, 20 address windows, 6 address exports, 60 unspent lists, 120 name lookups, 450 MCP requests and 150 streams opened.",
   },
   {
     scope: "Per day",

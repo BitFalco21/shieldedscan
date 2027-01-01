@@ -63,7 +63,7 @@ export interface V1Error {
       | "not_exportable"
       /** An address export past its row cap; the body names the count, the cap and the dataset. */
       | "export_too_large"
-      /** A post-quantum address with more entries than one read totals; its transactions page. */
+      /** An address with more entries than one read covers; its transactions page. */
       | "too_large";
     message: string;
   };
@@ -1007,6 +1007,35 @@ export interface V1MempoolTransactions {
   pendingCount: number;
   items: V1PendingTransaction[];
   nextCursor: string | null;
+  asOf: number;
+}
+
+/**
+ * One unspent output of an address. `scriptHex` is the script a spend must satisfy, null for a
+ * post-quantum output, which has a lock and no script. Whether a mining reward made it is not said.
+ */
+export interface V1UnspentOutput {
+  txid: string;
+  outputIndex: number;
+  valueZat: number;
+  scriptHex: string | null;
+  blockHeight: number;
+}
+
+/**
+ * Every unspent output of one public address as of `block`, oldest first, never cut. `totalZat` is
+ * the sum of the list; a pending transaction may already spend part of it.
+ */
+export interface V1UnspentOutputs {
+  address: string;
+  /** The lock of a post-quantum address, null on every other. */
+  pqLock: string | null;
+  block: { height: number; hash: string };
+  count: number;
+  totalZat: number;
+  unspent: V1UnspentOutput[];
+  /** Present when a post-quantum address also has a shielded receiver, whose coins are not here. */
+  note?: string;
   asOf: number;
 }
 
