@@ -1,7 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
-import type { OrphanRateSeries } from "@/domain";
-import { loadOrphanRate, ORPHAN_RATE_PATH, reorgRoutes } from "../reorg-routes";
+import { OWN_NODE_ROLLBACKS, type OrphanRateSeries } from "@/domain";
+import {
+  getReorgSummary,
+  listReorgEvents,
+  loadOrphanRate,
+  ORPHAN_RATE_PATH,
+  reorgRoutes,
+} from "../reorg-routes";
 
 /**
  * The observed orphan rate against a real database: the height-to-day pairing, the depth
@@ -77,6 +83,11 @@ describeDb("the observed orphan rate", () => {
     await reorg(TODAY - DAY + 30, TODAY - DAY - HOUR, 1);
     // 11-08 has none. Today, 05:00.
     await reorg(TODAY + 5 * HOUR + 30, TODAY + 5 * HOUR, 1);
+    // Our own node's, over heights and hours the counts below cover: it may change none of them.
+    await pool.query(
+      "INSERT INTO reorg_event (detected_at, height, depth, orphaned_hash) VALUES ($1, $2, 9, $3)",
+      [TODAY + 6 * HOUR, heightAt(TODAY - DAY), OWN_NODE_ROLLBACKS[0].orphanedHash],
+    );
     body = await loadOrphanRate(pool, { upgrade: UPGRADE, nowSec: NOW });
   });
 
@@ -135,6 +146,17 @@ describeDb("the observed orphan rate", () => {
     const none = await loadOrphanRate(pool, { upgrade: null, nowSec: NOW });
     expect(none.upgrade).toBeNull();
     expect(none.windows.map((x) => x.key)).toEqual(["24h", "7d", "30d"]);
+  });
+
+  it("leaves our own node's rollback out of the log, both ways through it, and the totals", async () => {
+    expect(await getReorgSummary(pool)).toMatchObject({ observedCount: 4, deepestDepth: 2 });
+    const all = await listReorgEvents(pool, { limit: 10 });
+    expect(all.items.map((e) => e.depth)).toEqual([1, 1, 2, 1]);
+    const first = await listReorgEvents(pool, { limit: 2 });
+    const older = await listReorgEvents(pool, { limit: 2, before: first.nextCursor! });
+    const newer = await listReorgEvents(pool, { limit: 2, after: older.prevCursor! });
+    expect([...first.items, ...older.items]).toEqual(all.items);
+    expect(newer.items).toEqual(first.items);
   });
 
   it("serves the series on its private route", async () => {

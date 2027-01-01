@@ -2,16 +2,9 @@ import Link from "@/components/Link";
 import { Badge } from "@/components/Badge";
 import { CopyButton } from "@/components/CopyButton";
 import { Panel } from "@/components/Panel";
-import {
-  API_BASE_URL,
-  API_CODE_EXAMPLES,
-  API_RATE_LIMITS,
-  API_CONVENTIONS,
-  API_ERRORS,
-  API_GROUPS,
-  curlCommand,
-  type ApiEndpoint,
-} from "@/api-catalogue";
+import { API_BASE_URL, curlCommand, type ApiEndpoint } from "@/api-catalogue";
+import { REFERENCE } from "@/api-catalogue/reference";
+import { isTestnet } from "@/lib/network";
 import { ScrollSpy } from "@/components/ScrollSpy";
 import { TryIt } from "./TryIt";
 import { PageHeader } from "@/components/PageHeader";
@@ -174,9 +167,12 @@ function ParamsTable({ endpoint }: { endpoint: ApiEndpoint }) {
   );
 }
 
+/** The pinned answers are mainnet's, on every copy of this page. */
+const FROM = isTestnet ? " · FROM MAINNET" : "";
+
 function firstLabel({ stream }: ApiEndpoint): string {
-  if (stream === undefined) return "EXAMPLE RESPONSE · 200";
-  return stream.webSocket ? "THE ANSWER TO WATCH" : "FIRST EVENT · ITS DATA";
+  if (stream === undefined) return `EXAMPLE RESPONSE · 200${FROM}`;
+  return `${stream.webSocket ? "THE ANSWER TO WATCH" : "FIRST EVENT · ITS DATA"}${FROM}`;
 }
 
 function EndpointSection({ endpoint }: { endpoint: ApiEndpoint }) {
@@ -225,7 +221,7 @@ function EndpointSection({ endpoint }: { endpoint: ApiEndpoint }) {
           {endpoint.stream ? (
             <>
               <CodeBlock
-                label="THE EVENTS AFTER IT"
+                label={`THE EVENTS AFTER IT${FROM}`}
                 code={endpoint.stream.example}
                 copyLabel={`example events of ${endpoint.path}`}
                 className="min-w-0"
@@ -281,7 +277,7 @@ function SidebarNav() {
           ))}
         </ul>
       </div>
-      {API_GROUPS.map((group) => (
+      {REFERENCE.groups.map((group) => (
         <div key={group.id}>
           <div className="microlabel">{group.label.toUpperCase()}</div>
           <ul className="mt-2 space-y-1.5">
@@ -311,7 +307,7 @@ function SidebarNav() {
 const SECTION_IDS = [
   "conventions",
   "rate-limits",
-  ...API_GROUPS.flatMap((group) => group.endpoints.map((endpoint) => endpoint.id)),
+  ...REFERENCE.groups.flatMap((group) => group.endpoints.map((endpoint) => endpoint.id)),
   "code-examples",
   "errors",
 ];
@@ -325,8 +321,10 @@ export function ApiDocsPage() {
         title="API reference"
         lede={
           <>
-            The chain, the shielded pools, cross-chain flows and the observed-reorg log — over plain
-            keyless HTTP. No registration, no key, no identity:{" "}
+            {isTestnet
+              ? "Testnet's blocks, transactions, addresses and live stream"
+              : "The chain, the shielded pools, cross-chain flows and the observed-reorg log"}{" "}
+            — over plain keyless HTTP. No registration, no key, no identity:{" "}
             <span className="text-ink">this API cannot tell you apart from anyone else</span>, and
             its rate counters live in memory, persisted nowhere.
           </>
@@ -339,8 +337,15 @@ export function ApiDocsPage() {
           </div>
           <CopyButton value={API_BASE_URL} label="base URL" />
         </div>
+        {isTestnet ? (
+          <p className="mt-3 max-w-2xl text-sm text-ink-dim">
+            The example answers are mainnet&apos;s. Testnet&apos;s have no price fields and no{" "}
+            <code>crosschain</code>. Where an example or the text writes t1, t3, u1 or tu1, a
+            testnet address starts with tm, t2, utest1 or tutest1.
+          </p>
+        ) : null}
         <p className="mt-3 text-sm text-ink-dim">
-          Using an AI assistant?{" "}
+          Using an AI assistant{isTestnet ? " on mainnet" : ""}?{" "}
           <Link href="/mcp" className="text-green hover:underline">
             Connect it to the MCP server
           </Link>
@@ -373,7 +378,7 @@ export function ApiDocsPage() {
               requires ignoring a stated reason.
             </p>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              {API_CONVENTIONS.map((convention) => (
+              {REFERENCE.conventions.map((convention) => (
                 <Panel key={convention.id} density="compact">
                   <h3 className="text-sm font-bold text-ink">{convention.title}</h3>
                   <p className="mt-1.5 text-xs leading-relaxed wrap-anywhere text-ink-dim">
@@ -397,7 +402,7 @@ export function ApiDocsPage() {
             */}
             <Panel className="mt-4">
               <dl className="space-y-4 sm:hidden">
-                {API_RATE_LIMITS.map((row) => (
+                {REFERENCE.rateLimits.map((row) => (
                   <div key={row.scope} className="hairline-b pb-3 last:border-0">
                     <dt className="flex flex-wrap items-baseline gap-x-2">
                       <span className="text-xs text-ink">{row.scope}</span>
@@ -420,7 +425,7 @@ export function ApiDocsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {API_RATE_LIMITS.map((row) => (
+                    {REFERENCE.rateLimits.map((row) => (
                       <tr key={row.scope} className="hairline-b align-top last:border-0">
                         {/* The scope is a phrase and may wrap; the figures beside it may not. */}
                         <td className="text-xs text-ink">{row.scope}</td>
@@ -435,7 +440,7 @@ export function ApiDocsPage() {
             </Panel>
           </section>
 
-          {API_GROUPS.map((group) => (
+          {REFERENCE.groups.map((group) => (
             <section key={group.id} aria-labelledby={`group-${group.id}`}>
               <h2
                 id={`group-${group.id}`}
@@ -454,7 +459,7 @@ export function ApiDocsPage() {
           <section id="code-examples" className="scroll-mt-24">
             <h2 className="text-xl font-bold text-ink-bright">Code examples</h2>
             <div className="mt-5 space-y-4">
-              {API_CODE_EXAMPLES.map((example) => (
+              {REFERENCE.codeExamples.map((example) => (
                 <CodeBlock
                   key={example.language}
                   label={example.language.toUpperCase()}
@@ -483,7 +488,7 @@ export function ApiDocsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {API_ERRORS.map((row) => (
+                    {REFERENCE.errors.map((row) => (
                       <tr key={row.status} className="hairline-b align-top last:border-0">
                         <td>
                           <code className={row.status === "200" ? "text-green" : "text-warn"}>

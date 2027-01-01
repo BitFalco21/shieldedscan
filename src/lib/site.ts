@@ -1,4 +1,4 @@
-import { MAINNET_SITE_URL, TESTNET_SITE_URL, isTestnet } from "./network";
+import { API_URL, MAINNET_SITE_URL, TESTNET_SITE_URL, isTestnet, network } from "./network";
 import { ONION_API_URL, ONION_SITE_URL } from "./onion";
 
 /**
@@ -33,7 +33,7 @@ export const isPublicStage = process.env.NEXT_PUBLIC_STAGE === "public";
 export const isIndexable = isPublicStage && !isTestnet && !isOnion;
 
 /** The public API at its own domain. */
-export const PUBLIC_API_URL = "https://api.shieldedscan.xyz";
+export const PUBLIC_API_URL = API_URL.mainnet;
 
 /**
  * The public API's origin for this copy of the site. One constant serving three consumers that must agree: the CSP's
@@ -41,4 +41,4 @@ export const PUBLIC_API_URL = "https://api.shieldedscan.xyz";
  * page's copy, and the try-it playground itself.
  */
 export const apiBaseUrl =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? (isOnion ? ONION_API_URL : PUBLIC_API_URL);
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? (isOnion ? ONION_API_URL : API_URL[network]);

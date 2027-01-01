@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "@/components/Link";
+import { TOOL_DOCS } from "./tool-docs";
 import { useHydrated } from "@/lib/use-hydrated";
 import type { McpToolGroup } from "@/api-catalogue/mcp-tools";
 
@@ -64,7 +65,7 @@ export function McpToolList({ groups }: McpToolListProps) {
                 {g.tools.map((t) => (
                   <li key={t.name} className="min-w-0 leading-snug">
                     <Link
-                      href={`/api-docs#${t.docsId}`}
+                      href={`${TOOL_DOCS}#${t.docsId}`}
                       className="text-sm break-all text-green hover:underline"
                     >
                       {t.name}

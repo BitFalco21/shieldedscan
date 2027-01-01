@@ -32,7 +32,7 @@ Browser ──► Cloudflare ──► Next.js ──► read-only API (Hono) �
   addresses, so every limit there counts Tor circuits, with a ceiling over all of them.
 - **Testnet is a second deployment, never a parameter.** Separate site, API, database and node, so
   testnet data cannot render under mainnet chrome. Its public `/v1` serves only the endpoints named in
-  `server/v1/network-surface.ts`, each checked on that chain; anything new is absent there until added.
+  `src/api-catalogue/testnet.ts`, each checked on that chain; anything new is absent there until added.
 
 ## Repository layout
 
