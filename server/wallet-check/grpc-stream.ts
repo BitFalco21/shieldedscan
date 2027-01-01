@@ -44,10 +44,10 @@ export interface CallOptions extends CallLimits {
 
 /**
  * For each address of a server that has several. Node allows 250 ms, which a server on another
- * continent does not meet: it would be called unreachable for being far away. Short enough that a dead
- * address still leaves time for the next one.
+ * continent does not meet: it would be called unreachable for being far away. Short enough that two
+ * dead addresses still leave time for a third.
  */
-export const CONNECT_ATTEMPT_MS = 4_000;
+export const CONNECT_ATTEMPT_MS = 2_500;
 
 export function callServer(
   { host, port }: ServerAddress,
@@ -62,7 +62,7 @@ export function callServer(
     let firstByteMs: number | null = null;
     let httpStatus = 0;
     let grpcStatus: string | null = null;
-    // Named first: Node hands the attempt's time to the socket, and its types for HTTP/2 leave that out.
+    // A variable, because the HTTP/2 types do not list `autoSelectFamilyAttemptTimeout`, which Node passes on.
     const toServer = {
       servername: host,
       lookup,
