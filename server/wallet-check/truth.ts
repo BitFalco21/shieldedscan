@@ -19,7 +19,7 @@ const KNOWN_TX_KEYS: ReadonlySet<string> = new Set(
   (
     "in_active_chain hex height confirmations vin vout vShieldedSpend vShieldedOutput vjoinsplit orchard ironwood " +
     "valueBalance valueBalanceZat size time txid authdigest overwintered version versiongroupid locktime " +
-    "expiryheight blockhash blocktime joinSplitPubKey joinSplitSig bindingSig valuePoolDeltas coinbase pqvout"
+    "expiryheight blockhash blocktime joinSplitPubKey joinSplitSig bindingSig valuePoolDeltas coinbase pqvin pqvout"
   ).split(" "),
 );
 
