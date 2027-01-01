@@ -729,6 +729,47 @@ export const MACHINERY_RETRY_NOTICE =
   "thing about the EXPLORER: what it measures, publishes, or does not compute, and what the figure " +
   "means. Never which call produced it or what a field was called.";
 
+/** Dated rows an answer may list before the series is a chart's job. */
+const MAX_LISTED_PERIODS = 10;
+
+/** A line that opens on a day or a month: a table's row or a list's item. */
+const DATED_ROW =
+  /^[ \t]*(?:[|*+-][ \t]*)?\**(\d{4}-\d{2}(?:-\d{2})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,4}(?:, \d{4})?)\b/gm;
+
+/** A reader who asks for the rows, or for no chart, gets the rows. A word missed here costs one chart. */
+const ASKS_FOR_ROWS =
+  /\b(?:tabl\w*|tabel\w*|lists?|lista\w*|liste\w*|lijst\w*|rows?|csv|spreadsheet|exact (?:numbers?|figures?|amounts?|values?)|no (?:chart|graph)s?|just the (?:numbers|figures))\b|таблиц|список|表|一覧|목록|표|جدول|قائمة/i;
+
+/** The distance between two rows, where it is one a series has: a day, a week or a month. */
+function seriesStep(ms: number): string | null {
+  // Rounded: a month given by name is read in local time, and a clock change moves it an hour.
+  const days = Math.round(Math.abs(ms) / 86_400_000);
+  const unit = days === 1 ? "day" : days === 7 ? "week" : days >= 28 && days <= 31 ? "month" : null;
+  return unit && `${Math.sign(ms)} ${unit}`;
+}
+
+/**
+ * Whether an answer is writing a series out period by period, which a reader has to study like a
+ * spreadsheet and a chart shows at once. The rows must be evenly spaced: a timeline of upgrades or
+ * an address's transactions also runs in date order, and no chart could stand in for either.
+ * `asked` is everything the reader has said, since "and for Sapling?" keeps an earlier "as a table".
+ */
+export function listsASeries(answer: string, asked: string): boolean {
+  if (ASKS_FOR_ROWS.test(asked)) return false;
+  const at = [...answer.matchAll(DATED_ROW)]
+    .slice(-MAX_LISTED_PERIODS - 1)
+    .map((m) => Date.parse(m[1]!));
+  if (at.length <= MAX_LISTED_PERIODS) return false;
+  const steps = at.slice(1).map((t, i) => seriesStep(t - at[i]!));
+  return steps[0] !== null && steps.every((step) => step === steps[0]);
+}
+
+/** Said with the lookup's own result, once, when an answer was stopped for `listsASeries`. */
+export const CHART_INSTEAD_NOTICE =
+  "\n\nYour answer was stopped and the reader has seen none of it: it was writing this series out row " +
+  "by row. Call make_chart once for the same series over the same period, then answer in one to three " +
+  "sentences. Only if make_chart has no such series or refuses it, give the rows after all.";
+
 /**
  * The nudge pushed for the one retry, as a THIRD system message.
  *
