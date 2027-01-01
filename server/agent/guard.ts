@@ -734,18 +734,32 @@ const MAX_LISTED_PERIODS = 10;
 
 /** A line that opens on a day or a month: a table's row or a list's item. */
 const DATED_ROW =
-  /^[ \t]*(?:[|*+-][ \t]*)?\**(\d{4}-\d{2}(?:-\d{2})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,4}(?:, \d{4})?)\b/gm;
+  /^[ \t]*(?:[|*+-][ \t]*)?\**(\d{4}-\d{2}(?:-\d{2})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?: \d{1,4}(?:, \d{4})?)?)\b/gm;
 
 /** A reader who asks for the rows, or for no chart, gets the rows. A word missed here costs one chart. */
 const ASKS_FOR_ROWS =
   /\b(?:tabl\w*|tabel\w*|lists?|lista\w*|liste\w*|lijst\w*|rows?|csv|spreadsheet|exact (?:numbers?|figures?|amounts?|values?)|no (?:chart|graph)s?|just the (?:numbers|figures))\b|таблиц|список|表|一覧|목록|표|جدول|قائمة/i;
 
+interface DatedRow {
+  ms: number;
+  /** "Jan" and "Jan 5" name no year, so December to January is a step forward, not eleven back. */
+  yearless: boolean;
+}
+
+const datedRow = (text: string): DatedRow => ({
+  ms: Date.parse(/\d/.test(text) ? text : `${text} 1`),
+  yearless: !/\d{4}/.test(text),
+});
+
 /** The distance between two rows, where it is one a series has: a day, a week or a month. */
-function seriesStep(ms: number): string | null {
+function seriesStep(from: DatedRow, to: DatedRow): string | null {
   // Rounded: a month given by name is read in local time, and a clock change moves it an hour.
-  const days = Math.round(Math.abs(ms) / 86_400_000);
+  const apart = Math.round((to.ms - from.ms) / 86_400_000);
+  const wraps = (from.yearless || to.yearless) && Math.abs(apart) > 300;
+  const step = wraps ? apart - Math.sign(apart) * 365 : apart;
+  const days = Math.abs(step);
   const unit = days === 1 ? "day" : days === 7 ? "week" : days >= 28 && days <= 31 ? "month" : null;
-  return unit && `${Math.sign(ms)} ${unit}`;
+  return unit && `${Math.sign(step)} ${unit}`;
 }
 
 /**
@@ -756,19 +770,20 @@ function seriesStep(ms: number): string | null {
  */
 export function listsASeries(answer: string, asked: string): boolean {
   if (ASKS_FOR_ROWS.test(asked)) return false;
-  const at = [...answer.matchAll(DATED_ROW)]
+  const rows = [...answer.matchAll(DATED_ROW)]
     .slice(-MAX_LISTED_PERIODS - 1)
-    .map((m) => Date.parse(m[1]!));
-  if (at.length <= MAX_LISTED_PERIODS) return false;
-  const steps = at.slice(1).map((t, i) => seriesStep(t - at[i]!));
+    .map((m) => datedRow(m[1]!));
+  if (rows.length <= MAX_LISTED_PERIODS) return false;
+  const steps = rows.slice(1).map((row, i) => seriesStep(rows[i]!, row));
   return steps[0] !== null && steps.every((step) => step === steps[0]);
 }
 
 /** Said with the lookup's own result, once, when an answer was stopped for `listsASeries`. */
 export const CHART_INSTEAD_NOTICE =
   "\n\nYour answer was stopped and the reader has seen none of it: it was writing this series out row " +
-  "by row. Call make_chart once for the same series over the same period, then answer in one to three " +
-  "sentences. Only if make_chart has no such series or refuses it, give the rows after all.";
+  "by row. If a chart you already drew shows it, answer in one to three sentences and no rows. If not, " +
+  "call make_chart once for the same series over the same period, then answer like that. Only if " +
+  "make_chart has no such series or refuses it, give the rows after all.";
 
 /**
  * The nudge pushed for the one retry, as a THIRD system message.

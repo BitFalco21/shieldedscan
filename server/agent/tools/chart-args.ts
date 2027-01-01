@@ -42,6 +42,8 @@ export interface ChartRequest {
   toDay: number;
   /** The trailing preset asked for, or null for an absolute window. */
   range: ChartRange | null;
+  /** The reader asked for figures per month: a year is drawn in months, not weeks. */
+  perMonth: boolean;
 }
 
 /**
@@ -60,6 +62,20 @@ const NAMES_A_SCALE = new RegExp(
   ].join("|"),
   "i",
 );
+
+/** A reader asking for figures per month, in the words of the languages most often seen. */
+const NAMES_MONTHS =
+  /\b(?:each|every|per|by)\s+month\b|\bmonthly\b|\bmonth[- ](?:by|over|on|to)[- ]month\b|\b(?:par|chaque)\s+mois\b|\bmensuel|\b(?:por|cada)\s+m[eê]s\b|\bmensua?l|\b(?:al|ogni)\s+mese\b|\bmensil|\b(?:pro|jeden)\s+monat\b|\bmonatlich|\b(?:per|elke)\s+maand\b|\bmaandelijks|помесячн|ежемесячн|каждый месяц|по месяцам|щомісяц|по місяцях|每个?月|每個月|按月|毎月|月ごと|月別|매월|매달|월별/gi;
+
+/** And per day or per week. */
+const NAMES_DAYS_OR_WEEKS =
+  /\b(?:each|every|per|by)\s+(?:day|week)\b|\b(?:daily|weekly)\b|\b(?:day|week)[- ]by[- ](?:day|week)\b|\b(?:par|chaque)\s+(?:jour|semaine)\b|\bquotidien|\bhebdo|\b(?:por|cada)\s+(?:d[ií]a|semana)|\bdiari|\b(?:pro|jeden)\s+tag\b|\btäglich|\bwöchentlich|ежедневн|по дням|每天|每日|每周|每週|毎日|毎週|매일|매주/gi;
+
+/** Whether the grain the reader named last is the month, so a follow-up keeps it or changes it. */
+function asksPerMonth(userText: string): boolean {
+  const last = (re: RegExp) => [...userText.matchAll(re)].at(-1)?.index ?? -1;
+  return last(NAMES_MONTHS) > last(NAMES_DAYS_OR_WEEKS);
+}
 
 const refuse = (
   reason: ChartRefusal["reason"],
@@ -111,7 +127,13 @@ export function parseChartArgs(
   const window = parseDayWindow(args, nowMs, (patch) => ({ series, ...patch }));
   if (isRefusal(window)) return window;
 
-  return { series, type, scale: named ? scale : "auto", ...window };
+  return {
+    series,
+    type,
+    scale: named ? scale : "auto",
+    ...window,
+    perMonth: userText !== undefined && asksPerMonth(userText),
+  };
 }
 
 function parseSeries(raw: unknown): PlotSeriesSpec[] | ChartRefusal {

@@ -527,7 +527,6 @@ async function* turn(
   const chartWouldDo = (cost: Usage): boolean =>
     !chartRetryUsed &&
     !chartRefused &&
-    charts.length === 0 &&
     toolBudget > 0 &&
     messages.at(-1)!.role === "tool" &&
     deps.tools.defs().some((d) => d.function.name === "make_chart") &&

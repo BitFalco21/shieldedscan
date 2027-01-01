@@ -1037,6 +1037,32 @@ describe("listsASeries", () => {
     ).toBe(true);
   });
 
+  it("knows months and days given without a year, across New Year", () => {
+    const names = "Aug Sep Oct Nov Dec Jan Feb Mar Apr May Jun Jul".split(" ");
+    const listed = (months: string[]) => months.map((m) => `| ${m} | 9 |`).join("\n");
+    expect(listsASeries(listed(names), ASKED)).toBe(true);
+    expect(listsASeries(listed([...names].reverse()), ASKED)).toBe(true);
+    const days = (i: number) =>
+      new Date(Date.UTC(2026, 11, 26 + i)).toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+    expect(
+      listsASeries(
+        rows(11, (i) => `| ${days(i)} | 9 |`),
+        ASKED,
+      ),
+    ).toBe(true);
+    // A figure per year is not one per day, a year and a day apart or not.
+    expect(
+      listsASeries(
+        rows(11, (i) => `| ${2016 + i}-01-01 | 9 |`),
+        ASKED,
+      ),
+    ).toBe(false);
+  });
+
   it("is settled while the eleventh row is still being written", () => {
     expect(listsASeries(`${table(10)}\n| ${day(10)} |`, ASKED)).toBe(true);
   });

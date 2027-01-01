@@ -17,7 +17,7 @@ const offered = (patch: Partial<Exchange>, asked: string[] = []) =>
 
 describe("the questions offered after an answer", () => {
   it("follow from what the answer was built with", () => {
-    expect(offered({ tables: [EXCHANGES_TABLE] })[0]).toMatch(/largest transactions/);
+    expect(offered({ tables: [EXCHANGES_TABLE] })[0]).toMatch(/gained or lost/);
     expect(offered({ tables: [POOLS_TABLE] })[0]).toMatch(/earned the most ZEC/);
     expect(offered({ tables: [LARGEST_TABLE] })[0]).toMatch(/shielded and transparent/);
     expect(offered(cites("/shielded"))[0]).toMatch(/pools changed over time/);
@@ -31,6 +31,7 @@ describe("the questions offered after an answer", () => {
         tables: [{ ...EXCHANGES_TABLE, request: { ...EXCHANGES_TABLE.request, sort } }],
       });
     expect(bySort("held").join()).not.toMatch(/hold the most/);
+    expect(bySort("change").join()).not.toMatch(/gained or lost/);
     expect(bySort("change")[0]).toMatch(/hold the most/);
     const pools = (sort: "blocks" | "reward") =>
       offered({ tables: [{ ...POOLS_TABLE, request: { ...POOLS_TABLE.request, sort } }] });
