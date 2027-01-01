@@ -30,7 +30,7 @@ describe("the check on real blocks", () => {
   it("finds nothing wrong in what a good server sent, and had something of every pool to look at", () => {
     const result = compareBlocks(truth, sent);
     expect(result.faults).toEqual([]);
-    expect(result).toMatchObject({ blocks: 4, sendsTreeSizes: true });
+    expect(result.blocks).toBe(4);
     for (const part of ["saplingSpends", "sapling", "orchard", "ironwood"] as const)
       expect(
         truth.some((b) => b.txs.some((tx) => tx[part].length > 0)),
@@ -53,10 +53,8 @@ describe("the check on real blocks", () => {
           continue;
         }
         const clean = compareBlocks([truth[i]!], received).faults.length === 0;
-        // A tree size under another number is one not sent, which is allowed; the fee is not compared.
-        const allowed =
-          unknown.size > 0 ||
-          COMPACT_POOL_NAMES.some((p) => received[0]!.treeSizes[p] !== sent[i]!.treeSizes[p]);
+        // A field we do not know is reported to us; it changes nothing a wallet reads.
+        const allowed = unknown.size > 0;
         if (clean && !allowed) unnoticed.push(`${truth[i]!.height} byte ${at}`);
       }
     });
@@ -111,21 +109,41 @@ describe("the check on real blocks", () => {
     expect(kinds(received)).toEqual(expected);
   });
 
-  it("calls another order just that, when nothing is missing or changed", () => {
-    const twoTxs = truth.findIndex((b) => b.txs.length > 1);
-    const both = withBlock(twoTxs, () => truth[twoTxs]!);
-    expect(kinds(both)).toEqual([]);
-    const turned = withBlock(twoTxs, () => ({
-      ...truth[twoTxs]!,
-      txs: [...truth[twoTxs]!.txs].reverse(),
-    }));
-    expect(kinds(turned)).toEqual(["order"]);
+  describe("another order of the transactions", () => {
+    const block = truth[ironwood]!;
+    const withNotes = block.txs.find((t) => t.ironwood.length > 0)!;
+    const second = { ...withNotes, txid: "cd".repeat(32), index: block.txs.length };
+    const last = { txid: "ef".repeat(32), index: block.txs.length + 1, ironwood: [] };
+    const without = { ...withNotes, ...last };
+    const want = { ...block, txs: [...block.txs, second, without] };
+    const turned = { ...want, txs: [...want.txs].reverse() };
+
+    it("is a fault when it moves notes: a wallet adds them to its tree as they come", () => {
+      const { faults } = compareBlocks([want], [turned]);
+      expect(faults).toMatchObject([{ kind: "order", field: "ironwood" }]);
+    });
+
+    it("is none when no pool's notes change places", () => {
+      const moved = { ...want, txs: [without, ...block.txs, second] };
+      expect(compareBlocks([want], [moved]).faults).toEqual([]);
+    });
   });
 
-  it("lets a server leave out what no wallet key opens, and the sizes of the trees", () => {
+  it("names every tree whose size is not sent, and none that is still empty", () => {
     const none = { sapling: null, orchard: null, ironwood: null };
-    const received = sent.map((b) => ({ ...b, treeSizes: none }));
-    expect(compareBlocks(truth, received)).toMatchObject({ faults: [], sendsTreeSizes: false });
+    const { faults } = compareBlocks(
+      truth,
+      sent.map((b) => ({ ...b, treeSizes: none })),
+    );
+    const trees = truth.flatMap((b) => COMPACT_POOL_NAMES.filter((p) => b.treeSizes[p] !== 0));
+    expect(trees.length).toBeLessThan(truth.length * COMPACT_POOL_NAMES.length);
+    expect(faults.map((f) => `${f.kind} ${f.field}`)).toEqual(
+      trees.map((t) => `no-tree-size ${t}`),
+    );
+  });
+
+  it("lets a server leave out what no wallet key opens", () => {
+    expect(compareBlocks(truth, sent).faults).toEqual([]);
     // The Sprout transaction is in the block and not in the answer.
     expect(truth[0]!.txs.length).toBeGreaterThan(sent[0]!.txs.length);
   });

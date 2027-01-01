@@ -3,9 +3,9 @@ import type { NoAnswerReason } from "./grpc-stream";
 
 /**
  * What the page says of one server after one run. `behind` and `no_answer` say nothing against the
- * data; `other_order` is apart from `differs`, since everything is there and unchanged.
+ * data; what a `warning` is about is in its faults.
  */
-export type ServerState = "complete" | "behind" | "other_order" | "differs" | "no_answer";
+export type ServerState = "complete" | "behind" | "warning" | "no_answer";
 
 /** One time of asking. */
 export type Attempt =
@@ -21,7 +21,7 @@ export interface Verdict {
   state: ServerState;
   /** Only for `no_answer`. */
   reason: NoAnswerReason | null;
-  /** The faults that two answers share, none unless the state is about the data. */
+  /** The faults that two answers share, none unless the state is `warning`. */
   faults: Fault[];
 }
 
@@ -53,12 +53,7 @@ export function judge(attempts: readonly Attempt[]): Verdict {
       seen.set(key(fault), entry);
     }
   const faults = [...seen.values()].filter((s) => s.times >= ANSWERS_TO_AGREE).map((s) => s.fault);
-  if (faults.length > 0)
-    return {
-      state: faults.every((f) => f.kind === "order") ? "other_order" : "differs",
-      reason: null,
-      faults,
-    };
+  if (faults.length > 0) return { state: "warning", reason: null, faults };
   const silent = attempts.findLast((a) => a.kind === "no_answer");
   return { state: "no_answer", reason: silent?.reason ?? "unreadable", faults: [] };
 }

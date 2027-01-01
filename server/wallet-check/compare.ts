@@ -7,7 +7,12 @@ import {
   type Part,
 } from "./block-shape";
 
-/** What differs, never why. `order` is apart from the rest: nothing is missing or changed there. */
+/**
+ * What differs, never why. Two kinds are less than obvious. The Rust wallet library (0.26.0, tried
+ * with its own database) refuses a block that does not say how large each pool's tree is (`no-tree-size`),
+ * and adds notes to its tree in the order they arrive: in another `order` it ends with a wrong tree and
+ * does not notice. Transactions may change places when no pool's notes do.
+ */
 export type FaultKind =
   | "block-missing"
   | "block-repeated"
@@ -17,6 +22,7 @@ export type FaultKind =
   | "prev-hash"
   | "time"
   | "tree-size"
+  | "no-tree-size"
   | "tx-missing"
   | "tx-unknown"
   | "tx-repeated"
@@ -41,8 +47,6 @@ export interface Comparison {
   blocks: number;
   /** Transactions with a shielded part that the blocks hold. */
   shieldedTxs: number;
-  /** Whether the server sent the size of each pool's tree, which is optional. */
-  sendsTreeSizes: boolean;
 }
 
 function comparePart(
@@ -106,16 +110,21 @@ function compareTxs(want: BlockShape, got: BlockShape): Fault[] {
       });
     faults.push(...PARTS.flatMap((part) => comparePart(height, tx.txid, part, tx, mine)));
   }
-  const arrived = [...sent.keys()];
-  const inBlock = want.txs.filter((tx) => sent.has(tx.txid)).map((tx) => tx.txid);
-  const firstMoved = arrived.findIndex((txid, i) => txid !== inBlock[i]);
-  if (firstMoved !== -1)
-    faults.push({
-      height,
-      kind: "order",
-      expected: inBlock[firstMoved]!,
-      received: arrived[firstMoved]!,
-    });
+  for (const pool of COMPACT_POOL_NAMES) {
+    const notes = (txs: readonly BlockTx[]): string[] =>
+      txs.filter((tx) => tx[pool].length > 0).map((tx) => tx.txid);
+    const arrived = notes([...sent.values()]);
+    const inBlock = notes(want.txs.filter((tx) => sent.has(tx.txid)));
+    const firstMoved = arrived.findIndex((txid, i) => txid !== inBlock[i]);
+    if (firstMoved !== -1)
+      faults.push({
+        height,
+        kind: "order",
+        field: pool,
+        expected: inBlock[firstMoved] ?? "",
+        received: arrived[firstMoved]!,
+      });
+  }
   return faults;
 }
 
@@ -131,8 +140,10 @@ function compareBlock(want: BlockShape, got: BlockShape): Fault[] {
     faults.push({ height, kind: "time", expected: `${want.time}`, received: `${got.time}` });
   for (const pool of COMPACT_POOL_NAMES) {
     const size = got.treeSizes[pool];
-    // Not sent is allowed, and a size of 0 cannot be told from it.
-    if (size !== null && size !== want.treeSizes[pool])
+    // A size of 0 is not sent at all, so nothing is missing from a tree that is still empty.
+    if (size === null && want.treeSizes[pool] !== 0)
+      faults.push({ height, kind: "no-tree-size", field: pool });
+    else if (size !== null && size !== want.treeSizes[pool])
       faults.push({
         height,
         kind: "tree-size",
@@ -171,6 +182,5 @@ export function compareBlocks(
     faults,
     blocks: expected.length,
     shieldedTxs: expected.reduce((n, b) => n + b.txs.filter(hasShieldedPart).length, 0),
-    sendsTreeSizes: received.some((b) => COMPACT_POOL_NAMES.some((p) => b.treeSizes[p] !== null)),
   };
 }
