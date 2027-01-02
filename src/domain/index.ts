@@ -63,6 +63,8 @@ export * from "./plot-resample";
 export * from "./plot-chart";
 export * from "./shown-table";
 export * from "./shown-table-parse";
+export * from "./entity-card";
+export * from "./entity-card-parse";
 export * from "./mining-pools";
 export * from "./miners";
 export * from "./block-arrival";

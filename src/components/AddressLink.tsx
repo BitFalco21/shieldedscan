@@ -1,7 +1,7 @@
 import Link from "@/components/Link";
 import { addressLabel, miningPoolOf } from "@/domain";
 import { CopyButton } from "@/components/CopyButton";
-import { HashLink } from "@/components/HashLink";
+import { HashLink, NEW_TAB } from "@/components/HashLink";
 import { AddressLabelMark } from "@/components/AddressLabelMark";
 import { MiningPoolMark } from "@/components/MiningPoolMark";
 
@@ -16,6 +16,8 @@ export interface AddressLinkProps {
    * everywhere else: a pool's name stays out of the histories of the addresses it pays.
    */
   asMiner?: boolean;
+  /** See `HashLink`. */
+  newTab?: boolean;
 }
 
 /**
@@ -42,6 +44,7 @@ export function AddressLink({
   edge = 4,
   copyable = false,
   asMiner = false,
+  newTab = false,
 }: AddressLinkProps) {
   const miningPool = asMiner ? miningPoolOf(address) : null;
   const label = miningPool ? null : addressLabel(address);
@@ -54,6 +57,7 @@ export function AddressLink({
         edge={edge}
         copyable={copyable}
         copyLabel="address"
+        newTab={newTab}
       />
     );
   }
@@ -69,6 +73,7 @@ export function AddressLink({
       <Link
         href={`/address/${address}`}
         title={address}
+        {...(newTab ? NEW_TAB : {})}
         className="truncate text-green hover:underline"
       >
         {name}
