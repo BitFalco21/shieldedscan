@@ -49,6 +49,24 @@ describe("a block's lockbox credits", () => {
     });
   });
 
+  it("give the miner's part of the fees, never the block's total, and only where it adds up", () => {
+    const block = { height: 3_729_634, totalFeeZat: 53_000, minerRewardZat: 41_687_868 };
+    expect(withSubsidy(block)).toMatchObject({ minerFeesZat: 21_200 });
+    const beforeNu7 = { height: 3_484_794, totalFeeZat: 521_900, minerRewardZat: 125_521_900 };
+    expect(withSubsidy(beforeNu7)).toMatchObject({ minerFeesZat: 521_900 });
+    // A real block whose fees do not divide evenly, listed above one whose fees are not known yet.
+    const uneven = { height: 3_741_887, totalFeeZat: 59_856, minerRewardZat: 41_690_611 };
+    const unread = { height: 3_741_930, totalFeeZat: null, minerRewardZat: 41_697_799 };
+    const { items } = withSubsidy({ items: [unread, uneven] }) as { items: object[] };
+    expect(items[0]).not.toHaveProperty("minerFeesZat");
+    expect(items[0]).toHaveProperty("subsidy");
+    expect(items[1]).toMatchObject({ minerFeesZat: 23_943 });
+    expect(withSubsidy({ ...block, totalFeeZat: null })).not.toHaveProperty("minerFeesZat");
+    expect(withSubsidy({ ...block, minerRewardZat: 41_687_867 })).not.toHaveProperty(
+      "minerFeesZat",
+    );
+  });
+
   it("set the one-time lockbox payout apart from what the block issued", () => {
     const chunk = { address: "t3ev37Q2uL1sfTsiJQJiWJoFzQpDhmnUwYo", valueZat: 787_500_000_000 };
     const subsidy = subsidyAt(

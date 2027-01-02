@@ -12,6 +12,7 @@ import {
   ironwoodSourceShares,
   isLockboxDisbursementOutput,
   lockboxCreditsZat,
+  minerFeeShareZat,
   nu6MinerSubsidyZat,
   orchardDrainSeries,
   rankBuckets,
@@ -102,7 +103,10 @@ export function withMinerMiningPools(payload: unknown): unknown {
 }
 
 /** What a block's new ZEC was split into, or nothing for a block no lockbox stream pays from. */
-function subsidyOf(block: Record<string, unknown>): { subsidy?: Record<string, number> } {
+function subsidyOf(block: Record<string, unknown>): {
+  subsidy?: Record<string, number>;
+  minerFeesZat?: number;
+} {
   if (typeof block.height !== "number") return {};
   const height = block.height;
   const credits = lockboxCreditsZat(height);
@@ -114,7 +118,15 @@ function subsidyOf(block: Record<string, unknown>): { subsidy?: Record<string, n
   const toMinerZat = nu6MinerSubsidyZat(height);
   const toLockboxesZat = credits.nu6Zat + credits.fdldfZat;
   const toFundingStreamsZat = newlyIssuedZat - toMinerZat - toLockboxesZat;
+  // The miner's part of the fees, which is not the block's fee total since NU7. Given only where the
+  // two parts make up the reward the block paid, so it is never a split the coinbase contradicts.
+  const minerFeesZat =
+    typeof block.totalFeeZat === "number"
+      ? minerFeeShareZat("mainnet", height, block.totalFeeZat)
+      : null;
+  const reconciles = minerFeesZat !== null && toMinerZat + minerFeesZat === block.minerRewardZat;
   return {
+    ...(reconciles ? { minerFeesZat } : {}),
     subsidy: {
       newlyIssuedZat,
       toMinerZat,
@@ -145,7 +157,7 @@ export function withSubsidy(payload: unknown): unknown {
   return {
     ...(Array.isArray(out.items) ? { ...out, items: rows } : asRecord(rows[0])),
     subsidyNote:
-      "blockRewardZat is only what the coinbase paid out, the miner's share of the fees included. What `subsidy` sends to the lockboxes is new ZEC of the same block that no coinbase output shows: never call the miner's reward the whole block reward, and never read an empty fundingStreams as nothing having been set aside.",
+      "blockRewardZat is only what the coinbase paid out, the miner's share of the fees included. Where a block carries `minerFeesZat`, its `minerRewardZat` is exactly `subsidy.toMinerZat` plus `minerFeesZat`, the miner's part of `totalFeeZat` (all of it before NU7, 40% from NU7, the rest going to the NSM), so never add `totalFeeZat` to the miner's issuance. Where a block has no `minerFeesZat` that split is not known: give the miner's reward whole and do not work the fees out from it. What `subsidy` sends to the lockboxes is new ZEC of the same block that no coinbase output shows: never call the miner's reward the whole block reward, and never read an empty fundingStreams as nothing having been set aside.",
   };
 }
 
