@@ -165,6 +165,20 @@ describe("a chart's image", () => {
     expect(chartWords(chart({ series: [top, coinbase] })).title).toContain(",");
   });
 
+  it("gives a caveat to the lines it is true of, and to no other", () => {
+    const line = (spec: PlotSeriesSpec) => ({ spec, values: [1, 2, 3], floors: [] });
+    const swaps = line({ family: "crosschain", direction: "in", by: "chain", chain: "BTC" });
+    const fees = line({ family: "fees", stat: "total" });
+    expect(chartWords(chart({ series: [fees, swaps] })).note).toContain(
+      "ZEC from Bitcoin: Public swap protocols only",
+    );
+    const top = line({ family: "mining", metric: "top1-share" });
+    const coinbase = line({ family: "mining", metric: "shielded-coinbase-share" });
+    expect(chartWords(chart({ series: [top, coinbase] })).note).toContain(
+      "Largest miner's share of blocks: One miner can use several addresses",
+    );
+  });
+
   it("keeps the chart page's own caveat", () => {
     const spec = { family: "crosschain", direction: "in", by: "chain", chain: "BTC" } as const;
     const w = chartWords(chart({ series: [{ spec, values: [1, 2, 3], floors: [] }] }));

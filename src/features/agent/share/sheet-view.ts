@@ -46,14 +46,21 @@ const pageOf = (spec: PlotSeriesSpec): string | null =>
 
 export function chartWords(chart: PlottedChart): SheetWords {
   const series = chartSeries(chart);
-  const slugs = [...new Set(chart.series.map((s) => pageOf(s.spec)))];
-  const entries = slugs.flatMap((slug) => (slug === null ? [] : (chartBySlug(slug) ?? [])));
+  const pages = chart.series.map((s) => pageOf(s.spec));
+  const slugs = [...new Set(pages)];
+  // A page's caveat is true of its own lines only, so beside another page's it names them.
+  const notes = slugs.flatMap((slug) => {
+    const note = slug === null ? null : (chartBySlug(slug)?.image.note ?? null);
+    if (note === null) return [];
+    const lines = series.filter((_, i) => pages[i] === slug).map((s) => s.label);
+    return slugs.length === 1 ? [note] : [`${lines.join(", ")}: ${note}`];
+  });
   const balances = series.every(
     (s) => s.axis === "zec-balance" && s.ink !== undefined && "pool" in s.ink,
   );
   const shared =
     slugs.length === 1 && !OTHER_MEASURE.has(slugs[0]!)
-      ? entries[0]?.title
+      ? chartBySlug(slugs[0]!)?.title
       : balances
         ? "Shielded pool balances"
         : undefined;
@@ -67,7 +74,7 @@ export function chartWords(chart: PlottedChart): SheetWords {
       series.length === 1 ? series[0]!.label : (shared ?? series.map((s) => s.label).join(", ")),
     sub: `${capitalise(GRAIN[chart.grain])}${chart.scale === "log" ? ", log scale" : ""} · ${chart.grain === "week" ? "weeks of " : ""}${from === to ? from : `${from} to ${to}`}`,
     note: [
-      ...new Set(entries.flatMap((e) => e.image.note ?? [])),
+      ...notes,
       ...(chart.partialLast ? [notEnded(chart.grain)] : []),
       ...(short === 0
         ? []
