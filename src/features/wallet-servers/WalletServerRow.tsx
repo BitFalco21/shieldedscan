@@ -45,7 +45,7 @@ export function WalletServerRow({ server, dayChecks, asOf }: WalletServerRowProp
         <p className="text-xs break-words text-ink-faint">{software(server)}</p>
       </div>
       <div className="col-span-2 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:pt-1">
-        <CheckStrip day={server.day} checks={dayChecks} asOf={asOf} />
+        <CheckStrip host={server.host} day={server.day} checks={dayChecks} asOf={asOf} />
         {note === null ? null : <p className="mt-2 text-xs text-ink-dim">{note}</p>}
         {faultLines(server).map(({ text, height }) => (
           <p key={text} className="mt-2 text-xs text-warn">
