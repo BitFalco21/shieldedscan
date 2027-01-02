@@ -1,12 +1,12 @@
 import { ChartHover } from "@/components/ChartHover";
 import {
   CHART_GUTTER_GAP,
-  CHART_H,
-  CHART_PAD_B,
   CHART_PAD_R,
-  CHART_PAD_T,
   CHART_W,
+  chartSize,
+  framePadding,
   TICK_FONT,
+  tickCharW,
   XAxis,
 } from "@/components/chart-axes";
 import { niceAxis } from "@/lib/nice-ticks";
@@ -59,6 +59,14 @@ export interface StackedAreaChartProps {
    * sit close in colour: the edge between them is then drawn rather than inferred.
    */
   bandGaps?: boolean;
+  /**
+   * The chart's drawn width in CSS px, where the caller knows it: the ticks are then sized to render
+   * at the base size whatever the width (see `chartSize`). Without it the chart is drawn for a
+   * full-width page.
+   */
+  renderedWidth?: number;
+  /** The most the chart may stand, in CSS px, given `renderedWidth`. */
+  maxHeightPx?: number;
 }
 
 /**
@@ -89,10 +97,15 @@ export function StackedAreaChart({
   readoutLabels,
   highlightKey = null,
   bandGaps = false,
+  renderedWidth,
+  maxHeightPx,
 }: StackedAreaChartProps) {
   const n = labels.length;
   if (n < 2 || series.length === 0) return null;
-  const tickFont = TICK_FONT;
+  const { tickFont, height } = chartSize(false, renderedWidth, maxHeightPx);
+  const { padT, padB } = framePadding(tickFont);
+  // The notes drawn in the plot scale with the ticks.
+  const scaled = (units: number) => (units / TICK_FONT) * tickFont;
   // Marker labels keep their slightly-smaller-than-tick relationship at either size.
   const markerFont = Math.round(tickFont * (10 / 11));
 
@@ -107,13 +120,12 @@ export function StackedAreaChart({
 
   // The axis gutter is sized to its own longest tick rather than fixed: a fixed gutter clips
   // "1.18M ZEC" to ".18M ZEC".
-  const padL =
-    Math.max(...ticks.map((t) => formatTick(t).length)) * (TICK_CHAR_W / TICK_FONT) * tickFont +
-    CHART_GUTTER_GAP;
+  // Drawn at a known width it has no margin to lean into, so the gutter is the other charts'.
+  const charW = renderedWidth === undefined ? scaled(TICK_CHAR_W) : tickCharW(tickFont);
+  const padL = Math.max(...ticks.map((t) => formatTick(t).length)) * charW + CHART_GUTTER_GAP;
 
   const x = (i: number) => padL + (i / (n - 1)) * (CHART_W - padL - CHART_PAD_R);
-  const y = (v: number) =>
-    CHART_H - CHART_PAD_B - (v / ceiling) * (CHART_H - CHART_PAD_T - CHART_PAD_B);
+  const y = (v: number) => height - padB - (v / ceiling) * (height - padT - padB);
 
   // The shared XAxis draws the x labels, so density, edge anchoring and collision handling
   // match every other chart.
@@ -124,8 +136,7 @@ export function StackedAreaChart({
     y,
     plotStart: padL / CHART_W,
     plotEnd: (CHART_W - CHART_PAD_R) / CHART_W,
-
-    height: CHART_H,
+    height,
   };
 
   // Built from the same arrays the bands are drawn from and formatted by the axis's
@@ -154,7 +165,7 @@ export function StackedAreaChart({
       plotEnd={frame.plotEnd}
     >
       <svg
-        viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+        viewBox={`0 0 ${CHART_W} ${height}`}
         className="h-auto w-full"
         role="img"
         aria-label={ariaLabel}
@@ -211,10 +222,10 @@ export function StackedAreaChart({
           const near = x(m.index) > CHART_W - (CHART_W - padL - CHART_PAD_R) * 0.2;
           return (
             <g key={m.label} className="chart-marker">
-              <line x1={x(m.index)} x2={x(m.index)} y1={CHART_PAD_T} y2={CHART_H - CHART_PAD_B} />
+              <line x1={x(m.index)} x2={x(m.index)} y1={padT} y2={height - padB} />
               <text
-                x={x(m.index) + (near ? -5 : 5)}
-                y={CHART_PAD_T + 10}
+                x={x(m.index) + scaled(near ? -5 : 5)}
+                y={padT + scaled(10)}
                 textAnchor={near ? "end" : "start"}
                 fontSize={markerFont}
                 className="chart-marker-label"

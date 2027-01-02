@@ -183,17 +183,21 @@ export function ChartFigure({ slug, data, detail = false }: ChartFigureProps) {
   );
 }
 
-function Figure({
-  slug,
-  data,
-  range,
-  highlightKey,
-}: {
+export interface FigureProps {
   slug: ChartSlug;
   data: ChartData;
   range: ChartRange;
   highlightKey: string | null;
-}) {
+  /**
+   * Set when the figure is drawn for an image: the size of its plot in CSS px. Its text is sized for
+   * that width, and only the drawing with its key is shown, since the sheet carries the words.
+   */
+  image?: { renderedWidth: number; maxHeightPx: number };
+}
+
+/** One chart, as its own page and its image both draw it. */
+export function Figure({ slug, data, range, highlightKey, image }: FigureProps) {
+  const drawn = image ?? {};
   // The monthly charts read their daily sibling for every range short of ALL.
   const daily = range !== "all";
   switch (slug) {
@@ -203,6 +207,7 @@ function Figure({
       const points = sliceRange(source, (p) => p.timestamp, range);
       return (
         <StackedAreaChart
+          {...drawn}
           series={[
             {
               key: "transparent",
@@ -238,6 +243,7 @@ function Figure({
       const points = sliceRange(source, (p) => p.timestamp, range);
       return (
         <StackedAreaChart
+          {...drawn}
           series={poolBands({
             sprout: points.map((p) => p.sproutZat),
             sapling: points.map((p) => p.saplingZat),
@@ -264,6 +270,7 @@ function Figure({
       // first use, the pool-balances rule.
       return (
         <MultiLineChart
+          {...drawn}
           labels={points.map((p) => utcDayFromSeconds(p.timestamp))}
           series={poolLines({
             sprout: points.map((p) => p.sproutTxs),
@@ -286,6 +293,7 @@ function Figure({
       // destination bands partition the day's migrated value — the inverse of pool-usage.
       return (
         <StackedAreaChart
+          {...drawn}
           series={poolBands({
             sprout: points.map((p) => p.toSproutZat),
             sapling: points.map((p) => p.toSaplingZat),
@@ -309,6 +317,7 @@ function Figure({
       const points = sliceRange(source, (p) => p.timestamp, range);
       return (
         <FlowBalanceChart
+          {...drawn}
           points={points.map((p) => ({
             label: axisLabel(p.timestamp, daily),
             inValue: p.shieldedZat,
@@ -329,6 +338,7 @@ function Figure({
       const m = sliceRange(source, (p) => p.timestamp, range);
       return (
         <MultiLineChart
+          {...drawn}
           labels={m.map((p) => readoutLabel(p.timestamp, daily))}
           series={[
             {
@@ -356,12 +366,19 @@ function Figure({
     case "shielded-supply": {
       if (!data.supply) return unavailable("The shielded supply series");
       // One published point per day and no timestamps on it, so the tail IS the window.
-      return <PoolAreaChart points={sliceTail(data.supply, range)} formatValue={formatZecWhole} />;
+      return (
+        <PoolAreaChart
+          {...drawn}
+          points={sliceTail(data.supply, range)}
+          formatValue={formatZecWhole}
+        />
+      );
     }
     case "ironwood-balance": {
       if (!data.ironwood) return unavailable("The Ironwood balance series");
       return (
         <MultiLineChart
+          {...drawn}
           labels={data.ironwood.balance.map((p) =>
             new Date(p.timestamp * 1000).toISOString().slice(5, 16).replace("T", " "),
           )}
@@ -385,6 +402,7 @@ function Figure({
       // Log, so removals a few-thousandths the size of issuance still draw as a line.
       return (
         <MultiLineChart
+          {...drawn}
           labels={tableLabels(t)}
           series={[
             { name: "Issued", values: column(t, 0), className: "text-green" },
@@ -412,6 +430,7 @@ function Figure({
       // Orchard also shrinks by unshielding, fees and other migrations: the two partition nothing.
       return (
         <MultiLineChart
+          {...drawn}
           labels={tableLabels(t)}
           series={[
             {
@@ -443,6 +462,7 @@ function Figure({
       const days = sliceTail(Object.keys(data.prices).sort(), range);
       return (
         <MultiLineChart
+          {...drawn}
           labels={days}
           series={[
             {
@@ -467,6 +487,7 @@ function Figure({
       }
       return (
         <MultiLineChart
+          {...drawn}
           labels={points.map((p) => utcDayFromSeconds(p.timestamp))}
           series={[
             {
@@ -487,6 +508,7 @@ function Figure({
       const points = sliceRange(source, (p) => p.timestamp, range);
       return (
         <MultiLineChart
+          {...drawn}
           labels={points.map((p) => readoutLabel(p.timestamp, daily))}
           series={[
             {
@@ -529,6 +551,7 @@ function Figure({
       // between the bars IS the net, which a net-only line would hide entirely.
       return (
         <FlowBalanceChart
+          {...drawn}
           points={points.map((p) => ({
             label: axisLabel(p.timestamp, daily),
             inValue: p.inZat,
@@ -553,6 +576,7 @@ function Figure({
       if (points.length === 0) return unavailable("The block size series");
       return (
         <MultiLineChart
+          {...drawn}
           labels={points.map((p) => utcDayFromSeconds(p.timestamp))}
           series={[
             {
@@ -572,6 +596,7 @@ function Figure({
       if (!t || t.rows.length < 2) return unavailable("The activity series");
       return (
         <MultiLineChart
+          {...drawn}
           labels={tableLabels(t)}
           readoutLabels={tableReadout(t)}
           series={[
@@ -598,6 +623,7 @@ function Figure({
       if (!t || t.rows.length < 2) return unavailable("The fee convention series");
       return (
         <MultiLineChart
+          {...drawn}
           labels={tableLabels(t)}
           readoutLabels={tableReadout(t)}
           series={[
@@ -635,6 +661,7 @@ function Figure({
       if (!t || t.rows.length < 2) return unavailable("The note commitment tree series");
       return (
         <MultiLineChart
+          {...drawn}
           labels={tableLabels(t)}
           series={[
             {
@@ -680,6 +707,7 @@ function Figure({
       // three pools would be a crowd no spend hides in.
       return (
         <MultiLineChart
+          {...drawn}
           labels={tableLabels(t)}
           readoutLabels={readout}
           series={[
@@ -713,6 +741,7 @@ function Figure({
       if (!t || t.rows.length < 2) return unavailable("The blocks per day series");
       return (
         <MultiLineChart
+          {...drawn}
           labels={tableLabels(t)}
           series={[
             { name: "Blocks", values: column(t, 0), className: "text-green" },
@@ -728,6 +757,7 @@ function Figure({
       if (!t || t.rows.length < 2) return unavailable("The exchange balances series");
       return (
         <MultiLineChart
+          {...drawn}
           labels={tableLabels(t)}
           series={EXCHANGES.map((e, i) => ({
             name: EXCHANGE_NAMES[e],
@@ -754,6 +784,7 @@ function Figure({
       }
       return (
         <MultiLineChart
+          {...drawn}
           labels={tableLabels(t)}
           series={[
             {
@@ -779,13 +810,14 @@ function Figure({
         CURRENT_UPGRADE_RELEASES,
       );
       if (!chart) return unavailable("The release record");
-      return <MultiLineChart {...chart} />;
+      return <MultiLineChart {...drawn} {...chart} />;
     }
     case "miner-concentration": {
       const t = chartTable(slug, data, range);
       if (!t || t.rows.length < 2) return unavailable("The mining series");
       return (
         <MultiLineChart
+          {...drawn}
           labels={tableLabels(t)}
           readoutLabels={tableReadout(t)}
           series={[
@@ -822,6 +854,7 @@ function Figure({
       if (!t || t.rows.length === 0) return unavailable("The reorg record");
       return (
         <MultiLineChart
+          {...drawn}
           labels={tableLabels(t)}
           readoutLabels={tableReadout(t)}
           series={[{ name: "Reorgs", values: column(t, 0), className: "text-series" }]}
@@ -853,6 +886,7 @@ function Figure({
       if (!bands || bands.days.length === 0) return unavailable(record.unavailable);
       return (
         <NodeBandsChart
+          {...drawn}
           bands={bands}
           what={record.what}
           recordingSince={
@@ -868,13 +902,14 @@ function Figure({
       if (!data.blockArrival || !t || t.rows.filter((r) => r[0] !== null).length < 2) {
         return unavailable("Block age on arrival");
       }
-      return <BlockArrivalChart series={data.blockArrival} table={t} />;
+      return <BlockArrivalChart {...drawn} series={data.blockArrival} table={t} />;
     }
     case "transparent-coin-age": {
       const points = data.coinAge?.monthEnds ?? [];
       if (points.length < 2) return unavailable("The coin age series");
       return (
         <StackedAreaChart
+          {...drawn}
           series={ageBands(points)}
           labels={points.map((p) => monthShort(monthStartOf(p.asOf)))}
           readoutLabels={points.map((p) => `end of ${monthLong(monthStartOf(p.asOf))}`)}
@@ -890,7 +925,7 @@ function Figure({
       if (!data.orphanRate || data.orphanRate.days.length === 0) {
         return unavailable("The orphan rate");
       }
-      return <OrphanRateChart series={data.orphanRate} />;
+      return <OrphanRateChart {...drawn} series={data.orphanRate} />;
     }
     case "inflow-by-chain":
     case "outflow-by-chain":
@@ -912,6 +947,7 @@ function Figure({
             : flowPaletteClass(key);
       return (
         <RankedBarsChart
+          {...drawn}
           series={(t.keys ?? []).map((key, i) => ({
             key,
             label: label(key),
@@ -940,6 +976,7 @@ function Figure({
       if (!t || t.rows.length < 2) return unavailable("The cross-chain series");
       return (
         <MultiLineChart
+          {...drawn}
           labels={tableLabels(t)}
           readoutLabels={tableReadout(t)}
           series={[
@@ -957,6 +994,7 @@ function Figure({
       if (!data.supply || !data.halving) return unavailable("The issuance series");
       return (
         <IssuancePanel
+          {...drawn}
           snapshot={issuanceSnapshot(data.supply, data.halving, data.supplyNow, data.asOf)}
         />
       );
@@ -967,13 +1005,13 @@ function Figure({
       if (t.rows.length === 0) {
         return <p className="text-sm text-ink-faint">No swaps into ZEC in this window.</p>;
       }
-      return <CapableByChainChart table={t} />;
+      return <CapableByChainChart wide={image !== undefined} table={t} />;
     }
     case "pools-to-majority": {
       if (!data.minerMonths || data.minerMonths.periods.length < 2) {
         return unavailable("The mining series");
       }
-      return <PoolsToMajorityChart series={data.minerMonths} />;
+      return <PoolsToMajorityChart {...drawn} series={data.minerMonths} />;
     }
     case "shielded-share": {
       const t = chartTable(slug, data, range);
@@ -981,6 +1019,7 @@ function Figure({
       const zec = (v: ChartCell) => (v === null ? "—" : formatZecWhole(v));
       return (
         <MultiLineChart
+          {...drawn}
           labels={tableLabels(t)}
           readoutLabels={tableReadout(t)}
           series={[{ name: "Shielded", values: column(t, 0), className: KIND_CLASSES.shielded }]}

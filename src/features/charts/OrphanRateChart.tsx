@@ -9,6 +9,12 @@ import { formatCount, formatSharePct, formatShareTick, formatUtc } from "@/lib/f
 
 export interface OrphanRateChartProps {
   series: OrphanRateSeries;
+  /**
+   * Set when it is drawn for an image: the width and the height of the plot, in CSS px. Only the
+   * drawing and its key are then shown, since the sheet around it carries the words.
+   */
+  renderedWidth?: number;
+  maxHeightPx?: number;
 }
 
 const DAY = 86_400;
@@ -56,7 +62,7 @@ function windowSpan(w: OrphanRateWindow, asOf: number): string | null {
  * each with the counts it is made of. A day before observation began is empty space, never a bar
  * of zero; a day with no orphan is a measured 0%.
  */
-export function OrphanRateChart({ series }: OrphanRateChartProps) {
+export function OrphanRateChart({ series, ...size }: OrphanRateChartProps) {
   const { days, windows, upgrade, asOf } = series;
   const values = days.map((d) => orphanRatePct(d) ?? NO_BLOCKS);
   const today = days.findIndex((d) => d.partial && d.timestamp + DAY > asOf);
@@ -69,29 +75,36 @@ export function OrphanRateChart({ series }: OrphanRateChartProps) {
     if (d.partial) return `${day}, from ${formatUtc(series.observingSince).slice(11)}`;
     return day;
   });
+  // An image is kept after the period ends.
+  const openNote = size.renderedWidth === undefined ? "so far" : "partial";
   const unobserved = ORPHAN_RATE_DAYS - days.length;
 
+  const bars = (
+    <StackedBarChart
+      {...size}
+      series={[{ key: "rate", label: "Orphan rate", colorClass: "text-series", values }]}
+      labels={days.map((d) => utcDayFromSeconds(d.timestamp))}
+      readoutLabels={readoutLabels}
+      ariaLabel="Orphaned blocks as a share of canonical blocks each UTC day, as this explorer's node observed them"
+      formatValue={rate}
+      formatTick={formatShareTick}
+      partial={today < 0 ? null : { index: today, note: openNote }}
+      marker={
+        markerIndex < 0 || upgrade === null ? null : { index: markerIndex, label: upgrade.name }
+      }
+      before={unobserved > 0 ? { slots: unobserved, note: "not yet observed" } : null}
+      readout="total"
+      totalLabel="Orphan rate"
+      contextRows={[
+        { name: "Orphans", values: days.map((d) => formatCount(d.orphans)) },
+        { name: "Blocks", values: days.map((d) => formatCount(d.blocks)) },
+      ]}
+    />
+  );
+  if (size.renderedWidth !== undefined) return bars;
   return (
     <div>
-      <StackedBarChart
-        series={[{ key: "rate", label: "Orphan rate", colorClass: "text-series", values }]}
-        labels={days.map((d) => utcDayFromSeconds(d.timestamp))}
-        readoutLabels={readoutLabels}
-        ariaLabel="Orphaned blocks as a share of canonical blocks each UTC day, as this explorer's node observed them"
-        formatValue={rate}
-        formatTick={formatShareTick}
-        partial={today < 0 ? null : { index: today, note: "so far" }}
-        marker={
-          markerIndex < 0 || upgrade === null ? null : { index: markerIndex, label: upgrade.name }
-        }
-        before={unobserved > 0 ? { slots: unobserved, note: "not yet observed" } : null}
-        readout="total"
-        totalLabel="Orphan rate"
-        contextRows={[
-          { name: "Orphans", values: days.map((d) => formatCount(d.orphans)) },
-          { name: "Blocks", values: days.map((d) => formatCount(d.blocks)) },
-        ]}
-      />
+      {bars}
 
       <StatGrid columns={5} className="mt-4">
         {windows.map((w) => {

@@ -1,9 +1,10 @@
 import type { BlockCard } from "@/domain";
 import { AddressLink } from "@/components/AddressLink";
-import { PrivacyShield, type PrivacyVariant } from "@/components/PrivacyShield";
+import { PrivacyShield } from "@/components/PrivacyShield";
 import { Redacted } from "@/components/Redacted";
 import { formatCount, formatUtc, formatZec } from "@/lib/format";
 import { CardFigures } from "./CardFigures";
+import { BLOCK_KINDS } from "./card-view";
 
 export interface AgentBlockCardProps {
   card: BlockCard;
@@ -11,12 +12,6 @@ export interface AgentBlockCardProps {
 
 /** Up to this many transactions, each is a shield; past it the counts alone are read. */
 const SHIELDS_SHOWN = 24;
-
-const KINDS: readonly { variant: PrivacyVariant; label: string }[] = [
-  { variant: "shielded", label: "fully shielded" },
-  { variant: "mixed", label: "mixed" },
-  { variant: "transparent", label: "transparent" },
-];
 
 function Miner({ miner }: Pick<BlockCard, "miner">) {
   if (miner.address !== null)
@@ -55,22 +50,24 @@ export function AgentBlockCard({ card }: AgentBlockCardProps) {
           {`${formatCount(card.txCount)} transaction${card.txCount === 1 ? "" : "s"}`}
         </p>
         <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-xs text-ink-dim">
-          {KINDS.filter(({ variant }) => card.contents[variant] > 0).map(({ variant, label }) => {
-            const n = card.contents[variant];
-            return (
-              <li key={variant} className="flex gap-2">
-                <span aria-hidden className="mt-px flex max-w-36 shrink-0 flex-wrap gap-1">
-                  {Array.from({ length: each ? n : 1 }, (_, i) => (
-                    <PrivacyShield key={i} variant={variant} />
-                  ))}
-                </span>
-                <span>
-                  {`${formatCount(n)} ${label}`}
-                  {variant === "transparent" && ", the coinbase included"}
-                </span>
-              </li>
-            );
-          })}
+          {BLOCK_KINDS.filter(({ variant }) => card.contents[variant] > 0).map(
+            ({ variant, label }) => {
+              const n = card.contents[variant];
+              return (
+                <li key={variant} className="flex gap-2">
+                  <span aria-hidden className="mt-px flex max-w-36 shrink-0 flex-wrap gap-1">
+                    {Array.from({ length: each ? n : 1 }, (_, i) => (
+                      <PrivacyShield key={i} variant={variant} />
+                    ))}
+                  </span>
+                  <span>
+                    {`${formatCount(n)} ${label}`}
+                    {variant === "transparent" && ", the coinbase included"}
+                  </span>
+                </li>
+              );
+            },
+          )}
         </ul>
       </div>
       <p className="mt-3 text-xs">

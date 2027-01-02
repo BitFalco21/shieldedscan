@@ -1,5 +1,6 @@
 import { tableCaveats, tableDays, tableSummary, tableTitle, type ShownTable } from "@/domain";
 import { CopyButton } from "@/components/CopyButton";
+import { ImageActions } from "@/components/ImageActions";
 import Link from "@/components/Link";
 import { capitalise } from "@/lib/format";
 import { AgentExchangesTable } from "./AgentExchangesTable";
@@ -59,6 +60,15 @@ export function AgentTable({ table }: AgentTableProps) {
           </span>
         ))}
         <span className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <span className="order-last w-full @lg:order-none @lg:w-auto">
+            <ImageActions
+              name={`shieldedscan-${table.kind}`}
+              frame={async () => {
+                const { TableSheet } = await import("./share/TableSheet");
+                return <TableSheet table={table} />;
+              }}
+            />
+          </span>
           <CopyButton value={tableCsv(table)} label="csv" withLabel="copy csv" />
           {page !== null && (
             // A new tab, as every link out of the conversation: it lives only in this one.

@@ -63,6 +63,14 @@ export interface StackedBarChartProps {
    */
   unstated?: readonly number[];
   onActiveChange?: (index: number | null) => void;
+  /**
+   * The chart's drawn width in CSS px, where the caller knows it: the ticks are then sized to render
+   * at the base size whatever the width (see `chartSize`). Without it the chart is drawn for a
+   * full-width page.
+   */
+  renderedWidth?: number;
+  /** The most the chart may stand, in CSS px, given `renderedWidth`. */
+  maxHeightPx?: number;
 }
 
 /**
@@ -89,6 +97,8 @@ export function StackedBarChart({
   contextRows = [],
   unstated = [],
   onActiveChange,
+  renderedWidth,
+  maxHeightPx,
 }: StackedBarChartProps) {
   // React's ids carry punctuation a `url(#…)` reference may not survive.
   const hatchId = `hatch-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -97,7 +107,11 @@ export function StackedBarChart({
   // the server render keep the fixed frame, so desktop is drawn exactly as before.
   const [measure, width] = useElementWidth<HTMLDivElement>();
   const phone = usePhoneViewport();
-  const { tickFont, height } = chartSize(false, phone ? width : undefined);
+  const { tickFont, height } = chartSize(
+    false,
+    renderedWidth ?? (phone ? width : undefined),
+    maxHeightPx,
+  );
   const n = labels.length;
   if (n === 0 || series.length === 0) return null;
 

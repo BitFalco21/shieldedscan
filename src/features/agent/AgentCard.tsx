@@ -1,12 +1,13 @@
 import type { EntityCard } from "@/domain";
 import { Badge } from "@/components/Badge";
 import { NEW_TAB } from "@/components/HashLink";
+import { ImageActions } from "@/components/ImageActions";
 import Link from "@/components/Link";
 import { PrivacyShield } from "@/components/PrivacyShield";
 import { AgentAddressCard } from "./AgentAddressCard";
 import { AgentBlockCard } from "./AgentBlockCard";
 import { AgentTxCard } from "./AgentTxCard";
-import { cardCaveat, cardPage, cardTitle } from "./card-view";
+import { cardCaveat, cardFile, cardPage, cardTitle, hasSheet } from "./card-view";
 
 export interface AgentCardProps {
   card: EntityCard;
@@ -54,6 +55,17 @@ export function AgentCard({ card }: AgentCardProps) {
       </div>
       <figcaption className="border-t border-edge-faint px-3 py-2 text-xs leading-relaxed text-ink-faint @lg:px-4">
         {caveat !== null && <span className="mb-1 block">{caveat}</span>}
+        {hasSheet(card) && (
+          <span className="mt-1 mr-4 mb-1 block @lg:inline-block">
+            <ImageActions
+              name={`shieldedscan-${cardFile(card)}`}
+              frame={async () => {
+                const { CardSheet } = await import("./share/CardSheet");
+                return <CardSheet card={card} />;
+              }}
+            />
+          </span>
+        )}
         <Link href={page.href} {...NEW_TAB} className="text-green hover:underline">
           <span aria-hidden>↗ </span>
           {page.label}

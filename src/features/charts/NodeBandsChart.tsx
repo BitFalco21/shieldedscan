@@ -13,6 +13,12 @@ export interface NodeBandsChartProps {
   what: string;
   /** The first recorded day: nothing before it exists, and the caption says so. */
   recordingSince: string | null;
+  /**
+   * Set when it is drawn for an image: the width and the height of the plot, in CSS px. Only the
+   * drawing and its key are then shown, since the sheet around it carries the words.
+   */
+  renderedWidth?: number;
+  maxHeightPx?: number;
 }
 
 /**
@@ -20,7 +26,7 @@ export interface NodeBandsChartProps {
  * answering nodes, which the readout states beside them. A day is the network as it stood at that
  * day's last crawl.
  */
-export function NodeBandsChart({ bands, what, recordingSince }: NodeBandsChartProps) {
+export function NodeBandsChart({ bands, what, recordingSince, ...size }: NodeBandsChartProps) {
   const pct = (n: number, j: number) => {
     const whole = bands.answering[j] ?? 0;
     return whole > 0 ? (100 * n) / whole : 0;
@@ -31,6 +37,7 @@ export function NodeBandsChart({ bands, what, recordingSince }: NodeBandsChartPr
   return (
     <div>
       <StackedBarChart
+        {...size}
         series={bands.keys.map((key, i) => ({
           key,
           label: bands.labels[i]!,
@@ -56,11 +63,13 @@ export function NodeBandsChart({ bands, what, recordingSince }: NodeBandsChartPr
         }))}
         highlight={highlight}
       />
-      <p className="mt-3 text-xs text-ink-faint">
-        Nodes that answered our crawler in each day&apos;s last 24 hours
-        {recordingSince ? `, recorded since ${recordingSince}` : ""}. Only nodes that accept
-        connections can be counted.
-      </p>
+      {size.renderedWidth === undefined && (
+        <p className="mt-3 text-xs text-ink-faint">
+          Nodes that answered our crawler in each day&apos;s last 24 hours
+          {recordingSince ? `, recorded since ${recordingSince}` : ""}. Only nodes that accept
+          connections can be counted.
+        </p>
+      )}
     </div>
   );
 }

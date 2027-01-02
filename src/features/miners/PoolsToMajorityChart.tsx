@@ -11,6 +11,12 @@ export interface PoolsToMajorityChartProps {
   series: MinerSeries;
   /** The numbers as a table under the bars: on `/miners`, where every chart carries one. */
   withTable?: boolean;
+  /**
+   * Set when it is drawn for an image: the width and the height of the plot, in CSS px. Only the
+   * drawing and its key are then shown, since the sheet around it carries the words.
+   */
+  renderedWidth?: number;
+  maxHeightPx?: number;
 }
 
 /**
@@ -37,8 +43,14 @@ const wholeTick = (v: number) => (Number.isInteger(v) ? formatCount(v) : "");
  * of them could only lower it. A month where every reviewed pool together mined less has no bar,
  * and its readout states the reviewed share it fell short with rather than a number of pools.
  */
-export function PoolsToMajorityChart({ series, withTable = false }: PoolsToMajorityChartProps) {
+export function PoolsToMajorityChart({
+  series,
+  withTable = false,
+  ...size
+}: PoolsToMajorityChartProps) {
   const months = poolsToMajority(series);
+  // An image is kept after the period ends.
+  const openNote = size.renderedWidth === undefined ? "so far" : "partial";
   const running = months.findIndex((m) => m.partial);
   const pct = (blocks: number, of: number) => {
     const p = blockSharePct(blocks, of);
@@ -49,6 +61,7 @@ export function PoolsToMajorityChart({ series, withTable = false }: PoolsToMajor
   return (
     <div>
       <StackedBarChart
+        {...size}
         series={[
           {
             key: "single",
@@ -68,7 +81,7 @@ export function PoolsToMajorityChart({ series, withTable = false }: PoolsToMajor
         ariaLabel={`How many reviewed mining pools, largest first, mined ${MAJORITY_PCT}% of each month's blocks`}
         formatValue={count}
         formatTick={wholeTick}
-        partial={running < 0 ? null : { index: running, note: "so far" }}
+        partial={running < 0 ? null : { index: running, note: openNote }}
         readout="total"
         totalLabel={`Pools needed for ${MAJORITY_PCT}%`}
         unstated={months.flatMap((m, i) => (m.pools === null ? [i] : []))}

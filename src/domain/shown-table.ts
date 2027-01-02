@@ -187,11 +187,12 @@ const some = (t: ExchangeTable | PoolTable, one: string, many: string): string =
     : `; only the ${t.rows.length === 1 ? one : `${t.rows.length} ${many}`} asked for`;
 
 /** What the table covers: the exact days, never only "30d". */
-export function tableDays(t: ShownTable): string {
-  const soFar = "unfinished" in t && t.unfinished ? ", today so far" : "";
+export function tableDays(t: ShownTable, lasting = false): string {
+  const unfinished = "unfinished" in t && t.unfinished;
+  const soFar = !unfinished ? "" : lasting ? ", read before the day ended" : ", today so far";
   switch (t.kind) {
     case "exchanges":
-      return `balance at the close of ${t.closing.day} (block ${formatCount(t.closing.height)}${soFar}), change since the close of ${t.changeFrom.day}${some(t, "exchange", "exchanges")}`;
+      return `balance ${unfinished && lasting ? "on" : "at the close of"} ${t.closing.day} (block ${formatCount(t.closing.height)}${soFar}), change since the close of ${t.changeFrom.day}${some(t, "exchange", "exchanges")}`;
     case "mining-pools":
       return `${t.fromDay} to ${t.toDay}${soFar}${some(t, "pool", "pools")}`;
     case "largest-transactions": {

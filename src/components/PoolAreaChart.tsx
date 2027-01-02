@@ -1,6 +1,6 @@
 import type { ShieldedSupplyPoint } from "@/domain";
 import { ChartHover } from "@/components/ChartHover";
-import { CHART_H, CHART_W, TICK_FONT, XAxis, YAxis, axisFrame } from "@/components/chart-axes";
+import { CHART_W, XAxis, YAxis, axisFrame, chartSize } from "@/components/chart-axes";
 
 export interface PoolAreaChartProps {
   points: ShieldedSupplyPoint[];
@@ -9,15 +9,29 @@ export interface PoolAreaChartProps {
    * pool balance defeats the point of a readout.
    */
   formatValue: (zat: number) => string;
+  /**
+   * The chart's drawn width in CSS px, where the caller knows it: the ticks are then sized to render
+   * at the base size whatever the width (see `chartSize`). Without it the chart is drawn for a
+   * full-width page.
+   */
+  renderedWidth?: number;
+  /** The most the chart may stand, in CSS px, given `renderedWidth`. */
+  maxHeightPx?: number;
 }
 
 /** Total shielded supply over time — the amber series, on the shared axis frame. */
-export function PoolAreaChart({ points, formatValue }: PoolAreaChartProps) {
+export function PoolAreaChart({
+  points,
+  formatValue,
+  renderedWidth,
+  maxHeightPx,
+}: PoolAreaChartProps) {
   if (points.length < 2) return null;
   const max = Math.max(...points.map((p) => p.totalZat));
   // Anchored at zero, deliberately: a min-clipped axis on a SUPPLY chart exaggerates every
   // wiggle into a cliff, and "how much ZEC is shielded" is a zero-based question.
-  const frame = axisFrame(points.length, max, formatValue, 0, TICK_FONT);
+  const { tickFont, height } = chartSize(false, renderedWidth, maxHeightPx);
+  const frame = axisFrame(points.length, max, formatValue, 0, tickFont, height);
   const line = points
     .map((p, i) => `${i ? "L" : "M"}${frame.x(i).toFixed(1)},${frame.y(p.totalZat).toFixed(1)}`)
     .join(" ");
@@ -37,7 +51,7 @@ export function PoolAreaChart({ points, formatValue }: PoolAreaChartProps) {
       plotEnd={frame.plotEnd}
     >
       <svg
-        viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+        viewBox={`0 0 ${CHART_W} ${height}`}
         className="h-auto w-full"
         preserveAspectRatio="none"
         role="img"

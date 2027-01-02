@@ -8,6 +8,7 @@
      warning is drawn in. Both are amber by default and remapped under the amber
      theme; nothing else reads --amber directly. Red is for negative deltas only.
    - --green-faint fails AA (1.9:1) and is decorative only, never content. */
+.share-frame,
 :root {
   /* The theme hue. Every colour below is oklch(L C var(--h)) with L and C fixed, so a theme
      sets this one number. Hex fallbacks for browsers without oklch() are in the @supports block
@@ -126,6 +127,7 @@
    Next's minifier folds duplicate custom-property declarations to the last one, so a hex
    line above each oklch() line would be dropped from the built CSS. */
 @supports not (color: oklch(0% 0 0)) {
+  .share-frame,
   :root {
     --bg: #050805;
     --panel: #0a120a;

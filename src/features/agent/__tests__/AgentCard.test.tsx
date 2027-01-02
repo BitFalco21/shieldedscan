@@ -53,7 +53,7 @@ describe("a transaction's card", () => {
     for (const restZat of [null, 99_990_000]) {
       const said = text({ ...spent, restZat });
       expect(said).not.toContain("Nothing but the fee");
-      expect(said).toContain("Not shown on this card");
+      expect(said).toContain("Not shown here");
       expect(said.includes("0.9999 ZEC went in beyond")).toBe(restZat !== null);
     }
   });
@@ -66,7 +66,7 @@ describe("a transaction's card", () => {
       restZat: null,
     });
     expect(said).toContain("Not in our index");
-    expect(said).not.toContain("Not shown on this card");
+    expect(said).not.toContain("Not shown here");
   });
 
   it("a side cut short, a zero balance and Sprout each have their own words", () => {

@@ -7,7 +7,7 @@ import Link from "@/components/Link";
 import { PrivacyShield } from "@/components/PrivacyShield";
 import { Redacted } from "@/components/Redacted";
 import { capitalise, formatCount, formatUtc, formatZec } from "@/lib/format";
-import { entriesText, feeWords, sideText } from "./card-view";
+import { emptyFrom, emptyTo, entriesText, feeWords, sideText } from "./card-view";
 
 export interface AgentTxCardProps {
   card: TxCard;
@@ -125,10 +125,8 @@ const Words = ({ children }: { children: string }) => (
 export function AgentTxCard({ card }: AgentTxCardProps) {
   const { inputs, outputs, pools, block } = card;
   const fee = feeWords(card);
-  // An empty side is our gap only where Sprout's amount is the missing one.
-  const unshown = pools.also.some((p) => p.zat === "not-carried")
-    ? "Not in our index"
-    : "Not shown on this card";
+  const from = emptyFrom(card);
+  const to = emptyTo(card);
   return (
     <>
       <p className="mb-3">
@@ -143,12 +141,9 @@ export function AgentTxCard({ card }: AgentTxCardProps) {
       </p>
       <div className="flex flex-col gap-2 @2xl:flex-row @2xl:items-center">
         <div className="min-w-0 space-y-2 @2xl:flex-1">
-          {card.txKind === "coinbase" && <Words>New coins and the block’s fees</Words>}
+          {from !== null && <Words>{from}</Words>}
           {inputs.entries > 0 && <TransparentBox side={inputs} noun="input" />}
           {pools.from.length > 0 && <PoolBox pools={pools.from} doing="spending" />}
-          {card.txKind !== "coinbase" && inputs.entries + pools.from.length === 0 && (
-            <Words>{unshown}</Words>
-          )}
         </div>
         <div className="flex items-center justify-center gap-3 @2xl:w-28 @2xl:flex-none @2xl:flex-col @2xl:gap-1">
           <span aria-hidden className="rotate-90 text-xl text-green @2xl:rotate-0">
@@ -167,9 +162,7 @@ export function AgentTxCard({ card }: AgentTxCardProps) {
         <div className="min-w-0 space-y-2 @2xl:flex-1">
           {outputs.entries > 0 && <TransparentBox side={outputs} noun="output" />}
           {pools.to.length > 0 && <PoolBox pools={pools.to} doing="receiving" />}
-          {outputs.entries + pools.to.length === 0 && (
-            <Words>{card.restZat === 0 ? "Nothing but the fee" : unshown}</Words>
-          )}
+          {to !== null && <Words>{to}</Words>}
         </div>
       </div>
       <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-1.5 text-xs">
