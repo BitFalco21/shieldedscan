@@ -22,6 +22,7 @@ export const WALLET_SERVERS: readonly WalletServer[] = [
   { host: "sa.zec.rocks", port: 443, operator: "zec.rocks" },
   { host: "zaino.unsafe.zec.rocks", port: 443, operator: "zec.rocks" },
   { host: "zec-node.cakewallet.com", port: 443, operator: "Cake Wallet" },
+  { host: "rpc.fastz.cash", port: 443, operator: "Zcash Labs" },
   { host: "lwd.zcashexplorer.app", port: 9067, operator: "community" },
   { host: "zec.0xrpc.io", port: 443, operator: "community" },
   { host: "lwd.z0n.jp", port: 443, operator: "community" },
