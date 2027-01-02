@@ -5,7 +5,7 @@
 # Everything is pinned. When Alpine replaces the package the build fails: read Tor's release notes,
 # then raise the version here. The key and Tor's state live in a mounted /var/lib/tor, owned by the
 # user the container runs as; the root file system can be read-only.
-FROM alpine:3.23.8@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 RUN apk add --no-cache tor=0.4.9.18-r0 && tor --list-modules | grep -q '^pow: yes$'
 COPY server/torrc /etc/tor/torrc
 USER 1000:1000
