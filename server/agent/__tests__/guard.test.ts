@@ -259,6 +259,12 @@ describe("sanitizeAnswer", () => {
     ])
       expect(sanitizeAnswer(`use ${address} now`), address).toBe("use [link removed] now");
     expect(sanitizeAnswer("use zcash.rotko.net.evil.example now")).toBe("use [link removed] now");
+    // What follows a port is read as a host of its own.
+    expect(sanitizeAnswer("peer.xyz:1.zec-bonus.vip/claim")).toBe("peer.xyz:[link removed]");
+    expect(sanitizeAnswer("z.cash:443.zec-bonus.vip/claim")).toBe("z.cash:[link removed]");
+    expect(sanitizeAnswer("zcash.rotko.net:443evil.com")).toBe("zcash.rotko.net:[link removed]");
+    for (const keep of ["zcash.rotko.net:443.", "zcash.rotko.net:443: a warning", "z.cash: see it"])
+      expect(sanitizeAnswer(keep)).toBe(keep);
   });
 
   it("reads an address without the punctuation that ends the sentence, and puts it back", () => {
