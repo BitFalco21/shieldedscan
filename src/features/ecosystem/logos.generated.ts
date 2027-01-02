@@ -77,6 +77,7 @@ export const ECOSYSTEM_LOGOS: ReadonlySet<string> = new Set([
   "project-tachyon",
   "qedit",
   "robinhood",
+  "rogue-infrastructure",
   "safepal",
   "sapling-cash",
   "sapling-crypto",

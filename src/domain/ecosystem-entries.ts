@@ -9,7 +9,7 @@ import type { EcosystemEntry } from "./ecosystem";
  * The day the list last changed, printed on the page as "Last updated on". Bump it in the
  * commit that adds, removes or rewrites an entry.
  */
-export const ECOSYSTEM_UPDATED_ON = "2026-12-31";
+export const ECOSYSTEM_UPDATED_ON = "2027-01-02";
 
 export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
   {
@@ -586,6 +586,13 @@ export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
     category: "mining",
     url: "https://fortitudemining.com/",
     source: "company mining ZEC on its own fleet, spun out of Foundry",
+  },
+  {
+    id: "rogue-infrastructure",
+    name: "Rogue Infra",
+    category: "mining",
+    url: "https://x.com/RogueInfra",
+    source: "Rogue Infrastructure Group · Zcash miner, named in blocks it mined through F2Pool",
   },
   {
     id: "zebra",

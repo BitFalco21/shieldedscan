@@ -172,6 +172,7 @@ HAND_SUPPLIED = {
     "zcast": "the channel's own picture: the page's icon is YouTube's",
     "zecforge": "the account's own picture: the page's icon is X's",
     "zcash-afrique": "the account's own picture: the page's icon is X's",
+    "rogue-infrastructure": "the account's own picture without its lettering: the page's icon is X's",
     "zentat": "public/icons/icon-128.png in its repository, whose owner is a person",
     "zk-radio": "the icon zcashesp.com declares, which it does not serve to a script",
 }
