@@ -249,7 +249,15 @@ describe("sanitizeAnswer", () => {
       expect(sanitizeAnswer(`[${host}](https://${host})`)).toBe(host);
       expect(sanitizeAnswer(`open https://${host}/`)).toBe("open [link removed]");
     }
-    expect(sanitizeAnswer("use zcash.rotko.net/claim now")).toBe("use [link removed] now");
+    for (const address of [
+      "zcash.rotko.net/claim",
+      "zcash.rotko.net:443/claim",
+      "lwd.zcashexplorer.app:9067/claim",
+      "z.cash:8443/claim",
+      "wallet.zcash.rotko.net",
+      "zec-bonus.vip:8443",
+    ])
+      expect(sanitizeAnswer(`use ${address} now`), address).toBe("use [link removed] now");
     expect(sanitizeAnswer("use zcash.rotko.net.evil.example now")).toBe("use [link removed] now");
   });
 
