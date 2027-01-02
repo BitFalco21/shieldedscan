@@ -7,8 +7,8 @@ import { START_CARDS, START_WINDOW_DAYS, type StartCardId } from "./start-questi
  *
  * Chosen here from what the answer was built with (its tables, its charts, the pages it cites), not
  * written by the model, so offering them costs nothing. A new one is asked of the live agent before it
- * joins the list: one it answers with a page of raw rows does not belong here. None ever carries an address or a transaction id, which may be the reader's own: those
- * are typed, never sent by a button.
+ * joins the list: one it answers with a page of raw rows does not belong here. None ever carries an
+ * address or a transaction id, which may be the reader's own: those are typed, never sent by a button.
  */
 
 export const MAX_NEXT_QUESTIONS = 3;
@@ -17,6 +17,8 @@ const card = (id: StartCardId): string => START_CARDS.find((c) => c.id === id)!.
 
 const Q = {
   exchangesHeld: card("exchanges"),
+  exchangesChanged: `which exchanges gained or lost the most ZEC in the last ${START_WINDOW_DAYS} days?`,
+  shieldingByDay: "how much ZEC was shielded and unshielded each day over the last 90 days?",
   poolsOverTime: card("pool-balances"),
   shieldedNow: card("shielded-now"),
   ironwood: "what is Ironwood?",
@@ -40,7 +42,7 @@ function afterTable(table: ShownTable): readonly string[] {
   switch (table.kind) {
     case "exchanges":
       return [
-        ...(table.request.sort === "held" ? [] : [Q.exchangesHeld]),
+        table.request.sort === "held" ? Q.exchangesChanged : Q.exchangesHeld,
         Q.largest,
         Q.shieldedNow,
         Q.priceYear,
@@ -62,7 +64,7 @@ function afterChart(chart: PlottedChart): readonly string[] {
   switch (spec?.family) {
     case "pool":
     case "supply":
-      return [Q.shieldedNow, Q.ironwood, Q.txKinds];
+      return [Q.shieldedNow, Q.shieldingByDay, Q.ironwood, Q.txKinds];
     case "shielding":
       return [Q.poolsOverTime, Q.shieldedNow, Q.txKinds];
     case "transactions":
@@ -87,10 +89,10 @@ const AFTER_PAGE: readonly (readonly [string, readonly string[]])[] = [
   ["/address/", [Q.exchangesHeld, Q.largest, Q.txKinds]],
   ["/block/", [Q.poolsByBlocks, Q.largest, Q.halvingNext]],
   ["/miners", [Q.poolsByBlocks, Q.difficulty, Q.halvingNext]],
-  ["/exchanges", [Q.exchangesHeld, Q.largest, Q.shieldedNow]],
+  ["/exchanges", [Q.exchangesChanged, Q.exchangesHeld, Q.largest]],
   ["/cross-chain", [Q.chains, Q.priceYear, Q.exchangesHeld]],
   ["/halving", [Q.halvingPrices, Q.difficulty, Q.poolsByReward]],
-  ["/shielded", [Q.poolsOverTime, Q.ironwood, Q.txKinds, Q.shieldedNow]],
+  ["/shielded", [Q.poolsOverTime, Q.shieldingByDay, Q.ironwood, Q.shieldedNow]],
   ["/mempool", [Q.typicalFee, Q.medianFee, Q.largest]],
   ["/analytics", [Q.txKinds, Q.medianFee, Q.largest]],
   ["/learn", [Q.shieldedNow, Q.poolsOverTime]],

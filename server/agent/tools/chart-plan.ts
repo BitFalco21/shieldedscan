@@ -68,6 +68,11 @@ export function chartPlan(req: ChartRequest, today: number): ChartPlan | ChartRe
     return reachCheck(entries, "day", req, today) ?? { grain: "day", fromDay: req.fromDay };
   }
   const spanDays = (Math.min(req.toDay, today + DAY_SECONDS) - req.fromDay) / DAY_SECONDS;
+  // Months asked for and drawn as weeks send the model off to fetch, and retype, the months.
+  const months = entries.every((e) => e.src.monthly !== undefined || e.src.dailyReachDays === null);
+  if (req.perMonth && months && spanDays >= MIN_MONTHLY_SPAN_DAYS) {
+    return { grain: "month", fromDay: req.fromDay };
+  }
   const grain: PlotGrain =
     spanDays <= DAILY_UP_TO_DAYS ? "day" : spanDays <= WEEKLY_UP_TO_DAYS ? "week" : "month";
   if (grain === "month") return { grain, fromDay: req.fromDay };

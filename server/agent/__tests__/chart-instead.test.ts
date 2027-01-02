@@ -147,8 +147,9 @@ describe("a series written out row by row", () => {
 
   it("is stopped only while the chart still fits in the turn", async () => {
     const outcomes = new Set<string>();
-    // The lookup's bill walks up to the turn's allowance, across the point where a chart stops fitting.
-    for (let spent = 0; spent <= 400_000; spent += 4_000) {
+    // The lookup's bill walks up to the turn's allowance, across the point where a chart stops fitting,
+    // in steps shorter than the stopped call's own cost.
+    for (let spent = 0; spent <= 400_000; spent += 16_000) {
       const r = await run([
         [done([LOOKUP], spent)],
         listing(20),
@@ -164,13 +165,27 @@ describe("a series written out row by row", () => {
     expect([...outcomes]).toEqual(["charted", "listed"]);
   });
 
-  it("is left alone when asked for, when short, with a chart drawn, or with charts off", async () => {
+  it("is stopped under a chart too, and needs no second one", async () => {
+    const r = await run([[done([CHART])], listing(20), [text("It fell."), done()]]);
+    expect(r.answer).toBe("It fell.");
+    expect(charted(r.events)).toBe(1);
+  });
+
+  it("is left alone under a chart of another period: the rows are then nowhere else", async () => {
+    const months = Array.from({ length: 12 }, (_, i) =>
+      text(`| 2025-${String(i + 1).padStart(2, "0")} | 4,201.12 |\n`),
+    );
+    const r = await run([[done([CHART])], [...months, done()]]);
+    expect(r.sent).toHaveLength(2);
+    expect(r.answer).toContain("2025-12");
+  });
+
+  it("is left alone when asked for, when short, or with charts off", async () => {
     const plain = [[done([LOOKUP])], listing(20)];
     const asked = await run(structuredClone(plain), "give me a table of Orchard's balance per day");
     const short = await run([[done([LOOKUP])], listing(10)]);
-    const drawn = await run([[done([CHART])], listing(20)]);
     const off = await run(structuredClone(plain), QUESTION, false);
-    for (const r of [asked, short, drawn, off]) {
+    for (const r of [asked, short, off]) {
       expect(r.sent).toHaveLength(2);
       expect(r.answer).toContain(day(9));
     }

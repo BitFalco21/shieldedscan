@@ -112,6 +112,7 @@ describe("make_chart's arguments", () => {
       fromDay: day("2016-10-28"),
       toDay: TODAY + DAY_SECONDS,
       range: "all",
+      perMonth: false,
     });
     expect(parse({ series: [S.price], range: "90d", type: "area" })).toMatchObject({
       fromDay: TODAY - 90 * DAY_SECONDS,
@@ -412,6 +413,119 @@ describe("what make_chart reads, and that every plotted number is one it read", 
       ),
     );
     expect(chart.series[0]!.values.every((v) => v !== null)).toBe(true);
+  });
+
+  describe("figures per month", () => {
+    const SWAPS = ["in", "out"].map((direction) => ({ family: "crosschain", direction }));
+    const grain = async (said: string, args: Record<string, unknown> = {}) => {
+      const r = await tools().dispatch(
+        "make_chart",
+        JSON.stringify({ series: [S.fees], range: "1y", ...args }),
+        said,
+      );
+      expect(r.chart, r.content).toBeDefined();
+      return r.chart!.grain;
+    };
+
+    it("are drawn per month when the reader asks for them, in their own words", async () => {
+      expect(await grain("how have fees changed over the last year?")).toBe("week");
+      for (const said of [
+        "fees each month over the last year",
+        "monthly fees",
+        "les frais par mois",
+        "comisiones por mes",
+        "taxas por mês",
+        "Gebühren pro Monat",
+        "每个月的费用",
+        "월별 수수료",
+        "fees for each of the last 12 months",
+        "fees by calendar month",
+        "taxas mensais",
+        "comisiones mes a mes",
+        "opłaty miesięcznie",
+        "aylık ücretler",
+      ]) {
+        expect(await grain(said), said).toBe("month");
+      }
+      // "This month" and "last month" name a window, not a grain.
+      expect(await grain("fees last month against this month")).toBe("week");
+      for (const said of ["by month end", "by month's end", "by month-end", "رسوم آخر شهرين"]) {
+        expect(await grain(`fees over the year, ${said}`), said).toBe("week");
+      }
+      expect(await grain("رسوم شهرية")).toBe("month");
+    });
+
+    it("keep the grain named last in the conversation", async () => {
+      expect(await grain("fees each month\nand the ones of Orchard?")).toBe("month");
+      expect(await grain("fees each month\nnow week by week")).toBe("week");
+      expect(await grain("daily fees\nactually make it monthly")).toBe("month");
+      for (const said of [
+        "in weeks please",
+        "pro Woche",
+        "semanal",
+        "по неделям",
+        "按周",
+        "주별",
+      ]) {
+        expect(await grain(`monthly fees\n${said}`), said).toBe("week");
+      }
+    });
+
+    it("read the monthly source, so each figure is the month's own", async () => {
+      const r = await tools().dispatch(
+        "make_chart",
+        JSON.stringify({ series: [S.fees], range: "1y" }),
+        "fees each month over the last year",
+      );
+      const chart = r.chart!;
+      expect(chart.series[0]!.values).toEqual(
+        chart.timestamps.map((t) => FEE_TOTALS.monthly.find((m) => m.timestamp === t)!.feeZat),
+      );
+      const swaps = await tools().dispatch(
+        "make_chart",
+        JSON.stringify({ series: SWAPS, range: "1y" }),
+        "swaps each month over the last year",
+      );
+      expect(swaps.chart?.grain, swaps.content).toBe("month");
+    });
+
+    it("stay per day where a month has no honest value, or holds fewer than two", async () => {
+      const median = { family: "fees", stat: "median", kind: "transparent" };
+      expect(await grain("median fee each month", { series: [median] })).toBe("day");
+      expect(await grain("fees per month", { range: "30d" })).toBe("day");
+    });
+
+    it("never call the month still running the lowest, though it may be the highest already", async () => {
+      const r = await tools().dispatch(
+        "make_chart",
+        JSON.stringify({ series: [S.fees], range: "1y" }),
+        "fees each month",
+      );
+      const chart = r.chart!;
+      expect(chart.partialLast).toBe(true);
+      const summary = (c: PlottedChart) =>
+        JSON.parse(
+          modelContent(c, FIXTURE_NOW_MS, { readTo: new Map(), late: "" })
+            .split("\n")
+            .slice(0, -1)
+            .join("\n")
+            .match(/\[\s*\{[\s\S]*\]/)![0],
+        )[0] as Record<"last" | "highest" | "lowest", { period: string }>;
+      const ends = (v: number): PlottedChart => ({
+        ...chart,
+        series: [{ ...chart.series[0]!, values: [...chart.series[0]!.values.slice(0, -1), v] }],
+      });
+      const low = summary(ends(1));
+      expect([low.highest.period, low.lowest.period]).not.toContain(low.last.period);
+      const record = summary(ends(9e15));
+      expect(record.highest.period).toBe(record.last.period);
+      expect(r.content).toContain("The lowest is of the finished months");
+      // A share of a month half done may still fall, so it is neither.
+      const share = { family: "mining", metric: "top1-share" };
+      const shares = await chartFor({ series: [share], range: "all" });
+      expect(shares.chart!.partialLast).toBe(true);
+      expect(shares.content).toContain("The highest and lowest are of the finished months");
+    });
   });
 
   it("keeps a pool's activation period as its real count, and starts where the pool does", async () => {

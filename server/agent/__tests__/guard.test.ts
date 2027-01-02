@@ -3,7 +3,7 @@ import { agentModel, DEFAULT_AGENT_EFFORT, DEFAULT_AGENT_MODEL } from "@/domain"
 import {
   FORMAT_DIRECTIVE_NOTICE,
   hasOutputFormatDirective,
-  listsASeries,
+  listedGrain,
   looksLikeToolCallMarkup,
   MAX_HISTORY_MESSAGES,
   MAX_NARRATION_CHARS,
@@ -1004,8 +1004,9 @@ That is **61.4%** of all transparent ZEC — the transparent total being 12,441,
   ],
 ];
 
-describe("listsASeries", () => {
+describe("listedGrain", () => {
   const ASKED = "how much ZEC was shielded each day over the last 90 days?";
+  const listsASeries = (answer: string, asked: string) => listedGrain(answer, asked) !== null;
   const day = (n: number) => new Date(Date.UTC(2026, 9, 1 + n)).toISOString().slice(0, 10);
   const rows = (n: number, of: (i: number) => string) =>
     Array.from({ length: n }, (_, i) => of(i)).join("\n");
@@ -1035,6 +1036,56 @@ describe("listsASeries", () => {
         ASKED,
       ),
     ).toBe(true);
+  });
+
+  it("knows months and days given without a year, across New Year", () => {
+    const names = "Aug Sep Oct Nov Dec Jan Feb Mar Apr May Jun Jul".split(" ");
+    const listed = (months: string[]) => months.map((m) => `| ${m} | 9 |`).join("\n");
+    expect(listsASeries(listed(names), ASKED)).toBe(true);
+    expect(listsASeries(listed([...names].reverse()), ASKED)).toBe(true);
+    const days = (i: number) =>
+      new Date(Date.UTC(2026, 11, 26 + i)).toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+    expect(
+      listsASeries(
+        rows(11, (i) => `| ${days(i)} | 9 |`),
+        ASKED,
+      ),
+    ).toBe(true);
+    // A figure per year is not one per day, a year and a day apart or not.
+    expect(
+      listsASeries(
+        rows(11, (i) => `| ${2016 + i}-01-01 | 9 |`),
+        ASKED,
+      ),
+    ).toBe(false);
+  });
+
+  it("names the period the rows step by", () => {
+    expect(listedGrain(table(11), ASKED)).toBe("day");
+    expect(
+      listedGrain(
+        rows(11, (i) => `| ${day(i * 7)} | 9 |`),
+        ASKED,
+      ),
+    ).toBe("week");
+    expect(
+      listedGrain(
+        rows(12, (i) => `| 2026-${String(i + 1).padStart(2, "0")} | 9 |`),
+        ASKED,
+      ),
+    ).toBe("month");
+  });
+
+  it("takes no sentence for a row, whatever its first word looks like", () => {
+    const ten = "Jul Aug Sep Oct Nov Dec Jan Feb Mar Apr".split(" ");
+    const short = ten.map((m) => `| ${m} | 9 |`).join("\n");
+    for (const after of ["May is still running.", "Maybe the clearest move.", "May"]) {
+      expect(listsASeries(`${short}\n\n${after}`, ASKED), after).toBe(false);
+    }
   });
 
   it("is settled while the eleventh row is still being written", () => {

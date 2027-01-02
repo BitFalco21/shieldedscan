@@ -2,7 +2,7 @@ import {
   CHART_INSTEAD_NOTICE,
   DELIBERATION_RETRY_NOTICE,
   MACHINERY_RETRY_NOTICE,
-  listsASeries,
+  listedGrain,
   looksLikeToolCallMarkup,
   namesOurMachinery,
   narrationText,
@@ -49,6 +49,7 @@ import {
   type DataExportCard,
   type PlottedChart,
   type ShownTable,
+  type PlotGrain,
 } from "@/domain";
 
 /**
@@ -516,7 +517,7 @@ async function* turn(
   let deliberationRetryUsed = false;
   /** One more, for a final round that ends with no text at all — see the answering branch. */
   let emptyRoundRetryUsed = false;
-  /** An answer writing a series out row by row is stopped once, for a chart (`listsASeries`). */
+  /** An answer writing a series out row by row is stopped once, for a chart (`listedGrain`). */
   let chartRetryUsed = false;
   let chartRefused = false;
 
@@ -524,10 +525,11 @@ async function* turn(
    * Whether a chart can still take the place of the rows being written, once the stopped call's
    * `cost` is paid: asked for with no room left to draw it, the reader would get neither.
    */
-  const chartWouldDo = (cost: Usage): boolean =>
+  const chartWouldDo = (listed: PlotGrain, cost: Usage): boolean =>
     !chartRetryUsed &&
     !chartRefused &&
-    charts.length === 0 &&
+    // Beside a chart of weeks, the months asked for are on the page nowhere else.
+    (charts.length === 0 || charts.some((c) => c.grain === listed)) &&
     toolBudget > 0 &&
     messages.at(-1)!.role === "tool" &&
     deps.tools.defs().some((d) => d.function.name === "make_chart") &&
@@ -604,8 +606,9 @@ async function* turn(
             if (text.length < event.text.length) overlong = true;
             if (text === "") continue;
             roundText += text;
-            if (mayChart && listsASeries(roundText, userText)) {
-              mayChart = chartWouldDo(estimate());
+            const listed = mayChart ? listedGrain(roundText, userText) : null;
+            if (listed !== null) {
+              mayChart = chartWouldDo(listed, estimate());
               listing = mayChart;
               if (listing) break;
             }
