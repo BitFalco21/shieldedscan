@@ -99,8 +99,8 @@ export interface Block {
    */
   fundingStreams: TransparentOutput[];
   /**
-   * Everything the coinbase paid out: subsidy plus fees, transparent outputs plus
-   * anything it shielded. Null only when the block carries no coinbase.
+   * Everything the coinbase paid out, transparent outputs plus anything it shielded: the
+   * subsidy less what a lockbox was credited, plus the fees it kept. Null only when the block carries no coinbase.
    */
   blockRewardZat: number | null;
   /**

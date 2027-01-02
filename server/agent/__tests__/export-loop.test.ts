@@ -154,8 +154,8 @@ const toolNames = (t: AgentTools) => t.defs().map((d) => d.function.name);
 const V75 = {
   prompt: "e2fad66ec284aacaf368c8be29af795ebdfeb9db93c3fe9329d5696856b14b2e",
   promptWithoutCharts: "43d8ba14e7fb0e8282c6666292907858afe6aab0545c7e7367237a112224a705",
-  defs: "ee1695f348e1dc8034983420e3a7af3b52702a5d7fba0af12759c748f313870a",
-  defsWithoutCharts: "a3b7a74b50bd4151592ec88890ef849837c04f108b1b86037e9f1469ba0b0e7f",
+  defs: "f4d168ff8ff9b2fc45d6bd4ecf35d0955bf51a7d18c5582f4e4ef2b74181335f",
+  defsWithoutCharts: "2e618f4ed50cd3be0bdce87cbe6b966a10f067afbf3ba2e4f5c98d6c68f75618",
 };
 
 describe("the off switch", () => {
@@ -166,26 +166,26 @@ describe("the off switch", () => {
       exports: false,
     });
 
-  it("leaves the prompt and the tool list exactly v121's", () => {
+  it("leaves the prompt and the tool list exactly v125's", () => {
     expect(sha(systemPromptFor({ charts: true, tables: false, exports: false }))).toBe(V75.prompt);
     expect(sha(systemPromptFor({ charts: false, tables: false, exports: false }))).toBe(
       V75.promptWithoutCharts,
     );
     expect(sha(JSON.stringify(off().defs()))).toBe(V75.defs);
     expect(sha(JSON.stringify(off(false).defs()))).toBe(V75.defsWithoutCharts);
-    expect(promptVersion({ exports: false, tables: false })).toBe(121);
+    expect(promptVersion({ exports: false, tables: false })).toBe(125);
   });
 
   it("is a version bump only when on", () => {
     expect(promptVersion({ exports: true, tables: true })).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe(124);
+    expect(SYSTEM_PROMPT_VERSION).toBe(128);
     expect(systemPromptFor({ charts: true, tables: true, exports: true })).toBe(SYSTEM_PROMPT);
     expect(SYSTEM_PROMPT.match(/## Data files/g)).toHaveLength(1);
     expect(systemPromptFor({ charts: true, tables: true, exports: false })).not.toMatch(
       /export_data|## Data files/,
     );
     // Without `make_table`, exactly what an agent with every other tool sent before it existed.
-    expect(promptVersion({ exports: true, tables: false })).toBe(122);
+    expect(promptVersion({ exports: true, tables: false })).toBe(126);
     expect(sha(systemPromptFor({ charts: true, tables: false, exports: true }))).toBe(
       "c1b858fcafe3edd061e25ded0d90053039137694e2726e11637a36855fbbd1fe",
     );
@@ -193,7 +193,7 @@ describe("the off switch", () => {
       tables: false,
     });
     expect(sha(JSON.stringify(withoutTables.defs()))).toBe(
-      "4daf24c648d70ea7c896f30000cda54ac6a27e45a4f7c49e931c0da1322a5b91",
+      "c268af51816e6022f9eae711647e452e15ac7f29ce58b925ea720497a61d81c6",
     );
     // Each section comes out whole, whichever else is there.
     expect(systemPromptFor({ charts: false, tables: true, exports: true })).toContain(

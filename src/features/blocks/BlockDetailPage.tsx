@@ -258,6 +258,10 @@ export function BlockDetailPage({
   const hasPrevious = oldestHeight !== null && block.height > oldestHeight;
   const hasNext = tipHeight !== null && block.height < tipHeight;
 
+  const paysOutLockbox = block.fundingStreams.some((o) =>
+    isLockboxDisbursementOutput(block.height, o),
+  );
+
   return (
     <>
       <PageHeader
@@ -345,7 +349,7 @@ export function BlockDetailPage({
         facts={[
           {
             label: "BLOCK REWARD",
-            hint: "Newly issued ZEC paid for mining this block. It halves on a fixed schedule, and part of it is directed to funding streams rather than to the miner.",
+            hint: `What this block's coinbase paid out: new ZEC, plus the miner's share of the fees${paysOutLockbox ? " and, in this block only, ZIP 271's payout from the dev fund lockbox" : ""}. New ZEC set aside in a protocol lockbox is not included.`,
             value: (
               <PublicAmount
                 zat={block.blockRewardZat}
@@ -368,7 +372,7 @@ export function BlockDetailPage({
             hint: "Read from the coinbase: the miner is its largest transparent output that consensus does not direct elsewhere. Zcash has no miner field, so this is derived rather than declared. A pool is named only where its payout address is on our reviewed list.",
             value: <MinerValue miner={block.miner} />,
           },
-          block.fundingStreams.some((o) => isLockboxDisbursementOutput(block.height, o))
+          paysOutLockbox
             ? {
                 label: "CONSENSUS OUTPUTS",
                 hint: "Outputs consensus directs away from the miner: the funding stream and, in this block only, ZIP 271's one-time payout from the dev fund lockbox.",
@@ -376,7 +380,7 @@ export function BlockDetailPage({
               }
             : {
                 label: "FUNDING STREAMS",
-                hint: "The share of each block reward that consensus directs to Zcash development funds rather than to the miner.",
+                hint: "Coinbase outputs that consensus directs to Zcash development funds rather than to the miner. What goes to a lockbox is not an output, so it is not listed here.",
                 value: <FundingStreamValue streams={block.fundingStreams} />,
               },
         ]}

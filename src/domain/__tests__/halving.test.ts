@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { targetSpacingSeconds } from "../consensus";
 import {
+  lockboxCreditsZat,
+  nu6MinerSubsidyZat,
   blockSubsidyZat,
   BLOCK_TARGET_SECONDS,
   BLOSSOM_HEIGHT,
@@ -284,5 +286,30 @@ describe("FUNDING_EXPIRY_BEFORE_NU61", () => {
     expect(FUNDING_EXPIRY_BEFORE_NU61).toBeGreaterThan(PAST_HALVING_HEIGHTS[1]!);
     expect(FUNDING_EXPIRY_BEFORE_NU61).toBeLessThan(nextHalvingHeight(3_533_753));
     expect((FUNDING_EXPIRY_BEFORE_NU61 - PAST_HALVING_HEIGHTS[0]!) % HALVING_INTERVAL).not.toBe(0);
+  });
+});
+
+describe("lockboxCreditsZat", () => {
+  // Each figure is the change in the node's own lockbox balances across that block.
+  it.each([
+    [2_726_400, 18_750_000, 0],
+    [2_726_401, 18_750_000, 0],
+    [3_543_405, 6_249_999, 0],
+    [3_684_999, 6_249_999, 0],
+    [3_685_000, 6_249_999, 4_166_666],
+    [3_729_634, 6_249_999, 4_166_666],
+  ])("matches the node's balances at %i", (height, nu6Zat, fdldfZat) => {
+    expect(lockboxCreditsZat(height)).toEqual({ nu6Zat, fdldfZat });
+  });
+
+  it("is null before NU6 and from the next halving, where no lockbox stream runs", () => {
+    expect(lockboxCreditsZat(2_726_399)).toBeNull();
+    expect(lockboxCreditsZat(6_132_389)).not.toBeNull();
+    expect(lockboxCreditsZat(6_132_390)).toBeNull();
+  });
+
+  it("makes up the whole subsidy with the miner's part from NU8", () => {
+    const { nu6Zat, fdldfZat } = lockboxCreditsZat(3_729_634)!;
+    expect(nu6MinerSubsidyZat(3_729_634) + nu6Zat + fdldfZat).toBe(scheduledSubsidyZat(3_729_634));
   });
 });

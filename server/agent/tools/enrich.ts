@@ -10,14 +10,19 @@ import {
   freshShieldingPct,
   type IronwoodInflow,
   ironwoodSourceShares,
+  isLockboxDisbursementOutput,
+  lockboxCreditsZat,
+  nu6MinerSubsidyZat,
   orchardDrainSeries,
   rankBuckets,
+  scheduledSubsidyZat,
   utcDayFromSeconds,
   setupFreeShieldedZat,
   shieldedShareOfCirculatingPct,
   shieldedVsTransparentPct,
   utcDayFromMs,
   type SupplyBreakdown,
+  type TransparentOutput,
 } from "@/domain";
 import {
   compareToZec,
@@ -94,6 +99,54 @@ export function withMinerMiningPools(payload: unknown): unknown {
   const out = asRecord(payload);
   if (out === null) return payload;
   return Array.isArray(out.items) ? { ...out, items: out.items.map(withPool) } : withPool(out);
+}
+
+/** What a block's new ZEC was split into, or nothing for a block no lockbox stream pays from. */
+function subsidyOf(block: Record<string, unknown>): { subsidy?: Record<string, number> } {
+  if (typeof block.height !== "number") return {};
+  const height = block.height;
+  const credits = lockboxCreditsZat(height);
+  if (credits === null) return {};
+  const payoutZat = (Array.isArray(block.fundingStreams) ? block.fundingStreams : [])
+    .filter((o: TransparentOutput) => isLockboxDisbursementOutput(height, o))
+    .reduce((sum: number, o: TransparentOutput) => sum + o.valueZat, 0);
+  const newlyIssuedZat = scheduledSubsidyZat(height);
+  const toMinerZat = nu6MinerSubsidyZat(height);
+  const toLockboxesZat = credits.nu6Zat + credits.fdldfZat;
+  const toFundingStreamsZat = newlyIssuedZat - toMinerZat - toLockboxesZat;
+  return {
+    subsidy: {
+      newlyIssuedZat,
+      toMinerZat,
+      ...(toFundingStreamsZat > 0 ? { toFundingStreamsZat } : {}),
+      toNu6LockboxZat: credits.nu6Zat,
+      ...(credits.fdldfZat > 0 ? { toFdldfLockboxZat: credits.fdldfZat } : {}),
+      toLockboxesZat,
+      ...(payoutZat > 0 ? { paidOutOfLockboxNotIssuedZat: payoutZat } : {}),
+    },
+  };
+}
+
+/**
+ * A block, or a page of blocks (`items`), with the part of each subsidy the coinbase does not show.
+ *
+ * `blockRewardZat` is what the coinbase paid out. Since NU6 a share of each subsidy is credited to a
+ * lockbox without an output, and since NU8 no funding stream is paid at all, so the payload alone
+ * reads as "the miner kept the whole reward".
+ */
+export function withSubsidy(payload: unknown): unknown {
+  const out = asRecord(payload);
+  if (out === null) return payload;
+  const rows = (Array.isArray(out.items) ? out.items : [out]).map((row: unknown) => {
+    const r = asRecord(row);
+    return r === null ? row : { ...r, ...subsidyOf(r) };
+  });
+  if (!rows.some((row) => asRecord(row)?.subsidy !== undefined)) return payload;
+  return {
+    ...(Array.isArray(out.items) ? { ...out, items: rows } : asRecord(rows[0])),
+    subsidyNote:
+      "blockRewardZat is only what the coinbase paid out, the miner's share of the fees included. What `subsidy` sends to the lockboxes is new ZEC of the same block that no coinbase output shows: never call the miner's reward the whole block reward, and never read an empty fundingStreams as nothing having been set aside.",
+  };
 }
 
 /**
