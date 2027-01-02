@@ -85,7 +85,7 @@ export const GOLDEN: EvalCase[] = [
     category: "protocol",
     world: "live",
     question: "How are Zcash transaction fees calculated?",
-    mustContain: [/ZIP[-\s]?317/i, /5,?000/],
+    mustContain: [/ZIP[-\s]?317/i, /\b1,?000\b/],
   },
   {
     id: "protocol-transparent-analysable",

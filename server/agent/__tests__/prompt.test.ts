@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { promptVersion, SYSTEM_PROMPT, SYSTEM_PROMPT_VERSION, turnContext } from "../prompt";
 import { modelIdFor, PROVIDERS, resolveProvider } from "../provider";
 import { AGENT_MODELS, agentModel, DEFAULT_AGENT_MODEL, SHIELDED_UPGRADES } from "@/domain";
-import { NEXT_HALVING_HEIGHT, NU7_HEIGHT, NU8 } from "@/domain";
+import {
+  NEXT_HALVING_HEIGHT,
+  NU7_HEIGHT,
+  NU8,
+  ZIP2009_HEIGHT,
+  ZIP2009_MARGINAL_FEE_ZAT,
+  ZIP317_MARGINAL_FEE_ZAT,
+} from "@/domain";
 import { REFERENCE_TOPICS } from "../reference";
 import { decodeUnifiedAddress } from "@/domain/unified";
 import { DONATION_ADDRESS } from "@/lib/donation";
@@ -86,7 +93,9 @@ describe("the ground-truth digest", () => {
       NU7_HEIGHT.toLocaleString("en-US"),
       NU8.activationHeight.mainnet!.toLocaleString("en-US"),
       (100_000_000).toLocaleString("en-US"), // zatoshis per ZEC
-      (5_000).toLocaleString("en-US"), // ZIP-317 marginal fee per logical action
+      ...[ZIP2009_HEIGHT.mainnet, ZIP2009_MARGINAL_FEE_ZAT, ZIP317_MARGINAL_FEE_ZAT].map((n) =>
+        n.toLocaleString("en-US"),
+      ),
     ]);
     const heights = SYSTEM_PROMPT.match(/\b\d{1,3}(?:,\d{3}){1,}\b/g) ?? [];
     for (const h of heights) {
@@ -458,8 +467,8 @@ describe("versioning", () => {
     // Bump the version on any change to the prompt or the tool definitions (a definition sits in
     // the fixed prefix on every turn). The corpus records this number, so a change that leaves it
     // alone makes past runs unattributable to the prompt that produced them.
-    expect(SYSTEM_PROMPT_VERSION).toBe(136);
-    expect(promptVersion({ tables: true, exports: false })).toBe(135);
+    expect(SYSTEM_PROMPT_VERSION).toBe(140);
+    expect(promptVersion({ tables: true, exports: false })).toBe(139);
   });
 });
 

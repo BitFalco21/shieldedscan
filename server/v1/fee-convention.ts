@@ -5,7 +5,7 @@ import {
   FEE_CONVENTION_ERA_NOTES,
   PUBLISH_EXCESS_TOTALS,
   ZEBRA_RELAY_FLOOR_PER_ACTION_ZAT,
-  ZIP2009_PROPOSED_MARGINAL_FEE_ZAT,
+  ZIP2009_MARGINAL_FEE_ZAT,
   ZIP317_MARGINAL_FEE_ZAT,
   type FeeConventionBucket,
 } from "@/domain";
@@ -30,7 +30,7 @@ import { SHAPE_PARAMS, applyShape, parseShape } from "./series-shape";
 
 /**
  * `/v1/analytics/fee-convention`: where each confirmed non-coinbase transaction's fee sits against
- * ZIP 317's conventional fee (5,000 zat × max(2, logical actions)), per day or month and privacy
+ * 5,000 zat × max(2, logical actions), ZIP 317's conventional fee before block 3,590,000, per day or month and privacy
  * kind, mixed transactions split by direction. From the tables `FeeConventionTracker` keeps; the
  * whole table set is memoised and cut in memory, so it rides `/v1`'s ordinary limits.
  *
@@ -71,7 +71,7 @@ const BELOW: readonly FeeConventionBucket[] = [
 ];
 
 export const FEE_CONVENTION_BASIS =
-  "ZIP 317's conventional fee, 5,000 zat × max(2, logical actions), against the fee each confirmed non-coinbase transaction paid. Logical actions come from the indexed transaction, or from the node's bytes for the transactions the index cannot split. ZIP 317 is a wallet convention, not consensus: below it is not invalid. Shares are over measured transactions; buckets partition them.";
+  "The fee each confirmed non-coinbase transaction paid, against 5,000 zat × max(2, logical actions) at every height. That was ZIP 317's conventional fee before block 3,590,000; it is 1,000 per action since. Logical actions come from the indexed transaction, or from the node's bytes for the transactions the index cannot split. ZIP 317 is a wallet convention, not consensus: below it is not invalid. Shares are over measured transactions; buckets partition them.";
 
 export function parseKind(raw: string | undefined): KindParam | null {
   if (raw === undefined || raw === "") return null;
@@ -325,10 +325,13 @@ export function buildFeeConvention(
 }
 
 export const FEE_CONVENTION_THRESHOLDS = {
-  convention: { perActionZat: ZIP317_MARGINAL_FEE_ZAT, status: "ZIP 317 Revisions 0–1, Active" },
+  convention: {
+    perActionZat: ZIP317_MARGINAL_FEE_ZAT,
+    status: "ZIP 317 Revisions 0–1, before block 3,590,000",
+  },
   zip2009: {
-    perActionZat: ZIP2009_PROPOSED_MARGINAL_FEE_ZAT,
-    status: "ZIP 317 Revision 2 (ZIP 2009), Proposed, from block 3,590,000",
+    perActionZat: ZIP2009_MARGINAL_FEE_ZAT,
+    status: "ZIP 317 Revision 2 (ZIP 2009), in force from block 3,590,000",
   },
   relayFloor: {
     perActionZat: ZEBRA_RELAY_FLOOR_PER_ACTION_ZAT,

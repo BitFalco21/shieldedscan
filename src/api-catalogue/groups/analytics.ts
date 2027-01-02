@@ -1894,7 +1894,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
       path: "/v1/analytics/fee-convention",
       title: "Fees against ZIP 317's convention",
       description:
-        "Transactions paying exactly ZIP 317's fee (5,000 zat × max(2, logical actions)), less or more, by day or month and kind, mixed by direction; also against 1,000 (ZIP 2009) and 400 per action.",
+        "Transactions paying exactly 5,000 zat × max(2, logical actions), less or more, by day or month and kind, mixed by direction; also 1,000, ZIP 317's fee from block 3,590,000, and 400.",
       params: [
         {
           name: "from",
@@ -1944,19 +1944,20 @@ export const ANALYTICS_GROUP: ApiGroup = {
     "name": "ShieldedScan",
     "url": "https://shieldedscan.xyz/charts/fee-convention"
   },
-  "basis": "ZIP 317's conventional fee, 5,000 zat × max(2, logical actions), against the fee each confirmed non-coinbase transaction paid. Logical actions come from the indexed transaction, or from the node's bytes for the transactions the index cannot split. ZIP 317 is a wallet convention, not consensus: below it is not invalid. Shares are over measured transactions; buckets partition them.",
+  "basis": "The fee each confirmed non-coinbase transaction paid, against 5,000 zat × max(2, logical actions) at every height. That was ZIP 317's conventional fee before block 3,590,000; it is 1,000 per action since. Logical actions come from the indexed transaction, or from the node's bytes for the transactions the index cannot split. ZIP 317 is a wallet convention, not consensus: below it is not invalid. Shares are over measured transactions; buckets partition them.",
   "caveats": [
     "Before ZIP 317 wallets (zcashd 5.5.0, 2023), fees followed ZIP 313's flat 1,000 zat and older defaults of 10,000; those fall into these buckets by coincidence, so a pre-2023 share at the convention is not evidence of following ZIP 317.",
-    "ZIP 2009's 1,000 zat per action (Proposed) is named from block 3,590,000; a fee at 1,000 per action before that block is not evidence of following it either."
+    "ZIP 317's fee is 1,000 zat per action from block 3,590,000 (ZIP 2009); a fee at 1,000 per action before that block is not evidence of following it. \`atConvention\`, \`belowConvention\` and \`aboveConvention\` compare with 5,000 throughout: from that block on, \`atZip2009\` is the share that paid the fee in force.",
+    "Transparent inputs count 150 bytes per action, as ZIP 317 says for blocks before 3,685,000 (NU8). Later blocks, where it says 160, are not measured yet."
   ],
   "thresholds": {
     "convention": {
       "perActionZat": 5000,
-      "status": "ZIP 317 Revisions 0–1, Active"
+      "status": "ZIP 317 Revisions 0–1, before block 3,590,000"
     },
     "zip2009": {
       "perActionZat": 1000,
-      "status": "ZIP 317 Revision 2 (ZIP 2009), Proposed, from block 3,590,000"
+      "status": "ZIP 317 Revision 2 (ZIP 2009), in force from block 3,590,000"
     },
     "relayFloor": {
       "perActionZat": 400,
@@ -2061,7 +2062,7 @@ export const ANALYTICS_GROUP: ApiGroup = {
   "asOf": 1765238400
 }`,
       notes: [
-        "ZIP 317 is a wallet convention, not consensus: a fee below it is not invalid. ZIP 2009's 1,000 per action is Proposed, and 400 per action is one node's relay policy; neither is the rule.",
+        "ZIP 317 is a wallet convention, not consensus: a fee below it is not invalid. It is 1,000 per action from block 3,590,000 (ZIP 2009) and was 5,000 before; 400 per action is one node's relay policy, never the convention.",
         "Shares are over `measured` transactions; `unmeasured` sits beside them. A transaction is unmeasured when its logical actions cannot be checked: every transaction of a day and version in which one failed a consistency check, and every block past the last network upgrade whose layout was verified.",
         "Before ZIP 317 wallets (zcashd 5.5.0, 2023), fees followed ZIP 313's flat 1,000 zat and older defaults of 10,000: a pre-2023 share at the convention is not evidence of following ZIP 317, and a fee at 1,000 per action before block 3,590,000 is not evidence of following ZIP 2009.",
       ],

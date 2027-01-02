@@ -7,7 +7,7 @@
  * What the whole network paid in fees over a period — miner revenue beyond the block
  * subsidy.
  *
- * Not the median fee: that is a property of ZIP-317 and barely moves, while this total is
+ * Not the median fee: that is set by ZIP-317's rate per action, while this total is
  * fee count × fee size and moves with demand.
  */
 export interface FeeTotalPoint {

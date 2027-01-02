@@ -108,7 +108,7 @@ export const GLOSSARY: readonly { term: string; definition: string }[] = [
   {
     term: "conventional fee",
     definition:
-      "ZIP 317: 5,000 zatoshis per logical action, with a minimum of two actions. `/v1/network/fees` gives the formula.",
+      "ZIP 317: 1,000 zatoshis per logical action, with a minimum of two actions (5,000 before block 3,590,000). `/v1/network/fees` gives the formula.",
   },
   {
     term: "unknowns",

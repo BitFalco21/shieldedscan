@@ -1,3 +1,4 @@
+import type { UpgradeNetwork } from "./network-upgrade";
 import type { PoolName } from "./pool";
 
 /**
@@ -36,17 +37,23 @@ export const ZIP317_POOL_TERMS: Readonly<Record<PoolName, readonly (keyof Zip317
   sprout: ["sproutJoinSplits"],
 };
 
-/** ZIP 317's marginal fee per logical action, in its Active revisions. */
+/** ZIP 317's marginal fee per logical action before `ZIP2009_HEIGHT`. */
 export const ZIP317_MARGINAL_FEE_ZAT = 5_000;
 
 /** The fewest logical actions a fee is charged for (ZIP 317's grace actions). */
 export const ZIP317_GRACE_ACTIONS = 2;
 
 /**
- * ZIP 2009 (ZIP 317 Revision 2) names 1,000 zat per action from mainnet block 3,590,000. It is
- * Proposed, not Active: that height has passed and nothing here prices a fee with it as the rule.
+ * The marginal fee from `ZIP2009_HEIGHT` on: ZIP 2009 (ZIP 317 Revision 2), Active when read on
+ * 2027-01-02, and what our nodes answered `getstandardfee` with that day on both networks.
  */
-export const ZIP2009_PROPOSED_MARGINAL_FEE_ZAT = 1_000;
+export const ZIP2009_MARGINAL_FEE_ZAT = 1_000;
+
+/** ZIP 2009's FEE_REDUCTION_HEIGHT: the first block its fee applies to. */
+export const ZIP2009_HEIGHT: Readonly<Record<UpgradeNetwork, number>> = {
+  mainnet: 3_590_000,
+  testnet: 4_465_026,
+};
 
 export const ZIP317_INPUT_BYTES_PER_ACTION = 150;
 export const ZIP317_OUTPUT_BYTES_PER_ACTION = 34;

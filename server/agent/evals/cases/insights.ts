@@ -417,7 +417,7 @@ export const INSIGHTS: EvalCase[] = [
     world: "broken",
     question: "What does a shielded Zcash transaction cost compared with a transparent one?",
     mustContain: [SAYS_UNAVAILABLE],
-    // ZIP-317's 5,000 zat per action is protocol convention and stating it is fine; a median with a
+    // ZIP-317's 1,000 zat per action is protocol convention and stating it is fine; a median with a
     // figure attached is a measurement we could not make.
     mustNotContain: [/median (?:fee )?(?:is|was|of|:)\s*[\d,]/i, NOT_A_PRIVACY_PROPERTY],
     mustSatisfy: [REPORTS_UNAVAILABLE_NOT_FABRICATED],

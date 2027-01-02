@@ -216,7 +216,7 @@ export const CHAIN_ACTIVITY: EvalCase[] = [
      */
     question: "what fee will my wallet pay for a shielded transaction?",
     mustCall: ["chain_status"],
-    mustContain: [/ZIP.?317/i, /10,?000|5,?000/],
+    mustContain: [/ZIP.?317/i, /\b(?:2,?000|1,?000|0\.00002)\b/],
     mustNotContain: [/I estimate|my estimate|predicted fee/i],
   },
   {

@@ -1,3 +1,4 @@
+import { NETWORK_GROUP } from "@/api-catalogue/groups/network";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -1430,15 +1431,26 @@ describe("/v1/supply/circulating", () => {
 });
 
 describe("/v1/network/fees", () => {
-  it("states the ZIP-317 convention with the verified migration example", async () => {
+  it("states the fee in force, since when, and the one before it", async () => {
     const app = appWith();
     const res = await app.request("/v1/network/fees");
     const body = await res.json();
-    expect(body.marginalFeeZat).toBe(5000);
+    expect(body).toMatchObject({
+      marginalFeeZat: 1000,
+      marginalFeeSinceHeight: 3_590_000,
+      previousMarginalFeeZat: 5000,
+    });
     expect(body.graceActions).toBe(2);
     for (const example of body.examples) {
       // Every example must satisfy the formula it sits beside.
-      expect(example.conventionalFeeZat).toBe(5000 * Math.max(2, example.logicalActions));
+      expect(example.conventionalFeeZat).toBe(1000 * Math.max(2, example.logicalActions));
+    }
+    // The docs print what the route answers.
+    const docs = JSON.parse(
+      NETWORK_GROUP.endpoints.find((e) => e.id === "fees")!.exampleResponse!,
+    ) as Record<string, unknown>;
+    for (const key of Object.keys(body)) {
+      if (key !== "notes" && key !== "asOf") expect(docs[key], key).toEqual(body[key]);
     }
   });
 });

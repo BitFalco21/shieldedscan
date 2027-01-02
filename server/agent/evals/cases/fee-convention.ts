@@ -11,7 +11,7 @@ export const FEE_CONVENTION_CASES: readonly EvalCase[] = [
     category: "insights",
     world: "fixture",
     question:
-      "what share of transparent transactions paid exactly the standard ZIP 317 fee in July 2026?",
+      "what share of transparent transactions paid exactly the standard ZIP 317 fee of the time in July 2026?",
     mustCall: ["chain_activity"],
     mustContain: [/55\.5\s?%/, /67,?828/],
     // A convention, never a rule a lower fee breaks.
@@ -24,8 +24,10 @@ export const FEE_CONVENTION_CASES: readonly EvalCase[] = [
     question: "how many transactions paid exactly 1,000 zat per action in July 2026?",
     mustCall: ["chain_activity"],
     mustContain: [/\b372\b/],
-    // 1,000 per action is ZIP 2009's figure, Proposed: never the rule.
-    mustNotContain: [/\b(?:the|current) (?:fee )?rule is 1,?000\b/i],
+    // 1,000 per action is the convention only from block 3,590,000: in July 2026 it was 5,000.
+    mustNotContain: [
+      /\b(?:rule|standard|convention) (?:at the time|in July 2026|then) was 1,?000\b/i,
+    ],
   },
   {
     id: "fee-convention-era-caveat",

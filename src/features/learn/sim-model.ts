@@ -33,12 +33,12 @@ export const SIM_ADDRESSES = {
 export const BUY_ZAT = 10_000_000;
 /** Each test transaction waits this long for its block (the real target is 25 seconds from NU7). */
 export const SIM_BLOCK_MS = 1_100;
-/** ZIP 317: 5,000 zatoshis per logical action, at least two. Real transactions of these shapes pay exactly this. */
+/** ZIP 317: 1,000 zatoshis per logical action, at least two; shielding and unshielding take three. */
 export const SIM_FEES: Readonly<Record<SimShape, number>> = {
-  transparent: 10_000,
-  shielding: 15_000,
-  shielded: 10_000,
-  unshielding: 15_000,
+  transparent: 2_000,
+  shielding: 3_000,
+  shielded: 2_000,
+  unshielding: 3_000,
 };
 const START_CASH_CENTS = 50_000;
 /** What a friend is sent by default, so a beginner can just press send. */

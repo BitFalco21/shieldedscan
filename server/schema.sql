@@ -771,10 +771,10 @@ CREATE TABLE IF NOT EXISTS mempool_tx (
   -- ZIP 317 logical actions from the transaction body, filled after the insert by a separate
   -- bounded queue. NULL: not fetched yet, or not knowable (never a guess).
   logical_actions  INTEGER,
-  -- ZIP 317's conventional fee at its Active marginal fee (5,000 zat per action; the domain's
-  -- ZIP317_MARGINAL_FEE_ZAT, pinned equal by a test). Unknown actions stay NULL: GREATEST(2, NULL)
-  -- is 2 in Postgres, which would state a fee for a transaction we never measured. ZIP 2009
-  -- (Proposed) names 1,000 zat per action from block 3,590,000; it is not what this column holds.
+  -- ZIP 317's conventional fee before block 3,590,000 (5,000 zat per action; the domain's
+  -- ZIP317_MARGINAL_FEE_ZAT, pinned equal by a test), not the 1,000 in force since (ZIP 2009).
+  -- Unknown actions stay NULL: GREATEST(2, NULL) is 2 in Postgres, which would state a fee for a
+  -- transaction we never measured.
   conventional_fee_zat BIGINT GENERATED ALWAYS AS (
     CASE WHEN logical_actions IS NULL THEN NULL ELSE 5000 * GREATEST(2, logical_actions) END
   ) STORED,

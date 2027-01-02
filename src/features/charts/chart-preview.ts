@@ -430,7 +430,7 @@ function headline(slug: ChartSlug, data: ChartData, nowSec: number): ChartPrevie
       if (pct === null || pct === undefined || measured === 0) return null;
       return {
         value: formatSharePct(pct),
-        caption: `of ${formatCount(measured)} transparent transactions paid ZIP 317's fee, ${utcDayFromSeconds(t.timestamps[i]!)}`,
+        caption: `of ${formatCount(measured)} transparent transactions paid 5,000 zats per action, ${utcDayFromSeconds(t.timestamps[i]!)}`,
       };
     }
     case "anonymity-set": {

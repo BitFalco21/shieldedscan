@@ -228,7 +228,7 @@ export const CHARTS: ChartEntry[] = [
     api: { docsId: "activity", path: "/v1/analytics/activity" },
     blurb: "What the whole network pays in fees — miner revenue beyond the block subsidy.",
     description: [
-      "The sum of every fee paid, per period. Deliberately not the same question as the median-fee chart: that one asks what a single transaction costs, which is set by ZIP-317 and barely moves, while this is fee count multiplied by fee size and rises and falls with demand. A reader who conflated the two would conclude the network's fee income is flat.",
+      "The sum of every fee paid, per period. Deliberately not the same question as the median-fee chart: that one asks what a single transaction costs, which is set by ZIP-317's rate per action, while this is fee count multiplied by fee size and rises and falls with demand. A reader who conflated the two would conclude the network's fee income is flat.",
       "This is the part of a miner's income that does not come from the block subsidy. It is small next to the subsidy today, which is the honest headline: Zcash's security budget is still overwhelmingly issuance, and the halving schedule means that fees will have to grow for that to change.",
       "The readout gives the blocks each total covers. If a block's fees could not be read, it says how many of the period's blocks the total rests on and marks it partial.",
     ],
@@ -238,10 +238,10 @@ export const CHARTS: ChartEntry[] = [
     title: "Fees against ZIP 317",
     category: "Fees",
     api: { docsId: "analytics-fee-convention", path: "/v1/analytics/fee-convention" },
-    blurb: "The share of each kind of transaction that paid exactly ZIP 317's fee.",
+    blurb: "The share of each kind of transaction that paid exactly 5,000 zatoshis per action.",
     description: [
-      "ZIP 317 sets a fee of 5,000 zatoshis per logical action, with a minimum of two. Each line is the share of a kind's measured transactions that paid exactly that; the rest paid less or more, and the readout gives the counts. Coinbase and mempool transactions are not counted, and a transaction whose size this explorer could not check is unmeasured rather than guessed.",
-      "Before ZIP 317 wallets shipped in 2023, a fee at the convention is not evidence of following it: the older flat 10,000-zatoshi default equals the convention for a two-action transaction. Likewise a fee of 1,000 per action, ZIP 2009's proposal, says nothing before block 3,590,000.",
+      "ZIP 317 set a fee of 5,000 zatoshis per logical action, with a minimum of two, and lowered it to 1,000 from block 3,590,000, mined on 19 November 2026. Each line is the share of a kind's measured transactions that paid exactly 5,000 per action, so from that block on it shows who still pays the earlier fee. Coinbase and mempool transactions are not counted, and a transaction whose size this explorer could not check is unmeasured rather than guessed.",
+      "Before ZIP 317 wallets shipped in 2023, a fee at the convention is not evidence of following it: the older flat 10,000-zatoshi default equals the convention for a two-action transaction. Blocks from 3,685,000 (NU8) on are not measured yet.",
     ],
   },
   {
@@ -286,7 +286,7 @@ export const CHARTS: ChartEntry[] = [
     blurb: "Daily average block size — block-space utilisation.",
     description: [
       "Average block size per day, against a consensus cap of 2 MB. This is the direct measure of block-space demand.",
-      "Read it carefully: a low line means no congestion, not no usage. Zcash blocks arrive on a fixed target interval whether full or nearly empty, and most carry kilobytes. The honest claim this chart supports is that block space is plentiful — fees stay at the ZIP-317 convention because nobody needs to outbid anyone.",
+      "Read it carefully: a low line means no congestion, not no usage. Zcash blocks arrive on a fixed target interval whether full or nearly empty, and most carry kilobytes. The honest claim this chart supports is that block space is plentiful, so nobody needs to outbid anyone.",
     ],
   },
   {

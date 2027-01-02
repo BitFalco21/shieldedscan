@@ -41,6 +41,9 @@ import {
   type TransparentAddress,
   type UnifiedReceiver,
   type UpgradeNetwork,
+  ZIP2009_HEIGHT,
+  ZIP2009_MARGINAL_FEE_ZAT,
+  ZIP317_MARGINAL_FEE_ZAT,
 } from "@/domain";
 import { COIN } from "@/lib/network";
 import type {
@@ -509,35 +512,38 @@ export function v1Routes(deps: V1Deps): Hono {
 
   // ------------------------------------------------------------------------- network
 
-  // ZIP-317 conventional fees are protocol convention, not a mempool estimate. The worked
-  // migration example is a real mainnet transaction.
+  // ZIP-317 conventional fees are protocol convention, not a mempool estimate. Both networks are
+  // past the heights that changed the fee and the input size, so this is the rule in force.
   app.get("/v1/network/fees", (c) => {
     rejectUnknownParams(c, []);
     setCache(c, "descriptor");
     return c.json({
       standard: "ZIP-317 conventional fee",
-      marginalFeeZat: 5000,
+      marginalFeeZat: ZIP2009_MARGINAL_FEE_ZAT,
+      marginalFeeSinceHeight: ZIP2009_HEIGHT[CHAIN_NETWORK],
+      previousMarginalFeeZat: ZIP317_MARGINAL_FEE_ZAT,
       graceActions: 2,
       formula: "conventionalFeeZat = marginalFeeZat * max(graceActions, logicalActions)",
       logicalActions:
-        "ceil(transparent input bytes / 150) or ceil(transparent output bytes / 34), whichever is larger, + 2 per Sprout joinsplit + max(Sapling spends, Sapling outputs) + Orchard actions + Ironwood actions",
+        "ceil(transparent input bytes / 160) or ceil(transparent output bytes / 34), whichever is larger, + 2 per Sprout joinsplit + max(Sapling spends, Sapling outputs) + Orchard actions + Ironwood actions; a version 7 transaction counts its inputs as ceil((5 × legacy input bytes + post-quantum input bytes) / 800) and adds 42 output bytes per post-quantum output",
       examples: [
         {
           description: "typical fully shielded transaction (2 actions)",
           logicalActions: 2,
-          conventionalFeeZat: 10000,
+          conventionalFeeZat: 2000,
         },
         {
           description:
-            "observed Orchard-to-Ironwood turnstile migration, mainnet block 3,428,150 (4 Orchard + 2 Ironwood actions)",
+            "six logical actions, as in the Orchard-to-Ironwood migration of mainnet block 3,428,150 (4 Orchard + 2 Ironwood), which paid 30,000 at the earlier 5,000 per action",
           logicalActions: 6,
-          conventionalFeeZat: 30000,
+          conventionalFeeZat: 6000,
         },
       ],
       notes: [
-        "wallets pay the conventional fee by default since ZIP-317; paying less risks eviction under mempool pressure",
-        "Ironwood actions counting as logical actions is verified against the captured migration above: 6 x 5,000 = the 30,000 zat it actually paid",
-        "the marginal fee here is ZIP 317's Active revisions; ZIP 2009 (ZIP 317 Revision 2, Proposed) lowers it to 1,000 zat from block 3,590,000, and each node's software sets the lowest fee it relays, which can be below either. ZIP 317 is a wallet standard, not consensus",
+        "ZIP 317 asks wallets to pay this fee. It is a wallet standard, not consensus, and not an estimate for a pending transaction",
+        `ZIP 2009 (ZIP 317 Revision 2) lowered the marginal fee from 5,000 to 1,000 zat from block ${ZIP2009_HEIGHT[CHAIN_NETWORK].toLocaleString("en-US")}`,
+        "before NU8, transparent inputs counted 150 bytes per action rather than 160 (ZIP 317 Revision 3)",
+        "each node's software also sets the lowest fee it relays, which can be lower than this",
       ],
       asOf: Math.floor(Date.now() / 1000),
     } satisfies V1Fees);
