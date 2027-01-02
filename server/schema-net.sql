@@ -101,9 +101,9 @@ CREATE INDEX IF NOT EXISTS net_probe_node_idx ON net_probe (host, port);
 CREATE INDEX IF NOT EXISTS net_probe_node_ok_idx ON net_probe (host, port) INCLUDE (ok);
 
 -- GeoLite2 range tables, loaded from MaxMind's CSV form by scripts/refresh-geoip.sh into
--- _staging twins and swapped in one transaction, so stale rows never linger. Postgres inet
--- containment (`network >>= ip`) with a GiST index is the whole lookup: no .mmdb reader, no new
--- dependency, and no node IP ever leaves the host.
+-- _next twins that then take their place. A column changed here is carried over; an index has to be
+-- changed in scripts/geoip-load.py as well. Postgres inet containment (`network >>= ip`) with a GiST
+-- index is the whole lookup: no .mmdb reader, no new dependency, and no node IP ever leaves the host.
 CREATE TABLE IF NOT EXISTS net_geo_block (
   network    CIDR NOT NULL,
   geoname_id BIGINT,
