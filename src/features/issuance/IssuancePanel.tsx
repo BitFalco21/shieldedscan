@@ -1,6 +1,6 @@
 "use client";
 
-import { REISSUANCE_START_HEIGHT } from "@/domain";
+import { REISSUANCE_START_HEIGHT, utcDayFromSeconds } from "@/domain";
 import { ChartLegend } from "@/components/ChartLegend";
 import { IssuanceChart } from "@/components/IssuanceChart";
 import { Unmeasured } from "@/components/Unmeasured";
@@ -15,6 +15,12 @@ export interface IssuancePanelProps {
    * halving's rate, so one figure has one place on the page.
    */
   perDay?: boolean;
+  /**
+   * Set when it is drawn for an image: the width and the height of the plot, in CSS px. Only the
+   * drawing and its key are then shown, since the sheet around it carries the words.
+   */
+  renderedWidth?: number;
+  maxHeightPx?: number;
 }
 
 function Figure({ label, children }: { label: string; children: React.ReactNode }) {
@@ -34,9 +40,30 @@ function Figure({ label, children }: { label: string; children: React.ReactNode 
  * Issued is the live supply (pools plus the NSM) at the block it was read at. The daily figure is
  * an estimate and says so; the chart's projected half carries estimated dates, never heights.
  */
-export function IssuancePanel({ snapshot, perDay = true }: IssuancePanelProps) {
+export function IssuancePanel({ snapshot, perDay = true, ...size }: IssuancePanelProps) {
   const [chartRef, chartWidth] = useElementWidth<HTMLDivElement>();
   const { issued, remainingZat, perDayZat, measured, outlook, now } = snapshot;
+  const curve = (
+    <>
+      <div ref={chartRef} className={size.renderedWidth === undefined ? "mt-4" : ""}>
+        <IssuanceChart
+          outlook={outlook}
+          now={now}
+          renderedWidth={size.renderedWidth ?? chartWidth}
+          maxHeightPx={size.maxHeightPx}
+          nowLabel={size.renderedWidth === undefined ? undefined : utcDayFromSeconds(now)}
+          ariaLabel="ZEC issued over time, observed to now and projected by the schedule to the sixth halving, against the 21 million cap"
+        />
+      </div>
+      <ChartLegend
+        items={[
+          { label: "Issued", className: "text-series", mark: "line" },
+          { label: "Projected", className: "text-series", mark: "dashed" },
+        ]}
+      />
+    </>
+  );
+  if (size.renderedWidth !== undefined) return curve;
   return (
     <div>
       <dl
@@ -60,20 +87,7 @@ export function IssuancePanel({ snapshot, perDay = true }: IssuancePanelProps) {
             : null}
         </p>
       ) : null}
-      <div ref={chartRef} className="mt-4">
-        <IssuanceChart
-          outlook={outlook}
-          now={now}
-          renderedWidth={chartWidth}
-          ariaLabel="ZEC issued over time, observed to now and projected by the schedule to the sixth halving, against the 21 million cap"
-        />
-      </div>
-      <ChartLegend
-        items={[
-          { label: "Issued", className: "text-series", mark: "line" },
-          { label: "Projected", className: "text-series", mark: "dashed" },
-        ]}
-      />
+      {curve}
       <p className="mt-2 text-xs leading-relaxed text-ink-faint">
         Solid: issued at each day&apos;s closing block. Dashed: the schedule ahead, dated at the
         observed block rate, so every date is an estimate. From block{" "}

@@ -19,6 +19,10 @@ export interface IssuanceChartProps {
   ariaLabel: string;
   /** The chart's drawn width in CSS px, so its text renders at the base size. See `MultiLineChart`. */
   renderedWidth?: number;
+  /** The most the chart may stand, in CSS px, given `renderedWidth`. */
+  maxHeightPx?: number;
+  /** What the rule at `now` is called: a picture that is kept names the day instead. */
+  nowLabel?: string;
 }
 
 /** Hover positions: about one a month, evenly spaced in time so the crosshair tracks the clock. */
@@ -39,13 +43,20 @@ const markerLabel = (event: IssuanceEvent) => `halving ${event.index}`;
  * instants over the same span, which keeps `ChartHover`'s crosshair on the clock. The y axis is
  * thirds of the cap, so the cap is the top gridline and the curve's approach to it reads directly.
  */
-export function IssuanceChart({ outlook, now, ariaLabel, renderedWidth }: IssuanceChartProps) {
+export function IssuanceChart({
+  outlook,
+  now,
+  ariaLabel,
+  renderedWidth,
+  maxHeightPx,
+  nowLabel = "now",
+}: IssuanceChartProps) {
   const { observed, projected, events } = outlook;
   const first = observed[0] ?? projected[0];
   const last = projected[projected.length - 1];
   if (first === undefined || last === undefined || last.at <= first.at) return null;
 
-  const { tickFont, height } = chartSize(false, renderedWidth);
+  const { tickFont, height } = chartSize(false, renderedWidth, maxHeightPx);
   const markerFont = Math.round(tickFont * (10 / 11));
   const rowH = markerFont * 1.4;
   const ticks = [0, 1, 2, 3].map((k) => (MAX_SUPPLY_ZAT * k) / 3);
@@ -76,7 +87,7 @@ export function IssuanceChart({ outlook, now, ariaLabel, renderedWidth }: Issuan
   const charW = tickCharW(markerFont) + markerFont * 0.1;
   const rowEnds = Array.from({ length: LABEL_ROWS }, () => -Infinity);
   const markers = [
-    { label: "now", at: now },
+    { label: nowLabel, at: now },
     ...events.map((e) => ({ label: markerLabel(e), at: e.at })),
   ]
     .filter((m) => m.at >= first.at && m.at <= last.at)

@@ -36,6 +36,8 @@ export interface FlowBalanceChartProps {
    * `chartSize`). Without it the chart is drawn for a full-width page.
    */
   renderedWidth?: number;
+  /** The most the chart may stand, in CSS px, given `renderedWidth`. */
+  maxHeightPx?: number;
 }
 
 /**
@@ -60,6 +62,7 @@ export function FlowBalanceChart({
   formatTick = formatValue,
   readoutLabels,
   renderedWidth,
+  maxHeightPx,
 }: FlowBalanceChartProps) {
   if (points.length === 0) return null;
 
@@ -77,7 +80,7 @@ export function FlowBalanceChart({
   // The readout's net is a stated amount and keeps full precision; the axis ticks need less.
   const signed = signedWith(formatValue);
   const signedTick = signedWith(formatTick);
-  const { tickFont, height: chartH } = chartSize(false, renderedWidth);
+  const { tickFont, height: chartH } = chartSize(false, renderedWidth, maxHeightPx);
   const { max: reach, ticks } = niceAxis(-maxAbs, maxAbs, { symmetric: true, label: signedTick });
   const padL =
     Math.max(...ticks.map((t) => signedTick(t).length)) * tickCharW(tickFont) + CHART_GUTTER_GAP;

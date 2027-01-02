@@ -1,7 +1,14 @@
 "use client";
 
 import { useId, useState } from "react";
-import { chartCaption, chartCaveats, chartSeries, type PlottedChart } from "@/domain";
+import {
+  chartCaption,
+  chartCaveats,
+  chartSeries,
+  utcDayFromSeconds,
+  type PlottedChart,
+} from "@/domain";
+import { ImageActions } from "@/components/ImageActions";
 import Link from "@/components/Link";
 import { ChartLegend } from "@/components/ChartLegend";
 import { MultiLineChart } from "@/components/MultiLineChart";
@@ -116,6 +123,15 @@ export function AgentChart({ chart }: AgentChartProps) {
         >
           {tableOpen ? "hide table" : "show table"}
         </button>
+        <span className="order-last w-full sm:order-none sm:w-auto">
+          <ImageActions
+            name={`shieldedscan-chart-${utcDayFromSeconds(chart.timestamps.at(-1)!)}`}
+            frame={async () => {
+              const { ChartSheet } = await import("./share/ChartSheet");
+              return <ChartSheet chart={chart} />;
+            }}
+          />
+        </span>
         {chartLinks(chart).map((link) => (
           // A new tab, as the sources open: the conversation lives only in this tab.
           <Link

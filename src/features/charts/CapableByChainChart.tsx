@@ -6,6 +6,8 @@ import { FOLDED_KEY, type ChartTable } from "./chart-table";
 export interface CapableByChainChartProps {
   /** The "chain" table `chartTable` builds for the window shown: one row per source chain. */
   table: ChartTable;
+  /** One line per chain whatever the window's width, for an image. */
+  wide?: boolean;
 }
 
 /** Column positions in the table, by name, so the figure reads what the CSV prints. */
@@ -20,7 +22,7 @@ const col = (t: ChartTable, name: string) => t.columns.indexOf(name);
  * The bar's length is an SVG `width`, so `src/` keeps its no-inline-style rule; its numbers are
  * text, so the SVG is decoration and is hidden from a screen reader.
  */
-export function CapableByChainChart({ table }: CapableByChainChartProps) {
+export function CapableByChainChart({ table, wide = false }: CapableByChainChartProps) {
   const at = {
     chains: col(table, "chains"),
     pct: col(table, "capable_pct"),
@@ -44,13 +46,19 @@ export function CapableByChainChart({ table }: CapableByChainChartProps) {
         return (
           <li
             key={key}
-            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[10rem_minmax(0,1fr)_12rem]"
+            className={`grid items-center gap-x-3 gap-y-1 text-sm ${
+              wide
+                ? "grid-cols-[10rem_minmax(0,1fr)_12rem]"
+                : "grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[10rem_minmax(0,1fr)_12rem]"
+            }`}
           >
             <span className="flex min-w-0 items-center gap-2">
               {folded ? null : <ChainLogo chain={key} />}
-              <span className="truncate text-ink">{name}</span>
+              <span className={`text-ink ${wide ? "whitespace-nowrap" : "truncate"}`}>{name}</span>
             </span>
-            <span className="text-right text-xs text-ink-dim tabular-nums sm:order-last">
+            <span
+              className={`text-right text-xs text-ink-dim tabular-nums ${wide ? "order-last" : "sm:order-last"}`}
+            >
               {pct === null ? (
                 <span className="text-ink-faint">no address published</span>
               ) : (
@@ -67,7 +75,7 @@ export function CapableByChainChart({ table }: CapableByChainChartProps) {
               ) : null}
             </span>
             <svg
-              className="col-span-2 h-2.5 w-full sm:col-span-1"
+              className={`h-2.5 w-full ${wide ? "" : "col-span-2 sm:col-span-1"}`}
               viewBox="0 0 100 10"
               preserveAspectRatio="none"
               aria-hidden="true"

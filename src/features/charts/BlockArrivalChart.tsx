@@ -18,6 +18,12 @@ export interface BlockArrivalChartProps {
   series: BlockArrivalSeries;
   /** The days to draw, already windowed by the range toggle: the chart-table's own rows. */
   table: ChartTable;
+  /**
+   * Set when it is drawn for an image: the width and the height of the plot, in CSS px. Only the
+   * drawing and its key are then shown, since the sheet around it carries the words.
+   */
+  renderedWidth?: number;
+  maxHeightPx?: number;
 }
 
 /** Whole seconds; a negative age is a miner's clock ahead of ours and prints as such. */
@@ -33,7 +39,7 @@ const columnOf = (t: ChartTable, name: string) => {
  * that day in the readout, then the last 30 days by pool, each a range from its median to its 90th
  * percentile. A day or a pool with too few measured blocks states no figure; it is never zero.
  */
-export function BlockArrivalChart({ series, table }: BlockArrivalChartProps) {
+export function BlockArrivalChart({ series, table, ...size }: BlockArrivalChartProps) {
   const labels = table.timestamps.map((ts) => utcDayFromSeconds(ts));
   const partial = columnOf(table, "partial");
   const fmt = (v: number | null) => (v === null ? "too few blocks" : seconds(v));
@@ -44,36 +50,42 @@ export function BlockArrivalChart({ series, table }: BlockArrivalChartProps) {
   const month = series.windows.find((w) => w.window === "30d") ?? null;
   const phone = usePhoneViewport();
 
+  const lines = (
+    <MultiLineChart
+      {...size}
+      labels={labels}
+      readoutLabels={labels.map((l, i) => (partial[i] === 1 ? `${l}, so far` : l))}
+      series={[
+        { name: "Median", values: columnOf(table, "median_s"), className: RANKED_LINES[0] },
+        {
+          name: "90th percentile",
+          values: columnOf(table, "p90_s"),
+          className: RANKED_LINES[0],
+          dashed: true,
+        },
+      ]}
+      formatValue={seconds}
+      formatTick={seconds}
+      phone={phone}
+      ariaLabel="Median and 90th-percentile age of each day's blocks, by their header timestamp, when this explorer's node stored them"
+      contextRows={[
+        {
+          name: "Blocks measured",
+          values: columnOf(table, "measured").map((v) => formatCount(v ?? 0)),
+        },
+        {
+          name: "Stored late, left out",
+          values: columnOf(table, "late").map((v) => formatCount(v ?? 0)),
+        },
+        ...poolRows,
+      ]}
+    />
+  );
+  if (size.renderedWidth !== undefined) return lines;
+
   return (
     <div>
-      <MultiLineChart
-        labels={labels}
-        readoutLabels={labels.map((l, i) => (partial[i] === 1 ? `${l}, so far` : l))}
-        series={[
-          { name: "Median", values: columnOf(table, "median_s"), className: RANKED_LINES[0] },
-          {
-            name: "90th percentile",
-            values: columnOf(table, "p90_s"),
-            className: RANKED_LINES[0],
-            dashed: true,
-          },
-        ]}
-        formatValue={seconds}
-        formatTick={seconds}
-        phone={phone}
-        ariaLabel="Median and 90th-percentile age of each day's blocks, by their header timestamp, when this explorer's node stored them"
-        contextRows={[
-          {
-            name: "Blocks measured",
-            values: columnOf(table, "measured").map((v) => formatCount(v ?? 0)),
-          },
-          {
-            name: "Stored late, left out",
-            values: columnOf(table, "late").map((v) => formatCount(v ?? 0)),
-          },
-          ...poolRows,
-        ]}
-      />
+      {lines}
 
       {month === null ? null : <PoolRanges window={month} />}
 

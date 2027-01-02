@@ -18,6 +18,12 @@ export interface RankedBarsChartProps {
   /** A summed amount in the key, rounded to a width the column holds. */
   formatSum: (value: number) => string;
   formatTick: (value: number) => string;
+  /**
+   * Set when it is drawn for an image: the width and the height of the plot, in CSS px. The key
+   * then stands under the bars, whatever the window's width.
+   */
+  renderedWidth?: number;
+  maxHeightPx?: number;
 }
 
 /**
@@ -35,6 +41,7 @@ export function RankedBarsChart({
   formatValue,
   formatSum,
   formatTick,
+  ...size
 }: RankedBarsChartProps) {
   const [active, setActive] = useState<number | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
@@ -63,8 +70,15 @@ export function RankedBarsChart({
   const period = active === null ? `${readoutLabels[0]} – ${lastDay}` : (readouts[active] ?? "");
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-start">
+    <div
+      className={
+        size.renderedWidth === undefined
+          ? "grid gap-5 lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-start"
+          : "grid gap-3"
+      }
+    >
       <StackedBarChart
+        {...size}
         series={series}
         labels={labels}
         readoutLabels={readouts}

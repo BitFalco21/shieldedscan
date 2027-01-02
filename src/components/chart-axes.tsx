@@ -36,15 +36,18 @@ export const PHONE_CHART_H = 640;
 /**
  * Tick size and frame height in SVG units. A measured width sizes the ticks to render at
  * `TICK_FONT` px (never below the base size), and the frame grows with them up to the phone's
- * height; otherwise `phone` picks one of the two fixed sizes.
+ * height; otherwise `phone` picks one of the two fixed sizes. `maxHeightPx` caps the height a
+ * measured chart is drawn at: its ticks keep their size and only the plot gets shorter.
  */
 export function chartSize(
   phone: boolean,
   renderedWidth?: number,
+  maxHeightPx = Infinity,
 ): { tickFont: number; height: number } {
   if (renderedWidth !== undefined && renderedWidth > 0) {
     const tickFont = Math.max(TICK_FONT, (TICK_FONT * CHART_W) / renderedWidth);
-    return { tickFont, height: Math.min(PHONE_CHART_H, (CHART_H * tickFont) / TICK_FONT) };
+    const height = Math.min(PHONE_CHART_H, (CHART_H * tickFont) / TICK_FONT);
+    return { tickFont, height: Math.min(height, (maxHeightPx * CHART_W) / renderedWidth) };
   }
   return phone
     ? { tickFont: PHONE_TICK_FONT, height: PHONE_CHART_H }

@@ -11,7 +11,8 @@ const CSS = readStylesheet();
 
 /** The declarations inside the OKLCH fallback block, as `--token` → `#hex`. */
 function fallbackPalette(): Record<string, string> {
-  const block = /@supports not \(color: oklch\([^)]*\)\) \{\s*:root \{([^}]*)\}/.exec(CSS);
+  const block =
+    /@supports not \(color: oklch\([^)]*\)\) \{\s*\.share-frame,\s*:root \{([^}]*)\}/.exec(CSS);
   if (!block) throw new Error("the @supports OKLCH fallback block is gone from globals.css");
   const out: Record<string, string> = {};
   for (const [, name, hex] of block[1]!.matchAll(/(--[\w-]+):\s*(#[0-9a-fA-F]{3,8});/g)) {

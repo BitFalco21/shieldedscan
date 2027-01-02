@@ -2,10 +2,12 @@
 
 import type { ChartRange } from "@/domain";
 import { CopyButton } from "@/components/CopyButton";
+import { ImageActions } from "@/components/ImageActions";
 import { siteUrl } from "@/lib/site";
 import type { ChartSlug } from "./catalog";
 import type { ChartData } from "./chart-data";
 import { chartCsv, chartTable } from "./chart-table";
+import { hasImage, imageName } from "./share/has-image";
 
 export interface ChartActionsProps {
   slug: ChartSlug;
@@ -14,7 +16,8 @@ export interface ChartActionsProps {
 }
 
 /**
- * A chart page's two actions: download what is plotted, and copy a link that opens on it.
+ * A chart page's actions: take it as an image, download what is plotted, and copy a link that opens
+ * on it.
  *
  * The CSV is built in the browser from the data already on the page, for exactly the range shown:
  * nothing is fetched and nothing leaves the machine. Blob and anchor click, as `ExportJsonButton`
@@ -41,6 +44,15 @@ export function ChartActions({ slug, data, range }: ChartActionsProps) {
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs">
+      {hasImage(slug, data, range) && (
+        <ImageActions
+          name={imageName(slug, range, data.asOf)}
+          frame={async () => {
+            const { ChartSheet } = await import("./share/ChartSheet");
+            return <ChartSheet slug={slug} data={data} range={range} />;
+          }}
+        />
+      )}
       <button
         type="button"
         onClick={download}
@@ -51,7 +63,7 @@ export function ChartActions({ slug, data, range }: ChartActionsProps) {
         csv
       </button>
       <span className="inline-flex h-8 items-center rounded-xs border border-edge px-3 text-ink-dim">
-        <CopyButton value={link} label="link to this chart" withLabel />
+        <CopyButton value={link} label="link to this chart" withLabel="copy link" />
       </span>
     </div>
   );
