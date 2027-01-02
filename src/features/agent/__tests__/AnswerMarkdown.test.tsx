@@ -221,6 +221,15 @@ describe("a model-authored link to an entity page", () => {
     expect(screen.getByText(/a b c d/)).toBeTruthy();
   });
 
+  it("links a listed project by its exact address, and keeps only the label of anything else", () => {
+    render(
+      <AnswerMarkdown text="[Rogue Infra](https://x.com/RogueInfra) and [a](https://x.com/RogueInfra?q=1) [b](https://x.com/someone)" />,
+    );
+    const links = screen.getAllByRole("link");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["https://x.com/RogueInfra"]);
+    expect(links[0]!.getAttribute("rel")).toContain("noreferrer");
+  });
+
   it("still renders a link to a non-entity page", () => {
     render(<AnswerMarkdown text="See [the analytics page](/analytics) for the series." />);
     expect(screen.getByRole("link").getAttribute("href")).toBe("/analytics");

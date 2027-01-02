@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 132;
+export const SYSTEM_PROMPT_VERSION = 136;
 
 /**
  * A number per text, because `AGENT_EXPORTS_ENABLED` and `AGENT_TABLES_ENABLED` change the prompt: an
@@ -80,7 +80,8 @@ export const SYSTEM_PROMPT_VERSION = 132;
  * give its page to who asks which one to use; v120 to v117, in the same order, tell the model of the
  * card a lookup's transaction, block or address is shown on; v124 to v121, in the same order, chart
  * median fees by month; v128 to v125, in the same order, give a block what its subsidy credited to
- * the lockboxes; v132 to v129, in the same order, give the miner's part of its fees.
+ * the lockboxes; v132 to v129, in the same order, give the miner's part of its fees; v136 to v133, in the same
+ * order, let an answer link a project by its address on /ecosystem.
  */
 export const promptVersion = (tools: { exports: boolean; tables: boolean }): number =>
   (tools.tables ? SYSTEM_PROMPT_VERSION : SYSTEM_PROMPT_VERSION - 2) - (tools.exports ? 0 : 1);

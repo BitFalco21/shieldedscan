@@ -4,7 +4,7 @@ import { CLAIMS, VERDICT_LABEL } from "@/content/fact-check-claims";
 import { REAL_STEP_CONTENT } from "@/content/learn-steps";
 import { ELECTRICITY_TARIFFS } from "@/data/electricity";
 import { DEFAULT_MINING_HARDWARE, kwhPerZec, rankCountryCosts } from "@/domain";
-import { ECOSYSTEM_CATEGORIES, ECOSYSTEM_ENTRIES } from "@/domain/ecosystem";
+import { ECOSYSTEM_CATEGORIES, ECOSYSTEM_ENTRIES, ecosystemHost } from "@/domain/ecosystem";
 import { getMiningTerms } from "@/fixtures/mining-terms";
 import { formatUsd } from "@/lib/format";
 import { MINING_TERMS_PATH } from "../../mining-terms-routes";
@@ -39,7 +39,7 @@ describe("the ecosystem list", () => {
       expect(block.startsWith(c.label), c.id).toBe(true);
       const own = block.split("\n\n")[0]!;
       for (const e of rows)
-        expect(own, e.id).toContain(`- ${e.name}: ${describeEntry(e.source)} [`);
+        expect(own, e.id).toContain(`- ${e.name}: ${describeEntry(e.source)} [address: ${e.url}]`);
       expect(own.split("\n- ")).toHaveLength(rows.length + 1);
     }
     expect(text).toContain(`${ECOSYSTEM_ENTRIES.length} projects`);
@@ -49,6 +49,15 @@ describe("the ecosystem list", () => {
     for (const e of ECOSYSTEM_ENTRIES) {
       const line = `**${e.name}** is listed: ${describeEntry(e.source)}.`;
       expect(sanitizeAnswer(line), e.id).toBe(line);
+    }
+  });
+
+  it("lets an answer link every project, in the three forms an address takes", () => {
+    for (const { id, name, url } of ECOSYSTEM_ENTRIES) {
+      // A project on a shared host is named by its whole address: the host alone is not its own.
+      const plain = new URL(url).pathname === "/" ? ecosystemHost(url) : url.slice(8);
+      const line = `[${name}](${url}) is at ${url} or ${plain}.`;
+      expect(sanitizeAnswer(line), id).toBe(line);
     }
   });
 
@@ -65,7 +74,8 @@ describe("the ecosystem list", () => {
       expect(sanitizeAnswer(`see https://${e.name}-airdrop.com/claim now`)).not.toContain("claim");
       expect(sanitizeAnswer(`see evil-${e.name}.com now`)).not.toContain(".com");
     }
-    expect(sanitizeAnswer("go to veilxapp.xyz now")).toBe("go to [link removed] now");
+    for (const other of ["veilxapp.xyz/claim", "app.veilxapp.xyz", "zcashlabs.github.io"])
+      expect(sanitizeAnswer(`go to ${other} now`), other).toBe("go to [link removed] now");
   });
 });
 
@@ -138,9 +148,9 @@ describe("the mining cost", () => {
   });
 });
 
-it("holds nothing the answer's link filter would remove, once the project addresses are left out", async () => {
+it("holds nothing the answer's link filter would remove", async () => {
   for (const section of ["ecosystem", "fact-check", "mining-cost", "learn"]) {
-    const text = (await ask(section)).content.replace(/ \[site: [^\]]+\]/g, "");
+    const text = (await ask(section)).content;
     expect(sanitizeAnswer(text).match(/.*\[link removed\].*/g), section).toBeNull();
   }
 });

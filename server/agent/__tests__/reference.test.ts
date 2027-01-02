@@ -83,13 +83,13 @@ describe("the committed reference corpus", () => {
    * host `guard.ts` deliberately does not let an answer link — the same reasoning by which
    * `sourceLinkFor` returns null for `wrapped_zec_pools` and `zec_price_history`.
    */
-  // Zebra's NU7 release notes: its organisation is not on the allowlist (it admits
-  // named Zcash repositories only), and one citation is not reason enough to add another's.
+  // Zebra's NU7 release notes: of its repository an answer may link only the front page, which
+  // /ecosystem lists, and one citation is not reason enough to add more.
   it("lets exactly the enumerated named entries carry no linkable document", () => {
     const unlinked = entries()
       .filter((e) => e.href === undefined)
       .map((e) => e.id);
-    // Epoch and the FROST notice: their hosts (shieldedlabs.net, the forum) are ones an
+    // Epoch and the FROST notice: their pages (on shieldedlabs.net and the forum) are ones an
     // answer may not link. Named in the fact, as /quantum links them.
     expect(unlinked).toEqual([
       "nu7-zebra-release",

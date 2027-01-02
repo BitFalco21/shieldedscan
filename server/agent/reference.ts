@@ -520,9 +520,9 @@ export const REFERENCE_TOPICS = {
          * release, which carries the Mainnet height ZIP 259 sets — two independent documents agreeing.
          * The same release `domain/network-upgrade.ts` lists as able to follow NU7 on mainnet.
          *
-         * No `href`: github.com/ZcashFoundation is not a host `guard.ts` lets an answer link (its
-         * allowlist, `lib/answer-links.ts`, admits named Zcash repositories only), and this one
-         * citation is not reason enough to add another organisation's repository.
+         * No `href`: `guard.ts` does not let an answer link a release page of ZcashFoundation's (its
+         * allowlist, `lib/answer-links.ts`, admits files of named Zcash repositories, and of others
+         * only the address /ecosystem lists), and one citation is not reason enough to add it.
          *
          * "activates at" is quoted from notes written before activation; the entry states the
          * activation itself in the past tense.

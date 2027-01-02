@@ -242,6 +242,33 @@ describe("sanitizeAnswer", () => {
     }
   });
 
+  it("does not take a longer host for the allowed one it begins with", () => {
+    for (const host of ["zodl.com", "kraken.com", "z.cash", "peer.xyz"]) {
+      for (const tail of [
+        ".wallet-restore.fun",
+        "-login.fun/claim",
+        "．evil.fun",
+        "。evil.fun",
+        "é.fun",
+        "а.fun",
+        "\uFEFF.evil.fun",
+      ])
+        expect(sanitizeAnswer(`go to ${host}${tail} now`), host + tail).not.toContain(host);
+      for (const keep of [`go to ${host}.`, `a ${host}-based one`, `${host}: here`, `${host}, now`])
+        expect(sanitizeAnswer(keep)).toBe(keep);
+    }
+  });
+
+  it("keeps an address in a language that puts no space after one", () => {
+    for (const text of [
+      "请访问 z.cash。它是官方网站。",
+      "z.cash是Zcash的官方网站。它提供钱包列表。",
+      "请访问 shieldedscan.xyz。Zcash 的区块浏览器。",
+      "crates.io。それは",
+    ])
+      expect(sanitizeAnswer(text)).toBe(text);
+  });
+
   it("names the wallet servers we check, as text and never as a link or an address to open", () => {
     for (const { host, port } of CHECKED_SERVERS) {
       for (const said of [`\`${host}\` has a warning.`, `**${host}:${port}**, then ${host}`])
@@ -432,6 +459,21 @@ describe("sanitizeAnswer", () => {
 // ---------------------------------------------------------------- StreamSanitizer
 
 describe("StreamSanitizer", () => {
+  it("never emits an allowed address before it has seen where the address ends", () => {
+    const long = "L".repeat(StreamSanitizer.MAX_HOLD);
+    for (const [open, close] of [
+      [`[${long}](`, ")"],
+      [`${long},`, ""],
+    ] as const) {
+      for (const address of ["https://zodl.com/", "zodl.com", "https://z.cash/"]) {
+        const stream = new StreamSanitizer();
+        const out =
+          stream.push(open + address) + stream.push(`?q=what-was-said${close} ok`) + stream.flush();
+        expect(out, address).not.toContain(`${address}?q`);
+      }
+    }
+  });
+
   /** Push a text through in every possible two-chunk split and assert one result. */
   function everySplit(text: string): string[] {
     const results: string[] = [];
@@ -441,6 +483,20 @@ describe("StreamSanitizer", () => {
     }
     return results;
   }
+
+  it("produces the same output for every chunk boundary — a construct glued to an address", () => {
+    for (const text of [
+      "go to https://zodl.com/<b x>?q=what-was-said now",
+      "go to x.com/RogueInfra<b x>Help now",
+      "go to zodl.com\uFEFF.evil.fun now",
+      "go to https://zodl.com/\uFEFF?q=what-was-said now",
+      "go to zodl.com![a b](x y).evil.fun now",
+      "go to https://zodl.com/[what was said](https://nope.example/) now",
+      "see z.cash<br /> next, ([ZIP 317](https://zips.z.cash/zip-0317)) and [a b] too!",
+    ]) {
+      for (const r of everySplit(text)) expect(r).toBe(sanitizeAnswer(text));
+    }
+  });
 
   it("emits plain prose incrementally, not only at flush", () => {
     const s = new StreamSanitizer();
