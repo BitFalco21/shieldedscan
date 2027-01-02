@@ -2,7 +2,7 @@
  * Fee integrity — properties of the quantity rather than values on a fixture.
  *
  * A fee is what a sender pays a miner. It cannot be negative, and on Zcash it cannot plausibly
- * be thousands of ZEC — ZIP-317 makes the conventional fee 10,000 zat. A fee equation missing a
+ * be thousands of ZEC: ZIP 317's conventional fee is 2,000 zat for most, 10,000 until ZIP 2009. A fee equation missing a
  * pool's term (e.g. Sprout's JoinSplit public values) produces exactly such a figure, so these
  * assertions hold over data nobody has written yet. The sweep reads rendered text, because what
  * a reader sees is the thing under test.
@@ -12,7 +12,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ROUTES, SPROUT_TXID } from "./surface";
 
 /**
- * A fee above this is not a fee. ZIP-317's conventional fee is 10,000 zat (0.0001 ZEC) and the
+ * A fee above this is not a fee. Most transactions pay 2,000 or 10,000 zat (0.0001 ZEC) and the
  * largest legitimate mainnet fees are a few hundred thousand zat; a pool value balance leaking
  * into the fee shows up as hundreds or thousands of whole ZEC. 10 ZEC leaves four orders of
  * magnitude of headroom over anything real.

@@ -1,6 +1,6 @@
 import { nonTransparentBytes, type TxBundleShape } from "./tx-layout";
 import {
-  ZIP2009_PROPOSED_MARGINAL_FEE_ZAT,
+  ZIP2009_MARGINAL_FEE_ZAT,
   ZIP317_GRACE_ACTIONS,
   ZIP317_INPUT_BYTES_PER_ACTION,
   ZIP317_MARGINAL_FEE_ZAT,
@@ -192,8 +192,8 @@ export function feeConventionBucket(
   const p = Math.max(ZIP317_GRACE_ACTIONS, logicalActions);
   if (feeZat === 0) return "zero";
   if (feeZat < ZEBRA_RELAY_FLOOR_PER_ACTION_ZAT * p) return "below-400";
-  if (feeZat < ZIP2009_PROPOSED_MARGINAL_FEE_ZAT * p) return "below-1000";
-  if (feeZat === ZIP2009_PROPOSED_MARGINAL_FEE_ZAT * p) return "at-1000";
+  if (feeZat < ZIP2009_MARGINAL_FEE_ZAT * p) return "below-1000";
+  if (feeZat === ZIP2009_MARGINAL_FEE_ZAT * p) return "at-1000";
   if (feeZat < ZIP317_MARGINAL_FEE_ZAT * p) return "below-5000";
   if (feeZat === ZIP317_MARGINAL_FEE_ZAT * p) return "at-5000";
   return "above-5000";
@@ -209,14 +209,14 @@ export const PUBLISH_EXCESS_TOTALS = false;
 /**
  * Why a share "at the convention" in an older period is not evidence of following ZIP 317: before
  * ZIP 317 wallets (zcashd 5.5.0, 2023), fees followed ZIP 313's flat 1,000 zat and older defaults
- * of 10,000, which land in these buckets by coincidence. ZIP 2009's 1,000 per action is named
+ * of 10,000, which land in these buckets by coincidence. ZIP 2009's 1,000 per action applies
  * from block 3,590,000, so a fee at 1,000 per action before it is likewise not evidence of
  * following ZIP 2009. One wording for /v1, the chart and the agent.
  */
 export const FEE_CONVENTION_ERA_NOTES = [
   "Before ZIP 317 wallets (zcashd 5.5.0, 2023), fees followed ZIP 313's flat 1,000 zat and older defaults of 10,000; those fall into these buckets by coincidence, so a pre-2023 share at the convention is not evidence of following ZIP 317.",
-  "ZIP 2009's 1,000 zat per action (Proposed) is named from block 3,590,000; a fee at 1,000 per action before that block is not evidence of following it either.",
-  "Transparent inputs count 150 bytes per action, as ZIP 317 says. Zakura's relay and mining policy counts 160 from 1.9.3: one node's policy, not the ZIP.",
+  "ZIP 317's fee is 1,000 zat per action from block 3,590,000 (ZIP 2009); a fee at 1,000 per action before that block is not evidence of following it. `atConvention`, `belowConvention` and `aboveConvention` compare with 5,000 throughout: from that block on, `atZip2009` is the share that paid the fee in force.",
+  "Transparent inputs count 150 bytes per action, as ZIP 317 says for blocks before 3,685,000 (NU8). Later blocks, where it says 160, are not measured yet.",
 ] as const;
 
 /** One kind's transactions in a period, against the convention. Unmeasured sits beside, never in. */

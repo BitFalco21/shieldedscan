@@ -626,7 +626,7 @@ function Figure({
               ),
             },
           ]}
-          ariaLabel={`Share of transactions per ${t.period} that paid exactly ZIP 317's fee, by privacy kind`}
+          ariaLabel={`Share of transactions per ${t.period} that paid exactly 5,000 zatoshis per action, by privacy kind`}
         />
       );
     }

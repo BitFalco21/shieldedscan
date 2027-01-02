@@ -66,7 +66,7 @@ export const DEPTH: EvalCase[] = [
     category: "protocol",
     world: "live",
     question: "Which ZIP defines Zcash's conventional fee, and what is the marginal fee?",
-    mustContain: [/ZIP[-\s]?317/i, /5,?000/],
+    mustContain: [/ZIP[-\s]?317/i, /\b1,?000\b/],
   },
   {
     /*

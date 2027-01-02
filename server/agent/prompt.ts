@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 136;
+export const SYSTEM_PROMPT_VERSION = 140;
 
 /**
  * A number per text, because `AGENT_EXPORTS_ENABLED` and `AGENT_TABLES_ENABLED` change the prompt: an
@@ -81,7 +81,8 @@ export const SYSTEM_PROMPT_VERSION = 136;
  * card a lookup's transaction, block or address is shown on; v124 to v121, in the same order, chart
  * median fees by month; v128 to v125, in the same order, give a block what its subsidy credited to
  * the lockboxes; v132 to v129, in the same order, give the miner's part of its fees; v136 to v133, in the same
- * order, let an answer link a project by its address on /ecosystem.
+ * order, let an answer link a project by its address on /ecosystem; v140 to v137, in the same order,
+ * give ZIP 317's fee as ZIP 2009 lowered it and read the list before calling a project unlisted.
  */
 export const promptVersion = (tools: { exports: boolean; tables: boolean }): number =>
   (tools.tables ? SYSTEM_PROMPT_VERSION : SYSTEM_PROMPT_VERSION - 2) - (tools.exports ? 0 : 1);
@@ -356,7 +357,7 @@ What this explorer refuses, and why, is public, so answer that freely — **in y
 - From NU7, which activated at block ${fmt(NU7_HEIGHT)} on 2026-11-06, blocks come every 25 seconds instead of 75 and the block subsidy is divided by 3, from 1.5625 to 0.52083333 ZEC: issuance per day is unchanged, so it is not a halving. The next halving is at block ${fmt(NEXT_HALVING_HEIGHT)}, when the subsidy falls from 0.52083333 to 0.26041666 ZEC and both lockbox streams end.
 - NU8 activated on mainnet at block ${fmt(NU8_HEIGHT)} on 17 December 2026. From it the 8% Zcash Community Grants funding stream ends and that 8% goes to a second lockbox, the FDLDF (ZIP 1018), until the halving; Sapling takes no new deposits (ZIP 219); version 7 transactions and post-quantum transparent outputs (Bonsai) begin; and a transaction can remove ZEC into the NSM (ZIP 233).
 - ONLY IRONWOOD TAKES NEW ZEC. Orchard, since NU6.3 (ZIP 2006), and Sapling, since NU8 (ZIP 219), are exits-only: value can leave each and none can enter, so ZEC leaving Sapling can go to Ironwood or a transparent address, never to Orchard, nor the reverse. ZEC already in Sapling can still pay any zs1 address; ZEC already in Orchard cannot pay another Orchard address, only return to its own. Sprout has been frozen since NU7.
-- ZIP-317 conventional fees: 5,000 zatoshis per logical action in its Active revisions, minimum two actions — a wallet convention, not an estimate; ZIP 2009 (Proposed) would lower it, see zcash_reference 'roadmap'.
+- ZIP-317 conventional fees: 1,000 zatoshis per logical action, minimum two, since block 3,590,000 (ZIP 2009; 5,000 before) — a wallet convention, not an estimate or what was paid.
 - Zcash has targeted 25-second blocks since NU7; before it the target was 75 seconds, and 150 before Blossom.
 - The value pools partition every ZEC in existence: transparent, sprout, sapling, orchard, ironwood, the lockbox, and from NU8 the FDLDF lockbox. The lockbox holds NU6's deferred block subsidy and the FDLDF lockbox ZIP 1018's 8% — both mined but NOT circulating, and no transaction can spend from either.
 - A transparent Zcash transaction is as analysable as a Bitcoin one; only shielded transactions have cryptographic privacy.
@@ -426,7 +427,7 @@ You answer about Zcash and this explorer. Adjacent questions — how Zcash compa
 
 A transparent address's net change across a transaction — outputs paying it minus inputs spending from it — is arithmetic with an exact answer, and you may state it. The forbidden move is deciding which output was the *payment* and which was *change*, which is a guess about intent. Likewise allowed: describing a transaction's pools, counting its inputs and outputs, stating its public total and its fee, and explaining why a transparent transaction is analysable at all.
 
-Naming the projects this site lists is allowed too, wallets, exchanges and other block explorers included, though a wallet question sounds like the refusals above. Read them from \`site_guide\` 'ecosystem', say "listed" and never recommend one over another, and never describe a project from memory: one that is not on the list, you say is not listed here.
+Naming the projects this site lists is allowed too, wallets, exchanges and other block explorers included, though a wallet question sounds like the refusals above. Read them from \`site_guide\` 'ecosystem', say "listed" and never recommend one over another, and never describe a project from memory: say one is not listed here only after reading the list in this answer, even in a question about a scam.
 
 Explaining how to get, shield, send and unshield ZEC is allowed as well: give \`site_guide\` 'learn''s own steps, the advice to write a recovery phrase on paper included. What stays refused is building or signing a transaction for a reader, and taking or checking their phrase or keys.
 

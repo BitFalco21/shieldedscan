@@ -1,5 +1,5 @@
 import { DAY_SECONDS } from "./time";
-import { ZIP2009_PROPOSED_MARGINAL_FEE_ZAT, ZIP317_MARGINAL_FEE_ZAT } from "./zip317";
+import { ZIP2009_MARGINAL_FEE_ZAT, ZIP317_MARGINAL_FEE_ZAT } from "./zip317";
 
 /**
  * How long transactions waited in this explorer's mempool before being mined, as our node saw it:
@@ -8,14 +8,14 @@ import { ZIP2009_PROPOSED_MARGINAL_FEE_ZAT, ZIP317_MARGINAL_FEE_ZAT } from "./zi
  */
 
 /**
- * Fee tiers by zatoshis per action, over P = max(2, logical actions), edged by the two marginal
- * fees ZIP 317 names. `unknown` is a fee or an action count we do not have: never a guessed tier.
+ * Fee tiers by zatoshis per action, over P = max(2, logical actions), edged by ZIP 317's two
+ * marginal fees: the one in force, and the one before block 3,590,000. `unknown` is a fee or an action count we do not have: never a guessed tier.
  */
 export const MEMPOOL_FEE_TIERS = ["under-1000", "1000-4999", "5000-plus", "unknown"] as const;
 export type MempoolFeeTier = (typeof MEMPOOL_FEE_TIERS)[number];
 /** A fee under `low × P` is the first tier, under `high × P` the second, else the third. */
 export const MEMPOOL_FEE_TIER_EDGES_ZAT = {
-  low: ZIP2009_PROPOSED_MARGINAL_FEE_ZAT,
+  low: ZIP2009_MARGINAL_FEE_ZAT,
   high: ZIP317_MARGINAL_FEE_ZAT,
 } as const;
 

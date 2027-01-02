@@ -556,8 +556,8 @@ export function countCrossChainTransfers(filters: CrossChainNarrowing = {}): num
 
 /**
  * A 24h fee total with complete coverage, derived from the activity fixture's latest day so
- * it cannot drift from the transaction counts beside it. The multiplier is ZIP-317's
- * conventional 10,000 zat per transaction, which most Zcash transactions pay.
+ * it cannot drift from the transaction counts beside it. The multiplier is the
+ * 10,000 zat most Zcash transactions still pay, ZIP 317's fee for two actions until ZIP 2009.
  */
 export function getFees24h(): Fees24h | null {
   const latest = activitySeries.at(-1);
@@ -657,7 +657,7 @@ export function getFeeKindsDaily(): FeeKindMonthPoint[] {
 
 /**
  * Total fees the network paid, per month and per day, from the same daily activity fixture
- * at ZIP-317's conventional 10,000 zat, so fee totals and transaction counts agree. Coverage
+ * at 10,000 zat each, so fee totals and transaction counts agree. Coverage
  * is complete.
  */
 export function getFeeTotals(): FeeTotalSeries {

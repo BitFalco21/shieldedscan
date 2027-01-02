@@ -48,7 +48,7 @@ test.describe("/learn", () => {
     await expect(hint(page)).toContainText("Optional: send some back to the exchange");
     await expect(page.locator("#learn-ledger li")).toHaveCount(4);
     await expect(page.locator("#learn-knows")).toContainText(
-      "moved 0.09985 ZEC into the shielded pool",
+      "moved 0.09997 ZEC into the shielded pool",
     );
 
     // The fully shielded send shows the site's own veil, never a number.

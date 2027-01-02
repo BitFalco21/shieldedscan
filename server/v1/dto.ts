@@ -182,7 +182,10 @@ export interface V1CirculatingSupply {
 /** ZIP-317 conventional fees — a wallet standard, so serving it asserts no guess. */
 export interface V1Fees {
   standard: string;
+  /** Per logical action, from `marginalFeeSinceHeight` on; `previousMarginalFeeZat` before it. */
   marginalFeeZat: number;
+  marginalFeeSinceHeight: number;
+  previousMarginalFeeZat: number;
   graceActions: number;
   formula: string;
   logicalActions: string;

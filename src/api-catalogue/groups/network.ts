@@ -10,17 +10,19 @@ export const NETWORK_GROUP: ApiGroup = {
       path: "/v1/network/fees",
       title: "ZIP-317 conventional fees",
       description:
-        "The fee convention in ZIP 317's Active revisions — 5,000 zatoshis per logical action with a two-action floor. It is a wallet standard, not consensus and not a mempool estimate.",
+        "ZIP 317's fee convention: 1,000 zatoshis per logical action, at least two, from block 3,590,000 (5,000 before). It is a wallet standard, not consensus and not a mempool estimate.",
       params: [],
       exampleResponse: `{
   "standard": "ZIP-317 conventional fee",
-  "marginalFeeZat": 5000,
+  "marginalFeeZat": 1000,
+  "marginalFeeSinceHeight": 3590000,
+  "previousMarginalFeeZat": 5000,
   "graceActions": 2,
   "formula": "conventionalFeeZat = marginalFeeZat * max(graceActions, logicalActions)",
-  "logicalActions": "ceil(transparent input bytes / 150) or ceil(transparent output bytes / 34), whichever is larger, + 2 per Sprout joinsplit + max(Sapling spends, Sapling outputs) + Orchard actions + Ironwood actions",
+  "logicalActions": "ceil(transparent input bytes / 160) or ceil(transparent output bytes / 34), whichever is larger, + 2 per Sprout joinsplit + max(Sapling spends, Sapling outputs) + Orchard actions + Ironwood actions; a version 7 transaction counts its inputs as ceil((5 × legacy input bytes + post-quantum input bytes) / 800) and adds 42 output bytes per post-quantum output",
   "examples": [
-    { "description": "typical fully shielded transaction (2 actions)", "logicalActions": 2, "conventionalFeeZat": 10000 },
-    { "description": "observed Orchard-to-Ironwood turnstile migration, mainnet block 3,428,150 (4 Orchard + 2 Ironwood actions)", "logicalActions": 6, "conventionalFeeZat": 30000 }
+    { "description": "typical fully shielded transaction (2 actions)", "logicalActions": 2, "conventionalFeeZat": 2000 },
+    { "description": "six logical actions, as in the Orchard-to-Ironwood migration of mainnet block 3,428,150 (4 Orchard + 2 Ironwood), which paid 30,000 at the earlier 5,000 per action", "logicalActions": 6, "conventionalFeeZat": 6000 }
   ],
   "notes": ["…"],
   "asOf": 1753795200
