@@ -33,6 +33,7 @@ import { correctOwnOnion, isOwnOnionAddress } from "./onion-address";
 import { isAskPage } from "./ask-pages";
 import type { AskPage } from "./ask-pages";
 import { TOOL_NAMES } from "./tools/names";
+import { CHECKED_SERVERS } from "../wallet-check/servers";
 
 // ---------------------------------------------------------------- input gate
 
@@ -192,11 +193,15 @@ function keepAllowed(match: string, toUrl: (address: string) => string): string 
   return (allowed ? address : REMOVED_LINK) + match.slice(end);
 }
 
-/** Listed projects, and services and sources an answer credits, known by a domain. Never with a path. */
+/**
+ * Listed projects, services and sources an answer credits, and the wallet servers we check, known by a
+ * domain. Never with a path.
+ */
 const LISTED_NAMES: ReadonlySet<string> = new Set([
   "crates.io",
   "peer.xyz",
   ELECTRICITY_TARIFFS.source.toLowerCase(),
+  ...CHECKED_SERVERS.map((s) => s.host),
   ...ECOSYSTEM_ENTRIES.map((e) => e.name.toLowerCase()).filter((name) => name.includes(".")),
 ]);
 
