@@ -34,7 +34,7 @@ const FAMILY_GUIDE = [
   "supply: part (shielded | transparent | lockbox | circulating)",
   "shielding: direction (in = ZEC shielded, out = ZEC unshielded; all pools together)",
   "transactions: kind (transparent | mixed | shielded = fully shielded), or pool instead of kind",
-  "fees: stat (total = fees paid | median, which needs kind; median per day, last year only)",
+  "fees: stat (total = fees paid | median, which needs kind)",
   "mining: metric (blocks | difficulty | top1-share | top3-share | top10-share | shielded-coinbase-share; the shares are per month)",
   "network: metric (block-size | active-addresses = active transparent addresses)",
   "price: no parameters (USD daily close)",

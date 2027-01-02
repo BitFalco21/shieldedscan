@@ -53,7 +53,7 @@ export function chartPlan(req: ChartRequest, today: number): ChartPlan | ChartRe
   // A series kept per month sets the grain for the whole chart.
   const monthsOnly = entries.filter((e) => e.src.daily === undefined);
   if (monthsOnly.length > 0) {
-    const dayOnly = entries.filter((e) => e.meta.kind === "level" && e.src.daily !== undefined);
+    const dayOnly = entries.filter((e) => e.meta.kind === "level" && e.src.monthly === undefined);
     if (dayOnly.length > 0) {
       return {
         reason: "monthly-only",
@@ -63,15 +63,23 @@ export function chartPlan(req: ChartRequest, today: number): ChartPlan | ChartRe
     }
     return { grain: "month", fromDay: req.fromDay };
   }
-  // An average, a median or a distinct count does not add up or re-average: only ever per day.
-  if (entries.some((e) => e.meta.kind === "level")) {
-    return reachCheck(entries, "day", req, today) ?? { grain: "day", fromDay: req.fromDay };
-  }
   const spanDays = (Math.min(req.toDay, today + DAY_SECONDS) - req.fromDay) / DAY_SECONDS;
-  // Months asked for and drawn as weeks send the model off to fetch, and retype, the months.
-  const months = entries.every((e) => e.src.monthly !== undefined || e.src.dailyReachDays === null);
+  // Months asked for and drawn as days or weeks send the model off to fetch, and retype, the months.
+  const months = entries.every(
+    (e) =>
+      e.src.monthly !== undefined || (e.meta.kind !== "level" && e.src.dailyReachDays === null),
+  );
   if (req.perMonth && months && spanDays >= MIN_MONTHLY_SPAN_DAYS) {
     return { grain: "month", fromDay: req.fromDay };
+  }
+  // An average, a median or a distinct count does not add up or re-average: per day, or per month
+  // where the month's own figure is kept.
+  if (entries.some((e) => e.meta.kind === "level")) {
+    const edge = dailyEdge(entries, today);
+    if (months && edge !== null && req.fromDay < edge - 7 * DAY_SECONDS) {
+      return { grain: "month", fromDay: req.fromDay };
+    }
+    return { grain: "day", fromDay: req.fromDay };
   }
   const grain: PlotGrain =
     spanDays <= DAILY_UP_TO_DAYS ? "day" : spanDays <= WEEKLY_UP_TO_DAYS ? "week" : "month";
@@ -87,7 +95,7 @@ export function chartPlan(req: ChartRequest, today: number): ChartPlan | ChartRe
     return { grain, fromDay: start < edge ? nextPeriod(grain, start) : start };
   }
   // Further back than the daily sources go: read the monthly ones, never a cut-short window.
-  return reachCheck(entries, grain, req, today) ?? { grain: "month", fromDay: req.fromDay };
+  return { grain: "month", fromDay: req.fromDay };
 }
 
 /** The earliest day every daily source in the chart still serves, or null when all keep history. */
@@ -96,26 +104,6 @@ function dailyEdge(entries: readonly Entry[], today: number): number | null {
     src.dailyReachDays === null ? [] : [today - (src.dailyReachDays - 1) * DAY_SECONDS],
   );
   return edges.length === 0 ? null : Math.max(...edges);
-}
-
-/** Why a window reaches past a daily source with no monthly one, or null when it does not. */
-function reachCheck(
-  entries: Entry[],
-  grain: PlotGrain,
-  req: ChartRequest,
-  today: number,
-): ChartRefusal | null {
-  const edge = dailyEdge(entries, today);
-  if (edge === null || periodStart(grain, req.fromDay) >= edge - 7 * DAY_SECONDS) return null;
-  const short = entries.filter((e) => e.src.dailyReachDays !== null && e.src.monthly === undefined);
-  // Every short daily source has a monthly one: the window reads months instead.
-  if (short.length === 0) return null;
-  return {
-    reason: "reach",
-    message: `${short.map((e) => e.meta.label).join(", ")} per day only reaches back a year, with no monthly series behind it — ask for at most the last year`,
-    closest: [{ series: req.series, range: "1y" }],
-    pages: pagesOf(short),
-  };
 }
 
 /** The refusal for a window too short to be a chart, with the nearest one that is. */

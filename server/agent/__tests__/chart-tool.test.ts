@@ -7,6 +7,7 @@ import {
   plottableSeries,
   POOL_NAMES,
   seriesKey,
+  utcDayFromSeconds,
   type PlotGrain,
   type PlotSeriesSpec,
   type PlottedChart,
@@ -28,6 +29,7 @@ import {
   BLOCKS_DAILY,
   DAY_SERIES,
   FEE_KIND_DAYS,
+  FEE_KIND_MONTHS,
   FEE_TOTALS,
   FLOW_MONTHS,
   INFLOW_BY_CHAIN,
@@ -431,6 +433,9 @@ describe("what make_chart reads, and that every plotted number is one it read", 
       expect(await grain("how have fees changed over the last year?")).toBe("week");
       for (const said of [
         "fees each month over the last year",
+        "what was each month's fee total",
+        "fees in each of the months of 2026",
+        "fees for all twelve months of 2026",
         "monthly fees",
         "les frais par mois",
         "comisiones por mes",
@@ -490,8 +495,7 @@ describe("what make_chart reads, and that every plotted number is one it read", 
     });
 
     it("stay per day where a month has no honest value, or holds fewer than two", async () => {
-      const median = { family: "fees", stat: "median", kind: "transparent" };
-      expect(await grain("median fee each month", { series: [median] })).toBe("day");
+      expect(await grain("difficulty each month", { series: [S.difficulty] })).toBe("day");
       expect(await grain("fees per month", { range: "30d" })).toBe("day");
     });
 
@@ -616,7 +620,7 @@ describe("what make_chart reads, and that every plotted number is one it read", 
     );
   });
 
-  it("draws a median fee per day within the year, and refuses it further back", async () => {
+  it("draws a median fee per day within the year, and each month's own median otherwise", async () => {
     const spec = { family: "fees", stat: "median", kind: "shielded" };
     const chart = await drawn({ series: [spec], from: "2026-07-01" });
     expect(chart.series[0]!.values).toEqual(
@@ -627,11 +631,30 @@ describe("what make_chart reads, and that every plotted number is one it read", 
         chart.timestamps,
       ),
     );
-    const old = await chartFor({ series: [spec], from: "2024-01-01" });
-    expect(old.chart).toBeUndefined();
-    expect(old.content).toMatch(/reason="reach"[\s\S]*only reaches back a year/);
-    expect(old.content).toContain('"range":"1y"');
-    expect(old.endpoints).toEqual(["chart-page:median-fee"]);
+    const months = (c: PlottedChart) =>
+      c.timestamps.map((t) => FEE_KIND_MONTHS.find((m) => m.timestamp === t)!.shieldedZat);
+    // Further back than the days are kept.
+    const old = await drawn({ series: [spec], from: "2024-01-01" });
+    expect(old.grain).toBe("month");
+    expect(old.series[0]!.values).toEqual(months(old));
+    // The days serve a window that starts up to a week before their first one.
+    const grainBack = async (days: number) =>
+      (await drawn({ series: [spec], from: utcDayFromSeconds(TODAY - days * DAY_SECONDS) })).grain;
+    expect((await drawn({ series: [spec], range: "1y" })).grain).toBe("day");
+    expect(await grainBack(365 + 7)).toBe("day");
+    expect(await grainBack(365 + 8)).toBe("month");
+    // Inside the year, when the reader asked for months.
+    const asked = await tools().dispatch(
+      "make_chart",
+      JSON.stringify({ series: [spec], range: "1y" }),
+      "median fee each month",
+    );
+    expect(asked.chart?.grain).toBe("month");
+    expect(asked.chart!.series[0]!.values).toEqual(months(asked.chart!));
+    expect(asked.content).toMatch(/"last": \{\s*"period": "2026-08",\s*"stillRunning": true/);
+    // A month without a median is a gap, not a zero.
+    const mixed = await drawn({ series: [{ ...spec, kind: "mixed" }], from: "2024-01-01" });
+    expect(mixed.series[0]!.values[3]).toBeNull();
   });
 
   it("reads the stored daily closes for the price", async () => {
@@ -753,6 +776,7 @@ describe("what make_chart reads, and that every plotted number is one it read", 
     add(POOL_MIGRATIONS.flatMap((p) => [p.toSaplingZat, p.toOrchardZat, p.toIronwoodZat]));
     add(NOTE_TREES.flatMap((p) => [p.saplingNotes, p.orchardNotes, p.ironwoodNotes]));
     add(FEE_KIND_DAYS.flatMap((p) => [p.transparentZat, p.mixedZat, p.shieldedZat]));
+    add(FEE_KIND_MONTHS.flatMap((p) => [p.transparentZat, p.mixedZat, p.shieldedZat]));
     add(BLOCKS_DAILY.map((p) => p.blocks));
     add(FEE_TOTALS.daily.map((p) => p.feeZat));
     add(SHIELDING_FLOW_DAYS.flatMap((p) => [p.shieldedZat, p.unshieldedZat]));

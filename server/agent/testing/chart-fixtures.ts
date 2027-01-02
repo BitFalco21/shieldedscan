@@ -220,6 +220,18 @@ export const FEE_KIND_DAYS: FeeKindMonthPoint[] = TRAILING_DAYS_WITH_TODAY.map((
   shieldedZat: 5_000 + (index(t) % 2) * 100,
 }));
 
+/**
+ * Each month's own median: no average of its days' medians, which the charts must never show. July
+ * 2026 is the month `/v1/analytics/fees` serves in `fixture-world.ts`, and the two agree.
+ */
+export const FEE_KIND_MONTHS: FeeKindMonthPoint[] = MONTHS.map((t, m) => ({
+  timestamp: t,
+  transparentZat: 10_300 - m * 10,
+  // A month in which no transaction of this kind paid a fee.
+  mixedZat: m === 3 ? null : 15_300 - m * 10,
+  shieldedZat: 10_300 - m * 10,
+}));
+
 /** The largest miners' blocks per month; the last month, still running, is part-computed. */
 export const MINER_SHARES: MinerShareMonth[] = MONTHS.map((t, m) => {
   const last = m === MONTHS.length - 1;
@@ -268,7 +280,7 @@ export const VENUE_MONTHS: VenueMonthPoint[] = CROSSCHAIN_MONTHS.flatMap((t, m) 
 
 /**
  * Path → payload for every chart source the fixture world serves itself. `/shielding-flow-days`,
- * `/crosschain/volume-series` and `/v1/prices/daily` are already served (the insight topics and the
+ * `/fee-kinds`, `/crosschain/volume-series` and `/v1/prices/daily` are already served (the insight topics and the
  * price route), from their own fixtures.
  */
 export const CHART_SOURCE_PAYLOADS: Readonly<Record<string, unknown>> = {

@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 120;
+export const SYSTEM_PROMPT_VERSION = 124;
 
 /**
  * A number per text, because `AGENT_EXPORTS_ENABLED` and `AGENT_TABLES_ENABLED` change the prompt: an
@@ -78,7 +78,8 @@ export const SYSTEM_PROMPT_VERSION = 120;
  * order, leave a chart's scale to the server and open on the change; v112 to v109, in the same order,
  * add `chain_status` 'wallet-servers' and recommend no wallet server; v116 to v113, in the same order,
  * give its page to who asks which one to use; v120 to v117, in the same order, tell the model of the
- * card a lookup's transaction, block or address is shown on.
+ * card a lookup's transaction, block or address is shown on; v124 to v121, in the same order, chart
+ * median fees by month.
  */
 export const promptVersion = (tools: { exports: boolean; tables: boolean }): number =>
   (tools.tables ? SYSTEM_PROMPT_VERSION : SYSTEM_PROMPT_VERSION - 2) - (tools.exports ? 0 : 1);

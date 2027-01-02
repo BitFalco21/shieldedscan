@@ -361,6 +361,7 @@ export function modelContent(chart: PlottedChart, nowMs: number, readings: Chart
     const text = (p: { v: number; i: number; at: string }) => ({
       period: p.at,
       ...reached(p.i),
+      ...(chart.partialLast && p.i === s.values.length - 1 ? { stillRunning: true } : {}),
       value: quote(meta.unit, p.v),
       ...(s.of?.[p.i] != null ? { ofBlocks: formatCount(s.of[p.i]!) } : {}),
     });

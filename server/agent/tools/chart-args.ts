@@ -69,8 +69,8 @@ const NAMES_A_SCALE = new RegExp(
  */
 const NAMES_MONTHS = new RegExp(
   [
-    String.raw`\b(?:each|every|per|by)\s+(?:calendar\s+)?months?\b(?!['’]s\b|[\s-]+end)|\bmonthly\b`,
-    String.raw`\beach\s+of\s+the\s+(?:last|past)\s+\w+\s+months\b|\bmonth[- ](?:by|over|on|to)[- ]month\b`,
+    String.raw`\b(?:each|every|per|by)\s+(?:calendar\s+)?months?\b(?![\s-]+end)(?<!\bby\s+month(?=['’]s\b))|\bmonthly\b`,
+    String.raw`\beach\s+of\s+the\s+(?:\w+\s+){0,2}months\b|\ball\s+(?:\d+|six|twelve)\s+months\b|\bmonth[- ](?:by|over|on|to)[- ]month\b`,
     String.raw`\b(?:par|chaque)\s+mois\b|\bmois\s+par\s+mois\b|\bmens(?:uel|u?al|u?ais|il)`,
     String.raw`\b(?:por|cada)\s+m[eê]s(?![a-z])|\bm[eê]s\s+a\s+m[eê]s(?![a-z])|\b(?:al|ogni|per)\s+mese\b`,
     String.raw`\b(?:pro|jeden)\s+monat\b|\bmonatlich|\b(?:per|elke)\s+maand\b|\bmaandelijks`,

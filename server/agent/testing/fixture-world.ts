@@ -93,7 +93,7 @@ import { V1_COIN_AGE_SPENT_PATH, v1CoinAgeSpentRoutes } from "../../v1/coin-age-
 import { INSIGHT_TOPICS, type ChainRequester } from "../tools";
 import { V1_FEES_PATH } from "../tools/specs";
 import PUBLISHED from "./__fixtures__/v1-published-series.json";
-import { CHART_SOURCE_PAYLOADS } from "./chart-fixtures";
+import { CHART_SOURCE_PAYLOADS, FEE_KIND_MONTHS } from "./chart-fixtures";
 
 /**
  * A real /v1 sub-app over faked chain data, shared by the agent's tests and by the eval runner's
@@ -1420,10 +1420,7 @@ export const FEE_DISTRIBUTION: FeeDistribution = {
       txs: 96_431,
     },
   ],
-  monthly: [
-    { timestamp: 1_781_913_600, transparentZat: 20_000, mixedZat: 15_000, shieldedZat: 10_000 },
-    { timestamp: 1_784_592_000, transparentZat: 20_000, mixedZat: null, shieldedZat: 10_000 },
-  ],
+  monthly: FEE_KIND_MONTHS,
   /*
    * The all-time range, shaped as production serves it, with deliberately asymmetric ends. Every
    * minimum is a tie (61,045 transactions and 757,510 blocks at zero, real figures), so no single
