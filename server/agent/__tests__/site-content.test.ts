@@ -221,6 +221,7 @@ const PAGE_REACH: Readonly<Record<(typeof STATIC_PATHS)[number], Reach>> = {
   "/network/health": { tool: "chain_status", via: "node-history" },
   "/network/nodes": { unreached: "rows for browsing; every count is chain_status 'nodes'" },
   "/network/attestations": { tool: "chain_status", via: "attestations" },
+  "/wallet-servers": { tool: "chain_status", via: "wallet-servers" },
   "/zips": { tool: "zip_index" },
   "/ecosystem": { tool: "site_guide", via: "ecosystem" },
   "/rich-list": { tool: "explorer_insights", via: "holder-distribution" },

@@ -10,7 +10,7 @@ export const NODES_GROUP: ApiGroup = {
       path: "/v1/nodes",
       title: "The network's listening nodes, counted",
       description:
-        "How many Zcash nodes answered our crawler in the last day, how many addresses the network has ever advertised, IPv6 and Tor counts, countries and network operators, and the client, version and protocol-version mix, with how many nodes of each release are behind the tip.",
+        "How many Zcash nodes answered our crawler in the last day, how many addresses were ever advertised, IPv6 and Tor counts, countries, network operators, the client, version and protocol mix, and how many of each release are behind the tip.",
       params: [],
       exampleResponse: `{
   "coverage": {
@@ -145,7 +145,7 @@ export const NODES_GROUP: ApiGroup = {
       path: "/v1/nodes/list",
       title: "Every answering node",
       description:
-        "One row per node that answered in the last day: client, version, protocol version, network, GeoIP location and operator, a crawler-relative ping, and how many of our crawls it answered. `id` is a one-way hash.",
+        "One row per node that answered in the last day: client, version, protocol version, network, GeoIP location and operator, our ping, and how many of our crawls it answered. `id` is a one-way hash.",
       params: [
         {
           name: "client",
@@ -253,7 +253,7 @@ export const NODES_GROUP: ApiGroup = {
       path: "/v1/nodes/geography",
       title: "Where the nodes are",
       description:
-        "Answering nodes by country, and on a 1° grid with each cell's modal city, country and client mix; plus the advertised addresses that did not answer, bucketed the same way.",
+        "Answering nodes by country, and on a 1° grid with each cell's modal city, country and client mix; plus advertised addresses that did not answer, likewise.",
       params: [],
       exampleResponse: `{
   "coverage": {
@@ -330,7 +330,7 @@ export const NODES_GROUP: ApiGroup = {
       path: "/v1/nodes/concentration",
       title: "How concentrated the hosting is",
       description:
-        "The network operators hosting the most answering nodes, the share held by the top three, and /24 subnets holding more than one node.",
+        "The network operators hosting the most answering nodes, the top three's share, and /24 subnets with more than one node.",
       params: [],
       exampleResponse: `{
   "coverage": {
@@ -532,7 +532,78 @@ export const NODES_GROUP: ApiGroup = {
         "A country holding fewer than `minNodes` nodes that day is counted in `other`, by GeoIP's claim about each address. A country absent from a day held fewer, perhaps none; `/v1/nodes/geography` has its current count. `unplaced` counts nodes GeoIP places in no country.",
         "At most `maxDays` trailing days; `daysRecorded` counts every recorded day. Each record began on its own `recordingSince`: hosting after software, countries after both.",
       ],
-      toolNotes: ["Networks and countries under minNodes that day are in other."],
+      toolNotes: ["Those under minNodes that day are in other."],
+    },
+    {
+      id: "wallet-servers",
+      method: "GET",
+      path: "/v1/wallet-servers",
+      title: "What public light wallet servers send, as we check it",
+      description:
+        "Light wallet servers, compared hourly with our node. `complete`: every shielded transaction came in order, to us. No ranking.",
+      params: [],
+      exampleResponse: `{
+  "source": {
+    "name": "ShieldedScan",
+    "url": "https://shieldedscan.xyz/wallet-servers"
+  },
+  "data": {
+    "run": {
+      "startedAt": 1798837425,
+      "finishedAt": 1798837845,
+      "fromHeight": 3734862,
+      "toHeight": 3735010,
+      "toHash": "00000000012bd2b3b4b7ab5ae7ac0c0d0b41d6a4f5b0f1cf0b2f1a0f5a4c7e19",
+      "shieldedTransactions": 312
+    },
+    "stale": false,
+    "discardedSince": 0,
+    "servers": [
+      {
+        "host": "wallet-server.example",
+        "state": "warning",
+        "reason": null,
+        "faultKinds": ["tx-missing"],
+        "faults": [
+          {
+            "height": 3735008,
+            "kind": "tx-missing",
+            "txid": "abababababababababababababababababababababababababababababababab",
+            "field": null,
+            "expected": null,
+            "received": null
+          }
+        ],
+        "software": "lightwalletd",
+        "version": "0.7.0",
+        "tip": 3735020,
+        "blocksBehind": 0,
+        "firstAnswerMs": 184,
+        "comparedFrom": 3734862,
+        "comparedTo": 3735010,
+        "last7d": { "checks": 168, "answered": 168, "complete": 166, "warnings": 2 },
+        "last24h": ["complete", "warning", "…"]
+      }
+    ],
+    "last24hChecks": [1798833825, 1798837425, "…"],
+    "intervalSeconds": 3600,
+    "staleAfterSeconds": 10800
+  },
+  "unknowns": { "data.servers.0.reason": "nonexistent" },
+  "notes": ["…"],
+  "asOf": 1798838925
+}`,
+      notes: [
+        "`state`: `complete`; `warning` (two answers and a later check showed the same fault; one in a block is listed for a day, `no-tree-size` and `order` while the newest answer has them); `checking` (something did not match just now and is not confirmed, so no details); `behind` and `stuck` (more than 100 blocks), with no fault in the blocks compared, which are none when `comparedTo` is null; `no_answer`, whose `reason` is `unreachable`, `timeout`, `refused`, `oversize`, `unreadable` or `unsteady`.",
+        "Compared: each block's hash, previous hash and time, every shielded transaction and what a wallet reads of it, their order, and the note counts (tree sizes). Not compared: fees and transparent parts.",
+        "`faults` holds at most ten, with what our node says (`expected`) and what the server sent (`received`) where that is a value.",
+        "A server is asked from the block after its last answer, at most 300 blocks: `comparedFrom` and `comparedTo` are its own. `run.fromHeight` is the lowest block anyone was asked for, and `run.toHeight` is ten below our tip.",
+        "`last24h` is the server's state in each check of `last24hChecks`, oldest first; null where it was not asked. `last7d`: `complete` and `warnings` are parts of `answered`.",
+        "A check whose fault may be on our side judges nobody: `discardedSince` counts those after this one. Once `stale`, the newest check ended more than `staleAfterSeconds` ago.",
+        "It is not in the open dataset: it is our record of other people's servers, kept to say how they do now.",
+      ],
+      // The description carries the caveats a model needs; the notes are for a developer.
+      toolNotes: [],
     },
     {
       id: "attestations",

@@ -133,6 +133,13 @@ describe("one run", () => {
     expect(await runOnce(world({ last: TIP - SETTLED_DEPTH, hosts: good }).deps)).toBeNull();
   });
 
+  it("says nothing while our own node stands still, though one server has blocks to catch up", async () => {
+    const last = { a: TIP - SETTLED_DEPTH, b: TIP - SETTLED_DEPTH, c: 1_900 };
+    const w = world({ last, hosts: good });
+    expect(await runOnce(w.deps)).toBeNull();
+    expect(w.saved).toEqual([]);
+  });
+
   it("asks a server with a fault three more times, and the others once", async () => {
     const w = world({ last: 1_900, hosts: { ...good, bad: [answered([fault(1_950)])] } });
     const run = await runOnce(w.deps);
@@ -218,11 +225,28 @@ describe("a warning of an earlier run", () => {
     expect(w.settled).toEqual([["7", "a", ["tx-missing"]]]);
   });
 
+  it("is not confirmed by a run that judges nobody", async () => {
+    const bad = answered([fault(1_950)]);
+    const hosts = { a: [answered([fault(10)]), bad], b: [bad], c: [answered()] };
+    const w = world({ last: 1_900, hosts, unconfirmed: earlier(fault(10)) });
+    expect(await runOnce(w.deps)).toMatchObject({ void: "servers_agree_against_us" });
+    expect(w.asked.a![0]).toEqual([10]);
+    expect(w.settled).toEqual([]);
+  });
+
   it("stays open while the server is silent", async () => {
     const hosts = { ...good, a: [answered([fault(10)]), silence, answered()] };
+    const w = world({ last: 1_900, hosts, unconfirmed: earlier(fault(10), fault(11, "order")) });
+    await runOnce(w.deps);
+    expect(w.asked.a!.slice(0, 2)).toEqual([[10], [11]]);
+    expect(w.settled).toEqual([]);
+  });
+
+  it("is not confirmed by another block than the one it names", async () => {
+    const hosts = { ...good, a: [answered([fault(11)]), answered()] };
     const w = world({ last: 1_900, hosts, unconfirmed: earlier(fault(10), fault(11)) });
     await runOnce(w.deps);
-    expect(w.settled).toEqual([]);
+    expect(w.settled).toEqual([["7", "a", []]]);
   });
 
   it("asks for a block of every kind, however many there are of one", async () => {

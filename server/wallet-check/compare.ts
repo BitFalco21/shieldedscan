@@ -1,3 +1,4 @@
+import type { WalletFaultKind } from "@/domain";
 import {
   COMPACT_POOL_NAMES,
   hasShieldedPart,
@@ -14,24 +15,13 @@ import {
  * order they arrive: in another `order` it ends with a wrong tree and does not notice. Transactions may
  * change places when no pool's notes do.
  */
-export type FaultKind =
-  | "block-missing"
-  | "block-repeated"
-  | "block-not-asked"
-  | "block-order"
-  | "hash"
-  | "prev-hash"
-  | "header"
-  | "time"
-  | "tree-size"
-  | "no-tree-size"
-  | "tx-missing"
-  | "tx-unknown"
-  | "tx-repeated"
-  | "tx-index"
-  | "count"
-  | "value"
-  | "order";
+export type FaultKind = WalletFaultKind;
+
+/**
+ * How a server's software writes its answers, rather than what it did to one block. Once confirmed, the next
+ * time is no news, and its newest answer alone says whether it still does it.
+ */
+export const HABITS: readonly FaultKind[] = ["no-tree-size", "order"];
 
 export interface Fault {
   height: number;

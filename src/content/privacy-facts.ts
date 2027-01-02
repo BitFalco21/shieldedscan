@@ -151,6 +151,11 @@ export const PRIVACY_PROCESSED: readonly PrivacyClaim[] = [
     body: "To draw the node map, a crawler on this project’s own server performs the Zcash peer-to-peer handshake with every node address the network advertises to it — as every Zcash node does — and keeps those addresses with the country, city and network operator a GeoIP database assigns to them. They are the addresses of Zcash *nodes*, published by the network itself to anyone who asks, and have nothing to do with anyone reading this site. No page, API response or rendered element ever carries one: what leaves the server is a country, a network operator, a one-degree grid cell, a one-way hash. The GeoIP lookup runs on this project’s own server against a downloaded database, so no address is sent anywhere to be looked up.",
   },
   {
+    id: "wallet-server-checks",
+    label: "The wallet server checks ask for blocks, and say nothing of you.",
+    body: "Once an hour, whoever visits, this project’s own server asks public Zcash wallet servers for the same public blocks a wallet asks for, and keeps what was wrong with the answers. Those requests carry nothing about anyone reading this site.",
+  },
+  {
     id: "no-profile",
     label: "This project builds no profile.",
     body: "Two things on its own servers link one request to another. One is the count above: how many came from an IP address, or a Tor circuit, in that time, never which pages. The other is the data API’s live stream, one connection that stays open for up to about an hour: a program that comes back says where in the stream it stopped, a number that is the same for everyone. A program can also ask there to be told about public Zcash addresses it names: that list is kept in memory for that connection alone, and is never logged. This project gives you no identifier: no cookie, no fingerprint, no account. Cloudflare can recognise a browser through its cookies, as described above.",

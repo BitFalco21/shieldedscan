@@ -58,6 +58,7 @@ const VALID_ROUTES: readonly RegExp[] = [
   /^\/learn$/,
   /^\/fact-check$/,
   /^\/quantum$/,
+  /^\/wallet-servers$/,
   /^\/mining-cost$/,
   /^\/pulse$/,
   // The node map's six tabs. The nodes list's query string (filters, cursors) is stripped

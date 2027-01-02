@@ -68,6 +68,7 @@ const REACHED_BY: Readonly<Record<string, Reach>> = {
   "nodes-concentration": { tool: "chain_status", via: "nodes" },
   "nodes-history": { tool: "chain_status", via: "node-history" },
   attestations: { tool: "chain_status", via: "attestations" },
+  "wallet-servers": { tool: "chain_status", via: "wallet-servers" },
   // The facet carries the document's address and every verdict the file proves.
   "attestation-document": { tool: "chain_status", via: "attestations" },
   "tx-privacy": { tool: "lookup_transaction" },

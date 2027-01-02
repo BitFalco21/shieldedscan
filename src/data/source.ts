@@ -3,6 +3,7 @@ import type { LargestTx } from "@/domain/day-facts";
 import type { HubQueueStatus } from "@/domain/hub-queue";
 import type {
   EnclaveAttestationReport,
+  WalletServerReport,
   BlockSummary,
   ChainMonthPoint,
   FeeKindMonthPoint,
@@ -573,6 +574,9 @@ export interface ExplorerDataSource {
    * verdicts, the measurement and how often it changed. Its staleness is measured against `asOf`.
    */
   getEnclaveAttestations(): Promise<EnclaveAttestationReport>;
+
+  /** What public light wallet servers sent our hourly check, held against our own node. */
+  getWalletServers(): Promise<WalletServerReport>;
 
   /**
    * The transparent rich list — every address holding a positive balance, largest first.

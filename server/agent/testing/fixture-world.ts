@@ -37,8 +37,9 @@ import { NETWORK_PEERS_PATH, NETWORK_PEER_SOFTWARE_PATH } from "../../network-pe
 import { ORPHAN_RATE_PATH, REORG_WEEKS_PATH } from "../../reorg-routes";
 import { getBlockMarks, getNodeSoftwareProfile, getPeerSoftware } from "@/fixtures/node-software";
 import { getOrphanRate, getReorgWeeks } from "@/fixtures/chart-series";
-import { getEnclaveAttestations, getFees24h } from "@/fixtures";
+import { getEnclaveAttestations, getFees24h, getWalletServers } from "@/fixtures";
 import { V1_ATTESTATIONS_PATHS, v1AttestationRoutes } from "../../v1/attestations";
+import { V1_WALLET_SERVERS_PATH, v1WalletServerRoutes } from "../../v1/wallet-servers";
 import { MemoryStorePort } from "../../crosschain-store";
 import type { AnalyticsData } from "../../v1/windowed/data";
 import { WINDOWED_ANALYTICS_PATHS, windowedAnalyticsRoutes } from "../../v1/windowed/routes";
@@ -820,6 +821,10 @@ export function makeV1(
           latestDocument: async () => null,
         }),
         endpoints: [...V1_ATTESTATIONS_PATHS],
+      },
+      {
+        routes: v1WalletServerRoutes({ report: async () => getWalletServers() }),
+        endpoints: [V1_WALLET_SERVERS_PATH],
       },
       // The windowed analytics, as the agent container mounts them, over the same store.
       {

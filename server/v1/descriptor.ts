@@ -250,6 +250,11 @@ export function v1DescriptorRoutes(
           reason: "the payment/change split is a deanonymisation heuristic, not a chain fact",
         },
         {
+          path: "the best wallet server",
+          reason:
+            "/v1/wallet-servers says what each one sent us; a ranking or a recommendation would claim what one request cannot show",
+        },
+        {
           path: "POST /v1/tips",
           reason: "unverifiable third-party fork claims would poison an observed log",
         },

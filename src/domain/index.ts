@@ -76,6 +76,7 @@ export * from "./tx-layout";
 export * from "./fee-convention";
 export * from "./hub-queue";
 export * from "./enclave-attestation";
+export * from "./wallet-servers";
 export * from "./enclave-releases";
 export * from "./post-quantum";
 export * from "./pq-spend";

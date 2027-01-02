@@ -84,6 +84,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
       // The node map, from this explorer's own crawler. The crawler runs against the mainnet
       // node only, so the route 404s on testnet.
       ...(isTestnet ? [] : [{ href: "/network", label: "network" }]),
+      // What public light wallet servers send, held against our own node. Mainnet's servers.
+      ...(isTestnet ? [] : [{ href: "/wallet-servers", label: "wallet servers" }]),
     ],
   },
   {

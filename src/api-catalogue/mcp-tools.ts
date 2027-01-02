@@ -198,7 +198,7 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
   },
   {
     name: "nodes",
-    title: "Network nodes, and the hub enclave",
+    title: "Nodes, wallet servers, and the hub enclave",
     summary: "Zcash nodes our crawler reached in the last day.",
     views: {
       summary: "nodes-summary",
@@ -207,6 +207,7 @@ export const MCP_VIEW_TOOLS: readonly McpViewTool[] = [
       concentration: "nodes-concentration",
       history: "nodes-history",
       attestations: "attestations",
+      wallet_servers: "wallet-servers",
     },
   },
   {

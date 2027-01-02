@@ -19,6 +19,7 @@ import {
   enrichQuantum,
   enrichShieldingFlow,
   recentNodeHistory,
+  withoutDayStates,
   withoutGeographyCells,
 } from "./enrich";
 import {
@@ -38,6 +39,7 @@ import {
   MEMPOOL_PENDING_NOTE,
   MINING_TERMS_NOTE,
   ATTESTATIONS_NOTE,
+  WALLET_SERVERS_NOTE,
   NODES_NOTE,
   NODE_HISTORY_NOTE,
   NODE_SOFTWARE_NOTE,
@@ -150,6 +152,8 @@ export const CHAIN_STATUS_FACETS = {
   // The zero-indexer hub's enclave as our own checks found it: what the /network attestations tab
   // prints, published on /v1.
   attestations: { surface: "v1", paths: ["/v1/network/attestations"] },
+  // What public light wallet servers sent our hourly check: what /wallet-servers prints.
+  "wallet-servers": { surface: "v1", paths: ["/v1/wallet-servers"] },
 } as const satisfies Record<string, ChainStatusFacet>;
 
 /** The facet carrying the six pool balances — the one payload that gains a USD valuation. */
@@ -641,6 +645,7 @@ export const FACET_AGGREGATES: Readonly<Record<string, AggregateSpec>> = {
   "/v1/analytics/quantum": { note: QUANTUM_NOTE, enrich: enrichQuantum },
   "/v1/network/mining": { note: MINING_TERMS_NOTE },
   "/v1/network/attestations": { note: ATTESTATIONS_NOTE },
+  "/v1/wallet-servers": { note: WALLET_SERVERS_NOTE, enrich: withoutDayStates },
   "/v1/nodes": {
     note: NODES_NOTE,
     enrich: (payload) => withoutReadElsewhere("/v1/nodes", payload),
