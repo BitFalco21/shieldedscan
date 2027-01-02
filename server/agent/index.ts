@@ -14,7 +14,7 @@ import { AgentTools, type ChainRequester, type V1Requester } from "./tools";
 import { AdmissionGate } from "../admission-gate";
 import { untilAborted } from "./abort";
 import { TURN_RESERVE_TOKENS } from "./budget";
-import { agentModel, DEFAULT_AGENT_MODEL, type AgentModel } from "@/domain";
+import { acceptsCards, agentModel, DEFAULT_AGENT_MODEL, type AgentModel } from "@/domain";
 import { DAY_SECONDS } from "@/domain/time";
 import type { TurnTiming } from "./timing";
 
@@ -373,6 +373,7 @@ export function agentRoutes(deps: AgentRouteDeps): Hono {
               // it 404s.
               model: wireModel,
               plan: effortPlan(model.id, effort),
+              cards: acceptsCards(c.req.header("accept")),
               ...(deps.onTiming ? { onTiming: deps.onTiming } : {}),
               onUsage: (usage) => {
                 tokensIn += usage.promptTokens;

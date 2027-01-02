@@ -34,6 +34,7 @@ import {
   type ToolResult,
 } from "./tools";
 import { refusalResult } from "./tools/chart-refusal";
+import { cardsToShow, roundCardNote } from "./tools/card-attach";
 import { tablesToShow } from "./tools/table-attach";
 import { tableRefusalResult } from "./tools/table-refusal";
 import { exportRefusalResult } from "./tools/export-refusal";
@@ -47,6 +48,7 @@ import {
   type AgentEffort,
   type AgentModelId,
   type DataExportCard,
+  type EntityCard,
   type PlottedChart,
   type ShownTable,
   type PlotGrain,
@@ -145,6 +147,12 @@ export type AgentEvent =
    */
   | { event: "table"; data: ShownTable }
   /**
+   * The transaction, block or address the answer is about, emitted before the tables and only to a
+   * page that says it draws cards (`AgentLoopDeps.cards`). Its only origin is a lookup's own read
+   * (`ToolResult.attachedCard`).
+   */
+  | { event: "card"; data: EntityCard }
+  /**
    * A data file for the reader, emitted after the charts, before `sources`. Its only origin is an
    * `export_data` result (`ToolResult.export`): a `/v1` path from the export registry and what the
    * API answered for it in-process, never anything the model wrote. An older console drops it.
@@ -180,6 +188,8 @@ export interface AgentLoopDeps {
    */
   onRawText?: (text: string) => void;
   model?: string;
+  /** The reader's page draws cards: without it none is sent and the model is told of none. */
+  cards?: boolean;
   /** How hard to think and what the turn may spend (`effortPlan`); `PLAIN_PLAN` when absent. */
   plan?: EffortPlan;
   /**
@@ -465,6 +475,8 @@ async function* turn(
   const tables: ShownTable[] = [];
   /** Tables its other lookups held (`table-attach.ts`), one list per round. */
   const attached: ShownTable[][] = [];
+  /** What its lookups read of one transaction, block or address, held to the end too. */
+  const cards: EntityCard[] = [];
   /** Files the turn's `export_data` calls offered, held to the end like charts. */
   const exports: DataExportCard[] = [];
   /*
@@ -762,6 +774,7 @@ async function* turn(
           charts,
           exports,
           tablesToShow(tables, attached),
+          cardsToShow(cards),
         );
         return;
       }
@@ -826,6 +839,7 @@ async function* turn(
         charts,
         exports,
         tablesToShow(tables, attached),
+        cardsToShow(cards),
       );
       return;
     }
@@ -977,6 +991,7 @@ async function* turn(
     // The turn's clock may have run out while the round was being read.
     if (results === undefined || signal.aborted) return;
     const held: ShownTable[] = [];
+    const earlier = [...cards];
     final.toolCalls.forEach((toolCall, i) => {
       const append = (result: ToolResult) =>
         messages.push({ role: "tool", tool_call_id: toolCall.id, content: result.content });
@@ -989,9 +1004,15 @@ async function* turn(
       }
       // Only from a result the model read: one left out was never told of its table.
       held.push(...(result.attachedTables ?? []));
+      if (deps.cards === true && result.attachedCard !== undefined) cards.push(result.attachedCard);
       endpoints.push(...result.endpoints);
     });
     attached.push(held);
+    const aboutCards = roundCardNote(earlier, cards);
+    const last = messages[messages.length - 1];
+    if (aboutCards !== null && last?.role === "tool") {
+      messages[messages.length - 1] = { ...last, content: `${last.content}\n\n${aboutCards}` };
+    }
     toolRounds++;
     // What a question needs shows in its lookups, not its wording: several of them, or a second
     // round, is what `auto` thinks harder about.
@@ -1024,6 +1045,7 @@ async function* turn(
     charts,
     exports,
     tablesToShow(tables, attached),
+    cardsToShow(cards),
   );
 }
 
@@ -1047,8 +1069,8 @@ function answeredStopReason(
 }
 
 /**
- * The end of every answered turn: the answer's last text, its tables, its charts, its files, its sources, then
- * `done`.
+ * The end of every answered turn: the answer's last text, its cards, its tables, its charts, its
+ * files, its sources, then `done`.
  */
 function* finishTurn(
   tail: string,
@@ -1057,8 +1079,10 @@ function* finishTurn(
   charts: readonly PlottedChart[],
   exports: readonly DataExportCard[],
   tables: readonly ShownTable[],
+  cards: readonly EntityCard[],
 ): Generator<AgentEvent> {
   if (tail !== "") yield { event: "delta", data: { text: tail } };
+  for (const card of cards) yield { event: "card", data: card };
   for (const table of tables) yield { event: "table", data: table };
   for (const chart of charts) yield { event: "chart", data: chart };
   for (const file of exports) yield { event: "export", data: file };

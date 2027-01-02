@@ -112,7 +112,7 @@ export type AddressRunItem =
   | { kind: "separator"; text: string };
 
 /** Past this many distinct addresses, the page counts them rather than naming some of them. */
-const ADDRESSES_NAMED = 3;
+export const ADDRESSES_NAMED = 3;
 
 /**
  * A transparent side as the page names it: each distinct address once, in order (forty inputs

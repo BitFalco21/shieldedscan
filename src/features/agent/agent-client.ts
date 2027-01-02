@@ -15,7 +15,10 @@ import {
   findAgentModel,
   parseDataExportCard,
   parsePlottedChart,
+  parseEntityCard,
   parseShownTable,
+  ACCEPTS_CARDS,
+  type EntityCard,
   type DataExportCard,
   type PlottedChart,
   type ShownTable,
@@ -115,6 +118,11 @@ export type AgentStreamEvent =
    * (`parseShownTable`) and dropped whole otherwise. An older API sends none.
    */
   | { event: "table"; table: ShownTable }
+  /**
+   * The transaction, block or address the answer is about, from the same read as the answer. Parsed
+   * strictly (`parseEntityCard`) and dropped whole otherwise. An older API sends none.
+   */
+  | { event: "card"; card: EntityCard }
   /**
    * A data file for the answer: a `/v1` path and what the API said about it. Parsed strictly
    * (`parseDataExportCard`): anything not exactly what the tool builds is dropped whole. An older
@@ -226,7 +234,7 @@ export async function* askAgent(
   try {
     res = await fetch(askUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Accept: ACCEPTS_CARDS },
       // `page` is omitted rather than sent as null when the console asks from no particular page.
       // So are the model and effort while they are the defaults: an API that predates them refuses
       // the keys, and still answers this.
@@ -349,6 +357,10 @@ function parseEvent(raw: string): AgentStreamEvent | null {
     case "chart": {
       const chart = parsePlottedChart(payload);
       return chart === null ? null : { event: "chart", chart };
+    }
+    case "card": {
+      const card = parseEntityCard(payload);
+      return card === null ? null : { event: "card", card };
     }
     case "table": {
       const table = parseShownTable(payload);

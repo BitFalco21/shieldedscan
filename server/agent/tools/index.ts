@@ -28,6 +28,7 @@ import { isRefusal, parseChartArgs } from "./chart-args";
 import { ChartSourceCache } from "./chart-cache";
 import { refusalResult } from "./chart-refusal";
 import { buildChart } from "./chart-tool";
+import { attachedCard } from "./card-attach";
 import { attachedNote, attachedTable } from "./table-attach";
 import { parseTableArgs } from "./table-args";
 import { TABLE_INSTEAD } from "./table-definition";
@@ -498,10 +499,18 @@ export class AgentTools {
       }
     }
     blocks.push(...attached.map(attachedNote));
+    // A subject read beside a past balance, a period or its extremes: a card of its state now would
+    // sit under an answer about then.
+    const first = calls[0];
+    const card =
+      this.tables && first !== undefined && calls.every((c) => c.aggregate === undefined)
+        ? attachedCard(first.path, siblings.get(first.path))
+        : null;
     return {
       content: blocks.join("\n\n"),
       endpoints,
       ...(attached.length === 0 ? {} : { attachedTables: attached }),
+      ...(card === null ? {} : { attachedCard: card }),
     };
   }
 }

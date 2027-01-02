@@ -95,7 +95,7 @@ A SHIELDED address carries none of these fields — no balance, no rank, no coun
 ];
 
 /** `/v1/transactions/{txid}` itself — not `/privacy`, which carries no input arrays. */
-const TX_DETAIL_PATH_RE = /^\/v1\/transactions\/[^/?]+$/;
+export const TX_DETAIL_PATH_RE = /^\/v1\/transactions\/[^/?]+$/;
 
 /**
  * How many entries of each transparent side the model is shown.
@@ -139,10 +139,10 @@ export function transactionJson(body: string): string {
 }
 
 /** The address summary's path: exactly `/v1/addresses/<a>`, never its drill-downs. */
-const ADDRESS_SUMMARY_PATH_RE = /^\/v1\/addresses\/[^/]+$/;
+export const ADDRESS_SUMMARY_PATH_RE = /^\/v1\/addresses\/[^/]+$/;
 
 /** A block's own path, `/v1/blocks/<id>`, never its transactions. */
-const BLOCK_DETAIL_PATH_RE = /^\/v1\/blocks\/[^/?]+$/;
+export const BLOCK_DETAIL_PATH_RE = /^\/v1\/blocks\/[^/?]+$/;
 
 /**
  * The address summary with the name this site prints on the address's page.

@@ -5,6 +5,7 @@ import { agentAskUrl } from "@/lib/agent";
 import { apiBaseUrl } from "@/lib/site";
 import { askAgent, endOfStream, historyFor } from "./agent-client";
 import { useAgentChoice } from "./agent-choice";
+import { withCard } from "./card-view";
 import { withChart } from "./chart-view";
 import { withExport } from "./export-view";
 import { withTable } from "./table-view";
@@ -232,6 +233,9 @@ export function useZenoConversation(
             break;
           case "chart":
             patchLive((e) => ({ charts: withChart(e.charts, event.chart) }));
+            break;
+          case "card":
+            patchLive((e) => ({ cards: withCard(e.cards, event.card) }));
             break;
           case "table":
             patchLive((e) => ({ tables: withTable(e.tables, event.table) }));

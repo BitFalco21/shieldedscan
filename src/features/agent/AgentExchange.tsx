@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { CopyButton } from "@/components/CopyButton";
-import { agentModel, chartKey, exportKey, tableKey } from "@/domain";
+import { agentModel, cardKey, chartKey, exportKey, tableKey } from "@/domain";
+import { AgentCard } from "./AgentCard";
 import { AgentChart } from "./AgentChart";
 import { AgentNextQuestions } from "./AgentNextQuestions";
 import { AgentExport } from "./AgentExport";
@@ -55,7 +56,9 @@ export function AgentExchange({
   const hasAnswer = exchange.answer.trim() !== "";
   const tone = exchange.unanswered ? "dim" : "normal";
   const split =
-    exchange.tables.length + exchange.charts.length > 0 ? splitOpening(exchange.answer) : null;
+    exchange.cards.length + exchange.tables.length + exchange.charts.length > 0
+      ? splitOpening(exchange.answer)
+      : null;
   return (
     // The strongest rule in the pane, since a turn boundary must outweigh the divider above a
     // turn's own sources.
@@ -120,9 +123,12 @@ export function AgentExchange({
               zeno&gt;{exchange.unanswered ? " couldn't answer" : ""}
             </div>
             <AnswerMarkdown text={split?.opening ?? exchange.answer} tone={tone} />
-            {/* The answer's tables and charts, under the sentence that introduces them and before
+            {/* The answer's card, tables and charts, under the sentence that introduces them and before
                 the detail. They arrive with the answer's end, so they never draw beside a
                 half-written sentence. */}
+            {exchange.cards.map((card) => (
+              <AgentCard key={cardKey(card)} card={card} />
+            ))}
             {exchange.tables.map((table) => (
               <AgentTable key={tableKey(table)} table={table} />
             ))}
