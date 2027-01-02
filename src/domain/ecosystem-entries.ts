@@ -392,13 +392,6 @@ export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
     source: "crypto payment gateway",
   },
   {
-    id: "plisio",
-    name: "Plisio",
-    category: "payments",
-    url: "https://plisio.net/",
-    source: "crypto payment gateway",
-  },
-  {
     id: "binance-pay",
     name: "Binance Pay",
     category: "payments",
@@ -460,13 +453,6 @@ export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
     category: "payments",
     url: "https://zec-pay.com/",
     source: "coinholder grant application #20 · pay ZEC invoices",
-  },
-  {
-    id: "zecpay-rocks",
-    name: "zecpay.rocks",
-    category: "payments",
-    url: "https://zecpay.rocks/",
-    source: "self-destructing shielded Zcash invoices · zecpay.rocks",
   },
   {
     id: "crowdstore",
@@ -1029,11 +1015,11 @@ export const ECOSYSTEM_ENTRIES: readonly EcosystemEntry[] = [
     source: "virtual city where plots are bought and sold in ZEC",
   },
   {
-    id: "zcash-korea-guide",
-    name: "Zcash Korea Guide",
+    id: "zcash-open-guide",
+    name: "ZOG — Zcash Open Guide",
     category: "community",
-    url: "https://zcash-korea-guide.vercel.app/",
-    source: "Korean-language Zcash guide and news",
+    url: "https://zcash-open-guide.vercel.app/",
+    source: "Zcash guide and news in Korean and English",
   },
   {
     id: "free2z",
