@@ -300,6 +300,9 @@ export const fixtureDataSource: ExplorerDataSource = {
   async getEnclaveAttestations() {
     return fixtures.getEnclaveAttestations();
   },
+  async getWalletServers() {
+    return fixtures.getWalletServers();
+  },
   async getNetworkReleases() {
     return fixtures.getNetworkReleases();
   },

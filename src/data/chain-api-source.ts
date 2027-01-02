@@ -5,6 +5,7 @@ import {
   type EnclaveAttestationReport,
   isEnclaveAttestationReport,
 } from "@/domain/enclave-attestation";
+import { isWalletServerReport, type WalletServerReport } from "@/domain/wallet-servers";
 import {
   FEE_CONVENTION_KINDS,
   type FeeConventionCounts,
@@ -1779,6 +1780,18 @@ export function createChainApiSource(config: ChainApiConfig) {
       );
       if (!isEnclaveAttestationReport(body)) {
         throw new Error("chain API returned an unrecognised enclave attestations shape");
+      }
+      return body;
+    },
+
+    /** Never cached here, for the same reason: its age is judged against its own `asOf`. */
+    async getWalletServers(): Promise<WalletServerReport> {
+      const body = await json<unknown>(
+        await request(config, "/chain/wallet-servers", 0),
+        "wallet servers",
+      );
+      if (!isWalletServerReport(body)) {
+        throw new Error("chain API returned an unrecognised wallet servers shape");
       }
       return body;
     },

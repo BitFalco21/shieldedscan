@@ -59,6 +59,7 @@ import { type HubQueueReader, hubQueueReader, hubQueueRoutes } from "./hub-queue
 import { ZeroIndexerHub } from "./zero-indexer-hub";
 import { PostgresAttestationStore } from "./attestation/store";
 import { attestationReader, attestationRoutes } from "./attestation/routes";
+import { walletServerReader, walletServerRoutes } from "./wallet-check/routes";
 import { AttestationTracker } from "./attestation/tracker";
 
 /**
@@ -346,6 +347,16 @@ const attestations =
     : undefined;
 if (attestations) app.route("/", attestationRoutes(attestations));
 
+/**
+ * What the hourly wallet server check found (`wallet-check/`). Its own process writes the tables; here
+ * they are only read, on a pool of their own.
+ */
+const walletServers =
+  USE_POSTGRES && !IS_TESTNET
+    ? walletServerReader(createPool(DATABASE_URL, { max: 2, statement_timeout: 5_000 }))
+    : undefined;
+if (walletServers) app.route("/", walletServerRoutes(walletServers));
+
 // Chain reads from the node.
 if (live) {
   mountNodeRoutes(app, { live, chainIndex, store, netmapReader, log });
@@ -387,6 +398,7 @@ const v1App = createV1App({
   netmapReader,
   hubQueue: publicHubQueue,
   attestations,
+  walletServers,
   znsNames,
   log,
 });

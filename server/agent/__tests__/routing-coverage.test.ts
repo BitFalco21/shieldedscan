@@ -155,6 +155,7 @@ const CALLS: { tool: ToolName; args: Record<string, unknown> }[] = [
   { tool: "chain_status", args: { include: ["node-history"] } },
   { tool: "chain_status", args: { include: ["node-software"] } },
   { tool: "chain_status", args: { include: ["attestations"] } },
+  { tool: "chain_status", args: { include: ["wallet-servers"] } },
   { tool: "chain_status", args: { include: ["post-quantum"] } },
   { tool: "chain_activity", args: { mode: "pools", from: "2026-07-01", to: "2026-08-01" } },
   {

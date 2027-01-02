@@ -763,6 +763,7 @@ export { getCrossChainTokens } from "./crosschain-tokens";
 export { getHalvingSchedule } from "./halving";
 export { getMiningTerms } from "./mining-terms";
 export { getEnclaveAttestations } from "./enclave-attestations";
+export { getWalletServers } from "./wallet-servers";
 export { getNsmOverview } from "./nsm";
 export { getRichListSummary, listRichList } from "./rich-list";
 export { getSocialPost } from "./social";

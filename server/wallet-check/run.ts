@@ -15,8 +15,6 @@ export const MAX_BLOCKS = 300;
 export const RETRY_AFTER_MS = [5_000, 60_000, 300_000] as const;
 /** No new try after this long: the next run is due within the hour. */
 const RUN_DEADLINE_MS = 45 * 60_000;
-/** Of one earlier warning, how many blocks are asked for again. */
-const RECHECKED_BLOCKS = 5;
 
 export interface ServerResult {
   host: string;
@@ -80,34 +78,34 @@ export interface RunDeps {
 const sameFault = (a: Fault, b: Fault): boolean =>
   a.height === b.height && a.kind === b.kind && a.txid === b.txid && a.field === b.field;
 
-/** The blocks to ask for again: one for every kind of fault, then others while there is room. */
-function heightsToRecheck(faults: readonly Fault[]): number[] {
-  const firsts = faults.filter((f, i) => faults.findIndex((g) => g.kind === f.kind) === i);
-  const heights = [...new Set([...firsts, ...faults].map((f) => f.height))];
-  return heights.slice(0, Math.max(RECHECKED_BLOCKS, firsts.length));
-}
+/** The first fault of every kind: the one that is named, so the one that has to repeat. */
+const firstOfEachKind = (faults: readonly Fault[]): Fault[] =>
+  faults.filter((f, i) => faults.findIndex((g) => g.kind === f.kind) === i);
 
 /**
- * Asks again for blocks of earlier warnings, and keeps the kinds of fault that are still there. When
+ * Asks again for the blocks that earlier warnings name, and keeps the kinds of fault still there. When
  * the server is silent for one of them, nothing is settled: a later run tries again.
  */
-async function recheck(deps: RunDeps): Promise<void> {
+async function recheck(deps: RunDeps): Promise<[Unconfirmed, FaultKind[]][]> {
+  const settled: [Unconfirmed, FaultKind[]][] = [];
   for (const warning of await deps.store.unconfirmed()) {
     const server = deps.servers.find((s) => serverName(s) === warning.host);
     if (server === undefined) continue;
+    const named = firstOfEachKind(warning.faults);
     const kinds = new Set<FaultKind>();
     let silent = false;
-    for (const height of heightsToRecheck(warning.faults)) {
+    for (const height of new Set(named.map((f) => f.height))) {
       const { attempt } = await deps.check(server, await readTruth(deps.node, height, height));
       if (attempt.kind === "no_answer") {
         silent = true;
         break;
       }
       for (const fault of attempt.comparison.faults)
-        if (warning.faults.some((old) => sameFault(fault, old))) kinds.add(fault.kind);
+        if (named.some((old) => sameFault(fault, old))) kinds.add(fault.kind);
     }
-    if (!silent) await deps.store.settle(warning, [...kinds].sort());
+    if (!silent) settled.push([warning, [...kinds].sort()]);
   }
+  return settled;
 }
 
 interface Asked {
@@ -205,7 +203,8 @@ export async function runOnce(given: RunDeps): Promise<RunRecord | null> {
     return { server, from: Math.max(after === undefined ? oldest : after + 1, oldest) };
   });
   const from = Math.min(...starts.map((s) => s.from));
-  if (from > to) return null;
+  // No new block for the one that is furthest: it would pass for complete without being compared.
+  if (Math.max(...starts.map((s) => s.from)) > to) return null;
   const record: RunRecord = {
     startedAt: Math.floor(started / 1000),
     finishedAt: 0,
@@ -217,7 +216,7 @@ export async function runOnce(given: RunDeps): Promise<RunRecord | null> {
     results: [],
   };
   try {
-    await recheck(deps);
+    const settled = await recheck(deps);
     const truth = await readTruth(deps.node, from, to);
     const work = starts.map((s) => ({
       server: s.server,
@@ -231,7 +230,11 @@ export async function runOnce(given: RunDeps): Promise<RunRecord | null> {
     record.void =
       again[0]!.hash === hash ? voidReason(results.map((r) => r.verdict)) : "our_chain_moved";
     record.shieldedTxs = truth.reduce((n, b) => n + b.txs.filter(hasShieldedPart).length, 0);
-    if (record.void === null) record.results = results;
+    // A run that judges nobody confirms nothing either.
+    if (record.void === null) {
+      for (const [warning, kinds] of settled) await deps.store.settle(warning, kinds);
+      record.results = results;
+    }
   } catch (error) {
     // Whatever went wrong here is ours, a bug included: it is on record, and no server is judged by it.
     deps.log(`our side failed: ${error instanceof Error ? error.message : String(error)}`);

@@ -120,6 +120,7 @@ const PAGE_READS: Readonly<Record<string, PageRead>> = {
   // every public surface on purpose, since they mostly measure our own crawler.
   "/chain/network/health": status("nodes"),
   "/chain/network/attestations": status("attestations"),
+  "/chain/wallet-servers": status("wallet-servers"),
   "/chain/network/countries": status("node-history"),
   "/chain/network/hosting": status("node-history"),
   "/chain/network/map": status("nodes"),

@@ -91,6 +91,8 @@ export const ROUTES: readonly string[] = [
   // Static sourced plan plus one supply read and a daily-closes chart; `quantum.spec.ts` covers
   // the outbound-link rules and that the shown parts add up.
   "/quantum",
+  // One server in every state; `wallet-servers.spec.ts` covers the phone widths.
+  "/wallet-servers",
   // The mining-cost map at rest; `mining-cost.spec.ts` covers the zoom, the band toggle and
   // the no-egress claim that only interaction can show.
   "/mining-cost",

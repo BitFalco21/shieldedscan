@@ -63,6 +63,8 @@ const MAINNET_ONLY_PREFIXES = [
   "/fact-check",
   // The figures are mainnet's pools, and the plan is about mainnet.
   "/quantum",
+  // The servers checked, and the node they are held against, are mainnet's.
+  "/wallet-servers",
   // A break-even tariff needs a price, and TAZ has none.
   "/mining-cost",
   // The payout rollup, the price and the reviewed pools are mainnet-only.

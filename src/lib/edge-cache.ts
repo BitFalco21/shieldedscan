@@ -69,6 +69,8 @@ export const EDGE_CACHE_POLICIES: readonly EdgeCachePolicy[] = [
   // A verdict about a live enclave: a stale copy would show an old check as current. The page
   // also re-judges staleness against the reader's clock, so a copy this old can only read stale.
   { source: "/network/attestations", freshSeconds: 30, staleSeconds: 0, query: [] },
+  // Checked once an hour, and the page judges their age against the reader's clock.
+  { source: "/wallet-servers", freshSeconds: 60, staleSeconds: 300, query: [] },
   // Third-party prices: the API refuses figures older than 30 minutes, and a copy must not
   // outlive that by much.
   { source: "/compare/all", freshSeconds: 60, staleSeconds: 300, query: [] },

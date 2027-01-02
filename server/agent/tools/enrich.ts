@@ -1214,6 +1214,18 @@ const NODE_HISTORY_RECENT_DAYS = 30;
  */
 const COUNTRY_HISTORY_RECENT_DAYS = 14;
 
+/** The bars of `/wallet-servers`: a state for each hour and server, which the week's counts sum up. */
+export function withoutDayStates(payload: unknown): unknown {
+  if (typeof payload !== "object" || payload === null) return payload;
+  const p = payload as { data?: { servers?: unknown } };
+  if (typeof p.data !== "object" || p.data === null || !Array.isArray(p.data.servers))
+    return payload;
+  const servers = p.data.servers.map((s: unknown) =>
+    typeof s === "object" && s !== null ? { ...s, last24h: undefined } : s,
+  );
+  return { ...p, data: { ...p.data, servers, last24hChecks: undefined } };
+}
+
 /**
  * The node history, sized for the model: each record's first recorded day (so "since recording
  * began" stays answerable) and its newest days, with the basis and coverage notes the note

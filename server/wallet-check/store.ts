@@ -2,7 +2,7 @@ import type { Pool } from "pg";
 
 import { DAY_SECONDS } from "@/domain/time";
 import { rollbackQuietly } from "../pg-pool";
-import type { Fault, FaultKind } from "./compare";
+import { HABITS, type Fault, type FaultKind } from "./compare";
 import type { RunRecord, RunStore, ServerResult, Unconfirmed } from "./run";
 
 /** The two tables of `schema-wallet-check.sql`, which this process may write and not create. */
@@ -84,13 +84,13 @@ export class WalletCheckStore implements RunStore {
   }
 }
 
-/** Kinds that were all confirmed for this server within a day need no second confirmation. */
+/** Habits that were all confirmed for this server within a day need no second confirmation. */
 const INSERT_RESULT = `
   INSERT INTO wallet_check_result
     (run_id, host, state, reason, confirmed_kinds, tries, software, version, tip, first_byte_ms,
      fault_count, faults, unknown_fields, compared_from, compared_to, node_tip)
   SELECT $1, $2, $3, $4,
-         CASE WHEN $3 = 'warning' AND $14::text[] <@ (
+         CASE WHEN $3 = 'warning' AND $14::text[] <@ $18::text[] AND $14::text[] <@ (
            SELECT array_agg(DISTINCT k)
              FROM wallet_check_result p
              JOIN wallet_check_run w ON w.id = p.run_id
@@ -117,4 +117,5 @@ const values = (runId: string, r: ServerResult, run: RunRecord): unknown[] => [
   r.range?.from ?? null,
   r.range?.to ?? null,
   r.nodeTip,
+  HABITS,
 ];

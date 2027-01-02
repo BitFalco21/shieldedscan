@@ -22,7 +22,9 @@ import { V1_MINING_POOL_PATHS, v1MiningPoolRoutes } from "../v1/mining-pools";
 import { V1_MINING_PATH, v1MiningRoutes } from "../v1/mining";
 import { V1_NODES_PATHS, v1NodesRoutes } from "../v1/network-nodes";
 import { V1_ATTESTATIONS_PATHS, v1AttestationRoutes } from "../v1/attestations";
+import { V1_WALLET_SERVERS_PATH, v1WalletServerRoutes } from "../v1/wallet-servers";
 import type { AttestationReader } from "../attestation/routes";
+import type { WalletServerReader } from "../wallet-check/routes";
 import { V1_NAMES_PATH, v1NameRoutes } from "../v1/names";
 import type { ZnsNameSource } from "../zns-names";
 import { reorgHistoryReader } from "../v1/reorg-history";
@@ -80,6 +82,8 @@ export interface V1AppDeps {
   hubQueue?: HubQueueReader | undefined;
   /** The hub enclave's attestation record, shared with the private route. */
   attestations?: AttestationReader | undefined;
+  /** The hourly check of public light wallet servers, shared with the private route. */
+  walletServers?: WalletServerReader | undefined;
   /** Where names point: the primary's own table, or a replica's copy of it. */
   znsNames?: ZnsNameSource | undefined;
   log: (message: string) => void;
@@ -273,6 +277,12 @@ function v1Extensions(
   // The hub enclave's attestation record: read from the table the primary's tracker keeps.
   if (deps.attestations && !IS_TESTNET) {
     out.push({ routes: v1AttestationRoutes(deps.attestations), endpoints: V1_ATTESTATIONS_PATHS });
+  }
+  if (deps.walletServers && !IS_TESTNET) {
+    out.push({
+      routes: v1WalletServerRoutes(deps.walletServers),
+      endpoints: [V1_WALLET_SERVERS_PATH],
+    });
   }
   // Mounted without a source too, where every lookup is refused. An agent alone does not mount it:
   // Zeno looks no name up, because a name is a payment instruction from a third party's registry.

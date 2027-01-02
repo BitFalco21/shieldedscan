@@ -192,6 +192,7 @@ function buildUntagged(tipRevalidateSeconds?: number): ExplorerDataSource {
     getNetworkCrawls: () => chain.getNetworkCrawls(),
     getNetworkPeers: () => chain.getNetworkPeers(),
     getEnclaveAttestations: () => chain.getEnclaveAttestations(),
+    getWalletServers: () => chain.getWalletServers(),
     getNetworkReleases: () => chain.getNetworkReleases(),
     getNodeHosting: () => chain.getNodeHosting(),
     getNodeCountries: () => chain.getNodeCountries(),

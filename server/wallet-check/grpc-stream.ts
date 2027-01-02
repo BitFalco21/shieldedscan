@@ -1,6 +1,7 @@
 import { connect, constants } from "node:http2";
 import type { LookupFunction } from "node:net";
 
+import type { WalletNoAnswerReason } from "@/domain";
 import { publicLookup } from "./public-address";
 
 /**
@@ -11,8 +12,8 @@ const SERVICE = "/cash.z.wallet.sdk.rpc.CompactTxStreamer";
 const USER_AGENT = "shieldedscan-wallet-check/1 (+https://shieldedscan.xyz/wallet-servers)";
 const FRAME_HEADER_BYTES = 5;
 
-/** Why there is no answer to judge, in our words. */
-export type NoAnswerReason = "unreachable" | "timeout" | "refused" | "oversize" | "unreadable";
+/** Why there is no answer to judge, in our words, from the list the page and the API have words for. */
+export type NoAnswerReason = Exclude<WalletNoAnswerReason, "unsteady">;
 
 export class NoAnswer extends Error {
   constructor(readonly reason: NoAnswerReason) {

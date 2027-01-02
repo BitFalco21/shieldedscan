@@ -1,3 +1,4 @@
+import type { WalletNoAnswerReason } from "@/domain";
 import type { Comparison, Fault } from "./compare";
 import type { NoAnswerReason } from "./grpc-stream";
 
@@ -18,7 +19,7 @@ export type Attempt =
     };
 
 /** `unsteady`: it answered, but no two answers agree on what is wrong. */
-export type SilentReason = NoAnswerReason | "unsteady";
+export type SilentReason = WalletNoAnswerReason;
 
 export interface Verdict {
   state: ServerState;
