@@ -224,6 +224,15 @@ export const CHART_SOURCES = {
       return monthly === null || daily === null ? null : { monthly, daily };
     },
   },
+  feeKindMonths: {
+    path: "/chain/analytics/fee-kinds",
+    read: (b) =>
+      columns(asRecord(b)?.monthly, {
+        transparent: "transparentZat",
+        mixed: "mixedZat",
+        shielded: "shieldedZat",
+      }),
+  },
   feeKindDays: {
     path: "/chain/analytics/fee-kinds-days",
     read: (b) =>
@@ -323,11 +332,6 @@ const allHistory = (source: ChartSourceName, field: string): SeriesSource => ({
   dailyReachDays: null,
 });
 
-const yearOnly = (source: ChartSourceName, field: string): SeriesSource => ({
-  daily: { source, field },
-  dailyReachDays: TRAILING_DAYS,
-});
-
 const monthsOnly = (source: ChartSourceName, field: string): SeriesSource => ({
   dailyReachDays: null,
   monthly: { source, field },
@@ -355,7 +359,7 @@ export function seriesSource(spec: PlotSeriesSpec): SeriesSource {
     case "fees":
       return spec.stat === "total"
         ? split("feeTotals", "daily", "feeTotals", "monthly")
-        : yearOnly("feeKindDays", spec.kind);
+        : split("feeKindDays", spec.kind, "feeKindMonths", spec.kind);
     case "mining":
       if (spec.metric === "blocks") return allHistory("blocksDaily", "blocks");
       if (spec.metric === "difficulty") return allHistory("networkDaily", "difficulty");

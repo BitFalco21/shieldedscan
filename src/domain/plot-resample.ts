@@ -143,7 +143,8 @@ export function absentBefore(
 /**
  * Daily readings into one value per period.
  *
- * `level` series are only ever drawn per day; asking for more is a caller bug, refused loudly.
+ * The days of a `level` series are only ever drawn per day; asking for more is a caller bug, refused
+ * loudly.
  */
 export function resampleDays(
   points: readonly PlotPoint[],

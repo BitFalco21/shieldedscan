@@ -12,7 +12,7 @@ import { runAgentTurn, type AgentEvent } from "../loop";
 import { SYSTEM_PROMPT, SYSTEM_PROMPT_WITHOUT_CHARTS } from "../prompt";
 import { AgentTools, ChartSourceCache, type ChainRequester } from "../tools";
 import { CHART_REFUSAL_REASONS } from "../tools/chart-refusal";
-import { CHART_SOURCES } from "../tools/chart-sources";
+import { CHART_SOURCES, seriesSource } from "../tools/chart-sources";
 import { FIXTURE_NOW_MS, makeChain, makeV1 } from "../testing/fixture-world";
 
 /**
@@ -203,11 +203,6 @@ describe("arguments a model or a prompt injection can send", () => {
       "monthly-only",
     ],
     [
-      "a daily median two years back",
-      { series: [{ family: "fees", stat: "median", kind: "mixed" }], from: "2024-06-01" },
-      "reach",
-    ],
-    [
       "Sprout beside Sapling, linear",
       {
         series: [
@@ -226,6 +221,13 @@ describe("arguments a model or a prompt injection can send", () => {
     expect(JSON.stringify(out)).not.toContain(String(SENTINEL).slice(0, 6) + "321 ZEC");
   });
 
+  it("keeps the months of every series whose days do not go all the way back", () => {
+    for (const spec of allSeriesSpecs()) {
+      const source = seriesSource(spec);
+      if (source.dailyReachDays !== null) expect(source.monthly, seriesKey(spec)).toBeDefined();
+    }
+  });
+
   it("names a closest chart the tool can actually draw, wherever it names one", async () => {
     const asks: unknown[] = [
       { series: [{ family: "mining", metric: "hashrate" }] },
@@ -242,7 +244,6 @@ describe("arguments a model or a prompt injection can send", () => {
         from: "2026-07-01",
         scale: "linear",
       },
-      { series: [{ family: "fees", stat: "median", kind: "mixed" }], from: "2024-06-01" },
     ];
     for (const args of asks) {
       const out = await outcome(args);

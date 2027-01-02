@@ -23,8 +23,6 @@ export const CHART_REFUSAL_REASONS = [
   "too-many-series",
   /** Before launch, in the future, empty, or too short to be a chart. */
   "window",
-  /** A daily source keeps a year; the window is older. */
-  "reach",
   /** A series kept per month, asked over less than two months. */
   "monthly-only",
   /** One series under 1/50 of another on a linear axis. */
@@ -114,7 +112,7 @@ export function closestForUnknown(args: Record<string, unknown>): ChartRefusal |
     ) ??
     hint(
       /p90|p75|p25|percentile|quartile|average|mean/,
-      "only the median fee is kept per day; quartiles are a recent figure in words",
+      "only the median fee is a chart series; give the quartiles in words",
       { family: "fees", stat: "median", kind: "transparent" },
       "median-fee",
     ) ??
