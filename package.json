@@ -40,7 +40,7 @@
     "build:stream": "node scripts/bundle.mjs server/stream/main.ts dist/stream.mjs"
   },
   "engines": {
-    "node": ">=20.19.0"
+    "node": ">=22.12.0"
   },
   "dependencies": {
     "@huggingface/hub": "2.19.0",

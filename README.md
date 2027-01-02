@@ -43,7 +43,7 @@ Cloudflare: the website at `shield2h2hjg7jlwn3qip7rbwbw5kvbkz7j4jndb65etbxmmnbfu
 
 ## Quick start
 
-Requires Node 22 (see `.nvmrc`); 20.19 or later also works.
+Requires Node 22.12 or later (see `.nvmrc`).
 
 ```bash
 npm install
