@@ -169,6 +169,9 @@ describe("BlockDetailPage reward and miner", () => {
       .filter((a) => a.getAttribute("href") === `/address/${multisig}`);
     expect(toMultisig).toHaveLength(1);
     expect(screen.getByText(/10 ×/).textContent).toMatch(/^10 × 7,875/);
+    expect(document.body.innerHTML).toContain(
+      "payout from the dev fund lockbox. New ZEC set aside",
+    );
   });
 
   it("says a fee total is unknown rather than showing a short sum as if it were whole", () => {

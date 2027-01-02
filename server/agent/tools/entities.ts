@@ -6,6 +6,7 @@ import {
   priceInCurrency,
   withMinerMiningPools,
   withPoolValues,
+  withSubsidy,
 } from "./enrich";
 import { asRecord, NOT_JSON, parseJson, reshapeJson } from "./json";
 import {
@@ -144,6 +145,9 @@ export const ADDRESS_SUMMARY_PATH_RE = /^\/v1\/addresses\/[^/]+$/;
 /** A block's own path, `/v1/blocks/<id>`, never its transactions. */
 export const BLOCK_DETAIL_PATH_RE = /^\/v1\/blocks\/[^/?]+$/;
 
+/** `lookup_block` by `time`: a page of one block. */
+const BLOCK_AT_TIME_PATH_RE = /^\/v1\/blocks\?at=/;
+
 /**
  * The address summary with the name this site prints on the address's page.
  *
@@ -184,8 +188,10 @@ export function entityBlock(
             ? transactionJson(body)
             : ADDRESS_SUMMARY_PATH_RE.test(path)
               ? addressJson(body)
-              : BLOCK_DETAIL_PATH_RE.test(path)
-                ? reshapeJson(body, (parsed) => withFormattedZec(withMinerMiningPools(parsed)))
+              : BLOCK_DETAIL_PATH_RE.test(path) || BLOCK_AT_TIME_PATH_RE.test(path)
+                ? reshapeJson(body, (parsed) =>
+                    withFormattedZec(withSubsidy(withMinerMiningPools(parsed))),
+                  )
                 : reshapeJson(body, (parsed) =>
                     withFormattedZec(withoutReadElsewhere(path, parsed)),
                   );

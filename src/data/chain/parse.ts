@@ -567,7 +567,8 @@ export function fundingStreamsOf(coinbase: CoinbaseTerms, miner: BlockMiner): Tr
 }
 
 /**
- * Everything the coinbase paid out — the subsidy plus the fees it swept up.
+ * Everything the coinbase paid out: the subsidy it paid plus the fees it kept. What a lockbox is
+ * credited (from NU6) has no output and is not in it.
  *
  * Shielded balances are added because a ZIP-213 coinbase pays into a pool instead of to an
  * address, and those amounts are public even though the recipient is not. They are in

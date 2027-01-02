@@ -33,6 +33,7 @@ import {
   compactMiningSeries,
   priorPeriodStart,
   withMinerMiningPools,
+  withSubsidy,
   withoutBasis,
   withoutPoints,
   withPoolBalanceChanges,
@@ -252,7 +253,11 @@ export function chainActivityCalls(
         {
           path: `${RECENT_BLOCKS_PATH}?limit=${limit}`,
           surface: "v1",
-          aggregate: { note: RECENT_NOTE, emptyIsAnAnswer: true, enrich: withMinerMiningPools },
+          aggregate: {
+            note: RECENT_NOTE,
+            emptyIsAnAnswer: true,
+            enrich: (payload) => withSubsidy(withMinerMiningPools(payload)),
+          },
         },
       ];
     }

@@ -369,7 +369,8 @@ export interface V1Block {
   };
   totalFeeZat: number | null;
   /**
-   * What the coinbase paid out in total: the block subsidy plus the fees it swept.
+   * What the coinbase paid out in total: the subsidy it paid plus the fees it kept. The part of the
+   * subsidy credited to a lockbox (from NU6) has no output and is not in it.
    *
    * Not the same quantity as `/v1/network/halving`'s subsidy, which is consensus arithmetic for a
    * height; this is what the block actually paid, a shielded coinbase's included: ZIP 213 hides
@@ -384,7 +385,7 @@ export interface V1Block {
   /**
    * The coinbase outputs that did not pay the miner, by consensus.
    *
-   * An empty array is a MEASUREMENT — post-halving there are none — and is distinguishable from
+   * An empty array is a MEASUREMENT — from NU8 there are none — and is distinguishable from
    * an unreadable coinbase, which nulls the two figures above and files a reason in `unknowns`.
    */
   fundingStreams: V1TxSide[];

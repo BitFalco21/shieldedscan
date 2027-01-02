@@ -121,7 +121,7 @@ export const CHAIN_GROUP: ApiGroup = {
       path: "/v1/blocks/{heightOrHash}",
       title: "One block",
       description:
-        "`totalFeeZat` is null with reason `indeterminate` where an input cannot be resolved, never 0. `poolBalances`: what each value pool held after this block.",
+        "`totalFeeZat`: null, never 0, if an input is unresolved. `blockRewardZat`: the coinbase's payout, no lockbox credits. `poolBalances`: each pool after it.",
       params: [
         {
           name: "heightOrHash",

@@ -1,3 +1,4 @@
+import { fdldfStreamRange } from "./consensus";
 import { NU7 } from "./network-upgrade";
 import { DAY_SECONDS } from "./time";
 import { requireActivationHeight } from "./upgrade-activations";
@@ -223,6 +224,22 @@ export function nu6MinerSubsidyZat(height: number): number {
   }
   const total = scheduledSubsidyZat(height);
   return total - Math.floor((total * 8) / 100) - Math.floor((total * 12) / 100);
+}
+
+/**
+ * What a mainnet block's subsidy credits to the lockboxes: 12% to NU6's from NU6, and 8% to the
+ * FDLDF's from NU8, until the next halving. No coinbase output shows either, so a reward read from
+ * the coinbase alone is short by this much. Null where no lockbox stream runs.
+ */
+export function lockboxCreditsZat(height: number): { nu6Zat: number; fdldfZat: number } | null {
+  if (height < PAST_HALVING_HEIGHTS[1]! || height >= NEXT_HALVING_HEIGHT) return null;
+  const total = scheduledSubsidyZat(height);
+  const fdldf = fdldfStreamRange("mainnet");
+  const fdldfRuns = fdldf !== null && height >= fdldf.from && height < fdldf.to;
+  return {
+    nu6Zat: Math.floor((total * 12) / 100),
+    fdldfZat: fdldfRuns ? Math.floor((total * 8) / 100) : 0,
+  };
 }
 
 /**

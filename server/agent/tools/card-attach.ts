@@ -145,7 +145,7 @@ function holds(c: EntityCard): string {
       return `transaction ${shortHash(c.txid, 8)}: its type, ${c.block === null ? "that it is in no block yet" : "block and time"}, fee, transparent inputs and outputs${pools ? ", each pool's public balance" : ""} and what the chain does not record. ${counted.length === 0 ? "" : `It counts the ${counted.join(" and the ")} and does not name their addresses. `}Not on the card: any cross-chain swap, the size, single inputs and outputs.`;
     }
     case "block":
-      return `block ${formatCount(c.height)}: its time, miner, the miner's reward, the fees and how many transactions of each kind, the coinbase counted as transparent. Not on the card: the transactions themselves, the block reward, funding streams, the size.`;
+      return `block ${formatCount(c.height)}: its time, miner, the miner's reward, the fees and how many transactions of each kind, the coinbase counted as transparent. Not on the card: the transactions themselves, what of the new ZEC went to funding streams or lockboxes, the size.`;
     case "address":
       return `the ${capitalise(c.addressKind)} address ${shortHash(c.address, 6)}: its name here if it has one, balance, totals received and sent${c.txCount === null ? "" : ", transaction count"}${c.rank === null ? "" : ", rank"}${c.firstSeen === null ? "" : " and first use"}. Not on the card: its transactions.`;
   }

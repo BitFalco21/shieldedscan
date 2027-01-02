@@ -628,6 +628,7 @@ export function makeV1(
   }
   if (overrides.block) {
     const block = overrides.block;
+    port.blocksDescending = async () => [block];
     port.getBlock = async (idOrHeight: string) =>
       idOrHeight === String(block.height) || idOrHeight === block.hash ? block : undefined;
   }
