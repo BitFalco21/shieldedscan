@@ -33,6 +33,7 @@ import { correctOwnOnion, isOwnOnionAddress } from "./onion-address";
 import { isAskPage } from "./ask-pages";
 import type { AskPage } from "./ask-pages";
 import { TOOL_NAMES } from "./tools/names";
+import { CHECKED_SERVERS } from "../wallet-check/servers";
 
 // ---------------------------------------------------------------- input gate
 
@@ -172,11 +173,12 @@ const HTML_TAG_RE = /<\/?[a-zA-Z][^>\n]{0,500}>/g;
 const BARE_URL_RE =
   /(?:(?<![\w+.-])[a-z][a-z0-9+.-]*:|(?<![\w:/])(?=\/\/[\w-]+\.))\/\/[^\s)\]`]+/gi;
 /**
- * A host with no scheme, on a closed list of TLDs, optionally followed by a path. Closed on
+ * A host with no scheme, on a closed list of TLDs, optionally followed by a port and a path. The port
+ * ends where the word does, or it would hide the start of another host. Closed on
  * purpose: an open `\.[a-z]{2,}` would match version numbers and ticker pairs.
  */
 const BARE_HOST_RE =
-  /(?<![\w@/.-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|xyz|ly|me|app|co|info|finance|exchange|example|link|site|online|top|to|gg|cc|pro|dev|cash|ai|so|sh|ru|cn|club|live|store|money|crypto|zone|eu|uk|biz|tv|cx|ws|su|vip|icu|cfd|sbs|wtf|lol|bet|gift|tech|cloud|click|website|onion)\b(?:\/[^\s)\]`"'<>]*)?/gi;
+  /(?<![\w@/.-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|xyz|ly|me|app|co|info|finance|exchange|example|link|site|online|top|to|gg|cc|pro|dev|cash|ai|so|sh|ru|cn|club|live|store|money|crypto|zone|eu|uk|biz|tv|cx|ws|su|vip|icu|cfd|sbs|wtf|lol|bet|gift|tech|cloud|click|website|onion)\b(?::\d{1,5}(?![\w-]|\.\w))?(?:\/[^\s)\]`"'<>]*)?/gi;
 /** Ends the sentence around an address, not the address: "see https://z.cash/." */
 const AFTER_ADDRESS = new Set(".,;:!?'\"*_…”’»>");
 
@@ -186,17 +188,21 @@ function keepAllowed(match: string, toUrl: (address: string) => string): string 
   while (end > 0 && AFTER_ADDRESS.has(match[end - 1]!)) end--;
   const address = match.slice(0, end);
   const allowed =
-    LISTED_NAMES.has(address.toLowerCase()) ||
+    LISTED_NAMES.has(address.toLowerCase().replace(/:\d+$/, "")) ||
     isOwnOnionAddress(address) ||
     isAllowedAnswerUrl(toUrl(address));
   return (allowed ? address : REMOVED_LINK) + match.slice(end);
 }
 
-/** Listed projects, and services and sources an answer credits, known by a domain. Never with a path. */
+/**
+ * Listed projects, services and sources an answer credits, and the wallet servers we check, known by a
+ * domain. A port may follow, never a path.
+ */
 const LISTED_NAMES: ReadonlySet<string> = new Set([
   "crates.io",
   "peer.xyz",
   ELECTRICITY_TARIFFS.source.toLowerCase(),
+  ...CHECKED_SERVERS.map((s) => s.host),
   ...ECOSYSTEM_ENTRIES.map((e) => e.name.toLowerCase()).filter((name) => name.includes(".")),
 ]);
 

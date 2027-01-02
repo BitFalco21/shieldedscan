@@ -152,8 +152,8 @@ const toolNames = (t: AgentTools) => t.defs().map((d) => d.function.name);
  * or definition change re-pins these with its version bump.
  */
 const V75 = {
-  prompt: "c306d9eab892675951509f5d6d3e0e117bcf5b3c512ada7d64e2843a22158df6",
-  promptWithoutCharts: "f5ff535929df8ef2bbbb5b68bfc3f33720b559ab7c1981245dab9f21fa65b57d",
+  prompt: "e2fad66ec284aacaf368c8be29af795ebdfeb9db93c3fe9329d5696856b14b2e",
+  promptWithoutCharts: "43d8ba14e7fb0e8282c6666292907858afe6aab0545c7e7367237a112224a705",
   defs: "fb78a29bce66605d10e1e13eb38ea50856e2f5552ddb7e104b155a2ba39e8029",
   defsWithoutCharts: "a3b7a74b50bd4151592ec88890ef849837c04f108b1b86037e9f1469ba0b0e7f",
 };
@@ -166,28 +166,28 @@ describe("the off switch", () => {
       exports: false,
     });
 
-  it("leaves the prompt and the tool list exactly v109's", () => {
+  it("leaves the prompt and the tool list exactly v113's", () => {
     expect(sha(systemPromptFor({ charts: true, tables: false, exports: false }))).toBe(V75.prompt);
     expect(sha(systemPromptFor({ charts: false, tables: false, exports: false }))).toBe(
       V75.promptWithoutCharts,
     );
     expect(sha(JSON.stringify(off().defs()))).toBe(V75.defs);
     expect(sha(JSON.stringify(off(false).defs()))).toBe(V75.defsWithoutCharts);
-    expect(promptVersion({ exports: false, tables: false })).toBe(109);
+    expect(promptVersion({ exports: false, tables: false })).toBe(113);
   });
 
   it("is a version bump only when on", () => {
     expect(promptVersion({ exports: true, tables: true })).toBe(SYSTEM_PROMPT_VERSION);
-    expect(SYSTEM_PROMPT_VERSION).toBe(112);
+    expect(SYSTEM_PROMPT_VERSION).toBe(116);
     expect(systemPromptFor({ charts: true, tables: true, exports: true })).toBe(SYSTEM_PROMPT);
     expect(SYSTEM_PROMPT.match(/## Data files/g)).toHaveLength(1);
     expect(systemPromptFor({ charts: true, tables: true, exports: false })).not.toMatch(
       /export_data|## Data files/,
     );
     // Without `make_table`, exactly what an agent with every other tool sent before it existed.
-    expect(promptVersion({ exports: true, tables: false })).toBe(110);
+    expect(promptVersion({ exports: true, tables: false })).toBe(114);
     expect(sha(systemPromptFor({ charts: true, tables: false, exports: true }))).toBe(
-      "223041e6ea85353d5cb416a840926585ece30a768ac4f796eec6f776fb7f1450",
+      "c1b858fcafe3edd061e25ded0d90053039137694e2726e11637a36855fbbd1fe",
     );
     const withoutTables = new AgentTools(makeV1(), makeChain(), undefined, undefined, {
       tables: false,

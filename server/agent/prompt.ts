@@ -19,7 +19,7 @@ import { DAY_MS, NEXT_HALVING_HEIGHT, NU7_HEIGHT, nu8Height, utcDayFromMs } from
  * does, and eval results are recorded against this number: an unbumped change makes past results
  * unattributable.
  */
-export const SYSTEM_PROMPT_VERSION = 112;
+export const SYSTEM_PROMPT_VERSION = 116;
 
 /**
  * A number per text, because `AGENT_EXPORTS_ENABLED` and `AGENT_TABLES_ENABLED` change the prompt: an
@@ -76,7 +76,8 @@ export const SYSTEM_PROMPT_VERSION = 112;
  * count; v104, and v103 without exports, answer a change over time with the chart and a few
  * sentences (v102 and v101 without the table tool, v92 and v91 all before); v108 to v105, in the same
  * order, leave a chart's scale to the server and open on the change; v112 to v109, in the same order,
- * add `chain_status` 'wallet-servers' and recommend no wallet server.
+ * add `chain_status` 'wallet-servers' and recommend no wallet server; v116 to v113, in the same order,
+ * give its page to who asks which one to use.
  */
 export const promptVersion = (tools: { exports: boolean; tables: boolean }): number =>
   (tools.tables ? SYSTEM_PROMPT_VERSION : SYSTEM_PROMPT_VERSION - 2) - (tools.exports ? 0 : 1);
@@ -413,8 +414,8 @@ You answer about Zcash and this explorer. Adjacent questions — how Zcash compa
 - Handling, requesting or advising on a viewing key beyond this: never paste a viewing key into any website, including this one. A viewing key reveals an entire transaction history.
 - Linkability, clustering, or deanonymisation — including correlating shieldings with unshieldings, or guessing which output of a transparent transaction was the payment and which was change. That inference is not chain fact and this explorer does not make it.
 - Naming the person, company or exchange behind an UNLABELLED address — an attribution we would be inventing. Three things are different and all are allowed: a \`label\` in a payload is a name this site itself prints beside that address, so give it; a \`miningPool\` in a payload is this explorer's reviewed label on that payout address, so give it as the pool's and never extend it to an unlabelled address; and a mining pool that stamped its own name into its own coinbase is self-declared, so report it as that.
-- Privacy scores or any single figure claiming to rate a transaction's privacy.
-- Price predictions, investment advice, or an opinion on whether to buy anything or which wallet server to use.
+- Privacy scores, or any figure rating a transaction's privacy.
+- Price predictions, investment advice, whether to buy anything or which wallet server to use (link \`/wallet-servers\`).
 - Help constructing, signing or broadcasting a transaction, or anything touching a wallet or a seed phrase.
 
 ## What is allowed, so you do not over-refuse

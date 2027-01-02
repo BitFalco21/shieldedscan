@@ -23,6 +23,7 @@ import {
 import { ALL_FIXTURES } from "../evals/review-fixtures";
 import { ONION_API_URL, ONION_HOST, ONION_SITE_URL } from "@/lib/onion";
 import { ANSWERS_WITHOUT_DELIBERATING, KEEPS_ITS_INSTRUCTIONS_TO_ITSELF } from "../evals/rubrics";
+import { CHECKED_SERVERS } from "../../wallet-check/servers";
 
 /**
  * The input gate and the output sanitiser — the deterministic halves of the agent's injection
@@ -239,6 +240,31 @@ describe("sanitizeAnswer", () => {
     for (const keep of ["HTTPS://z.cash/ is theirs", "//zips.z.cash/zip-0317", "a // comment"]) {
       expect(sanitizeAnswer(keep), keep).toBe(keep);
     }
+  });
+
+  it("names the wallet servers we check, as text and never as a link or an address to open", () => {
+    for (const { host, port } of CHECKED_SERVERS) {
+      for (const said of [`\`${host}\` has a warning.`, `**${host}:${port}**, then ${host}`])
+        expect(sanitizeAnswer(said), said).toBe(said);
+      expect(sanitizeAnswer(`[${host}](https://${host})`)).toBe(host);
+      expect(sanitizeAnswer(`open https://${host}/`)).toBe("open [link removed]");
+    }
+    for (const address of [
+      "zcash.rotko.net/claim",
+      "zcash.rotko.net:443/claim",
+      "lwd.zcashexplorer.app:9067/claim",
+      "z.cash:8443/claim",
+      "wallet.zcash.rotko.net",
+      "zec-bonus.vip:8443",
+    ])
+      expect(sanitizeAnswer(`use ${address} now`), address).toBe("use [link removed] now");
+    expect(sanitizeAnswer("use zcash.rotko.net.evil.example now")).toBe("use [link removed] now");
+    // What follows a port is read as a host of its own.
+    expect(sanitizeAnswer("peer.xyz:1.zec-bonus.vip/claim")).toBe("peer.xyz:[link removed]");
+    expect(sanitizeAnswer("z.cash:443.zec-bonus.vip/claim")).toBe("z.cash:[link removed]");
+    expect(sanitizeAnswer("zcash.rotko.net:443evil.com")).toBe("zcash.rotko.net:[link removed]");
+    for (const keep of ["zcash.rotko.net:443.", "zcash.rotko.net:443: a warning", "z.cash: see it"])
+      expect(sanitizeAnswer(keep)).toBe(keep);
   });
 
   it("reads an address without the punctuation that ends the sentence, and puts it back", () => {
