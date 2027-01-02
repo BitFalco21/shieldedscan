@@ -1,3 +1,5 @@
+import { ECOSYSTEM_LINKS } from "@/domain/ecosystem-links.generated";
+
 /**
  * Where a link in one of Zeno's answers may point, outside this site. One definition, read by the
  * server's answer sanitiser (`server/agent/guard.ts`) and by the page that renders the answer
@@ -51,17 +53,44 @@ const CITED_DISCUSSIONS: ReadonlySet<string> = new Set([
 /** Pages on hosts not otherwise linkable, each cited by a committed reference entry. */
 const CITED_PAGES: ReadonlySet<string> = new Set(["https://zakura.com/announcements/hinoki/"]);
 
-/** Whether an absolute URL is one an answer may link: https, and an exact host or repository. */
+const withoutLastSlash = (url: URL) => `${url.hostname}${url.pathname.replace(/\/$/, "")}`;
+
+/**
+ * The addresses on /ecosystem, each reviewed by a person: that page of the host and no other. A
+ * listed `www.` may be left out, which is how the page shows it; one may not be added.
+ */
+const LISTED_PROJECTS: ReadonlySet<string> = new Set(
+  ECOSYSTEM_LINKS.map((href) => withoutLastSlash(new URL(href))).flatMap((address) => [
+    address,
+    address.replace(/^www\./, ""),
+  ]),
+);
+
+/**
+ * One page is allowed here, not its host: a query or a fragment could carry text out of the
+ * conversation, and so could a character that only looks like a space. Read off the string, since an
+ * empty "?" leaves no trace in a parsed URL.
+ */
+const NOTHING_ADDED = /^[\x21-\x7e]+$/;
+const isExactPage = (href: string, url: URL) =>
+  NOTHING_ADDED.test(href) &&
+  !/[?#]/.test(href) &&
+  (CITED_PAGES.has(url.href) || LISTED_PROJECTS.has(withoutLastSlash(url)));
+
+/** Whether an absolute URL is one an answer may link: https, and an exact host, page or repository. */
 export function isAllowedAnswerUrl(href: string): boolean {
+  // Written in full: a browser reads `https:host` as a page of the site it is on.
+  if (!/^https:\/\//i.test(href)) return false;
   let url: URL;
   try {
-    url = new URL(href.trim());
+    url = new URL(href);
   } catch {
     return false;
   }
   if (url.protocol !== "https:" || url.username !== "" || url.password !== "") return false;
   if (url.port !== "") return false;
-  if (HOSTS.has(url.hostname) || CITED_PAGES.has(url.href)) return true;
+  if (HOSTS.has(url.hostname)) return true;
+  if (isExactPage(href, url)) return true;
   if (url.hostname !== "github.com") return false;
   if (CITED_DISCUSSIONS.has(url.pathname)) return true;
   const path = /^\/([\w.-]+\/[\w.-]+)(?:\/|\/(?:tree|blob)\/([\w.-]+)(?:\/[\w.\-/]*)?)?$/.exec(

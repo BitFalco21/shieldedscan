@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { ECOSYSTEM_ENTRIES } from "@/domain/ecosystem";
+import { ECOSYSTEM_LINKS } from "@/domain/ecosystem-links.generated";
 import { QUANTUM_ROADMAP } from "@/domain/quantum-roadmap";
 import { isAllowedAnswerUrl } from "../answer-links";
 
@@ -61,7 +63,7 @@ describe("isAllowedAnswerUrl", () => {
   it("admits the one cited page of a host that is otherwise not linkable", () => {
     expect(isAllowedAnswerUrl("https://zakura.com/announcements/hinoki/")).toBe(true);
     for (const bad of [
-      "https://zakura.com/",
+      "https://zakura.com/announcements/",
       "https://zakura.com/announcements/hinoki/?to=elsewhere",
       "https://zakura.com/announcements/hinoki/more",
       "https://zakura.com.evil.example/announcements/hinoki/",
@@ -70,11 +72,73 @@ describe("isAllowedAnswerUrl", () => {
     }
   });
 
+  it("holds the addresses of /ecosystem, generated anew with every entry", () => {
+    // `python3 scripts/ecosystem/fetch-logos.py --manifest-only` writes them.
+    expect(ECOSYSTEM_LINKS).toEqual(ECOSYSTEM_ENTRIES.map((e) => e.url));
+  });
+
+  it("admits each listed project by its own address, with or without the last slash", () => {
+    for (const { url } of ECOSYSTEM_ENTRIES) {
+      expect(isAllowedAnswerUrl(url), url).toBe(true);
+      expect(isAllowedAnswerUrl(url.replace(/\/$/, "")), url).toBe(true);
+      expect(isAllowedAnswerUrl(url.replace("://www.", "://")), url).toBe(true);
+    }
+  });
+
+  it("admits nothing else on a listed project's host, and nothing added to its address", () => {
+    // Open to more than one page by the older rules above.
+    const open =
+      /^https:\/\/(?:(?:[a-z]+\.)?z\.cash|electriccoin\.co|shieldedscan\.xyz|github\.com\/zcash\/(?:zips|zcash|librustzcash|orchard|sapling-crypto|halo2|ironwood))(?:\/|$)/;
+    const closed = ECOSYSTEM_ENTRIES.filter(({ url }) => !open.test(url));
+    expect(closed.length).toBeGreaterThan(150);
+    for (const { url } of closed) {
+      const u = new URL(url);
+      const path = u.pathname.replace(/\/$/, "");
+      for (const bad of [
+        `${url}?q=what-was-said`,
+        `${url}?`,
+        `${url}#what-was-said`,
+        `${url}#`,
+        // A browser sends these in the path, where `trim` would hide them from the check.
+        `${url}\u2003\u2002`,
+        `${url}\u00a0`,
+        `\u3000${url}`,
+        // Opened from a page of ours, these two are addresses on our own site.
+        url.replace("https://", "https:"),
+        url.replace("https://", "https:/"),
+        `https://${u.hostname}${path}/what-was-said`,
+        `https://what-was-said.${u.hostname}${path}`,
+        `https://${u.hostname}.evil.example${path}`,
+        `https://${u.hostname}:8443${path}`,
+        `https://who@${u.hostname}${path}`,
+        url.replace("https:", "http:"),
+      ])
+        expect(isAllowedAnswerUrl(bad), bad).toBe(false);
+    }
+    for (const bad of [
+      "https://x.com/",
+      "https://x.com/RogueInfraHelp",
+      "https://x.com/RogueInfra/status/1",
+      "https://github.com/",
+      "https://www.veilxapp.xyz/",
+    ])
+      expect(isAllowedAnswerUrl(bad), bad).toBe(false);
+  });
+
   it("admits every GitHub discussion the quantum roadmap cites in an allowed repository", () => {
     const cited = QUANTUM_ROADMAP.flatMap((step) => step.sources.map((s) => s.href)).filter(
       (href) => /github\.com\/zcash\/[^/]+\/(?:issues|pull)\//.test(href),
     );
     expect(cited.length).toBeGreaterThan(0);
     for (const href of cited) expect(isAllowedAnswerUrl(href), href).toBe(true);
+  });
+
+  it("still links a section of a Zcash repository's file, and any address of our own", () => {
+    for (const href of [
+      "https://github.com/zcash/zips/blob/main/zips/zip-0317.rst#fee-calculation",
+      "https://github.com/zcash/zips/pull/1499#issuecomment-1",
+      "https://shieldedscan.xyz/search?q=é",
+    ])
+      expect(isAllowedAnswerUrl(href), href).toBe(true);
   });
 });

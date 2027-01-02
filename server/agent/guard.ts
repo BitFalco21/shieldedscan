@@ -144,7 +144,8 @@ export function parseAskBody(
 /**
  * Whether an answer may link `href`. Everything else loses its href (the text survives), and a bare
  * URL becomes `REMOVED_LINK`, so the page never carries a clickable exfiltration target. The
- * off-site allowlist is `isAllowedAnswerUrl` (exact hosts, and exact Zcash repositories on GitHub),
+ * off-site allowlist is `isAllowedAnswerUrl` (exact hosts, exact Zcash repositories on GitHub, and
+ * the exact addresses listed on /ecosystem),
  * shared with the page that renders the answer.
  */
 export function isAllowedHref(href: string): boolean {
@@ -157,7 +158,8 @@ export function isAllowedHref(href: string): boolean {
    * explorer's own page.
    */
   if (trimmed.startsWith("/")) return isSameOriginPath(trimmed) && entityHrefIsRoutable(trimmed);
-  return isAllowedAnswerUrl(trimmed);
+  // Not trimmed: the page checks the address as it stands, and so must this.
+  return isAllowedAnswerUrl(href);
 }
 
 // Hrefs may contain ONE level of balanced parens — "javascript:alert(1)" and Wikipedia
@@ -182,15 +184,35 @@ const BARE_HOST_RE =
 /** Ends the sentence around an address, not the address: "see https://z.cash/." */
 const AFTER_ADDRESS = new Set(".,;:!?'\"*_…”’»>");
 
-/** An address in prose, kept when an answer may name it; the punctuation after it always stays. */
-function keepAllowed(match: string, toUrl: (address: string) => string): string {
+/**
+ * What follows an address that is only the start of a longer host: "z.cash" in "z.cash.evil.fun".
+ * Read after NFKC, since a browser takes a full-width or an ideographic stop for a dot. Chinese and
+ * Japanese put no space after an address or a stop, so theirs counts only before another host.
+ */
+const HOST_GOES_ON =
+  /^(?:[\p{sc=Latn}\p{sc=Cyrl}\p{sc=Grek}\p{N}\p{M}\p{Cf}_-]*\.[\p{L}\p{N}\p{Cf}_-]|\u3002[a-z0-9-]+\.[a-z0-9-])/iu;
+
+/** Invisible, and whitespace to a pattern: it would hide that an address goes on after it. */
+const BYTE_ORDER_MARK = /\uFEFF/g;
+
+/**
+ * An address in prose, kept when an answer may name it; the punctuation after it always stays.
+ * `after` is the text that follows it, or null where that has not arrived yet.
+ */
+function keepAllowed(
+  match: string,
+  after: string | null,
+  toUrl: (address: string) => string,
+): string {
   let end = match.length;
   while (end > 0 && AFTER_ADDRESS.has(match[end - 1]!)) end--;
   const address = match.slice(0, end);
+  const ends = after !== null && !HOST_GOES_ON.test((match.slice(end) + after).normalize("NFKC"));
   const allowed =
-    LISTED_NAMES.has(address.toLowerCase().replace(/:\d+$/, "")) ||
-    isOwnOnionAddress(address) ||
-    isAllowedAnswerUrl(toUrl(address));
+    ends &&
+    (LISTED_NAMES.has(address.toLowerCase().replace(/:\d+$/, "")) ||
+      isOwnOnionAddress(address) ||
+      isAllowedAnswerUrl(toUrl(address)));
   return (allowed ? address : REMOVED_LINK) + match.slice(end);
 }
 
@@ -234,8 +256,13 @@ const PRIVATE_PATH_RE =
  * syntax), links before bare URLs (an allowlisted href must survive the bare-URL pass, and does,
  * because only allowlisted hrefs remain by then).
  */
-export function sanitizeAnswer(text: string): string {
-  let out = text.replace(IMAGE_RE, "");
+export function sanitizeAnswer(text: string, complete = true): string {
+  const following = (match: string, at: number, whole: string): string | null => {
+    const end = at + match.length;
+    // No host is longer than this, and a short look keeps a long answer linear.
+    return end === whole.length && !complete ? null : whole.slice(end, end + 64);
+  };
+  let out = text.replace(BYTE_ORDER_MARK, "").replace(IMAGE_RE, "");
   // Before the links, so an address inside one is corrected too.
   out = correctOwnOnion(out);
   out = out.replace(LINK_RE, (match, label: string, href: string) => {
@@ -251,8 +278,10 @@ export function sanitizeAnswer(text: string): string {
    * zec-giveaway.example"), which is the one thing a scam needs a reader to retype. An answer may say
    * a link was planted; it may not carry the destination.
    */
-  out = out.replace(BARE_URL_RE, (match) =>
-    keepAllowed(match, (url) => (url.startsWith("//") ? `https:${url}` : url)),
+  out = out.replace(BARE_URL_RE, (match, at: number, whole: string) =>
+    keepAllowed(match, following(match, at, whole), (url) =>
+      url.startsWith("//") ? `https:${url}` : url,
+    ),
   );
   /*
    * A scheme-less host is a destination too: a model refusing a scam can still name
@@ -262,7 +291,9 @@ export function sanitizeAnswer(text: string): string {
    * `zips.z.cash`, `electriccoin.co`, `github.com/zcash/…`) is kept by the same predicate the links
    * use, so there is one definition of "a host an answer may name".
    */
-  out = out.replace(BARE_HOST_RE, (match) => keepAllowed(match, (host) => `https://${host}`));
+  out = out.replace(BARE_HOST_RE, (match, at: number, whole: string) =>
+    keepAllowed(match, following(match, at, whole), (host) => `https://${host}`),
+  );
   // Last, so it also reaches a path sitting inside an allowlisted href or a bare API URL.
   out = out.replace(PRIVATE_PATH_RE, (_m, prefix: string) => `/${prefix}/\u2026`);
   return out;
@@ -284,13 +315,13 @@ export class StreamSanitizer {
   static readonly MAX_HOLD = 2_048;
 
   push(chunk: string): string {
-    this.#buffer += chunk;
+    this.#buffer += chunk.replace(BYTE_ORDER_MARK, "");
     const emitTo = safeEmitPoint(this.#buffer);
     if (this.#buffer.length - emitTo > StreamSanitizer.MAX_HOLD) {
       // Runaway "construct" — emit everything sanitised rather than buffer unboundedly.
       // Unclosed constructs do not match the regexes, but the bare-URL pass still
-      // neutralises anything fetchable inside them.
-      const out = sanitizeAnswer(this.#buffer);
+      // neutralises anything fetchable inside them. An address at the very end may still go on.
+      const out = sanitizeAnswer(this.#buffer, false);
       this.#buffer = "";
       return out;
     }
@@ -313,35 +344,28 @@ export class StreamSanitizer {
  * Two rules compose. A boundary may not fall strictly inside a markdown-link/image or
  * HTML-tag construct — even a CLOSED one, because link text may contain spaces, so the
  * whitespace rule alone would happily cut `[this guide](…)` in half. And a boundary may
- * not fall inside the trailing run of non-whitespace, because a bare URL is only known
- * complete once whitespace follows it (this also covers a lone trailing `!` that the next
- * chunk could turn into `![`).
+ * not fall inside a run of non-whitespace, because a bare URL is only known complete once
+ * whitespace follows it: a construct glued to one is deleted, and joins it to what comes next
+ * (this also covers a `!` that belongs to a `![`).
  *
  * The automaton mirrors the sanitiser's regexes exactly — link text may not contain `]`,
  * hrefs may not contain `)` — the two must agree on what a construct is or the streaming
  * equality property breaks.
  */
 function safeEmitPoint(buf: string): number {
-  // Start of the trailing non-whitespace run; equals buf.length when it ends in whitespace.
-  // A backward walk: `search(/\S*$/)` retries at every character of an unbroken run, which is
-  // quadratic and froze the process for seconds on a long one.
-  let target = buf.length;
-  while (target > 0 && !/\s/.test(buf[target - 1]!)) target -= 1;
   type State = "text" | "linktext" | "afterbracket" | "linkhref" | "linkhrefParen" | "tag";
   let state: State = "text";
   let safe = 0;
   for (let i = 0; i < buf.length; i++) {
-    // Boundary i is safe when we are between constructs and within the whitespace-ruled
-    // prefix. Recorded before the character is processed, so a construct opening AT i
-    // still allows emitting everything before it.
-    if (state === "text" && i <= target) safe = i;
+    // Boundary i is safe when we are between constructs and whitespace comes just before it.
+    // Recorded before the character is processed, so a construct opening AT i still allows
+    // emitting everything before it.
+    if (state === "text" && i > 0 && /\s/.test(buf[i - 1]!)) safe = i;
     const ch = buf[i]!;
     switch (state) {
       case "text":
         if (ch === "[") {
           state = "linktext";
-          // "![": the construct really starts at the "!", so a boundary at i splits it.
-          if (i > 0 && buf[i - 1] === "!" && safe === i) safe = i - 1;
         } else if (ch === "<") {
           const next = buf[i + 1];
           // "<" then a letter or "/" is a tag in progress; "<" at buffer end could still
@@ -373,7 +397,7 @@ function safeEmitPoint(buf: string): number {
         break;
     }
   }
-  if (state === "text" && target >= buf.length) safe = buf.length;
+  if (state === "text" && /\s$/.test(buf.slice(-1))) safe = buf.length;
   return safe;
 }
 
