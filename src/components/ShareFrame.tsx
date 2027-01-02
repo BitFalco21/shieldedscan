@@ -8,7 +8,8 @@ export const SHARE_INNER_WIDTH = 556;
 export const SHARE_PLOT_PX = 220;
 
 /** A date, with its time when it has one: it stays on one line, never broken at a hyphen. */
-const DATE = /(\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2} UTC)?|(?:\d{1,2} )?[A-Z][a-z]{2,8} \d{4})/;
+const DATE =
+  /(\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2} UTC)?|(?:\d{1,2} )?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{4})/;
 
 const unbrokenDates = (text: string) =>
   text.split(DATE).map((part, i) =>
