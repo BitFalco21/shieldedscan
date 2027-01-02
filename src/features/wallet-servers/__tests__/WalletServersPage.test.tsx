@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { WALLET_FAULT_KINDS, type WalletServerReport } from "@/domain";
@@ -45,9 +45,26 @@ describe("WalletServersPage", () => {
     render(<WalletServersPage report={getWalletServers(now())} />);
     expect(
       within(row("short.example")).getByRole("img", {
-        name: "Last 24 hours: 23 complete, 1 warning",
+        name: "Last 24 hours: 22 complete, 1 warning",
       }),
     ).toBeTruthy();
+  });
+
+  it("reads each bar out, a server's missing checks included", () => {
+    render(<WalletServersPage report={getWalletServers(now())} />);
+    const read = (host: string, key: string) => {
+      const bars = within(row(host)).getByRole("group", { name: new RegExp(host) });
+      fireEvent.keyDown(bars, { key });
+      return within(bars).getByRole("status").textContent;
+    };
+    expect(read("short.example", "End")).toMatch(/^\d+ \w+, \d\d:\d\d UTCResultwarning$/);
+    expect(read("short.example", "ArrowLeft")).toMatch(/Resultcomplete$/);
+    expect(read("new.example", "Home")).toMatch(/Resultnone$/);
+    // Five hours back is the hour whose check was lost: about when, and no result.
+    read("complete.example", "End");
+    for (let i = 0; i < 4; i++) read("complete.example", "ArrowLeft");
+    expect(read("complete.example", "ArrowLeft")).toMatch(/, about \d\d:\d\d UTCResultnone$/);
+    expect(read("complete.example", "ArrowLeft")).toMatch(/, \d\d:\d\d UTCResultcomplete$/);
   });
 
   it("calls results old by the reader's clock, though the copy was fresh when made", () => {

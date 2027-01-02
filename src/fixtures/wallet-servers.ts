@@ -6,11 +6,13 @@ import {
 } from "@/domain";
 
 /**
- * Invented servers, one in each state the page has to draw, with a long name, a port and a server
- * that was added during the day. Times sit before `asOf`, the wall clock by default, because the page
- * judges the age of a check against the reader's clock.
+ * Invented servers, one in each state the page has to draw, with a long name, a port, a server that
+ * was added during the day and an hour whose check was lost. Times sit before `asOf`, the wall clock
+ * by default, because the page judges the age of a check against the reader's clock.
  */
-const DAY_CHECKS = 24;
+const DAY_HOURS = 24;
+const LOST_HOUR = 18;
+const DAY_CHECKS = DAY_HOURS - 1;
 const TIP = 2_481_040;
 const FROM = 2_480_882;
 // The sample chain has this block and the ones the faults name, so their links open.
@@ -116,9 +118,9 @@ export function getWalletServers(asOf: number = Math.floor(Date.now() / 1000)): 
       }),
     ],
     dayChecks: Array.from(
-      { length: DAY_CHECKS },
-      (_, i) => startedAt - (DAY_CHECKS - 1 - i) * WALLET_CHECK_INTERVAL_SECONDS,
-    ),
+      { length: DAY_HOURS },
+      (_, i) => startedAt - (DAY_HOURS - 1 - i) * WALLET_CHECK_INTERVAL_SECONDS,
+    ).filter((_, i) => i !== LOST_HOUR),
     discardedSince: 0,
     asOf,
   };

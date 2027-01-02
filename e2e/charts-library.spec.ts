@@ -120,3 +120,32 @@ test.describe("a stacked chart's legend", () => {
     await expect(focused).toHaveAttribute("aria-pressed", "false");
   });
 });
+
+test.describe("with a finger", () => {
+  test.use({ viewport: { width: 390, height: 800 }, hasTouch: true });
+
+  test("a tap on a chart reads the point under it, until a tap elsewhere", async ({ page }) => {
+    await page.goto("/charts/transactions-by-kind");
+    const chart = page.getByRole("group", { name: /use the arrow keys/i }).first();
+    await chart.scrollIntoViewIfNeeded();
+    const readout = chart.getByRole("status");
+    // The keyboard's first and last points, to hold the tapped ones against.
+    await chart.press("Home");
+    const first = await readout.textContent();
+    await chart.press("End");
+    const last = await readout.textContent();
+    expect(last).not.toBe(first);
+    // A fresh page: focus left on the chart would hide a tap that only focuses it.
+    await page.reload();
+    await chart.scrollIntoViewIfNeeded();
+    const box = (await chart.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.touchscreen.tap(box.x + box.width - 2, y);
+    await page.waitForTimeout(400);
+    await expect(readout).toHaveText(last!);
+    await page.touchscreen.tap(box.x + 2, y);
+    await expect(readout).toHaveText(first!);
+    await page.getByRole("heading", { level: 1 }).tap();
+    await expect(readout).toHaveCount(0);
+  });
+});

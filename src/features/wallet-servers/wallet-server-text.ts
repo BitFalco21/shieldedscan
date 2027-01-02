@@ -8,6 +8,7 @@ import {
   type WalletServerStatus,
 } from "@/domain";
 import { formatCount } from "@/lib/format";
+import type { CheckSlot } from "./check-slots";
 
 /** What the page says of each result: always what was sent to us, never what a server is or means. */
 export const STATE_BADGE: Record<WalletServerState, { label: string; tone: BadgeTone }> = {
@@ -109,6 +110,21 @@ export const dayText = (day: readonly (WalletServerState | null)[]): string =>
   stateCounts(day)
     .map(({ state, n }) => `${n} ${STATE_BADGE[state].label}`)
     .join(", ") || "no check yet";
+
+const SLOT_TIME = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "UTC",
+});
+
+/** "2 Jan, 10:03 UTC"; "about" for an hour in which no check ran. */
+export const slotText = ({ at, ran }: Pick<CheckSlot, "at" | "ran">): string => {
+  const [date, time] = SLOT_TIME.format(at * 1000).split(", ");
+  return `${date}, ${ran ? "" : "about "}${time} UTC`;
+};
 
 /** Silence is kept apart from faults: "answered 166 of 168, complete in 160 of those". */
 export function weekText({ checks, answered, complete }: WalletServerStatus["week"]): string {

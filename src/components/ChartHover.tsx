@@ -43,6 +43,18 @@ export interface ChartHoverProps {
    * index 0 is a bar occupying the first slice). Using the wrong one is a half-slice error.
    */
   mode?: "points" | "bands";
+  /**
+   * Where each index sits, as a fraction of the plot and in rising order, for points that are not
+   * evenly spaced. Replaces `mode`; the nearest one answers.
+   */
+  positions?: readonly number[];
+  /** What the arrow keys read, for a screen reader, where "Chart" would not say which one. */
+  label?: string;
+  /**
+   * Put the readout under the drawing, for one too low to hold it without being covered. It slides
+   * along with the crosshair and stays within the drawing's width, so its first line never wraps.
+   */
+  below?: boolean;
   /** Told which index the readout is on, null when none, for a companion that follows it. */
   onActiveChange?: (index: number | null) => void;
   children: React.ReactNode;
@@ -67,6 +79,9 @@ export function ChartHover({
   plotStart = 0,
   plotEnd = 1,
   mode = "points",
+  positions,
+  label = "Chart — use the arrow keys to read values by period",
+  below = false,
   onActiveChange,
   children,
 }: ChartHoverProps) {
@@ -74,6 +89,19 @@ export function ChartHover({
   useEffect(() => onActiveChange?.(active), [active, onActiveChange]);
   const wrapper = useRef<HTMLDivElement>(null);
   const count = labels.length;
+  const pressed = useRef(false);
+
+  // A tapped readout stays when the finger lifts, so a tap elsewhere has to close it. Not left to
+  // `blur`: not every phone browser focuses what was tapped.
+  const open = active !== null;
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !wrapper.current?.contains(event.target)) setActive(null);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [open]);
 
   const indexFromClientX = useCallback(
     (clientX: number): number | null => {
@@ -83,19 +111,24 @@ export function ChartHover({
       const span = plotEnd - plotStart;
       if (span <= 0) return null;
       const withinPlot = (fraction - plotStart) / span;
+      if (positions) {
+        const distance = (i: number) => Math.abs((positions[i] ?? Infinity) - withinPlot);
+        return positions.reduce((best, _, i) => (distance(i) < distance(best) ? i : best), 0);
+      }
       // Bands: index 0 owns the first 1/count of the plot, so floor. Points: index 0 sits at
       // the left edge and index n-1 at the right, so round to the nearest.
       const raw =
         mode === "bands" ? Math.floor(withinPlot * count) : Math.round(withinPlot * (count - 1));
       return Math.min(count - 1, Math.max(0, raw));
     },
-    [count, mode, plotEnd, plotStart],
+    [count, mode, plotEnd, plotStart, positions],
   );
 
   /** Where the crosshair sits, as a percentage of the wrapper's width. */
   const offsetFor = (index: number): number => {
     const span = plotEnd - plotStart;
-    const within = mode === "bands" ? (index + 0.5) / count : count > 1 ? index / (count - 1) : 0.5;
+    const even = mode === "bands" ? (index + 0.5) / count : count > 1 ? index / (count - 1) : 0.5;
+    const within = positions?.[index] ?? even;
     return (plotStart + within * span) * 100;
   };
 
@@ -124,8 +157,13 @@ export function ChartHover({
       // `group` is not used: the readout is driven by state, not by CSS hover, because the
       // keyboard path has to reach the identical rendering.
       onPointerMove={(event) => setActive(indexFromClientX(event.clientX))}
-      onPointerLeave={() => setActive(null)}
+      // A finger or a pen "leaves" each time it lifts, which would close the readout of a plain tap.
+      onPointerLeave={(event) => {
+        if (event.pointerType === "mouse" || !pressed.current) setActive(null);
+        pressed.current = false;
+      }}
       onPointerDown={(event) => {
+        pressed.current = true;
         // Capture, so the readout keeps tracking when a finger slides outside the chart.
         event.currentTarget.setPointerCapture?.(event.pointerId);
         setActive(indexFromClientX(event.clientX));
@@ -145,7 +183,7 @@ export function ChartHover({
       }}
       tabIndex={0}
       role="group"
-      aria-label="Chart — use the arrow keys to read values by period"
+      aria-label={label}
     >
       {children}
 
@@ -163,10 +201,15 @@ export function ChartHover({
             style={{ left: `${readoutLeft}%` }}
           />
           <div
-            className={`panel pointer-events-none absolute top-1 z-10 min-w-40 px-3 py-2 text-xs ${
-              flip ? "-translate-x-full" : ""
+            className={`panel pointer-events-none absolute z-10 min-w-40 px-3 py-2 text-xs ${
+              below ? "top-full whitespace-nowrap" : `top-1 ${flip ? "-translate-x-full" : ""}`
             }`}
-            style={{ left: `${readoutLeft}%`, marginLeft: flip ? "-8px" : "8px" }}
+            style={{
+              left: `${readoutLeft}%`,
+              ...(below
+                ? { transform: `translateX(-${readoutLeft}%)` }
+                : { marginLeft: flip ? "-8px" : "8px" }),
+            }}
             // Announced as a live region so a keyboard reader hears the value change as they
             // step, instead of silently moving a crosshair they cannot see.
             role="status"
